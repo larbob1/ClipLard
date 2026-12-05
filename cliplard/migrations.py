@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -105,6 +105,19 @@ def migrate(conn: sqlite3.Connection) -> None:
                 FOREIGN KEY(provider, source_id) REFERENCES external_metadata(provider, source_id)
             )""")
             conn.execute("PRAGMA user_version = 6")
+        if version < 7:
+            conn.execute("""CREATE TABLE local_permissions (
+                campaign_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                sha256 TEXT NOT NULL CHECK(length(sha256)=64),
+                evidence TEXT NOT NULL,
+                recorded_at INTEGER NOT NULL,
+                expires_at INTEGER CHECK(expires_at IS NULL OR expires_at>recorded_at),
+                revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),
+                PRIMARY KEY(campaign_id,path),
+                FOREIGN KEY(campaign_id,path) REFERENCES campaign_candidates(campaign_id,path)
+            )""")
+            conn.execute("PRAGMA user_version = 7")
         conn.commit()
     except BaseException:
         conn.rollback()

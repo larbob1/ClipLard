@@ -71,7 +71,7 @@ class CampaignTests(unittest.TestCase):
     def test_v2_upgrade_preserves_settings(self):
         with database(self.root) as conn:
             write_setting(conn, "gpu_busy_percent", 55)
-            for table in ("campaign_external_candidates", "external_metadata", "jobs", "campaign_candidates", "discovery_runs", "campaign_sources", "campaigns"):
+            for table in ("local_permissions", "campaign_external_candidates", "external_metadata", "jobs", "campaign_candidates", "discovery_runs", "campaign_sources", "campaigns"):
                 conn.execute(f"DROP TABLE {table}")
             conn.execute("PRAGMA user_version = 2")
         with database(self.root) as conn:

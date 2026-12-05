@@ -8,6 +8,7 @@ from cliplard.external_store import import_metadata, list_external
 from cliplard.metadata import FixtureMetadataProvider, MetadataFilter, VideoMetadata
 from cliplard.metadata_parsers import parse_youtube, parse_video_rss
 from cliplard.storage import database
+from cliplard.migrations import SCHEMA_VERSION
 
 
 class ParserTests(unittest.TestCase):
@@ -83,9 +84,10 @@ class StoreTests(unittest.TestCase):
             data = Path(tmp)
             with database(data) as conn:
                 campaign = create_campaign(conn, "Preserve")
+                conn.execute("DROP TABLE local_permissions")
                 conn.execute("DROP TABLE campaign_external_candidates")
                 conn.execute("DROP TABLE external_metadata")
                 conn.execute("PRAGMA user_version=5")
             with database(data) as conn:
                 self.assertEqual(list_external(conn, campaign.id), [])
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 6)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)

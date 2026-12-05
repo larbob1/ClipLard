@@ -6,10 +6,12 @@ from .metadata import select_metadata
 def import_metadata(conn, campaign_id, provider, filters, *, now, limit=100):
     if type(now) is not int or now < 0:
         raise ValueError("Invalid observation time")
-    if get_campaign(conn, campaign_id).paused:
-        raise ValueError("Campaign paused")
     # Validate and bound the entire selection before writing.
     entries = tuple(select_metadata(provider, filters, limit=limit))
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    if get_campaign(conn, campaign_id).paused:
+        raise ValueError("Campaign paused")
     for entry in entries:
         conn.execute("""INSERT INTO external_metadata VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(provider, source_id) DO UPDATE SET
@@ -37,3 +39,12 @@ def list_external(conn, campaign_id, *, limit=100):
     keys = ("provider", "source_id", "creator_id", "title", "description",
             "duration_seconds", "first_seen", "last_seen")
     return [dict(zip(keys, row), rights_status="unverified") for row in rows]
+
+
+def retention_preview(conn, *, before):
+    """Count stale records without removing data; deletion is a separate operation."""
+    if type(before) is not int or before < 0:
+        raise ValueError("Invalid retention cutoff")
+    rows = conn.execute("""SELECT provider,COUNT(*) FROM external_metadata
+        WHERE last_seen<? GROUP BY provider ORDER BY provider""", (before,))
+    return {provider: count for provider, count in rows}

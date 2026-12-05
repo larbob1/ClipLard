@@ -13,6 +13,7 @@ _EVENTS = {
     "campaign.completed": frozenset(),
     "source.completed": frozenset(),
     "jobs.completed": frozenset(),
+    "metadata.completed": frozenset(),
 }
 
 

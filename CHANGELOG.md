@@ -15,3 +15,4 @@
 - Added worker lease renewal, bounded metadata batches outside traversal, policy checks between batches, direct/queued scan exclusion and five regression tests.
 - Added dashboard status contract v2 with real local discovery job state counts, desktop source integration, metadata-only provider/filter contracts, and six additional regression tests.
 - Added bounded offline YouTube video-resource and video RSS parsers, schema v6 external metadata storage, campaign associations and seven regression tests.
+- Added offline metadata import/list CLI, non-destructive retention preview, schema v7 local processing permissions with fingerprint, expiry and revocation, and five regression tests.

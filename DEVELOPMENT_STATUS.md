@@ -3,25 +3,25 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 55088ce2c449f58c4a95b55de00c85fddc42ce02
-Milestone: foundation open; external metadata discovery preparation.
+Prior baseline: 977c4b7b25572e648baf1fddbfe1b2b19ed637e4
+Milestone: foundation open; independent external metadata and local eligibility work.
 
 ## Implemented
-- Existing CLI, SQLite settings/backup, campaigns, local discovery, durable jobs, diagnostics, mock publishing and unverified desktop shell/bridge.
-- Aggregate dashboard contract v2 and metadata filtering protocol.
-- Offline bounded UTF-8 YouTube video-resource JSON parser and video-only RSS XML parser. No fetching; reject RSS entity declarations; no enclosure URLs persisted.
-- Schema v6 external metadata, campaign associations, deduplication, observation timestamps, stale update protection and filtered import API. All external metadata remains unverified.
-- Seven new regression tests, updated migration fixtures and backup validation.
+- Existing local CLI, SQLite storage/settings/backup, campaigns, local discovery, durable queue, diagnostics, status contract v2, mock publishing and unverified desktop shell.
+- Offline YouTube/video RSS metadata parsers, filtered persistence, import/list CLI and non-destructive retention preview.
+- Schema v7 campaign-scoped local processing permission assertions with evidence, SHA-256, expiration and revocation; fail-closed eligibility checks. No rights inferred from discovery. No publication approval, external eligibility or worker integration.
+- Five new tests; migration fixtures and backup validation updated.
 
 ## Validation
-- CI run 47542883108 at 55088ce2c449f58c4a95b55de00c85fddc42ce02 passed all four Linux/Windows Python 3.12/3.13 jobs (55 tests).
-- Current 62-test suite awaits CI; no local execution claimed.
-- No live API adapters, CLI importer, persistent external source configurations, scheduling, content acquisition or rights approval. Native desktop and scheduler coordination remain outstanding.
+- Previous CI run 47543127942 at 977c4b7b25572e648baf1fddbfe1b2b19ed637e4 completed successfully (62-test baseline).
+- Current 67-test suite awaits CI. No local execution claimed.
+- Permission checks are point-in-time; future processing must use the same verified bytes and recheck at consumption. Legacy dashboard rights labels are separate.
+- Native desktop, real provider access, actual retention cleanup, external source configuration, scheduler coordination and AI pipeline remain open.
 
 ## Next
-1. Verify CI and resolve failures.
-2. Add explicit offline import CLI and metadata retention controls; prepare configured external discovery.
-3. Add documented permission records and eligibility gates before media processing.
-4. Complete bounded scheduler coordination, feature registry and native testing.
+1. Verify CI and fix failures.
+2. Integrate explicit permission review UI/CLI and gated local processing input snapshots.
+3. Add persistent external discovery configuration and mock transport; keep live API access gated.
+4. Continue scheduler coordination, native build gates and feature registry.
 
-No accounts connected or live publishing enabled.
+No live accounts accessed, rights granted for real files or publishing enabled.

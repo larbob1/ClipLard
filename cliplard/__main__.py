@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sqlite3
+import time
 
 from . import __version__
 from .events import emit_event
@@ -11,6 +12,9 @@ from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
                                  scan_source, history)
 from .jobs import enqueue_due, list_jobs, claim, execute_claimed, recover_expired, cancel
+from .offline_import import import_file
+from .metadata import MetadataFilter
+from .external_store import list_external, retention_preview
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -70,6 +74,20 @@ def main(argv=None) -> int:
     commands.add_parser("jobs-recover")
     cancel_job = commands.add_parser("jobs-cancel")
     cancel_job.add_argument("job_id")
+    metadata_import = commands.add_parser("metadata-import", help="Import a local metadata file")
+    metadata_import.add_argument("campaign_id")
+    metadata_import.add_argument("provider", choices=("youtube", "rss"))
+    metadata_import.add_argument("file", type=Path)
+    metadata_import.add_argument("--feed-id")
+    metadata_import.add_argument("--include", action="append", default=[])
+    metadata_import.add_argument("--exclude", action="append", default=[])
+    metadata_import.add_argument("--min-duration", type=int)
+    metadata_import.add_argument("--max-duration", type=int)
+    metadata_import.add_argument("--limit", type=int, default=100)
+    metadata_list = commands.add_parser("metadata-list")
+    metadata_list.add_argument("campaign_id")
+    retention = commands.add_parser("metadata-retention-preview")
+    retention.add_argument("--before", type=int, required=True, help="Unix timestamp cutoff")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -144,6 +162,15 @@ def main(argv=None) -> int:
             elif args.command == "jobs-cancel":
                 cancel(conn, args.job_id)
                 result = {"cancelled": True}
+            elif args.command == "metadata-import":
+                filters = MetadataFilter(include=tuple(args.include), exclude=tuple(args.exclude),
+                                         min_duration=args.min_duration,max_duration=args.max_duration)
+                result = {"matched": import_file(conn,args.campaign_id,args.provider,args.file,filters,
+                           now=int(time.time()),feed_id=args.feed_id,limit=args.limit)}
+            elif args.command == "metadata-list":
+                result = {"candidates": list_external(conn,args.campaign_id)}
+            elif args.command == "metadata-retention-preview":
+                result = {"stale_by_provider": retention_preview(conn,before=args.before)}
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -156,6 +183,8 @@ def main(argv=None) -> int:
             emit_event("source.completed")
         elif args.command.startswith("jobs-"):
             emit_event("jobs.completed")
+        elif args.command.startswith("metadata-"):
+            emit_event("metadata.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))
