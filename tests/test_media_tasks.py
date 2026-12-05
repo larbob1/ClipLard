@@ -399,3 +399,39 @@ class MediaTaskTests(unittest.TestCase):
                     request(conn,task["id"])
                 with self.assertRaisesRegex(ValueError,"Invalid task request JSON"):
                     select_task(conn,kind="transcribe")
+
+    def test_ambiguous_device_routing_hints_are_not_silently_excluded(self):
+        from cliplard.media_tasks import next_task,request,_encode,_digest
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            original=request(conn,task["id"])
+            for key in ('"device"','"dev\\u0069ce"'):
+                raw='{'+key+':"cuda",'+_encode(original)[1:]
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,_digest(raw),task["id"]))
+                conn.commit()
+                self.assertEqual(request(conn,task["id"])["device"],"cpu")
+                self.assertEqual(next_task(conn,kind="transcribe",device="cpu"),task["id"])
+                conn.execute("UPDATE media_tasks SET request_sha256=? WHERE id=?",("0"*64,task["id"]))
+                conn.commit()
+                with self.assertRaisesRegex(ValueError,"Task request integrity failed"):
+                    next_task(conn,kind="transcribe",device="cpu")
+            self.assertEqual(list_slots(conn),[])
+
+    def test_explicit_claim_rejects_invalid_device_without_consuming_attempt(self):
+        from cliplard.media_tasks import request,_encode,_digest
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            original=request(conn,task["id"])
+            for data in ({**original,"device":"unknown"},{k:v for k,v in original.items() if k!="device"}):
+                raw=_encode(data)
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,_digest(raw),task["id"]))
+                conn.commit()
+                before=conn.total_changes
+                with self.assertRaisesRegex(ValueError,"Invalid task device"):
+                    claim_task(conn,task["id"],self.sample,clock=lambda:12)
+                self.assertEqual(list_slots(conn),[])
+                self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
+                self.assertEqual(conn.total_changes,before)
+                self.assertFalse(conn.in_transaction)

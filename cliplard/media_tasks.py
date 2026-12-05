@@ -217,9 +217,11 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
             AND length(t.request_json)<=32768 AND json_valid(t.request_json)
             THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
                 AND json_extract(t.request_json,'$.kind')=t.kind
+                AND (SELECT COUNT(*) FROM json_each(t.request_json)
+                     WHERE key IN ('campaign_id','kind',?))=3
                 AND json_extract(t.request_json,?) IN ({marks})
                 THEN 0 ELSE 1 END ELSE 1 END=1"""
-        params.extend(("$."+field,*opposite))
+        params.extend((field,"$."+field,*opposite))
     if kind=="render":
         # A recognized profile mismatch involving a dynamic layout can never
         # pass the existing automatic-policy check. Exclude only this narrow
@@ -315,8 +317,12 @@ def claim_task(conn,task_id,sample,*,clock=time.time,memory_estimate=None,max_gp
             from .caption_editor import approved_payload
             approved_payload(conn,row["campaign_id"],data["candidate"]["id"],data["caption_revision"],
                              data["caption_revision_sha256"],style=get_profile(data["profile"]).caption_style,clock=clock)
-        gpu=(data["device"]=="cuda" if row["kind"]=="transcribe"
-             else get_profile(data["profile"]).encoder=="h264_nvenc")
+        if row["kind"]=="transcribe":
+            if data.get("device") not in ("cpu","cuda"):
+                raise ValueError("Invalid task device")
+            gpu=data["device"]=="cuda"
+        else:
+            gpu=get_profile(data.get("profile")).encoder=="h264_nvenc"
         now=int(clock())
         check=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=gpu,
                         memory_estimate=memory_estimate,max_gpu_temperature_c=max_gpu_temperature_c)

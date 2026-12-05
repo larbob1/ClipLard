@@ -623,3 +623,32 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Task request integrity failed"):
                 next_task(conn,kind="render",automatic_only=True)
             self.assertEqual(list_slots(conn),[])
+
+    def test_dynamic_crop_policy_changes_agree_across_inspection_selection_and_claim(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.crop_generation import configure as crop_policy
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import next_task,claim_task
+        from cliplard.queue_inspection import preview
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,identifier)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            self.assertEqual(next_task(conn,kind="render",device="cpu",automatic_only=True),task["id"])
+            for model,interval in (("b"*64,2000),("a"*64,3000)):
+                crop_policy(conn,self.campaign,enabled=True,model_sha256=model,interval_ms=interval)
+                before=conn.total_changes
+                self.assertIsNone(next_task(conn,kind="render",device="cpu",automatic_only=True))
+                item=preview(conn,self.campaign,kind="render",device="cpu")["items"][0]
+                self.assertEqual(item["reasons"],["render_policy_changed"])
+                with self.assertRaises(ResourceDeferred) as deferred:
+                    claim_task(conn,task["id"],self.good,clock=lambda:18)
+                self.assertEqual(deferred.exception.reasons,("render_policy_changed",))
+                self.assertEqual(conn.total_changes,before)
+                self.assertEqual(list_slots(conn),[])
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64,interval_ms=2000)
+            self.assertEqual(next_task(conn,kind="render",device="cpu",automatic_only=True),task["id"])
+            self.assertEqual(preview(conn,self.campaign,kind="render")["items"][0]["reasons"],[])

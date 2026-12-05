@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2fbfebd89f3b8524494b768b08cf535c4e0a8261
+Prior baseline: bae26c885260377ba4badea81a0627e401b674a4
 
 ## Implemented
-- Cycle 164: cycle 163 Linux Python 3.13 CI job 145869664828 ran 816 tests, 807 passed, nine skipped; queue contract static wiring passed, compiler-backed suite skipped because compiler unavailable (cycle 163 isolated local evidence retained). Both Linux jobs passed; Windows pending at inspection; cycle 162 all four passed. Added conservative render-only SQL hint to exclude recognized automatic profile mismatches involving dynamic layouts before the 200-candidate limit; malformed/unknown/duplicate-key hints remain for validation, manual and fixed-to-fixed behavior preserved. Full Python dynamic policy, digest/scope and atomic claim checks remain. Added two synthetic regressions covering 205 stale same-device records, inspection visibility, manual/fixed-profile behavior and duplicate-key semantics. New CI pending. This does not resolve folder/crop-plan-only mismatch starvation, and SQL may scan more rows than the bounded Python examination. No schema, permission, worker execution or dependency changes.
+- Cycle 165: cycle 164 Linux Python 3.13 CI job 145870212990 ran 818 tests, 809 passed, nine skipped; both stale-profile and ambiguous-profile regressions passed. Linux 3.12 passed; Windows pending at inspection; cycle 163 all four passed. Device routing now requires unambiguous relevant JSON fields before filtering; selected request digest/scope validation unchanged. Explicit transcription claim rejects unknown/missing device before slot or attempt changes. Added three tests for duplicate/escaped device hints, direct invalid claims, and agreement between real crop model/interval policy changes, read-only inspection, selection and atomic claim. New CI pending. Crop-plan-only and folder-only starvation remains unresolved; no unsafe path/plan shortcuts, schema, dependencies, permission or worker execution changes.
 
 ## Next
-1. Verify cycle 164 CI and correct regressions.
-2. Review duplicate-key device-routing semantics and remaining policy-blocked windows; preserve full selected-request validation.
+1. Verify cycle 165 CI and correct regressions.
+2. Investigate bounded safe crop-plan digest/reference prefiltering and queue visibility; preserve full plan and claim checks.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.
