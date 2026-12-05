@@ -171,3 +171,52 @@ export async function controlTask(task:TaskRecord,action:"cancel"|"retry"):Promi
   if (!object(v) || v.id!==task.id || v.state!==(action==="cancel"?"cancelled":"queued") ||
       v.attempts!==task.attempts || v.publishing_enabled!==false) throw new Error("Unconfirmed task change");
 }
+
+export type LibraryView="sources"|"candidates"|"exports";
+export const libraryStates={
+  sources:["all","unverified","recorded","expired","revoked"],
+  candidates:["all","pending","approved","rejected"],
+  exports:["all","prepared","exported","failed"],
+} as const;
+interface LibraryBase {id:string;campaign_id:string;campaign_name:string;filename:string;state:string}
+export interface LibrarySource extends LibraryBase {size_bytes:number}
+export interface LibraryCandidate extends LibraryBase {start_ms:number;end_ms:number;score:number;revision:string;created_at:number;reviewed_at:number|null}
+export interface LibraryExport extends LibraryBase {size_bytes:number;duration_seconds:number;width:number;height:number;profile:string;created_at:number}
+export type LibraryItem=LibrarySource|LibraryCandidate|LibraryExport;
+export interface LibraryPage {schema_version:1;view:LibraryView;page:number;page_size:25;total:number;items:LibraryItem[];publishing_enabled:false}
+function libraryItem(v:unknown,view:LibraryView):boolean {
+  if (!object(v)||typeof v.id!=="string"||!(view==="sources"?/^[0-9a-f]{64}$/:/^[0-9a-f]{32}$/).test(v.id)||
+      typeof v.campaign_id!=="string"||!/^[0-9a-f]{32}$/.test(v.campaign_id)||
+      typeof v.campaign_name!=="string"||v.campaign_name.length>200||typeof v.filename!=="string"||v.filename.length>510||
+      typeof v.state!=="string"||v.state==="all"||!(libraryStates[view] as readonly string[]).includes(v.state)) return false;
+  if(view==="sources")return count(v.size_bytes);
+  if(view==="candidates")return count(v.start_ms)&&count(v.end_ms)&&v.end_ms>v.start_ms&&count(v.score)&&v.score<=100&&
+    typeof v.revision==="string"&&/^[0-9a-f]{64}$/.test(v.revision)&&count(v.created_at)&&(v.reviewed_at===null||count(v.reviewed_at));
+  return count(v.size_bytes)&&typeof v.duration_seconds==="number"&&Number.isFinite(v.duration_seconds)&&v.duration_seconds>0&&
+    count(v.width)&&v.width>0&&count(v.height)&&v.height>0&&typeof v.profile==="string"&&v.profile.length<=100&&count(v.created_at);
+}
+export async function readLibrary(view:LibraryView,page:number,state:string,search:string):Promise<LibraryPage>{
+  const v=await invoke<unknown>("backend_library",{view,page,state,search});
+  if(!object(v)||v.schema_version!==1||v.view!==view||!count(v.page)||v.page>40000||v.page_size!==25||
+      !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||!Array.isArray(v.items)||
+      v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||!v.items.every(i=>libraryItem(i,view))||
+      new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false) throw new Error("Invalid library page");
+  return v as unknown as LibraryPage;
+}
+export async function previewCandidate(item:LibraryCandidate):Promise<{excerpt:string;truncated:boolean}>{
+  const v=await invoke<unknown>("backend_library_preview",{campaignId:item.campaign_id,candidateId:item.id});
+  if(!object(v)||v.id!==item.id||v.revision!==item.revision||typeof v.excerpt!=="string"||v.excerpt.length>8000||
+      typeof v.truncated!=="boolean"||v.publishing_enabled!==false)throw new Error("Candidate changed");
+  return {excerpt:v.excerpt,truncated:v.truncated};
+}
+export async function reviewLibraryCandidate(item:LibraryCandidate,decision:"approved"|"rejected"):Promise<void>{
+  const v=await invoke<unknown>("backend_library_review",{campaignId:item.campaign_id,candidateId:item.id,decision,revision:item.revision,confirmed:true});
+  if(!object(v)||v.id!==item.id||v.state!==decision||v.publishing_enabled!==false)throw new Error("Review unconfirmed");
+}
+export async function verifyLibraryExport(item:LibraryExport):Promise<{integrity:string;local_processing_eligible:boolean}>{
+  const v=await invoke<unknown>("backend_library_verify",{campaignId:item.campaign_id,clipId:item.id});
+  if(!object(v)||v.id!==item.id||v.state!==item.state||typeof v.integrity!=="string"||
+    !["verified","changed","missing","unavailable","not_checked"].includes(v.integrity)||
+    typeof v.local_processing_eligible!=="boolean"||v.publishing_enabled!==false)throw new Error("Verification unconfirmed");
+  return {integrity:v.integrity,local_processing_eligible:v.local_processing_eligible};
+}

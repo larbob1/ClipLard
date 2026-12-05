@@ -1,0 +1,92 @@
+import {useEffect,useRef,useState} from "react";
+import {readLibrary,libraryStates,previewCandidate,reviewLibraryCandidate,verifyLibraryExport,
+  type LibraryView,type LibraryPage,type LibraryCandidate,type LibraryExport,type LibraryItem} from "./backend";
+
+function time(ms:number){return (ms/1000).toFixed(2)+" s";}
+export function MediaLibrary({initialView,refresh,onChanged}:{initialView:LibraryView;refresh:number;onChanged:()=>void}){
+  const [view,setView]=useState(initialView);
+  const [state,setState]=useState("all");
+  const [search,setSearch]=useState("");
+  const [query,setQuery]=useState("");
+  const [page,setPage]=useState(0);
+  const [result,setResult]=useState<LibraryPage|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [revision,setRevision]=useState(0);
+  const [notice,setNotice]=useState("");
+  const [review,setReview]=useState<{item:LibraryCandidate;decision:"approved"|"rejected";excerpt:string;truncated:boolean}|null>(null);
+  const [confirmed,setConfirmed]=useState(false);
+  const lock=useRef(false);
+  useEffect(()=>{
+    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);
+    readLibrary(view,page,state,query).then(v=>{if(!cancelled)setResult(v);},()=>{if(!cancelled)setResult(null);})
+      .finally(()=>{if(!cancelled)setLoading(false);});
+    return()=>{cancelled=true;};
+  },[view,page,state,query,revision,refresh]);
+  function switchView(v:LibraryView){setLoading(true);setView(v);setState("all");setPage(0);}
+  async function startReview(item:LibraryCandidate,decision:"approved"|"rejected"){
+    if(lock.current||loading)return;
+    lock.current=true;setBusy(true);setNotice("");setConfirmed(false);
+    try{
+      const preview=decision==="approved"?await previewCandidate(item):{excerpt:"",truncated:false};
+      setReview({item,decision,...preview});
+    }catch{setNotice("Preview unavailable or candidate no longer eligible. Refresh before reviewing.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function apply(){
+    if(!review||!confirmed||lock.current||loading)return;
+    lock.current=true;setBusy(true);
+    try{await reviewLibraryCandidate(review.item,review.decision);setNotice("Review saved. No publication permission granted.");}
+    catch{setNotice("Review not confirmed. Check refreshed state.");}
+    finally{setReview(null);setConfirmed(false);setLoading(true);setRevision(n=>n+1);onChanged();setBusy(false);lock.current=false;}
+  }
+  async function verify(item:LibraryExport){
+    if(lock.current||loading)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{const v=await verifyLibraryExport(item);setNotice(item.filename+": "+v.integrity+"; current local processing eligibility: "+(v.local_processing_eligible?"yes":"no"));}
+    catch{setNotice("Verification unavailable or timed out. No file was changed.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  function details(item:LibraryItem){
+    if("start_ms" in item)return <>{time(item.start_ms)} – {time(item.end_ms)} · score {item.score}/100</>;
+    if("duration_seconds" in item)return <>{item.width} × {item.height} · {item.duration_seconds.toFixed(2)} s · {item.profile}</>;
+    return <>{(item.size_bytes/1024/1024).toFixed(2)} MiB</>;
+  }
+  return <section className="panel">
+    <h2>{view==="sources"?"Local source records":view==="candidates"?"Highlight candidates":"Export history"}</h2>
+    {initialView!=="sources"&&<div className="toolbar">
+      <button disabled={busy||loading||view==="candidates"} onClick={()=>switchView("candidates")}>Candidates</button>
+      <button disabled={busy||loading||view==="exports"} onClick={()=>switchView("exports")}>Exports</button></div>}
+    <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();setPage(0);setQuery(search);setRevision(n=>n+1);}}>
+      <label>Campaign or source/export path search<input value={search} maxLength={100} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
+      <label>State<select value={state} disabled={busy} onChange={e=>{setLoading(true);setState(e.target.value);setPage(0);}}>
+        {libraryStates[view].map(s=><option key={s} value={s}>{s==="recorded"?"Permission recorded":s}</option>)}</select></label>
+      <button type="submit" disabled={busy}>Search</button>
+    </form>
+    {notice&&<p role="status">{notice}</p>}
+    {review&&<div className="campaign">
+      <h3>{review.decision==="approved"?"Approve candidate for local rendering?":"Reject candidate?"}</h3>
+      <p>{review.item.filename} · {time(review.item.start_ms)} – {time(review.item.end_ms)}</p>
+      {review.decision==="approved"&&<><p>Transcript excerpt (not a video preview){review.truncated?" — truncated":""}</p>
+        <p className="transcript-excerpt">{review.excerpt||"No transcript text."}</p></>}
+      <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
+        {review.decision==="approved"?" I separately reviewed the actual source segment and approve local rendering only.":" I confirm rejection of this candidate."}</label>
+      <div className="toolbar"><button disabled={!confirmed||busy||loading} onClick={()=>void apply()}>Confirm review</button>
+        <button disabled={busy} onClick={()=>setReview(null)}>Back</button></div>
+    </div>}
+    {loading?<p>Loading library…</p>:!result?<p>Library unavailable.</p>:<>
+      <p>{result.total} records · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
+      <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>{setLoading(true);setPage(result.page-1);}}>Previous</button>
+        <button disabled={busy||result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>{setLoading(true);setPage(result.page+1);}}>Next</button></div>
+      <div className="table-wrap"><table><thead><tr><th>Campaign / File</th><th>State</th><th>Details</th><th>Actions</th></tr></thead>
+        <tbody>{result.items.map(item=><tr key={item.id}><td>{item.campaign_name}<p>{item.filename}</p><details><summary>Record ID</summary><code>{item.id}</code></details></td>
+          <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
+            {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"approved")}>Review / approve</button>}
+              {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"rejected")}>Reject</button>}</>:
+              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:"—"}
+          </td></tr>)}</tbody></table></div>
+      {result.items.length===0&&<p>No matching records.</p>}
+    </>}
+    <p>{view==="sources"?"Stored permission records are not current file-byte verification. Permission recording and revocation remain CLI-only.":"No built-in video playback yet. Export verification is point-in-time, not a publishing grant."}</p>
+  </section>;
+}

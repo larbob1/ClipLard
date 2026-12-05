@@ -87,13 +87,15 @@ def _check_candidate(conn,campaign_id,row,*,clock):
     return stored
 
 
-def review_candidate(conn,campaign_id,candidate_id,decision,*,clock=time.time):
+def review_candidate(conn,campaign_id,candidate_id,decision,*,clock=time.time,expected_row=None):
     if decision not in ("approved","rejected"):
         raise ValueError("Invalid review decision")
     if conn.in_transaction:
         raise ValueError("Review requires idle connection")
     conn.execute("BEGIN IMMEDIATE")
     row=_row(conn,campaign_id,candidate_id)
+    if expected_row is not None and row!=expected_row:
+        raise ValueError("Candidate review changed")
     # Rejection remains possible when permission expires or a campaign pauses.
     if decision=="approved":
         _check_candidate(conn,campaign_id,row,clock=clock)

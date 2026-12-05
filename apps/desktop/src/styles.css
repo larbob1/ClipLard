@@ -54,3 +54,7 @@ dt { color: #a8aebd; } dd { margin: 0; }
 .task-filters input,.task-filters select { background:#101218; color:inherit; border:1px solid #363b49; border-radius:6px; padding:8px; font:inherit; }
 .table-wrap details { font-size:12px; overflow-wrap:anywhere; }
 .table-wrap button { color:inherit; background:#302a47; border:1px solid #49405f; border-radius:5px; padding:5px 9px; }
+
+.transcript-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; background:#101218; padding:12px; border-radius:6px; }
+.table-wrap td p { margin:4px 0; overflow-wrap:anywhere; }
+.table-wrap td button { margin:3px; }

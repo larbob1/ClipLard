@@ -124,9 +124,49 @@ async fn backend_task_control(task_id: String, action: String, attempts: u32) ->
     }).await.map_err(|_| "Task control failed.".to_string())?
 }
 
+fn hex_id(value: &str, length: usize) -> bool {
+    value.len()==length && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+#[tauri::command]
+async fn backend_library(view:String,page:u32,state:String,search:String)->Result<serde_json::Value,String>{
+    if !matches!(view.as_str(),"sources"|"candidates"|"exports") || page>40000 ||
+        !matches!(state.as_str(),"all"|"recorded"|"unverified"|"expired"|"revoked"|"pending"|"approved"|"rejected"|"prepared"|"exported"|"failed") ||
+        search.chars().count()>100 || search.chars().any(|c|c.is_control()) {
+        return Err("Invalid library filters.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        let search=format!("--search={search}");
+        run_backend(&["desktop-library",&view,"--page",&page,"--state",&state,&search])
+    }).await.map_err(|_|"Library listing failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_library_preview(campaign_id:String,candidate_id:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&candidate_id,32){return Err("Invalid candidate.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["desktop-library-preview",&campaign_id,&candidate_id]))
+        .await.map_err(|_|"Candidate preview failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_library_review(campaign_id:String,candidate_id:String,decision:String,revision:String,confirmed:bool)->Result<serde_json::Value,String>{
+    if !confirmed || !hex_id(&campaign_id,32)||!hex_id(&candidate_id,32)||!hex_id(&revision,64)||
+        !matches!(decision.as_str(),"approved"|"rejected"){return Err("Invalid review request.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["desktop-library-review",&campaign_id,&candidate_id,&decision,&revision,"--confirm-reviewed"]))
+        .await.map_err(|_|"Review request failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_library_verify(campaign_id:String,clip_id:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&clip_id,32){return Err("Invalid export.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["desktop-library-verify",&campaign_id,&clip_id]))
+        .await.map_err(|_|"Export verification failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

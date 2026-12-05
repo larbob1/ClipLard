@@ -44,3 +44,4 @@
 - Added bounded campaign pagination, explicit desktop pause/resume controls, stale-mode protection and four Python tests.
 - Added desktop campaign creation/edit/duplication, optimistic revision checks, bounded typed requests and six Python tests.
 - Added desktop media task history, pagination/filtering, confirmed queued cancellation and transcription retry, stale-attempt/duplicate guards and six Python tests.
+- Added desktop source/permission/clip library views, paginated search, checked transcript preview, stale-review protection and export verification with six Python tests.

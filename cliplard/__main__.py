@@ -44,6 +44,7 @@ from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
 from .desktop_campaigns import campaign_detail,save_campaign
 from .desktop_tasks import list_desktop_tasks,control_desktop_task
+from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -323,6 +324,23 @@ def main(argv=None) -> int:
     ctl.add_argument("id")
     ctl.add_argument("action",choices=("cancel","retry"))
     ctl.add_argument("attempts",type=int)
+    library=commands.add_parser("desktop-library")
+    library.add_argument("view",choices=("sources","candidates","exports"))
+    library.add_argument("--page",type=int,default=0)
+    library.add_argument("--state",default="all")
+    library.add_argument("--search",default="")
+    preview=commands.add_parser("desktop-library-preview")
+    preview.add_argument("campaign_id")
+    preview.add_argument("candidate_id")
+    review=commands.add_parser("desktop-library-review")
+    review.add_argument("campaign_id")
+    review.add_argument("candidate_id")
+    review.add_argument("decision",choices=("approved","rejected"))
+    review.add_argument("revision")
+    review.add_argument("--confirm-reviewed",action="store_true",required=True)
+    verify=commands.add_parser("desktop-library-verify")
+    verify.add_argument("campaign_id")
+    verify.add_argument("clip_id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -558,6 +576,15 @@ def main(argv=None) -> int:
                                            confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
+            elif args.command == "desktop-library":
+                result=library_page(conn,view=args.view,page=args.page,state=args.state,search=args.search)
+            elif args.command == "desktop-library-preview":
+                result=candidate_preview(conn,args.campaign_id,args.candidate_id)
+            elif args.command == "desktop-library-review":
+                result=desktop_review(conn,args.campaign_id,args.candidate_id,args.decision,args.revision,
+                                      confirmed=args.confirm_reviewed)
+            elif args.command == "desktop-library-verify":
+                result=desktop_verify(conn,args.campaign_id,args.clip_id)
             elif args.command == "desktop-tasks":
                 result=list_desktop_tasks(conn,page=args.page,kind=args.kind,state=args.state,search=args.search)
             elif args.command == "desktop-task-control":
@@ -606,7 +633,7 @@ def main(argv=None) -> int:
             emit_event("workflow.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")
-        elif args.command.startswith("clips-"):
+        elif args.command.startswith(("clips-","desktop-library")):
             emit_event("library.completed")
         elif args.command == "captions-export":
             emit_event("captions.completed")
