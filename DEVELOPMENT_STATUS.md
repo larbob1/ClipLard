@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d88c3bd9e0920aa59f0d06cf8988d4b05f45ae97
+Prior baseline: 7f7346633e7eb3ccd0c0698859c60356072d008d
 
 ## Implemented
-- Cycle 159: cycle 158 Linux Python 3.13 job 145866428648 ran 808 tests, 799 passed, nine skipped; both new selection regressions passed. Both Linux jobs passed, Windows pending; cycle 157 matrix all four passed. Added bounded guarded JSON routing predicate before the 200-candidate window to exclude known opposite-device transcription and fixed-profile render hints; selected records still require digest/scope validation and atomic claim checks. Invalid/malformed hints remain in the validation window, unknown transcription device rejected. Device routing is not a queue integrity audit: opposite-device records may be skipped without digest verification; SQL may still scan queue rows, and 200 same-device policy-blocked records can still obscure later work. Updated previous cap test and added two tests for 205 opposite-device render records in both directions, retained 200 compatible-candidate gate bound, and corrupt selected requests. New CI pending; no schema, dependency, permission or native changes.
+- Cycle 160: cycle 159 Linux Python 3.13 job 145866976301 ran 810 tests, 801 passed, nine skipped; both new device-routing regressions passed. Both Linux jobs passed, Windows pending at inspection; cycle 158 matrix all four passed. Added structured bounded selection result with examination count and limit-reached flag, preserving next_task compatibility. Automatic worker tick now distinguishes candidate_window_limit_reached from empty selection and catches selection/request errors without exposing private payload or executing a worker. Malformed/deep JSON gets a controlled ValueError; unknown render profile is rejected even without device filter. Added two regression methods and extended the 200-candidate fixture. Same-device policy-blocked window remains bounded and can still obscure later work; no automatic recovery, pagination cursor or widening introduced. New CI pending; no schema, dependency, permission or native changes.
 
 ## Next
-1. Verify cycle 158/159 CI and correct regressions.
-2. Review remaining same-device policy-blocked selection cap and malformed task diagnostics without automatic recovery or weakened claim checks.
-3. N001/native validation remain outstanding; preserve external and release gates.
+1. Verify cycle 159/160 CI and correct regressions.
+2. Review a bounded read-only diagnostic for policy-blocked queue records; preserve priority and claim safety.
+3. N001/native validation remain outstanding; preserve existing approval gates.
 
 NOT RELEASE READY.

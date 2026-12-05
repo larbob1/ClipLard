@@ -495,3 +495,25 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(report["candidates"]["pending"],0)
             self.assertEqual(report["highlight_runs"],0)
             self.assertTrue(report["paused"])
+
+    def test_unified_worker_selection_failure_and_limit_are_controlled(self):
+        from types import SimpleNamespace
+        from cliplard.automation import tick as advance
+        provider=SimpleNamespace(simulated=False,config=SimpleNamespace(device="cpu"))
+        with database(self.data) as conn:
+            self.enable(conn)
+            for outcome,expected in (
+                    (ValueError("private malformed request"),{"state":"failed","reason":"worker_selection_failed"}),
+                    ({"task_id":None,"examined":200,"limit_reached":True},
+                     {"state":"no_task","reason":"candidate_window_limit_reached"}),
+                    ({"task_id":None,"examined":0,"limit_reached":False},{"state":"no_task"})):
+                options={"side_effect":outcome} if isinstance(outcome,Exception) else {"return_value":outcome}
+                with patch("cliplard.automation.select_task",**options), \
+                     patch("cliplard.automation.execute_task") as execute:
+                    result=advance(conn,self.campaign,lambda dest:self.good,work="transcribe",
+                                   ffmpeg=self.source,provider=provider,clock=lambda:14)
+                    execute.assert_not_called()
+                self.assertEqual(result["worker"],expected)
+                self.assertNotIn("private malformed request",json.dumps(result))
+                self.assertEqual(list_slots(conn),[])
+                self.assertFalse(conn.in_transaction)

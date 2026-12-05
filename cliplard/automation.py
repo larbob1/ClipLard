@@ -5,7 +5,7 @@ import time
 from . import transcription_workflow,workflow,render_workflow,crop_generation
 from .campaigns import get_campaign
 from .media_slots import ResourceDeferred
-from .media_tasks import next_task,request,execute_task
+from .media_tasks import select_task,request,execute_task
 
 STAGES=(("transcription",transcription_workflow),("highlights",workflow),("crop",crop_generation),("render",render_workflow))
 TASK_STATES=("queued","running","completed","failed","review_required","cancelled")
@@ -115,18 +115,26 @@ def tick(conn,campaign_id,sample_for,*,work=None,device="cpu",ffmpeg=None,ffprob
                 conn.rollback()
                 worker={"state":"failed","reason":"worker_validation_failed"}
         else:
-            task_id=next_task(conn,kind=work,device=device,campaign_id=campaign_id,automatic_only=True)
-            if task_id is None:
-                worker={"state":"no_task"}
+            try:
+                selection=select_task(conn,kind=work,device=device,campaign_id=campaign_id,automatic_only=True)
+                task_id=selection["task_id"]
+                task=request(conn,task_id) if task_id is not None else None
+            except (OSError,ValueError):
+                conn.rollback()
+                worker={"state":"failed","reason":"worker_selection_failed"}
             else:
-                task=request(conn,task_id)
-                try:
-                    result=execute_task(conn,task_id,sample_for(task.get("destination")),ffmpeg,
-                        ffprobe=ffprobe,provider=provider,clock=clock)
-                    worker={"state":result["state"],"task_id":task_id,"result_id":result["result_id"]}
-                except ResourceDeferred as exc:
-                    worker={"state":"deferred","reasons":list(exc.reasons),"task_id":task_id}
-                except (OSError,ValueError):
-                    conn.rollback()
-                    worker={"state":"failed","reason":"worker_validation_failed","task_id":task_id}
+                if task_id is None:
+                    worker={"state":"no_task"}
+                    if selection["limit_reached"]:
+                        worker["reason"]="candidate_window_limit_reached"
+                else:
+                    try:
+                        result=execute_task(conn,task_id,sample_for(task.get("destination")),ffmpeg,
+                            ffprobe=ffprobe,provider=provider,clock=clock)
+                        worker={"state":result["state"],"task_id":task_id,"result_id":result["result_id"]}
+                    except ResourceDeferred as exc:
+                        worker={"state":"deferred","reasons":list(exc.reasons),"task_id":task_id}
+                    except (OSError,ValueError):
+                        conn.rollback()
+                        worker={"state":"failed","reason":"worker_validation_failed","task_id":task_id}
     return {"stages":stages,"worker":worker,"progress":progress(conn,campaign_id,clock=clock)}

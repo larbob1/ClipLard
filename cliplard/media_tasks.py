@@ -47,7 +47,10 @@ def _decode_request(row):
     raw=row["request_json"]
     if not isinstance(raw,str) or len(raw)>32768 or _digest(raw)!=row["request_sha256"]:
         raise ValueError("Task request integrity failed")
-    data=json.loads(raw)
+    try:
+        data=json.loads(raw)
+    except (ValueError,RecursionError) as exc:
+        raise ValueError("Invalid task request JSON") from exc
     if (not isinstance(data,dict) or data.get("campaign_id")!=row["campaign_id"]
             or data.get("kind")!=row["kind"]):
         raise ValueError("Task scope changed")
@@ -192,8 +195,9 @@ def _automatic_dynamic_policy_matches(conn,task_id,data):
     return True
 
 
-def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
-    """Select one queued task in priority order; claim rechecks atomically."""
+def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
+    """Bounded selection result; a limit hit is not proof of more work."""
+
     if kind not in ("transcribe","render") or device not in (None,"cpu","cuda") or type(automatic_only) is not bool:
         raise ValueError("Invalid scheduler selection")
     if campaign_id is not None:
@@ -230,7 +234,9 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
             ON tp.campaign_id=t.campaign_id WHERE tr.task_id=t.id
             AND (COALESCE(tp.enabled,0)=0 OR c.automation_mode='manual'))
         """+routing+" ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200",params)
+    examined=0
     for identifier,cid,task_kind,raw,digest in rows:
+        examined+=1
         data=_decode_request({"campaign_id":cid,"kind":task_kind,
                               "request_json":raw,"request_sha256":digest})
         if kind=="transcribe":
@@ -238,14 +244,24 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
                 raise ValueError("Invalid task device")
             if device is not None and data["device"]!=device:
                 continue
-        if kind=="render" and not _automatic_dynamic_policy_matches(conn,identifier,data):
-            continue
-        if kind=="render" and device is not None:
-            gpu=get_profile(data["profile"]).encoder=="h264_nvenc"
-            if gpu!=(device=="cuda"):
+        if kind=="render":
+            profile=get_profile(data.get("profile"))
+            try:
+                matches=_automatic_dynamic_policy_matches(conn,identifier,data)
+            except (KeyError,TypeError) as exc:
+                raise ValueError("Invalid render task request") from exc
+            if not matches:
                 continue
-        return identifier
-    return None
+            if device is not None and (profile.encoder=="h264_nvenc")!=(device=="cuda"):
+                continue
+        return {"task_id":identifier,"examined":examined,"limit_reached":False}
+    return {"task_id":None,"examined":examined,"limit_reached":examined==200}
+
+
+def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
+    """Compatibility selection API; claim still rechecks atomically."""
+    return select_task(conn,kind=kind,device=device,campaign_id=campaign_id,
+                       automatic_only=automatic_only)["task_id"]
 
 
 def claim_task(conn,task_id,sample,*,clock=time.time,memory_estimate=None,max_gpu_temperature_c=None):

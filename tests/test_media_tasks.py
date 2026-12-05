@@ -341,8 +341,10 @@ class MediaTaskTests(unittest.TestCase):
                         (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
                         VALUES (?,?,'render',?,?,'queued',90,10)""",
                         (f"match-{i:03d}",self.campaign,raw,_digest(raw)))
+                from cliplard.media_tasks import select_task
                 with patch("cliplard.media_tasks._automatic_dynamic_policy_matches",return_value=False) as gate:
-                    self.assertIsNone(next_task(conn,kind="render",device=device))
+                    self.assertEqual(select_task(conn,kind="render",device=device),
+                                     {"task_id":None,"examined":200,"limit_reached":True})
                     self.assertEqual(gate.call_count,200)
                 self.assertEqual(list_slots(conn),[])
                 conn.execute("DELETE FROM media_tasks")
@@ -363,5 +365,24 @@ class MediaTaskTests(unittest.TestCase):
                 conn.commit()
                 with self.assertRaisesRegex(ValueError,message):
                     next_task(conn,kind="transcribe",device="cpu")
+                self.assertEqual(list_slots(conn),[])
+                self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
+
+    def test_selection_distinguishes_empty_and_rejects_malformed_json(self):
+        from cliplard.media_tasks import select_task,_digest,request
+        with database(self.data) as conn:
+            self.assertEqual(select_task(conn,kind="transcribe"),
+                             {"task_id":None,"examined":0,"limit_reached":False})
+            task=self.enqueue(conn)
+            self.assertEqual(select_task(conn,kind="transcribe"),
+                             {"task_id":task["id"],"examined":1,"limit_reached":False})
+            for raw in ("{","["*2000+"0"+"]"*2000):
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,_digest(raw),task["id"]))
+                conn.commit()
+                with self.assertRaisesRegex(ValueError,"Invalid task request JSON"):
+                    request(conn,task["id"])
+                with self.assertRaisesRegex(ValueError,"Invalid task request JSON"):
+                    select_task(conn,kind="transcribe")
                 self.assertEqual(list_slots(conn),[])
                 self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
