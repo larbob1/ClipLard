@@ -8,6 +8,7 @@ class RenderProfile:
     filtergraph: str
     dimensions: tuple[int,int] | None
     caption_style: str | None = None
+    encoder: str = "libx264"
 
 
 SOURCE = "source-h264-aac-v1"
@@ -31,10 +32,25 @@ _BASE = {
 VERTICAL_CROP_CAPTIONS = "vertical-crop-outline-h264-aac-v1"
 VERTICAL_PAD_CAPTIONS = "vertical-pad-box-h264-aac-v1"
 
-PROFILES = MappingProxyType({
+_CPU = {
     **_BASE,
     VERTICAL_CROP_CAPTIONS: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),"outline"),
     VERTICAL_PAD_CAPTIONS: RenderProfile(_BASE[VERTICAL_PAD].filtergraph,(1080,1920),"box"),
+}
+
+# Preserve the exact layout and caption style when changing encoding device.
+NVENC_FALLBACK = MappingProxyType({
+    "source-nvenc-aac-v1": SOURCE,
+    "vertical-crop-nvenc-aac-v1": VERTICAL_CROP,
+    "vertical-pad-nvenc-aac-v1": VERTICAL_PAD,
+    "vertical-crop-outline-nvenc-aac-v1": VERTICAL_CROP_CAPTIONS,
+    "vertical-pad-box-nvenc-aac-v1": VERTICAL_PAD_CAPTIONS,
+})
+PROFILES = MappingProxyType({
+    **_CPU,
+    **{name:RenderProfile(_CPU[cpu].filtergraph,_CPU[cpu].dimensions,
+                          _CPU[cpu].caption_style,"h264_nvenc")
+       for name,cpu in NVENC_FALLBACK.items()},
 })
 
 

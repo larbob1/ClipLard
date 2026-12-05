@@ -14,6 +14,7 @@ from .clip_library import record_prepared, mark_export, require_export_owner
 from .render_profiles import SOURCE, get_profile
 from .captions import build_cues
 from .caption_styles import encode_ass
+from .hardware import encoder_args, select_profile
 
 MAX_OUTPUT_BYTES = 256 * 1024**2
 DURATION_TOLERANCE = 0.25
@@ -32,13 +33,12 @@ def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
     args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*_input(snapshot),
           "-ss",f"{start_ms/1000:.3f}","-t",f"{(end_ms-start_ms)/1000:.3f}",
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
-          "-vf",layout.filtergraph,"-c:v","libx264","-preset","fast","-crf","23","-maxrate","8M",
-          "-bufsize","16M","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-ar","48000",
+          "-vf",layout.filtergraph,*encoder_args(layout.encoder),"-c:a","aac","-b:a","128k","-ar","48000",
           "-ac","2","-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192)
 
 
-def _burn_captions(ffmpeg,base,output,payload):
+def _burn_captions(ffmpeg,base,output,payload,*,encoder="libx264"):
     # Constant filename and private working directory avoid filtergraph path
     # escaping and prevent transcript text from becoming FFmpeg arguments.
     if base.parent!=output.parent:
@@ -46,8 +46,7 @@ def _burn_captions(ffmpeg,base,output,payload):
     (base.parent/"captions.ass").write_bytes(payload)
     args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*_input(base),
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
-          "-vf","ass=filename=captions.ass","-c:v","libx264","-preset","fast","-crf","23",
-          "-maxrate","8M","-bufsize","16M","-pix_fmt","yuv420p","-c:a","copy",
+          "-vf","ass=filename=captions.ass",*encoder_args(encoder),"-c:a","copy",
           "-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192,cwd=base.parent)
 
@@ -76,7 +75,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
     return info
 
 
-def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,clock=time.time):
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,clock=time.time):
     """Render one reviewed candidate from verified bytes and export atomically.
 
     Uses a private staging directory on the destination filesystem and an
@@ -101,6 +100,9 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
         raise ValueError("Permission changed")
     _tool(ffmpeg)
     _tool(ffprobe)
+    requested_profile=profile
+    profile,fallback_used=select_profile(ffmpeg,profile,allow_cpu_fallback=allow_cpu_fallback)
+    layout=get_profile(profile)
     with verified_input(conn,campaign_id,path,clock=clock) as snapshot:
         if _hash(snapshot)!=row["source_sha256"]:
             raise ValueError("Snapshot does not match reviewed source")
@@ -122,7 +124,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 cues=build_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration,mode="words")
                 payload=encode_ass(cues,duration_ms=duration,style=layout.caption_style)
                 caption_digest=hashlib.sha256(payload).hexdigest()
-                _burn_captions(ffmpeg,base,output,payload)
+                _burn_captions(ffmpeg,base,output,payload,encoder=layout.encoder)
             info=validate_output(ffprobe,output,expected,profile=profile)
             # Decode the selected streams to detect decoder errors beyond metadata.
             _run([_tool(ffmpeg),"-v","error","-nostdin","-xerror",*_input(output),
@@ -169,4 +171,6 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                             mark_export(conn,clip_id,"failed",token=token)
                 raise
             return {"clip_id":clip_id,"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
-                    "media":info.to_dict(),"profile":profile,"caption_sha256":caption_digest,"publishing_enabled":False}
+                    "media":info.to_dict(),"profile":profile,"requested_profile":requested_profile,
+                    "encoder":layout.encoder,"cpu_fallback_used":fallback_used,
+                    "caption_sha256":caption_digest,"publishing_enabled":False}

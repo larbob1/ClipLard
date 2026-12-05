@@ -23,6 +23,7 @@ from .transcript_pipeline import transcribe_local
 from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
+from .hardware import hardware_status
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
 from .captions import export_srt
@@ -148,6 +149,10 @@ def main(argv=None) -> int:
     render.add_argument("--ffmpeg",type=Path,required=True)
     render.add_argument("--ffprobe",type=Path,required=True)
     render.add_argument("--profile",choices=tuple(PROFILES),default=SOURCE)
+    render.add_argument("--allow-cpu-fallback",action="store_true")
+    hardware = commands.add_parser("hardware-check",help="Inspect trusted local FFmpeg encoders")
+    hardware.add_argument("--ffmpeg",type=Path,required=True)
+    hardware.add_argument("--test-gpu",action="store_true")
     library = commands.add_parser("clips-list",help="List local rendering history")
     library.add_argument("campaign_id")
     library.add_argument("--limit",type=int,default=100)
@@ -282,7 +287,10 @@ def main(argv=None) -> int:
                     "approved" if args.command=="candidates-approve" else "rejected")
             elif args.command == "clip-render":
                 result = render_candidate(conn,args.campaign_id,args.candidate_id,
-                    args.destination,args.ffmpeg,args.ffprobe,profile=args.profile)
+                    args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
+                    allow_cpu_fallback=args.allow_cpu_fallback)
+            elif args.command == "hardware-check":
+                result = hardware_status(args.ffmpeg,test_gpu=args.test_gpu)
             elif args.command == "clips-list":
                 result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
             elif args.command == "clips-verify":
@@ -318,6 +326,8 @@ def main(argv=None) -> int:
             emit_event("candidates.completed")
         elif args.command == "clip-render":
             emit_event("render.completed")
+        elif args.command == "hardware-check":
+            emit_event("hardware.completed")
         elif args.command.startswith("clips-"):
             emit_event("library.completed")
         elif args.command == "captions-export":

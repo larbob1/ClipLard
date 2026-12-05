@@ -292,7 +292,7 @@ class RendererTests(unittest.TestCase):
     def test_caption_profile_burns_and_persists(self):
         from cliplard.clip_library import list_clips
         self.prepare()
-        def burn(tool,base,output,payload):
+        def burn(tool,base,output,payload,*,encoder="libx264"):
             self.assertEqual(base.read_bytes(),b"synthetic output")
             self.assertIn(b"0:00:00.00,0:00:02.00",payload)
             self.assertIn(b"Synthetic example.",payload)
@@ -418,3 +418,36 @@ class RendererTests(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],11)
             self.assertEqual(conn.execute("SELECT state,caption_sha256 FROM rendered_clips WHERE id=?",
                                           (result["clip_id"],)).fetchone(),("exported",None))
+
+    def test_nvenc_actual_profile_persisted(self):
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        with self.mocks(),patch("cliplard.hardware.inspect_encoders",return_value={"libx264_listed":True,"h264_nvenc_listed":True}),patch("cliplard.hardware.probe_nvenc",return_value="preflight_passed"):
+            result=self.render("source-nvenc-aac-v1")
+        self.assertEqual(result["encoder"],"h264_nvenc")
+        self.assertFalse(result["cpu_fallback_used"])
+        with database(self.data) as conn:
+            self.assertEqual(list_clips(conn,self.campaign)[0]["profile"],"source-nvenc-aac-v1")
+
+    def test_nvenc_preflight_fallback_records_actual_cpu_profile(self):
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        with self.mocks(),patch("cliplard.hardware.inspect_encoders",return_value={"libx264_listed":True,"h264_nvenc_listed":False}):
+            with database(self.data) as conn:
+                result=render_candidate(conn,self.campaign,self.candidate,self.output,self.tool,self.tool,
+                    profile="source-nvenc-aac-v1",allow_cpu_fallback=True,clock=lambda:14)
+        self.assertEqual(result["requested_profile"],"source-nvenc-aac-v1")
+        self.assertTrue(result["cpu_fallback_used"])
+        self.assertEqual(result["profile"],SOURCE)
+        with database(self.data) as conn:
+            self.assertEqual(list_clips(conn,self.campaign)[0]["profile"],SOURCE)
+
+    def test_nvenc_runtime_failure_not_silently_retried(self):
+        self.prepare()
+        with self.mocks(),patch("cliplard.hardware.inspect_encoders",return_value={"libx264_listed":True,"h264_nvenc_listed":True}),patch("cliplard.hardware.probe_nvenc",return_value="preflight_passed"),patch("cliplard.renderer._render",side_effect=ValueError("runtime failure")) as render:
+            with database(self.data) as conn:
+                with self.assertRaises(ValueError):
+                    render_candidate(conn,self.campaign,self.candidate,self.output,self.tool,self.tool,
+                        profile="source-nvenc-aac-v1",allow_cpu_fallback=True,clock=lambda:14)
+            self.assertEqual(render.call_count,1)
+        self.assertFalse(self.output.exists())
