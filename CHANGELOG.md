@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added bounded informational inspection runtime and electricity cost preview with caller-supplied assumptions and seven regression tests.
 - Use the current schema constant in historical upgrade assertions to avoid stale version expectations.
 - Fixed historical migration test setup for schema 38 without relaxing production migration validation.
 - Added schema 38 isolated synthetic learning revision history, explicit preview/apply/reset/status CLI and eight regression tests; no production consumer.

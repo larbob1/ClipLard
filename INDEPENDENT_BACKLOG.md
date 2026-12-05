@@ -552,6 +552,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W049 — Cost reporting
 
+Cycle 99: W049 read-only versioned inspection runtime/cost report and CLI, bounded interval coverage, campaign scoping, overlapping interval union, explicit unknown/open/subsecond coverage, optional user-supplied low/high watts and rate in currency microunits, integer energy/cost scenarios and seven tests. No new DB migration; existing inspection journal used. Full media worker monotonic runtime instrumentation, persistent rate preferences, native energy validation and desktop remain outstanding. No bills, revenues, or measured energy claimed.
+
 - [ ] W049.1 — Local runtime and energy estimate schema
 - [ ] W049.2 — Configurable rate assumptions
 - [ ] W049.3 — Per-campaign informational cost summaries

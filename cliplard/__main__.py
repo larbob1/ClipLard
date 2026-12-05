@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences,cost_reporting
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,14 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    costs=commands.add_parser("cost-preview",help="Informational inspection energy/cost estimate")
+    costs.add_argument("campaign_id")
+    costs.add_argument("--start-utc",type=int,required=True)
+    costs.add_argument("--end-utc",type=int,required=True)
+    costs.add_argument("--low-watts",type=int)
+    costs.add_argument("--high-watts",type=int)
+    costs.add_argument("--rate-microunits",type=int)
+    costs.add_argument("--currency")
     lp=commands.add_parser("synthetic-learning-preview")
     la=commands.add_parser("synthetic-learning-apply")
     lr=commands.add_parser("synthetic-learning-reset")
@@ -727,6 +735,15 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command=="cost-preview":
+                inputs=(args.low_watts,args.high_watts,args.rate_microunits,args.currency)
+                assumptions=None
+                if any(v is not None for v in inputs):
+                    if any(v is None for v in inputs):
+                        raise ValueError("All cost assumptions must be supplied together")
+                    assumptions=cost_reporting.Assumptions(*inputs)
+                result=cost_reporting.report(conn,args.campaign_id,args.start_utc,args.end_utc,
+                                             assumptions=assumptions)
             elif args.command in ("synthetic-learning-preview","synthetic-learning-apply"):
                 raw=sys.stdin.buffer.read(learning_preferences.MAX_INPUT+1)
                 if len(raw)>learning_preferences.MAX_INPUT:

@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a6a3e3d89e949e17e9ec813636ede41ee2132c5b
+Prior baseline: 92a8e66806507fce7724afc38e9bd2c63c7e1073
 
 ## Implemented
-- Cycle 98: corrected 20 hard-coded schema 37 migration assertions across 18 test files to use SCHEMA_VERSION; migration behavior and substantive assertions unchanged. Recovery CI 47568149055 Linux Python 3.13 ran 635 tests: 608 passed, 20 failures, seven skipped, no migration exceptions. All 20 failures were stale schema assertions. Corrected CI pending; W049 still queued.
-- W048 initial proposal evaluation passed all four CI jobs (47567750391).
-- Schema 38 synthetic manual learning preferences and CLI implemented; validation pending corrected CI.
+- Cycle 99: W049 read-only versioned inspection runtime/cost report and CLI, bounded interval coverage, campaign scoping, overlapping interval union, explicit unknown/open/subsecond coverage, optional user-supplied low/high watts and rate in currency microunits, integer energy/cost scenarios and seven tests. No new DB migration; existing inspection journal used. Full media worker monotonic runtime instrumentation, persistent rate preferences, native energy validation and desktop remain outstanding. No bills, revenues, or measured energy claimed.
+- Schema 38 correction CI 47568303079: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.13): in_progress; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success.
 
 ## Validation
-- No production changes in cycle 98. Corrected CI pending. Local execution unavailable.
+- W049 regression CI pending. No native power/runtime measurements. No production ranking or publishing changes.
 
 ## Next
-1. Verify corrected CI; fix any remaining regressions.
-2. W049 cost reporting.
+1. Verify CI and correct regressions.
+2. Extend W049 timing coverage and persistent assumptions or defer native measurements; W050 backup UI independent.
