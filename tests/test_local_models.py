@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 from importlib import metadata
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.storage import database
 from cliplard.campaigns import create_campaign
 from cliplard.local_models import (register_model,verify_model,inventory,set_preference,
@@ -119,7 +120,7 @@ class LocalModelTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=19")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(inventory(conn)["total"],0)
             self.assertIsNone(preference(conn,self.cid)["preference"])
 

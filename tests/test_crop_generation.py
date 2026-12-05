@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.clip_candidates import generate_candidates,review_candidate,_row
 from cliplard.crop_generation import enqueue,work,list_tasks,change_task
@@ -160,7 +161,7 @@ class CropGenerationTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=21")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             task=self.queue(conn)
             self.assertEqual(change_task(conn,self.cid,task["id"],"cancel")["state"],"cancelled")
             self.assertNotEqual(self.queue(conn)["id"],task["id"])

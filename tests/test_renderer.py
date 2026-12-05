@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.clip_candidates import generate_candidates,review_candidate
 from cliplard.eligibility import record_local_permission,revoke_local_permission
@@ -261,7 +262,7 @@ class RendererTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=9")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
 
@@ -483,7 +484,7 @@ class RendererTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=10")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(conn.execute("SELECT state,caption_sha256 FROM rendered_clips WHERE id=?",
                                           (result["clip_id"],)).fetchone(),("exported",None))
 

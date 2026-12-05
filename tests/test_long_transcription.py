@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.storage import database,register_candidate
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.eligibility import record_local_permission,revoke_local_permission
@@ -152,7 +153,7 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=18")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_transcription_runs").fetchone()[0],0)
 

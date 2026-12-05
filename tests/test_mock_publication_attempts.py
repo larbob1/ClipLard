@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.clip_candidates import generate_candidates,review_candidate,_row
 from cliplard.clip_library import record_prepared,mark_export
@@ -190,5 +191,5 @@ class AttemptTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=33")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(status(conn,self.cid,did)["state"],"not_started")

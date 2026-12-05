@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 import zlib
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.branding import save,load,compile_preview,read_logo,_png_info
 from cliplard.campaigns import create_campaign
 from cliplard.captions import Cue
@@ -117,7 +118,7 @@ class BrandingTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=26")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             ref=self.save(conn)
             conn.execute("UPDATE branding_templates SET payload_json='{}'")
             conn.commit()

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.storage import database,register_candidate
 from cliplard.eligibility import record_local_permission,revoke_local_permission
@@ -122,7 +123,7 @@ class InspectionTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=17")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(inspection_history(conn,self.cid,self.sid)["total"],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],1)
 

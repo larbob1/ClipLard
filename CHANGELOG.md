@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Use the current schema constant in historical upgrade assertions to avoid stale version expectations.
 - Fixed historical migration test setup for schema 38 without relaxing production migration validation.
 - Added schema 38 isolated synthetic learning revision history, explicit preview/apply/reset/status CLI and eight regression tests; no production consumer.
 - Added offline bounded synthetic learning proposals, independent source-group holdout checks, fixed five-point adjustment, transparent integer loss evidence and eight regression tests; no application of weights.

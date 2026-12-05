@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: dc3d7d77694596ac4ea468a613133a19519b2642
+Prior baseline: a6a3e3d89e949e17e9ec813636ede41ee2132c5b
 
 ## Implemented
-- Cycle 97: repaired 25 historical schema downgrade test fixtures across 23 test files to remove the schema 38 synthetic learning table before migration. Strict production migration unchanged. Schema 38 CI 47567951388 failed on Linux (Python 3.13: 635 discovered, 603 passed, 25 errors, seven skipped); recovery CI pending. W049 not started.
+- Cycle 98: corrected 20 hard-coded schema 37 migration assertions across 18 test files to use SCHEMA_VERSION; migration behavior and substantive assertions unchanged. Recovery CI 47568149055 Linux Python 3.13 ran 635 tests: 608 passed, 20 failures, seven skipped, no migration exceptions. All 20 failures were stale schema assertions. Corrected CI pending; W049 still queued.
 - W048 initial proposal evaluation passed all four CI jobs (47567750391).
 - Schema 38 synthetic manual learning preferences and CLI implemented; validation pending corrected CI.
 
 ## Validation
-- No production migration changes in cycle 97. Local execution not available. Corrected CI pending.
+- No production changes in cycle 98. Corrected CI pending. Local execution unavailable.
 
 ## Next
-1. Verify corrected CI; fix any regressions.
+1. Verify corrected CI; fix any remaining regressions.
 2. W049 cost reporting.

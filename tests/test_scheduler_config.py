@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.campaigns import create_campaign,update_campaign,set_paused
 from cliplard.scheduler import status,control,tick
 from cliplard.scheduler_config import configure,preview
@@ -157,6 +158,6 @@ class ScheduleTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=28")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(status(conn)["state"],"ready")
             self.assertFalse(preview(conn,self.cid,at_utc=utc(2026,1,5))["configured"])

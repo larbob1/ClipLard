@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.__main__ import main
 from cliplard.mock_accounts import change,snapshot,detail,capabilities,CAPACITY
 from cliplard.storage import database
@@ -111,5 +112,5 @@ class MockAccountsTests(unittest.TestCase):
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=30")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(snapshot(conn)["accounts"],[])
