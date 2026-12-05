@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -458,6 +458,16 @@ def migrate(conn: sqlite3.Connection) -> None:
                 last_dispatch INTEGER CHECK(last_dispatch>=0)
             )""")
             conn.execute("PRAGMA user_version = 29")
+        if version < 30:
+            conn.execute("""CREATE TABLE activity_events (
+                slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 1000),
+                sequence INTEGER NOT NULL UNIQUE CHECK(sequence BETWEEN 1 AND 9007199254740991),
+                timestamp INTEGER NOT NULL CHECK(timestamp BETWEEN 0 AND 4102444800),
+                event TEXT NOT NULL CHECK(length(event)<=64),
+                severity TEXT NOT NULL CHECK(severity IN ('info','warning','error')),
+                category TEXT NOT NULL CHECK(length(category)<=32)
+            )""")
+            conn.execute("PRAGMA user_version = 30")
         conn.commit()
     except BaseException:
         conn.rollback()

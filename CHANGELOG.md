@@ -112,3 +112,5 @@
 - Added schema 29 opt-in campaign processing schedules, timezone-aware overnight windows, durable UTC pacing, observed concurrency gate and eight tests.
 
 - Added desktop workflow policy editors, writer-locked revision checks, unified read-only progress preview and seven backend tests.
+
+- Added schema 30 bounded allowlisted activity diagnostics, severity/category filters, desktop Logs view, non-overwriting JSON report and seven tests.

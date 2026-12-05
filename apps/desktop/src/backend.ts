@@ -529,3 +529,24 @@ export async function saveWorkflow(campaignId:string,stage:WorkflowStage,revisio
     !revisionId(v.revision)||!validWorkflowPolicy(stage,v.settings))throw new Error("Workflow save unverified");
   return v;
 }
+
+export const activitySeverities=["all","info","warning","error"] as const;
+export type ActivitySeverity=typeof activitySeverities[number];
+const activityCodes=["discovery.completed","status.completed","command.failed","settings.completed","backup.completed","restore.completed","campaign.completed","source.completed","jobs.completed","metadata.completed","permission.completed","media.completed","crop.completed","transcription.completed","highlights.completed","candidates.completed","render.completed","hardware.completed","resources.completed","media_tasks.completed","workflow.completed","resources.deferred","library.completed","captions.completed","scheduler.completed","quality.completed","workflow_policy.saved"];
+export type ActivityEvent={sequence:number;timestamp:number;event:string;severity:"info"|"warning"|"error";category:string};
+export type ActivityPage={items:ActivityEvent[];next_before:number|null;categories:string[];capacity:1000;publishing_enabled:false};
+export async function readActivity(severity:ActivitySeverity,category:string,before:number|null):Promise<ActivityPage>{
+  const v=await invoke<unknown>("backend_activity",{severity,category,before});
+  if(!object(v)||v.schema_version!==1||v.capacity!==1000||v.publishing_enabled!==false||
+     !Array.isArray(v.categories)||v.categories.length>32||!v.categories.every(c=>typeof c==="string"&&activityCodes.some(e=>e.split(".")[0]===c))||
+     !Array.isArray(v.items)||v.items.length>50||
+     !v.items.every(e=>object(e)&&count(e.sequence)&&e.sequence>0&&count(e.timestamp)&&e.timestamp<=4102444800&&
+       typeof e.event==="string"&&activityCodes.includes(e.event)&&e.category===e.event.split(".")[0]&&
+       e.severity===(e.event.endsWith(".failed")?"error":e.event.endsWith(".deferred")?"warning":"info")&&
+       (severity==="all"||e.severity===severity)&&(category==="all"||e.category===category)&&
+       (before===null||e.sequence<before))||
+     !((v.items as ActivityEvent[]).every((e,i,a)=>i===0||e.sequence<a[i-1].sequence))||
+     (v.next_before!==null&&(!count(v.next_before)||v.items.length!==50||v.next_before!==v.items[49].sequence)))
+       throw new Error("Invalid activity response");
+  return v as unknown as ActivityPage;
+}

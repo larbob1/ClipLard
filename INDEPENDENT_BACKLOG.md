@@ -403,7 +403,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W036 — Workflow settings desktop
 
-Cycle 83: source-level campaign workflow panel with per-stage transcription/highlight/render editors, existing policy validators and writer-locked optimistic revisions, explicit save confirmation, fixed bridge commands, aggregate historical progress and non-mutating readiness preview. Seven tests, CI pending. Crop policy edits remain CLI-only; native desktop build/interactive validation D007; no tick execution through UI.
+Cycle 83: source-level campaign workflow panel with per-stage transcription/highlight/render editors, existing policy validators and writer-locked optimistic revisions, explicit save confirmation, fixed bridge commands, aggregate historical progress and non-mutating readiness preview. Seven tests; CI 47564042170 passed all four jobs (535 discovered, 528 passed, seven skips Linux 3.12). Crop policy edits remain CLI-only; native desktop build/interactive validation D007; no tick execution through UI.
 
 - [ ] W036.1 — Transcription policy editor
 - [ ] W036.2 — Highlight policy editor
@@ -413,6 +413,8 @@ Cycle 83: source-level campaign workflow panel with per-stage transcription/high
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W037 — Persistent activity diagnostics
+
+Cycle 84: schema 30 bounded 1,000-event diagnostic ring, allowlisted fixed event codes and derived severity/category, keyset filtering, CLI integration and exclusive-create JSON report, desktop Logs view and seven tests. CI pending. Command completion is not evidence of media success; no paths, IDs, free text or raw exceptions persisted. Native desktop validation and GUI report destination selection remain D007.
 
 - [ ] W037.1 — Bounded redacted event storage design
 - [ ] W037.2 — Event severity and category filtering

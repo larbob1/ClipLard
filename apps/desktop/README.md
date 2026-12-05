@@ -35,3 +35,5 @@ The Settings page now includes resource mode, worker cap, disk/RAM minimums, GPU
 W033 adds a configurable minimum free VRAM preference and a temperature display (unknown without telemetry). The desktop does not infer gaming, idle state or actual GPU temperature, and native validation remains outstanding.
 
 Campaign cards now expose per-stage transcription, highlight and render policy editors with revision-checked saves, explicit confirmation, trusted render profile selection and read-only workflow preview. Crop generation is visible in preview but retains its CLI policy editor. No tick executes through this UI. Native desktop validation remains deferred.
+
+Logs now displays the bounded local activity ring with severity/category filters, refresh and older-event navigation. Diagnostic JSON export is CLI-only; no arbitrary file write exposed through IPC. Native desktop validation remains deferred.

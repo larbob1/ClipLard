@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 391b1907414ed824ad316ba63e44b94414b106a6
+Prior baseline: 802a275852886a3a5c23f205ba5a9def6026e8f0
 
 ## Implemented
-- W036 campaign desktop workflow panel, revision-checked existing policy setters, explicit confirmation, fixed bridge, aggregate read-only progress and readiness preview; seven backend tests. No migration.
-- W035 CI 47563239239 passed all four jobs; Linux Python 3.12: 528 discovered, 521 passed, seven skipped.
+- W037 schema 30 bounded 1,000-event local diagnostic ring, allowlisted fixed event codes, severity/category filtering, keyset pages, non-overwriting JSON report, desktop Logs viewer and seven regression tests.
+- W036 CI 47564042170 passed all four jobs; Linux Python 3.12: 535 discovered, 528 passed, seven skipped.
 
 ## Validation
-- Current backend CI pending. Native desktop build and interactive smoke not performed. Crop policy remains CLI-only; no actual tick execution via desktop. D007 updated.
+- Current CI pending. Native desktop build and interactive smoke remain D007. CLI export only. Logging is best-effort command diagnostics, not full worker outcome tracing.
 
 ## Next
-1. Verify CI and correct regressions.
-2. W037 persistent activity diagnostics.
+1. Verify schema 30 CI and correct regressions.
+2. W038 offline account capability groundwork.

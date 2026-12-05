@@ -8,6 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
+from . import activity
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -87,6 +88,14 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    al=commands.add_parser("activity-list")
+    al.add_argument("--severity",choices=("all",*activity.SEVERITIES),default="all")
+    al.add_argument("--category",choices=("all",*activity.CATEGORIES),default="all")
+    al.add_argument("--before",type=int)
+    ae=commands.add_parser("activity-export")
+    ae.add_argument("destination",type=Path)
+    ae.add_argument("--severity",choices=("all",*activity.SEVERITIES),default="all")
+    ae.add_argument("--category",choices=("all",*activity.CATEGORIES),default="all")
     commands.add_parser("desktop-resources")
     commands.add_parser("desktop-resources-save")
     memory=commands.add_parser("models-memory-preview")
@@ -587,15 +596,17 @@ def main(argv=None) -> int:
     lq.add_argument("campaign_id")
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
+    def diagnostic(event,**counts):
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("activity-list","activity-export","status","desktop-status","backup","restore"),**counts)
     try:
         if args.command == "backup":
             backup_database(args.data_dir, args.destination)
-            emit_event("backup.completed")
+            diagnostic("backup.completed")
             print(json.dumps({"backup_created": True}))
             return 0
         if args.command == "restore":
             restore_database(args.backup_file, args.new_data_dir)
-            emit_event("restore.completed")
+            diagnostic("restore.completed")
             print(json.dumps({"restored_to_new_directory": True}))
             return 0
         if args.command == "jobs-work-once":
@@ -608,7 +619,7 @@ def main(argv=None) -> int:
             else:
                 with database(args.data_dir.expanduser()) as conn:
                     result = execute_claimed(conn, job["id"], job["lease_token"])
-            emit_event("jobs.completed")
+            diagnostic("jobs.completed")
             print(json.dumps(result))
             return 0
         with database(args.data_dir.expanduser()) as conn:
@@ -619,6 +630,10 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "activity-list":
+                result=activity.page(conn,severity=args.severity,category=args.category,before=args.before)
+            elif args.command == "activity-export":
+                result=activity.export(conn,args.destination,severity=args.severity,category=args.category)
             elif args.command == "desktop-workflows":
                 result=desktop_workflows.snapshot(conn,args.campaign_id)
             elif args.command == "desktop-workflow-save":
@@ -1006,57 +1021,63 @@ def main(argv=None) -> int:
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
-            emit_event("discovery.completed", scanned=scanned)
+            diagnostic("discovery.completed", scanned=scanned)
         elif args.command in ("status","desktop-status"):
-            emit_event("status.completed", source_videos=result["source_videos"])
+            diagnostic("status.completed", source_videos=result["source_videos"])
         elif args.command.startswith("campaign-") or args.command.startswith("desktop-campaign-"):
-            emit_event("campaign.completed")
+            diagnostic("campaign.completed")
         elif args.command.startswith("source-") or args.command.startswith(("discovery-","desktop-discovery-")):
-            emit_event("source.completed")
+            diagnostic("source.completed")
         elif args.command.startswith("jobs-"):
-            emit_event("jobs.completed")
+            diagnostic("jobs.completed")
         elif args.command.startswith("metadata-"):
-            emit_event("metadata.completed")
+            diagnostic("metadata.completed")
         elif args.command.startswith(("permission-","desktop-permission-")):
-            emit_event("permission.completed")
+            diagnostic("permission.completed")
         elif args.command == "media-inspect":
-            emit_event("media.completed")
+            diagnostic("media.completed")
         elif args.command == "crop-preview":
-            emit_event("crop.completed")
+            diagnostic("crop.completed")
         elif args.command == "transcribe-local":
-            emit_event("transcription.completed")
+            diagnostic("transcription.completed")
         elif args.command == "highlights-preview":
-            emit_event("highlights.completed")
+            diagnostic("highlights.completed")
         elif args.command.startswith("candidates-"):
-            emit_event("candidates.completed")
+            diagnostic("candidates.completed")
         elif args.command == "clip-render":
-            emit_event("render.completed")
+            diagnostic("render.completed")
         elif args.command == "hardware-check":
-            emit_event("hardware.completed")
+            diagnostic("hardware.completed")
         elif args.command.startswith(("media-enqueue-","media-task","desktop-task")) or args.command in ("media-work-task","media-work-next"):
-            emit_event("media_tasks.completed")
+            diagnostic("media_tasks.completed")
+        elif args.command.startswith("scheduler-"):
+            diagnostic("scheduler.completed")
+        elif args.command == "clips-quality":
+            diagnostic("quality.completed")
+        elif args.command == "desktop-workflow-save":
+            diagnostic("workflow_policy.saved")
         elif args.command.startswith(("workflow-","render-workflow-","transcription-workflow-","automation-")):
-            emit_event("workflow.completed")
+            diagnostic("workflow.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
-            emit_event("resources.completed")
+            diagnostic("resources.completed")
         elif args.command.startswith(("clips-","desktop-library")):
-            emit_event("library.completed")
+            diagnostic("library.completed")
         elif args.command == "captions-export":
-            emit_event("captions.completed")
+            diagnostic("captions.completed")
         else:
-            emit_event("settings.completed")
+            diagnostic("settings.completed")
         print(json.dumps(result))
         return 0
     except ResourceDeferred as exc:
-        emit_event("resources.deferred")
+        diagnostic("resources.deferred")
         print(json.dumps({"deferred":True,"reasons":exc.reasons}))
         return 2
     except ProviderError as exc:
-        emit_event("command.failed")
+        diagnostic("command.failed")
         print(json.dumps({"error":exc.code,"publishing_enabled":False}))
         return 1
     except (OSError, sqlite3.Error, ValueError):
-        emit_event("command.failed")
+        diagnostic("command.failed")
         return 1
 
 if __name__ == "__main__":
