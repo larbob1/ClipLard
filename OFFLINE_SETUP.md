@@ -62,3 +62,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Scheduler readiness review
 
 `python -m cliplard --data-dir <existing-data-dir> scheduler-readiness <campaign-id>` reviews current durable scheduler ownership, the next rotation candidate, configured schedule restrictions and queue records. Optional `--at-utc` applies a supplied epoch to the current database snapshot, not a historical reconstruction. CPU/GPU admission uses unknown measurements by default. Next rotation candidate is not necessarily eligible. Running records are not proof of live processes; unlinked reservations may be active and expired discovery leases are not recovery authorization. No dispatch, service startup, recovery, migration or resource probing.
+
+## Offline metadata draft review
+
+`metadata-draft-review <campaign-id> <draft-id> --draft-sha256 <digest> --metadata-revision <revision> --metadata-sha256 <digest>` compares exact approved title/description with an existing immutable mock draft. Optional subtitle translation requires `--target-language`, `--translation-revision`, and `--translation-sha256`. Reads source and export bytes for local provenance; outputs private proposed metadata and subtitle digest, not subtitle text. Hashtags remain separate, translated titles/descriptions are unsupported. No platform contact, draft modification or permission to publish.

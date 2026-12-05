@@ -164,3 +164,67 @@ class MetadataEditorTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertIsNone(self.read(conn)["current"])
+
+    def draft_review_inputs(self,conn):
+        from cliplard.mock_accounts import change
+        from cliplard.publication_drafts import create
+        account=change(conn,json.dumps({"action":"create","platform":"youtube","confirmed":True}),clock=lambda:16)
+        account=change(conn,json.dumps({"action":"authorize","id":account["id"],"revision":account["revision"],"confirmed":True}),clock=lambda:17)
+        draft=create(conn,json.dumps({"campaign_id":self.cid,"clip_id":self.clip,"account_id":account["id"],
+              "metadata":{"title":"Example.","description":"Original draft"},"confirmed":True}),clock=self.clock)
+        ref=self.edit(conn,{"title":"Example.","description":"Reviewed description","hashtags":["#Example"]})
+        self.review(conn,ref)
+        return draft,{"draft_sha256":draft["payload_sha256"],"metadata_revision":ref["revision"],"metadata_sha256":ref["sha256"]}
+
+    def test_draft_review_preserves_immutable_draft_and_separate_hashtags(self):
+        from cliplard.draft_review import preview
+        with database(self.data) as conn:
+            draft,ref=self.draft_review_inputs(conn)
+            before=conn.total_changes
+            with patch("subprocess.Popen",side_effect=AssertionError("no subprocess")), \
+                 patch("socket.create_connection",side_effect=AssertionError("no platform")):
+                result=preview(conn,self.cid,draft["id"],clock=self.clock,**ref)
+                self.assertEqual(result,preview(conn,self.cid,draft["id"],clock=self.clock,**ref))
+            self.assertTrue(result["title_matches"])
+            self.assertFalse(result["description_matches"])
+            self.assertEqual(result["reviewed_hashtags"],["#Example"])
+            self.assertFalse(result["hashtags_applied"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
+            self.assertNotIn(str(self.root),json.dumps(result))
+
+    def test_draft_review_exact_translation_and_stale_revision(self):
+        from cliplard.draft_review import preview
+        from cliplard import translation
+        with database(self.data) as conn:
+            draft,ref=self.draft_review_inputs(conn)
+            current=translation.open_editor(conn,self.cid,self.clip,"es",clock=self.clock)
+            saved=translation.save(conn,self.cid,self.clip,"es",json.dumps({"origin":"fixture_v1","texts":["Ejemplo."]}),
+                expected_revision=0,expected_base_sha256=current["base_sha256"],clock=self.clock)
+            translation.approve(conn,self.cid,self.clip,"es",saved["revision"],saved["sha256"],confirmed=True,clock=self.clock)
+            options={**ref,"target_language":"es","translation_revision":saved["revision"],"translation_sha256":saved["sha256"]}
+            result=preview(conn,self.cid,draft["id"],clock=self.clock,**options)
+            self.assertEqual(result["translation"]["cue_count"],1)
+            self.assertNotIn("Ejemplo.",json.dumps(result))
+            self.assertTrue(result["translation_is_subtitles_only"])
+            translation.save(conn,self.cid,self.clip,"es",json.dumps({"origin":"manual","texts":["Un ejemplo."]}),
+                expected_revision=saved["revision"],expected_base_sha256=current["base_sha256"],clock=self.clock)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,draft["id"],clock=self.clock,**options)
+
+    def test_draft_review_rejects_unapproved_and_changed_export(self):
+        from cliplard.draft_review import preview
+        with database(self.data) as conn:
+            draft,ref=self.draft_review_inputs(conn)
+            newer=self.edit(conn,{"title":"New","description":"","hashtags":[]})
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,draft["id"],clock=self.clock,**ref)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,draft["id"],clock=self.clock,**{
+                    **ref,"metadata_revision":newer["revision"],"metadata_sha256":newer["sha256"]})
+            self.review(conn,newer)
+            self.output.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,draft["id"],clock=self.clock,**{
+                    **ref,"metadata_revision":newer["revision"],"metadata_sha256":newer["sha256"]})

@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -82,6 +82,15 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    draft_review_parser=commands.add_parser("metadata-draft-review",help="Read-only exact offline draft metadata compatibility")
+    draft_review_parser.add_argument("campaign_id")
+    draft_review_parser.add_argument("draft_id")
+    draft_review_parser.add_argument("--draft-sha256",required=True)
+    draft_review_parser.add_argument("--metadata-revision",type=int,required=True)
+    draft_review_parser.add_argument("--metadata-sha256",required=True)
+    draft_review_parser.add_argument("--target-language")
+    draft_review_parser.add_argument("--translation-revision",type=int)
+    draft_review_parser.add_argument("--translation-sha256")
     scheduler_review=commands.add_parser("scheduler-readiness",help="Read-only scheduler and queue policy review")
     scheduler_review.add_argument("campaign_id")
     scheduler_review.add_argument("--at-utc",type=int)
@@ -781,8 +790,13 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","metadata-draft-review"),**counts)
     try:
+        if args.command == "metadata-draft-review":
+            print(json.dumps(draft_review.report(args.data_dir,args.campaign_id,args.draft_id,
+                draft_sha256=args.draft_sha256,metadata_revision=args.metadata_revision,metadata_sha256=args.metadata_sha256,
+                target_language=args.target_language,translation_revision=args.translation_revision,translation_sha256=args.translation_sha256)))
+            return 0
         if args.command == "scheduler-readiness":
             print(json.dumps(scheduler_readiness.report(args.data_dir,args.campaign_id,at_utc=args.at_utc)))
             return 0

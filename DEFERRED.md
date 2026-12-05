@@ -160,3 +160,5 @@ D019/D020 update (cycle 131): advisory composition timing and current branding/l
 D023 update (cycle 132): recorded export quality/lineage review and explicit output hash implemented; persistent decoded QC, full source eligibility, timeline/branding export linkage, native inspection and publication integration remain outstanding. CI pending.
 
 D025 update (cycle 133): read-only scheduler policy/rotation/ownership and queue diagnostics implemented; continuous service, OS process liveness, actual resource sampling and native worker integration remain outstanding. No reservations cleared. CI pending.
+
+D005 update (cycle 134): exact approved metadata and optional subtitle translation review for existing immutable mock drafts implemented; no live publishing, remote account, actual translated metadata or automatic hashtag integration. CI pending.
