@@ -55,3 +55,4 @@
 - W007: versioned structured permission assertions, expiration warnings, revocation impact and local export manifest CLI reports; six tests.
 - W008: schema 18 inspection history, explicit resource-gated synchronous probe jobs and sanitized failure results; seven tests, migration/backup fixture updates and W007 test transaction fix.
 - W008 follow-up: desktop read-only inspection history, typed IPC and three history regression tests; documented long-running probe/recovery blocker.
+- W009: bounded segmented audio plans/extraction, source-relative timestamps and conservative overlap handling; nine synthetic tests. Legacy prefix transcript unchanged.

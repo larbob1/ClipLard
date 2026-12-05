@@ -95,7 +95,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W008 — Media inspection UI
 
-Cycle 51 adds persistent inspection runs (schema 18), explicit synchronous authorized CLI probe jobs with resource reservation, paginated historical metadata and sanitized failure codes. Seven backend tests passed CI 47554981138 (319 passed, four skips each). Cycle 52 adds read-only desktop history with typed IPC, duration/resolution/FPS/audio and sanitized diagnostic display, plus three history regressions. New CI and native validation pending. Interrupted-job recovery and desktop probe execution remain deferred; no background worker added.
+Cycle 51 adds persistent inspection runs (schema 18), explicit synchronous authorized CLI probe jobs with resource reservation, paginated historical metadata and sanitized failure codes. Seven backend tests passed CI 47554981138 (319 passed, four skips each). Cycle 52 adds read-only desktop history with typed IPC, duration/resolution/FPS/audio and sanitized diagnostic display, plus three history regressions. CI 47555239240 passed all four jobs (322 passed, four skips each); native validation pending. Interrupted-job recovery and desktop probe execution remain deferred; no background worker added.
 
 - [ ] W008.1 — Stored probe metadata model
 - [ ] W008.2 — Explicit authorized probe job
@@ -105,6 +105,8 @@ Cycle 51 adds persistent inspection runs (schema 18), explicit synchronous autho
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W009 — Long transcription design
+
+Cycle 53 adds internal bounded window planning/extraction, source-relative timestamp conversion, deterministic midpoint ownership and overlap conflict accounting; nine synthetic regression tests await CI. Default 300-second cores and 2-second context, maximum two hours. Existing single-window transcript and persistence unchanged. Actual long-video CLI/queue/persistence and native audio alignment remain pending W010/D009.
 
 - [ ] W009.1 — Segmented audio extraction with bounded windows
 - [ ] W009.2 — Absolute timestamp conversion

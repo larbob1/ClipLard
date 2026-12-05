@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 9e7feff06719a13e85bf91216df5823eba409659
+Prior baseline: df1e906c6541b654d8213693d5003abdafee7aba
 
 ## Implemented
-- W008 desktop inspection history: scoped read-only native command, validated frontend contract, 25-item pages, duration/resolution/FPS/audio and sanitized errors. Three additional backend history tests. No migration.
-- W007 correction and schema 18 inspection backend verified.
+- W009 internal segmented audio planner, exact-length bounded window extraction, per-window transcription contract, absolute segment/word timestamps and conservative midpoint/overlap merge with conflict counts. Nine tests, no migration.
+- W008 history regressions verified.
 
 ## Validation
-- CI 47554981138 passed all four Windows/Linux Python 3.12/3.13 jobs: 323 discovered, 319 passed, four skips each.
-- Current 326-test suite awaits CI. Native frontend/Rust/FFprobe execution remains unverified.
-- W008 inspection execution remains synchronous CLI-only; desktop long-running execution and interrupted run reconciliation deferred as D012. History may be stale and running records do not establish liveness. No automatic recovery, publication or media access from desktop history.
+- CI 47555239240 passed all four Windows/Linux Python 3.12/3.13 jobs: 326 discovered, 322 passed, four skips each.
+- Current 335-test suite awaits CI. Native FFmpeg seek/audio timeline and actual local inference remain unverified.
+- Default 300s core + 2s context each side; two-hour/256-window limits. Exact PCM coverage required; real media with discontinuous or short audio can fail. Whole segment midpoint and overlap policy can discard conflicting speech; not lossless. Legacy Transcript/store/highlight APIs unchanged. Internal primitives require verified snapshots, resource reservation and permission checks in future orchestration. No durable long-video worker or CLI yet.
 
 ## Next
 1. Verify CI, correct regressions.
-2. W009 segmented audio extraction, absolute timestamps and overlap boundary tests.
-3. Continue independent backlog; retain D012 until safe lifecycle work.
+2. W010 persistent segment journal, permission-bound task lifecycle and resumable deterministic merge.
+3. Continue independent backlog; retain native validation blockers.
