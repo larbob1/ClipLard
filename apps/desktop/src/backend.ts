@@ -339,3 +339,26 @@ export async function cancelDiscoveryJob(job:DiscoveryJob):Promise<void>{
   const v=await invoke<unknown>("backend_discovery_cancel",{campaignId:job.campaign_id,jobId:job.id,revision:job.revision,confirmed:true});
   if(!object(v)||v.id!==job.id||v.state!=="cancelled"||v.publishing_enabled!==false)throw new Error("Cancellation unconfirmed");
 }
+
+export const sourceFileStates=["unchanged_metadata","changed_metadata","missing","unavailable","not_checked"] as const;
+export type SourceFileState=typeof sourceFileStates[number];
+export type SourceAuditSort="path"|"size"|"modified";
+export interface SourceAuditItem {id:string;filename:string;size_bytes:number;file_state:SourceFileState;recorded_duplicate_group:string|null;recorded_group_count:number}
+export interface SourceAuditPage {schema_version:1;campaign_id:string;campaign_name:string;page:number;page_size:25;total:number;items:SourceAuditItem[];counts:Record<SourceFileState,number>;changed_records:0;deleted:0;publishing_enabled:false}
+function validAuditItem(v:unknown):boolean{
+  return object(v)&&typeof v.id==="string"&&/^[0-9a-f]{64}$/.test(v.id)&&typeof v.filename==="string"&&v.filename.length<=510&&count(v.size_bytes)&&
+    typeof v.file_state==="string"&&(sourceFileStates as readonly string[]).includes(v.file_state)&&count(v.recorded_group_count)&&
+    (v.recorded_duplicate_group===null?v.recorded_group_count===0:typeof v.recorded_duplicate_group==="string"&&/^[0-9a-f]{64}$/.test(v.recorded_duplicate_group)&&v.recorded_group_count>=2);
+}
+export async function readSourceAudit(campaignId:string,page:number,sort:SourceAuditSort,search:string):Promise<SourceAuditPage>{
+  const v=await invoke<unknown>("backend_source_audit",{campaignId,page,sort,search});
+  if(!object(v)||v.schema_version!==1||v.campaign_id!==campaignId||typeof v.campaign_name!=="string"||v.campaign_name.length>200||
+    !count(v.page)||v.page>40000||v.page_size!==25||!count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
+    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !v.items.every(validAuditItem)||new Set(v.items.map(i=>i.id)).size!==v.items.length||
+    !object(v.counts)||v.changed_records!==0||v.deleted!==0||v.publishing_enabled!==false)throw new Error("Invalid source audit");
+  const counts=v.counts;
+  const items=v.items;
+  if(!sourceFileStates.every(s=>count(counts[s])&&counts[s]===items.filter(i=>i.file_state===s).length))throw new Error("Invalid audit counts");
+  return v as unknown as SourceAuditPage;
+}

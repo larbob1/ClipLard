@@ -48,6 +48,7 @@ from .desktop_status import desktop_status,change_campaign_state
 from .desktop_campaigns import campaign_detail,save_campaign
 from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
+from .source_quality import source_audit
 from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
 from .desktop_discovery import list_folders,folder_detail,save_folder,MAX_INPUT as MAX_FOLDER_INPUT
 from .bounded_discovery import bounded_scan,scan_history
@@ -403,6 +404,11 @@ def main(argv=None) -> int:
     dcj.add_argument("job_id")
     dcj.add_argument("revision")
     dcj.add_argument("--confirm-cancel",action="store_true",required=True)
+    audit=commands.add_parser("desktop-library-audit")
+    audit.add_argument("campaign_id")
+    audit.add_argument("--page",type=int,default=0)
+    audit.add_argument("--sort",choices=("path","size","modified"),default="path")
+    audit.add_argument("--search",default="")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -681,6 +687,8 @@ def main(argv=None) -> int:
                 if len(raw)>MAX_REQUEST_BYTES:
                     raise ValueError("Permission request too large")
                 result=change_permission(conn,raw.decode("utf-8"))
+            elif args.command == "desktop-library-audit":
+                result=source_audit(conn,args.campaign_id,page=args.page,sort=args.sort,search=args.search)
             elif args.command == "desktop-library":
                 result=library_page(conn,view=args.view,page=args.page,state=args.state,search=args.search)
             elif args.command == "desktop-library-preview":

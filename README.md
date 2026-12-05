@@ -196,3 +196,7 @@ Use `metadata-preview CAMPAIGN youtube FILE --include KEYWORD` (or `rss FILE --f
 ### Offline provider capabilities
 
 `metadata-capabilities` describes ClipLard's implemented offline contracts (YouTube video-resource JSON, video-enclosure RSS, Twitch video-metadata JSON). Twitch fixture rows use `id`, `user_id`, `title`, optional `description` and duration such as `1h2m3s`; URLs, thumbnails and pagination cursors are not used. `metadata-preview`, `metadata-apply`, `metadata-import`, `metadata-page` and campaign retention preview accept `twitch` as a provider. These contracts describe local code, not verified current platform APIs or permission to retain/reuse data. Parser errors return stable sanitized codes; general file, request and database errors retain existing CLI handling. No live requests, account connections, downloads or rights grants.
+
+### Source quality preview
+
+`desktop-library-audit CAMPAIGN --page N --sort path|size|modified --search TEXT` checks up to 25 registered campaign paths using file metadata only, with a cooperative five-second check budget. Shows missing, changed size/mtime, unavailable, unchanged metadata or not checked. Historical duplicate groups use recorded permission fingerprints across the campaign (including expired/revoked records), not new content verification; no raw digests or evidence returned. Source videos/Permissions expose an Audit campaign action. No file deletion, merge, registry update, permission grant or full-directory discovery. Native desktop pending.

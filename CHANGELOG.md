@@ -51,3 +51,4 @@
 - W003: discovery queue UI, bounded filtering, stale-revision queued cancellation and read-only lease/recovery indicators; seven backend tests.
 - W004: bounded offline metadata import previews and revision-checked apply, scoped metadata pages and shared-record retention previews; eight Python tests.
 - W005: offline provider capability matrix, Twitch fixture parser, RSS coverage and normalized parser errors; corrected Windows metadata stat comparison and added eight tests.
+- W006: scoped source audit, stable sorting, historical duplicate grouping, missing/modified indicators and read-only refresh preview; six tests.
