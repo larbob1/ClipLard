@@ -57,13 +57,17 @@ export function App() {
           {active === "Dashboard" ? <>
             <section className="metrics" aria-label="System overview">
               {["Source videos", "Generated clips", "Queued jobs", "Published posts"].map((label, index) =>
-                <article className="panel metric" key={label}><h2>{label}</h2><strong>{index === 0 && status ? status.source_videos : "—"}</strong><p>{index === 0 ? (status ? "Registered candidates" : "Not connected") : "Not implemented"}</p></article>)}
+                <article className="panel metric" key={label}><h2>{label}</h2><strong>{status && index === 0 ? status.source_videos : status && index === 2 ? status.queued_jobs : "—"}</strong><p>{index === 0 || index === 2 ? (status ? (index === 0 ? "Registered candidates" : "Local discovery only") : "Not connected") : "Not implemented"}</p></article>)}
             </section>
             <section className="panel"><h2>Application status</h2>
               <dl><dt>Backend</dt><dd>{status ? status.version : "Unavailable"}</dd><dt>Publishing</dt><dd>Disabled</dd><dt>AI processing</dt><dd>Not implemented</dd>
               {status && <><dt>Unverified sources</dt><dd>{status.unverified_sources}</dd><dt>Approved sources</dt><dd>{status.approved_sources}</dd><dt>Revoked sources</dt><dd>{status.revoked_sources}</dd></>}</dl>
               <button disabled={loading} onClick={() => setRequest(n => n + 1)}>Refresh status</button>
               {!status && !loading && <p>Install the backend and configure CLIPLARD_PYTHON in the desktop launch environment.</p>}
+            </section>
+            <section className="panel"><h2>Discovery queue</h2>
+              {status ? <dl><dt>Queued</dt><dd>{status.queued_jobs}</dd><dt>Running state</dt><dd>{status.running_jobs}</dd><dt>Completed</dt><dd>{status.completed_jobs}</dd><dt>Failed</dt><dd>{status.failed_jobs}</dd><dt>Cancelled</dt><dd>{status.cancelled_jobs}</dd></dl> : <p>Backend unavailable.</p>}
+              <p>Counts reflect stored job states. Expired leases are recovered by worker or recovery commands.</p>
             </section>
             <section className="panel"><h2>Getting started</h2><p>The desktop foundation is under development. The Python CLI supports local candidate discovery. No live publishing or account access is available.</p></section>
           </> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
