@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { readBackendStatus, type BackendStatus } from "./backend";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -21,6 +22,18 @@ type Section = typeof sections[number][0];
 
 export function App() {
   const [active, setActive] = useState<Section>("Dashboard");
+  const [status, setStatus] = useState<BackendStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [request, setRequest] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    readBackendStatus().then(
+      value => { if (!cancelled) setStatus(value); },
+      () => { if (!cancelled) setStatus(null); },
+    ).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [request]);
   const description = sections.find(([name]) => name === active)?.[1];
   return (
     <div className="shell">
@@ -37,17 +50,20 @@ export function App() {
         <div className="sidebarFooter">v0.1.0 development<br />Local processing only</div>
       </aside>
       <main className="workspace">
-        <header className="topbar"><span>Workspace / {active}</span><span className="status">Backend disconnected</span></header>
+        <header className="topbar"><span>Workspace / {active}</span><span className="status" role="status">{loading ? "Checking backend…" : status ? "Backend connected" : "Backend unavailable"}</span></header>
         <div className="content">
           <p className="eyebrow">CLIPLARD / DEVELOPMENT BUILD</p>
           <h1>{active}</h1><p className="muted">{description}</p>
           {active === "Dashboard" ? <>
             <section className="metrics" aria-label="System overview">
-              {["Source videos", "Generated clips", "Queued jobs", "Published posts"].map(label =>
-                <article className="panel metric" key={label}><h2>{label}</h2><strong>—</strong><p>Not connected</p></article>)}
+              {["Source videos", "Generated clips", "Queued jobs", "Published posts"].map((label, index) =>
+                <article className="panel metric" key={label}><h2>{label}</h2><strong>{index === 0 && status ? status.source_videos : "—"}</strong><p>{index === 0 ? (status ? "Registered candidates" : "Not connected") : "Not implemented"}</p></article>)}
             </section>
             <section className="panel"><h2>Application status</h2>
-              <dl><dt>Backend</dt><dd>Not connected</dd><dt>Publishing</dt><dd>Disabled</dd><dt>AI processing</dt><dd>Not implemented</dd></dl>
+              <dl><dt>Backend</dt><dd>{status ? status.version : "Unavailable"}</dd><dt>Publishing</dt><dd>Disabled</dd><dt>AI processing</dt><dd>Not implemented</dd>
+              {status && <><dt>Unverified sources</dt><dd>{status.unverified_sources}</dd><dt>Approved sources</dt><dd>{status.approved_sources}</dd><dt>Revoked sources</dt><dd>{status.revoked_sources}</dd></>}</dl>
+              <button disabled={loading} onClick={() => setRequest(n => n + 1)}>Refresh status</button>
+              {!status && !loading && <p>Install the backend and configure CLIPLARD_PYTHON in the desktop launch environment.</p>}
             </section>
             <section className="panel"><h2>Getting started</h2><p>The desktop foundation is under development. The Python CLI supports local candidate discovery. No live publishing or account access is available.</p></section>
           </> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}

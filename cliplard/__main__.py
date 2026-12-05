@@ -7,6 +7,7 @@ import sys
 
 from . import __version__
 from .discovery import discover_local
+from .status import dashboard_status
 from .storage import database, default_data_dir, register_candidate
 
 def main(argv=None) -> int:
@@ -27,9 +28,7 @@ def main(argv=None) -> int:
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
             else:
-                total = conn.execute("SELECT COUNT(*) FROM source_videos").fetchone()[0]
-                result = {"version": __version__, "source_videos": total,
-                          "publishing_enabled": False}
+                result = dashboard_status(conn)
         print(json.dumps(result))
         return 0
     except (OSError, sqlite3.Error) as exc:

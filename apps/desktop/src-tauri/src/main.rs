@@ -1,7 +1,60 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::{io::Read, path::PathBuf, process::{Command, Stdio}, thread, time::{Duration, Instant}};
+
+// Only a fixed status request is exposed to the WebView. The interpreter is
+// configured by the trusted launching environment, never by a frontend argument.
+fn read_backend_status() -> Result<serde_json::Value, String> {
+    let python = std::env::var_os("CLIPLARD_PYTHON")
+        .map(PathBuf::from)
+        .ok_or("Configure CLIPLARD_PYTHON with the absolute path to the installed backend interpreter.")?;
+    if !python.is_absolute() || !python.is_file() {
+        return Err("Configured backend interpreter is not an absolute file path.".into());
+    }
+    #[cfg(windows)]
+    if !python.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("exe")) {
+        return Err("Backend interpreter must be a Windows executable.".into());
+    }
+    let mut command = Command::new(python);
+    command.args(["-I", "-m", "cliplard", "status"])
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command.spawn().map_err(|_| "Could not start the backend.")?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err("Backend status command failed.".into()),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(25)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Backend status unavailable or timed out.".into());
+            }
+        }
+    }
+    let mut bytes = Vec::new();
+    child.stdout.take().ok_or("Backend output unavailable.")?
+        .take(8193).read_to_end(&mut bytes).map_err(|_| "Backend output unreadable.")?;
+    if bytes.len() > 8192 {
+        return Err("Backend status exceeded expected size.".into());
+    }
+    serde_json::from_slice(&bytes).map_err(|_| "Invalid backend status response.".into())
+}
+
+#[tauri::command]
+async fn backend_status() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(read_backend_status)
+        .await.map_err(|_| "Backend status task failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![backend_status])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

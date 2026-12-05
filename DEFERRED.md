@@ -12,3 +12,5 @@ All items remain open unless resolution evidence is recorded. Continue independe
 | D006 | 0.1.0 | Full 379-entry feature traceability | Import original feature inventory, consolidate without losing scope | High | Pending source inventory |
 
 Recorded 2026-12-05. D002/D004 preparatory work: desktop source and configuration scaffold. No live account operations attempted.
+
+D007 (0.1.0, high): native status bridge integration test, interpreter packaging and setup. Requires Rust/WebView and resolved frontend dependencies. Source implementation completed; runtime validation pending. No human action required while independent tasks remain.
