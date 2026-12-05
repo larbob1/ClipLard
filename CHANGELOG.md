@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Bound historical export verification by canonical digest and renderer size limits; retain invalid prepared reservations.
 - Expand offline frontend source validation to nested modules, missing stylesheets and symbolic links.
 - Run offline desktop source and contract checks during regression discovery when an installed TypeScript compiler is available.
 - Enforce fixed clip profile and read-only integrity report consistency in the desktop frontend.

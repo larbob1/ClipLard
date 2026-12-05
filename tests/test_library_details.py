@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.clip_candidates import generate_candidates,review_candidate,_row
@@ -142,3 +143,28 @@ class LibraryDetailsTests(unittest.TestCase):
             result=self.queue(conn,revision,confirmed=True)
             self.assertEqual(result["task"]["state"],"queued")
             self.assertFalse(self.output.exists())
+
+    def test_invalid_export_metadata_is_not_missing_or_eligible(self):
+        from cliplard.clip_library import MAX_OUTPUT_BYTES,reconcile_export,verify_clip
+        from cliplard.export_review import preview
+        self.output.unlink()
+        with database(self.data) as conn:
+            prepared=self.export(conn,self.root/"absent.mp4","prepared")
+            for identifier in (self.clip,prepared):
+                conn.execute("UPDATE rendered_clips SET size_bytes=? WHERE id=?",
+                             (MAX_OUTPUT_BYTES,identifier))
+            conn.commit()
+            with patch("cliplard.clip_library.Path") as path:
+                result=verify_clip(conn,self.cid,self.clip,clock=self.clock)
+                self.assertEqual(result["integrity"],"unavailable")
+                self.assertFalse(result["local_processing_eligible"])
+                for action in ("adopt","abandon"):
+                    with self.assertRaises(ValueError):
+                        reconcile_export(conn,self.cid,prepared,action,confirmed=True,clock=self.clock)
+                path.assert_not_called()
+            report=preview(conn,self.cid,self.clip,verify_bytes=True,clock=self.clock)
+            self.assertEqual(report["integrity"],"not_checked")
+            self.assertIn("recorded_size_outside_limit",report["warnings"])
+            self.assertIn("output_verification_not_attempted",report["warnings"])
+            self.assertEqual(conn.execute("SELECT state FROM rendered_clips WHERE id=?",
+                                          (prepared,)).fetchone()[0],"prepared")

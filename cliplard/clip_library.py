@@ -10,10 +10,11 @@ from .campaigns import get_campaign
 from .clip_candidates import load_approved_candidate, _row as candidate_row, _check_candidate
 
 from .render_profiles import SOURCE, DYNAMIC, get_profile
-from .crop_plans import verify_plan_digest
+from .crop_plans import verify_plan_digest, _hex
 
 PROFILE = SOURCE
 EXPORT_LEASE_SECONDS = 300
+MAX_OUTPUT_BYTES = 256 * 1024**2
 _COLUMNS = ("id","candidate_id","path","source_sha256","transcript_sha256",
             "reviewed_at","output_sha256","size_bytes","duration_seconds","width",
             "height","profile","created_at","state","caption_sha256","export_token","export_until","reconciled_at","crop_plan_sha256")
@@ -91,9 +92,18 @@ def list_clips(conn,campaign_id,*,limit=100):
     return [{k:v for k,v in zip(_COLUMNS,row) if k!='export_token'} for row in rows]
 
 
+def valid_output_record(size,digest):
+    """Only renderer-bounded sizes and canonical SHA-256 are verifiable."""
+    return type(size) is int and 0<size<MAX_OUTPUT_BYTES and _hex(digest)
+
+
 def _integrity(row):
-    path=Path(row["path"])
+    # Invalid historical metadata must not trigger file reads or be interpreted
+    # as a missing export (which would permit abandoning a reservation).
+    if not valid_output_record(row["size_bytes"],row["output_sha256"]):
+        return "unavailable"
     try:
+        path=Path(row["path"])
         if path.is_symlink():
             return "changed"
         before=path.stat()
@@ -123,7 +133,7 @@ def _integrity(row):
         return "verified" if digest.hexdigest()==row["output_sha256"] else "changed"
     except FileNotFoundError:
         return "missing"
-    except OSError:
+    except (OSError,TypeError,ValueError):
         return "unavailable"
 
 

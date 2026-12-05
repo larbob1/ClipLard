@@ -11,14 +11,13 @@ from uuid import uuid4
 from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission, require_disk_space
-from .clip_library import record_prepared, mark_export, require_export_owner
+from .clip_library import record_prepared, mark_export, require_export_owner, MAX_OUTPUT_BYTES
 from .render_profiles import SOURCE, DYNAMIC, get_profile, LOUDNORM_FILTER
 from .crop_plans import read_plan, filtergraph
 from .captions import build_cues
 from .caption_styles import encode_ass
 from .hardware import encoder_args, select_profile
 
-MAX_OUTPUT_BYTES = 256 * 1024**2
 DURATION_TOLERANCE = 0.25
 
 

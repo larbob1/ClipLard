@@ -9,14 +9,14 @@ import time
 
 from .backup import DB_NAME
 from .campaigns import get_campaign
-from .clip_library import _row,_integrity
+from .clip_library import _row,_integrity,MAX_OUTPUT_BYTES,valid_output_record
 from .clip_candidates import _row as candidate_row
 from .crop_plans import _hex,_digest
 from .database_health import MAX_BYTES
 from .migrations import SCHEMA_VERSION
 from .processing_input import _permission
 from .render_profiles import get_profile
-from .renderer import MAX_OUTPUT_BYTES,DURATION_TOLERANCE
+from .renderer import DURATION_TOLERANCE
 
 MAX_EPOCH=4102444800
 
@@ -122,7 +122,7 @@ def preview(conn,campaign_id,clip_id,*,verify_bytes=False,clock=time.time):
             warnings.append("recorded_duplicate")
         integrity="not_checked"
         if verify_bytes and row["state"]=="exported":
-            if valid_size and _hex(row["output_sha256"]):
+            if valid_output_record(size,row["output_sha256"]):
                 integrity=_integrity(row)
                 if integrity!="verified":
                     warnings.append("output_"+integrity)
