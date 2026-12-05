@@ -148,3 +148,5 @@ D029/D031/D032 update (cycle 125): source import audit and optional compiler-API
 D031 update (cycle 126): folder nested focus, scan confirmation busy state, audit/inspection focus and delayed response scope fences implemented. Native enable/disable confirmation retained. TSX compilation, screen-reader and interactive async timing checks remain outstanding; no certification.
 
 D012/D031 update (cycle 127): read-only permission warnings, related-record counts and inspection history state totals implemented via existing IPC; native probe execution/recovery, UI validation and full downstream impact coverage remain outstanding. No grant, deletion, recovery or process launch.
+
+D013 update (cycle 128): bounded read-only long transcription planning/preference/optional asset verification and advisory admission implemented; CI pending. Actual source duration/byte check, native runtime identity, production cache use, long worker CLI and downstream integration remain outstanding. No run or worker started.

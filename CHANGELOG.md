@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added read-only advisory long transcription readiness and explicit model asset verification.
 - Added read-only permission review summaries and inspection history state totals to existing desktop views.
 - Improved folder and library review focus and fenced delayed editor responses by view scope.
 - Added offline desktop syntax/import checker and static local-module regression guards.

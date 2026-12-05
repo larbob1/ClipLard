@@ -42,3 +42,7 @@ FFmpeg/ffprobe support local probe/render paths; faster-whisper, CTranslate2 and
 | Database compatibility concern | Use database-health for read-only checks and a trusted new backup destination; do not auto-repair. |
 
 No real account connections, publishing authorization, paid services, downloads or user-data modifications are required for this inventory. See SECURITY_BOUNDARIES.md and the desktop accessibility checklist for remaining native release gates.
+
+## Long transcription preparation
+
+`python -m cliplard --data-dir <existing-data-dir> long-transcription-readiness <campaign-id> <source-id> --total-ms <duration-ms> --ram-bytes <estimate> --vram-bytes <estimate>` reviews a current-schema database and caller duration/memory assumptions. CPU configurations require zero VRAM estimate. Optional `--verify-assets` reads registered local model bytes (up to 16 GiB); use only a trusted local model directory. No model load, media-byte read, resource sampling, subprocess, job creation or permission grant. Unknown CLI resource measurements intentionally block admission. Report exit 0 means a report was produced, not readiness to launch. Actual duration, trusted runtime identity, source permissions and measured resource admission must be rechecked at execution; production integration is still deferred.

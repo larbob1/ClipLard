@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -82,6 +82,15 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    readiness=commands.add_parser("long-transcription-readiness",help="Read-only advisory long transcription plan")
+    readiness.add_argument("campaign_id")
+    readiness.add_argument("source_id")
+    readiness.add_argument("--total-ms",type=int,required=True)
+    readiness.add_argument("--core-ms",type=int,default=300000)
+    readiness.add_argument("--context-ms",type=int,default=2000)
+    readiness.add_argument("--ram-bytes",type=int,required=True)
+    readiness.add_argument("--vram-bytes",type=int,required=True)
+    readiness.add_argument("--verify-assets",action="store_true")
     retention=commands.add_parser("database-retention-preview",help="Read-only retention and unlinked-record review")
     retention.add_argument("--before-utc",type=int,required=True)
     commands.add_parser("database-query-plans",help="Read-only fixed-query planner diagnostics")
@@ -748,8 +757,13 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness"),**counts)
     try:
+        if args.command == "long-transcription-readiness":
+            print(json.dumps(long_readiness.report(args.data_dir,args.campaign_id,args.source_id,
+                total_ms=args.total_ms,core_ms=args.core_ms,context_ms=args.context_ms,
+                ram_bytes=args.ram_bytes,vram_bytes=args.vram_bytes,verify_assets=args.verify_assets)))
+            return 0
         if args.command == "setup-diagnostics":
             print(json.dumps(setup_diagnostics.report()))
             return 0
