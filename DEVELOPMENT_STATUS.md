@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 015705e7d745372131eac2c55ef1ae73de2ff745
+Prior baseline: 391b1907414ed824ad316ba63e44b94414b106a6
 
 ## Implemented
-- W035 schema 29 opt-in campaign schedules, validated timezone and overnight windows, durable UTC pacing, observed active task concurrency gate, deterministic preview, CLI and eight tests.
-- W034 CI 47562929523 passed all four jobs; Linux Python 3.12: 520 discovered, 513 passed, seven skipped.
+- W036 campaign desktop workflow panel, revision-checked existing policy setters, explicit confirmation, fixed bridge, aggregate read-only progress and readiness preview; seven backend tests. No migration.
+- W035 CI 47563239239 passed all four jobs; Linux Python 3.12: 528 discovered, 521 passed, seven skipped.
 
 ## Validation
-- Current CI pending. Native IANA timezone availability, desktop scheduling, actual worker dispatch and hard per-campaign quotas remain D025. No automatic package install; manual work unaffected.
+- Current backend CI pending. Native desktop build and interactive smoke not performed. Crop policy remains CLI-only; no actual tick execution via desktop. D007 updated.
 
 ## Next
-1. Verify schema 29 CI and correct regressions.
-2. W036 workflow settings desktop.
+1. Verify CI and correct regressions.
+2. W037 persistent activity diagnostics.

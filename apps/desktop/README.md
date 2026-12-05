@@ -33,3 +33,5 @@ Source records expose Inspection history: fixed read-only IPC, 25-item pages, st
 The Settings page now includes resource mode, worker cap, disk/RAM minimums, GPU utilization threshold and pause-on-reported-gaming controls. Refresh reads current backend settings and admission reasons; saves require a matching revision. GPU and idle/gaming measurements are intentionally unknown in the desktop snapshot. No native build or interactive test is claimed.
 
 W033 adds a configurable minimum free VRAM preference and a temperature display (unknown without telemetry). The desktop does not infer gaming, idle state or actual GPU temperature, and native validation remains outstanding.
+
+Campaign cards now expose per-stage transcription, highlight and render policy editors with revision-checked saves, explicit confirmation, trusted render profile selection and read-only workflow preview. Crop generation is visible in preview but retains its CLI policy editor. No tick executes through this UI. Native desktop validation remains deferred.

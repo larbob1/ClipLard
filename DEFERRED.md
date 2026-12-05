@@ -62,3 +62,5 @@ D024 (W033): configurable VRAM floor, model-memory planning estimate contract, o
 D025 (W034): durable explicit queue-only scheduler foundation implemented; CI pending. Background service/loop, actual worker dispatch, native shutdown behavior and desktop scheduler controls remain outstanding. Confirm old supervisor stopped before recovering ownership; never clear downstream reservations automatically. No publication or external service enabled.
 
 D025 update (cycle 82): persistent schedule configuration and queue-only dispatch gates implemented; CI pending. Background worker/service, hard campaign worker quotas, desktop schedule editor, native timezone availability and end-to-end shutdown remain outstanding. Manual work remains independent of supervisor schedule; no new authorization required.
+
+D007 update (cycle 83): source-level desktop transcription/highlight/render policy editors and read-only progress preview implemented; CI pending. Native desktop compilation and interactive validation, crop policy editor and safe actual tick execution remain outstanding. No workers launched by the UI.

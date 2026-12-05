@@ -8,6 +8,7 @@ import { DiscoveryFolders } from "./DiscoveryFolders";
 import { DiscoveryJobs } from "./DiscoveryJobs";
 import { LocalModels } from "./LocalModels";
 import { ResourceSettingsPanel } from "./ResourceSettings";
+import { WorkflowPanel } from "./WorkflowPanel";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -45,6 +46,7 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [confirmResume, setConfirmResume] = useState<CampaignStatus | null>(null);
   const [editor, setEditor] = useState<EditorSpec | null>(null);
+  const [workflowCampaign,setWorkflowCampaign]=useState<string|null>(null);
   async function openEditor(c:CampaignStatus,action:"edit"|"duplicate") {
     if (mutationLock.current || loading) return;
     mutationLock.current=true;
@@ -99,6 +101,7 @@ export function App() {
     setConfirmResume(null);
     setEditor(null);
     setLoading(true);
+    setWorkflowCampaign(null);
     setPage(next);
   }
   useEffect(() => {
@@ -179,12 +182,13 @@ export function App() {
                   if (c.paused) setConfirmResume(c); else void applyState(c,true);
                 }}>{c.paused ? "Resume campaign" : "Pause campaign"}</button>
                 <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={()=>void openEditor(c,"edit")}>Edit</button>
-                <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={()=>void openEditor(c,"duplicate")}>Duplicate</button></div>
+                <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={()=>void openEditor(c,"duplicate")}>Duplicate</button><button disabled={loading||changing} onClick={()=>setWorkflowCampaign(workflowCampaign===c.id?null:c.id)}>{workflowCampaign===c.id?"Close workflow settings":"Workflow settings"}</button></div>
                 <dl><dt>Discovered</dt><dd>{c.discovered_local}</dd><dt>Transcripts</dt><dd>{c.production_transcripts}</dd>
                   <dt>Awaiting review</dt><dd>{c.candidates.pending}</dd><dt>Approved</dt><dd>{c.candidates.approved}</dd>
                   <dt>Exported clips</dt><dd>{c.exported_clips}</dd></dl>
                 <p>Enabled policies: {Object.entries(c.stage_enabled).filter(([,on]) => on).map(([stage]) => stage).join(", ") || "None"}</p>
                 <QueueTable transcription={c.media_tasks.transcribe} render={c.media_tasks.render}/>
+                {workflowCampaign===c.id&&<WorkflowPanel key={c.id} campaignId={c.id} refresh={request} onChanged={()=>{setRequest(n=>n+1);}}/>}
               </article>)}</div>
             </>}
           </section> : active === "Processing" ? <><section className="panel">

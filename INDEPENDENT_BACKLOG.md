@@ -392,7 +392,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W035 — Scheduler configuration
 
-Cycle 82: schema 29 opt-in revision-checked campaign processing windows, IANA timezone validation, weekday/overnight rules, UTC dispatch pacing, observed campaign task concurrency check, deterministic preview and scheduler dispatch gates; eight tests, CI pending. Windows IANA zone data must be installed separately if unavailable; no automatic dependency downloads. Standalone manual work and actual worker launch are not governed by this queue-only supervisor.
+Cycle 82: schema 29 opt-in revision-checked campaign processing windows, IANA timezone validation, weekday/overnight rules, UTC dispatch pacing, observed campaign task concurrency check, deterministic preview and scheduler dispatch gates; eight tests; CI 47563239239 passed all four jobs (528 discovered, 521 passed, seven skips Linux 3.12). Windows IANA zone data must be installed separately if unavailable; no automatic dependency downloads. Standalone manual work and actual worker launch are not governed by this queue-only supervisor.
 
 - [ ] W035.1 — Local schedule timezone validation
 - [ ] W035.2 — Allowed processing window rules
@@ -402,6 +402,8 @@ Cycle 82: schema 29 opt-in revision-checked campaign processing windows, IANA ti
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W036 — Workflow settings desktop
+
+Cycle 83: source-level campaign workflow panel with per-stage transcription/highlight/render editors, existing policy validators and writer-locked optimistic revisions, explicit save confirmation, fixed bridge commands, aggregate historical progress and non-mutating readiness preview. Seven tests, CI pending. Crop policy edits remain CLI-only; native desktop build/interactive validation D007; no tick execution through UI.
 
 - [ ] W036.1 — Transcription policy editor
 - [ ] W036.2 — Highlight policy editor

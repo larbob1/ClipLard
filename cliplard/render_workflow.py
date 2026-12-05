@@ -4,6 +4,7 @@ import re
 import time
 
 from .campaigns import get_campaign
+from .policy_revision import check as check_revision
 from .clip_candidates import _row,_check_candidate
 from .crop_plans import read_plan
 from .media_tasks import _enqueue_render_locked
@@ -20,7 +21,7 @@ def policy(conn,campaign_id):
 
 
 def configure(conn,campaign_id,*,enabled,folder=None,profile=VERTICAL_CROP_CAPTIONS,
-              allow_cpu_fallback=False,use_existing_crop_plan=False):
+              allow_cpu_fallback=False,use_existing_crop_plan=False,expected_revision=None):
     if conn.in_transaction or any(type(v) is not bool for v in
                                   (enabled,allow_cpu_fallback,use_existing_crop_plan)):
         raise ValueError("Invalid render workflow policy")
@@ -38,6 +39,7 @@ def configure(conn,campaign_id,*,enabled,folder=None,profile=VERTICAL_CROP_CAPTI
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         old=policy(conn,campaign_id)
+        check_revision(old,expected_revision)
         if not enabled:
             folder,profile,allow_cpu_fallback=old["folder"],old["profile"],old["allow_cpu_fallback"]
         conn.execute("""INSERT INTO render_policies VALUES (?,?,?,?,?,'')

@@ -3,6 +3,7 @@ import json
 import time
 
 from .campaigns import get_campaign
+from .policy_revision import check as check_revision
 from .clip_candidates import generate_candidates,_digest
 from .media_tasks import _get,request,_permission_digest
 from .media_slots import media_slot,ResourceDeferred
@@ -18,14 +19,14 @@ def policy(conn,campaign_id):
     return {"enabled":bool(enabled),"min_ms":minimum,"target_ms":target,"max_ms":maximum,"limit":limit}
 
 
-def set_policy(conn,campaign_id,*,enabled,min_ms=15000,target_ms=30000,max_ms=60000,limit=5):
+def set_policy(conn,campaign_id,*,enabled,min_ms=15000,target_ms=30000,max_ms=60000,limit=5,expected_revision=None):
     if conn.in_transaction or type(enabled) is not bool or any(
             type(v) is not int for v in (min_ms,target_ms,max_ms,limit)) or not (
             1000<=min_ms<=target_ms<=max_ms<=120000 and 1<=limit<=50):
         raise ValueError("Invalid workflow policy")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        get_campaign(conn,campaign_id)
+        check_revision(policy(conn,campaign_id),expected_revision)
         conn.execute("""INSERT INTO workflow_policies VALUES (?,?,?,?,?,?)
             ON CONFLICT(campaign_id) DO UPDATE SET enabled=excluded.enabled,min_ms=excluded.min_ms,
             target_ms=excluded.target_ms,max_ms=excluded.max_ms,candidate_limit=excluded.candidate_limit""",

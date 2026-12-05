@@ -52,7 +52,7 @@ from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
-from . import desktop_resources
+from . import desktop_resources,desktop_workflows
 from .desktop_campaigns import campaign_detail,save_campaign
 from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
@@ -84,6 +84,9 @@ def main(argv=None) -> int:
     save.add_argument("payload")
     discover = commands.add_parser("discover", help="Register local video candidates")
     discover.add_argument("folder", type=Path)
+    dw=commands.add_parser("desktop-workflows")
+    dw.add_argument("campaign_id")
+    commands.add_parser("desktop-workflow-save")
     commands.add_parser("desktop-resources")
     commands.add_parser("desktop-resources-save")
     memory=commands.add_parser("models-memory-preview")
@@ -616,6 +619,13 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "desktop-workflows":
+                result=desktop_workflows.snapshot(conn,args.campaign_id)
+            elif args.command == "desktop-workflow-save":
+                raw=sys.stdin.buffer.read(desktop_workflows.MAX_INPUT+1)
+                if len(raw)>desktop_workflows.MAX_INPUT:
+                    raise ValueError("Oversized workflow input")
+                result=desktop_workflows.save(conn,raw.decode("utf-8"))
             elif args.command == "desktop-resources":
                 result=desktop_resources.snapshot(conn,sample_media(args.data_dir.expanduser()))
             elif args.command == "desktop-resources-save":

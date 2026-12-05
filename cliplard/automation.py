@@ -18,41 +18,45 @@ def progress(conn,campaign_id,*,clock=time.time):
         raise ValueError("Progress requires idle connection")
     with conn:
         conn.execute("BEGIN")
-        campaign=get_campaign(conn,campaign_id)
-        now=int(clock())
-        count=lambda sql,*args: conn.execute(sql,args).fetchone()[0]
-        def grouped(sql,states):
-            values=dict(conn.execute(sql,(campaign_id,)))
-            return {state:values.get(state,0) for state in states}
-        tasks={}
-        for kind in ("transcribe","render"):
-            values=dict(conn.execute("""SELECT state,COUNT(*) FROM media_tasks
-                WHERE campaign_id=? AND kind=? GROUP BY state""",(campaign_id,kind)))
-            tasks[kind]={state:values.get(state,0) for state in TASK_STATES}
-        return {
-            "schema_version":1,"campaign_id":campaign_id,"paused":campaign.paused,
-            "automation_mode":campaign.automation_mode,
-            "stage_enabled":{name:module.policy(conn,campaign_id)["enabled"] for name,module in STAGES},
-            "discovered_local":count("SELECT COUNT(*) FROM campaign_candidates WHERE campaign_id=?",campaign_id),
-            "discovered_external":count("SELECT COUNT(*) FROM campaign_external_candidates WHERE campaign_id=?",campaign_id),
-            "current_permission_records":count("""SELECT COUNT(*) FROM local_permissions p
-                JOIN source_videos v ON v.path=p.path WHERE p.campaign_id=? AND p.revoked=0
-                AND p.recorded_at<=? AND (p.expires_at IS NULL OR p.expires_at>?)
-                AND v.rights_status!='revoked'""",campaign_id,now,now),
-            "production_transcripts":count("""SELECT COUNT(*) FROM transcripts WHERE campaign_id=?
-                AND simulated=0 AND provider!='fixture'""",campaign_id),
-            "highlight_runs":count("""SELECT COUNT(*) FROM highlight_runs h JOIN transcripts t
-                ON t.id=h.transcript_id WHERE t.campaign_id=?""",campaign_id),
-            "candidates":grouped("""SELECT c.state,COUNT(*) FROM clip_candidates c JOIN transcripts t
-                ON t.id=c.transcript_id WHERE t.campaign_id=? GROUP BY c.state""",
-                ("pending","approved","rejected")),
-            "media_tasks":tasks,
-            "crop_tasks":grouped("SELECT state,COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? GROUP BY state",TASK_STATES),
-            "clips":grouped("""SELECT r.state,COUNT(*) FROM rendered_clips r JOIN clip_candidates c
-                ON c.id=r.candidate_id JOIN transcripts t ON t.id=c.transcript_id
-                WHERE t.campaign_id=? GROUP BY r.state""",CLIP_STATES),
-            "publishing_enabled":False,
-        }
+        return _progress_locked(conn,campaign_id,clock=clock)
+
+
+def _progress_locked(conn,campaign_id,*,clock=time.time):
+    campaign=get_campaign(conn,campaign_id)
+    now=int(clock())
+    count=lambda sql,*args: conn.execute(sql,args).fetchone()[0]
+    def grouped(sql,states):
+        values=dict(conn.execute(sql,(campaign_id,)))
+        return {state:values.get(state,0) for state in states}
+    tasks={}
+    for kind in ("transcribe","render"):
+        values=dict(conn.execute("""SELECT state,COUNT(*) FROM media_tasks
+            WHERE campaign_id=? AND kind=? GROUP BY state""",(campaign_id,kind)))
+        tasks[kind]={state:values.get(state,0) for state in TASK_STATES}
+    return {
+        "schema_version":1,"campaign_id":campaign_id,"paused":campaign.paused,
+        "automation_mode":campaign.automation_mode,
+        "stage_enabled":{name:module.policy(conn,campaign_id)["enabled"] for name,module in STAGES},
+        "discovered_local":count("SELECT COUNT(*) FROM campaign_candidates WHERE campaign_id=?",campaign_id),
+        "discovered_external":count("SELECT COUNT(*) FROM campaign_external_candidates WHERE campaign_id=?",campaign_id),
+        "current_permission_records":count("""SELECT COUNT(*) FROM local_permissions p
+            JOIN source_videos v ON v.path=p.path WHERE p.campaign_id=? AND p.revoked=0
+            AND p.recorded_at<=? AND (p.expires_at IS NULL OR p.expires_at>?)
+            AND v.rights_status!='revoked'""",campaign_id,now,now),
+        "production_transcripts":count("""SELECT COUNT(*) FROM transcripts WHERE campaign_id=?
+            AND simulated=0 AND provider!='fixture'""",campaign_id),
+        "highlight_runs":count("""SELECT COUNT(*) FROM highlight_runs h JOIN transcripts t
+            ON t.id=h.transcript_id WHERE t.campaign_id=?""",campaign_id),
+        "candidates":grouped("""SELECT c.state,COUNT(*) FROM clip_candidates c JOIN transcripts t
+            ON t.id=c.transcript_id WHERE t.campaign_id=? GROUP BY c.state""",
+            ("pending","approved","rejected")),
+        "media_tasks":tasks,
+        "crop_tasks":grouped("SELECT state,COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? GROUP BY state",TASK_STATES),
+        "clips":grouped("""SELECT r.state,COUNT(*) FROM rendered_clips r JOIN clip_candidates c
+            ON c.id=r.candidate_id JOIN transcripts t ON t.id=c.transcript_id
+            WHERE t.campaign_id=? GROUP BY r.state""",CLIP_STATES),
+        "publishing_enabled":False,
+    }
 
 
 def tick(conn,campaign_id,sample_for,*,work=None,device="cpu",ffmpeg=None,ffprobe=None,

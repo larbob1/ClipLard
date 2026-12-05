@@ -3,6 +3,7 @@ from pathlib import Path
 import time
 
 from .campaigns import get_campaign
+from .policy_revision import check as check_revision
 from .discovery import VIDEO_SUFFIXES
 from .eligibility import local_processing_eligibility
 from .media_slots import media_slot,ResourceDeferred
@@ -18,13 +19,14 @@ def policy(conn,campaign_id):
     return {"enabled":bool(enabled),"seconds":seconds,"device":device}
 
 
-def configure(conn,campaign_id,*,enabled,seconds=600,device="cpu"):
+def configure(conn,campaign_id,*,enabled,seconds=600,device="cpu",expected_revision=None):
     if conn.in_transaction or type(enabled) is not bool or type(seconds) is not int or not (
             1<=seconds<=600) or device not in ("cpu","cuda"):
         raise ValueError("Invalid transcription workflow policy")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         old=policy(conn,campaign_id)
+        check_revision(old,expected_revision)
         if not enabled:
             seconds,device=old["seconds"],old["device"]
         conn.execute("""INSERT INTO transcription_policies(campaign_id,enabled,seconds,device,cursor) VALUES (?,?,?,?,'')

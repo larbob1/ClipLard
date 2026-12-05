@@ -469,3 +469,63 @@ export async function saveResources(settings:ResourceSettings,revision:string){
   if(!validResourceRevision(value)||Object.keys(settings).some(k=>settings[k as keyof ResourceSettings]!==value.settings[k as keyof ResourceSettings]))throw new Error("Settings save unverified");
   return value;
 }
+
+export const workflowStages=["transcription","highlights","render"] as const;
+export type WorkflowStage=typeof workflowStages[number];
+type TranscriptionPolicy={enabled:boolean;seconds:number;device:"cpu"|"cuda"};
+type HighlightPolicy={enabled:boolean;min_ms:number;target_ms:number;max_ms:number;limit:number};
+type RenderPolicy={enabled:boolean;folder:string;profile:string;allow_cpu_fallback:boolean};
+export type WorkflowPolicy=TranscriptionPolicy|HighlightPolicy|RenderPolicy;
+type ProfileChoice={id:string;dynamic:boolean;gpu:boolean};
+type StagePreview="campaign_inactive"|"policy_disabled"|"eligible_to_check";
+type WorkflowProgress={paused:boolean;automation_mode:CampaignStatus["automation_mode"];
+  production_transcripts:number;highlight_runs:number;candidates:CandidateCounts;clips:Counts<typeof clipStates[number]>;
+  media_tasks:MediaTasks;crop_tasks:TaskCounts;stage_enabled:Record<WorkflowStage|"crop",boolean>};
+export type WorkflowSnapshot={campaign_id:string;policies:Record<WorkflowStage,{settings:WorkflowPolicy;revision:string}>;
+  profiles:ProfileChoice[];preview:Record<WorkflowStage|"crop",StagePreview>;progress:WorkflowProgress;publishing_enabled:false};
+const profileId=(v:unknown):v is string=>typeof v==="string"&&/^[a-z0-9-]{1,100}$/.test(v);
+const revisionId=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
+const between=(v:unknown,lo:number,hi:number):v is number=>count(v)&&v>=lo&&v<=hi;
+export function validWorkflowPolicy(stage:WorkflowStage,v:unknown):v is WorkflowPolicy{
+  if(!object(v)||typeof v.enabled!=="boolean")return false;
+  if(stage==="transcription")return Object.keys(v).length===3&&between(v.seconds,1,600)&&["cpu","cuda"].includes(String(v.device))&&typeof v.device==="string";
+  if(stage==="highlights")return Object.keys(v).length===5&&between(v.min_ms,1000,120000)&&between(v.target_ms,v.min_ms,120000)&&between(v.max_ms,v.target_ms,120000)&&between(v.limit,1,50);
+  return Object.keys(v).length===4&&typeof v.folder==="string"&&v.folder.length<=2048&&
+    !/[\x00-\x1f\x7f]/.test(v.folder)&&(!v.enabled||v.folder.trim().length>0)&&profileId(v.profile)&&typeof v.allow_cpu_fallback==="boolean";
+}
+export function parseWorkflowSnapshot(value:unknown,campaignId:string):WorkflowSnapshot{
+  if(!object(value)||value.schema_version!==1||value.campaign_id!==campaignId||value.publishing_enabled!==false||
+      !object(value.policies)||!object(value.preview)||!object(value.progress)||!Array.isArray(value.profiles)||
+      value.profiles.length<1||value.profiles.length>64)throw new Error("Invalid workflow response");
+  const choices=value.profiles;
+  if(!choices.every(p=>object(p)&&profileId(p.id)&&typeof p.dynamic==="boolean"&&typeof p.gpu==="boolean")||
+      new Set(choices.map(p=>p.id)).size!==choices.length)throw new Error("Invalid render profiles");
+  const policies=value.policies;
+  for(const stage of workflowStages){
+    const p=policies[stage];
+    if(!object(p)||!revisionId(p.revision)||!validWorkflowPolicy(stage,p.settings))throw new Error("Invalid workflow policy");
+    if(stage==="render"&&"profile" in p.settings){const profile=p.settings.profile;if(!choices.some(c=>c.id===profile))throw new Error("Unknown render profile");}
+  }
+  const p=value.progress;
+  if(p.campaign_id!==campaignId||p.publishing_enabled!==false||typeof p.paused!=="boolean"||
+      typeof p.automation_mode!=="string"||!["manual","semi_automatic","autonomous"].includes(p.automation_mode)||
+      !count(p.production_transcripts)||!count(p.highlight_runs)||!counts(p.candidates,candidateStates)||
+      !counts(p.clips,clipStates)||!media(p.media_tasks)||!counts(p.crop_tasks,taskStates)||!object(p.stage_enabled))
+    throw new Error("Invalid workflow progress");
+  const enabled=p.stage_enabled,preview=value.preview;
+  for(const stage of [...workflowStages,"crop"]){
+    if(typeof enabled[stage]!=="boolean"||typeof preview[stage]!=="string"||!["campaign_inactive","policy_disabled","eligible_to_check"].includes(preview[stage] as string))
+      throw new Error("Invalid workflow preview");
+  }
+  return value as unknown as WorkflowSnapshot;
+}
+export async function readWorkflows(campaignId:string){
+  return parseWorkflowSnapshot(await invoke<unknown>("backend_workflows",{campaignId}),campaignId);
+}
+export async function saveWorkflow(campaignId:string,stage:WorkflowStage,revision:string,settings:WorkflowPolicy,confirmed:boolean){
+  if(!validId(campaignId)||!revisionId(revision)||!validWorkflowPolicy(stage,settings)||confirmed!==true)throw new Error("Invalid workflow request");
+  const v=await invoke<unknown>("backend_workflow_save",{payload:{campaign_id:campaignId,stage,revision,settings,confirmed}});
+  if(!object(v)||v.campaign_id!==campaignId||v.stage!==stage||v.publishing_enabled!==false||
+    !revisionId(v.revision)||!validWorkflowPolicy(stage,v.settings))throw new Error("Workflow save unverified");
+  return v;
+}
