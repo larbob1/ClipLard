@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -82,6 +82,17 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    composition=commands.add_parser("composition-preflight",help="Read-only caption and branding timeline compatibility")
+    composition.add_argument("campaign_id")
+    composition.add_argument("candidate_id")
+    composition.add_argument("--revision",type=int,required=True)
+    composition.add_argument("--revision-sha256",required=True)
+    composition.add_argument("--profile",required=True)
+    composition.add_argument("--caption-revision",type=int,required=True)
+    composition.add_argument("--caption-sha256",required=True)
+    composition.add_argument("--template-id")
+    composition.add_argument("--template-revision",type=int)
+    composition.add_argument("--template-sha256")
     timeline=commands.add_parser("timeline-render-preflight",help="Read-only exact timeline revision review")
     timeline.add_argument("campaign_id")
     timeline.add_argument("candidate_id")
@@ -763,8 +774,14 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight"),**counts)
     try:
+        if args.command == "composition-preflight":
+            print(json.dumps(composition_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
+                revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile,
+                caption_revision=args.caption_revision,caption_sha256=args.caption_sha256,
+                template_id=args.template_id,template_revision=args.template_revision,template_sha256=args.template_sha256)))
+            return 0
         if args.command == "timeline-render-preflight":
             print(json.dumps(timeline_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
                 revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile)))

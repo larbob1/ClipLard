@@ -258,3 +258,85 @@ class CaptionEditorTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM export_caption_revisions").fetchone()[0],0)
+
+    def composition_inputs(self,conn,*,start=2000,end=4000,cues=None):
+        from cliplard.timeline_editor import open_editor as open_timeline,save_edit
+        session=open_timeline(conn,self.cid,self.candidate,clock=self.clock)
+        timeline=save_edit(conn,self.cid,self.candidate,{**session["decision"],"start_ms":start,"end_ms":end},
+                           expected_revision=session["revision"],expected_base_sha256=session["base_sha256"],clock=self.clock)
+        caption=self.save(conn,self.open(conn),cues if cues is not None else [
+            {"start_ms":0,"end_ms":1000,"text":"Before"},
+            {"start_ms":1000,"end_ms":3000,"text":"PRIVATE_CAPTION"},
+            {"start_ms":3000,"end_ms":4000,"text":"After"}])
+        self.approve(conn,caption)
+        return {"revision":timeline["revision"],"revision_sha256":timeline["revision_sha256"],
+                "profile":"vertical-crop-outline-h264-aac-v1",
+                "caption_revision":caption["revision"],"caption_sha256":caption["sha256"]}
+
+    def composition(self,conn,options,**changes):
+        from cliplard.composition_preflight import preview
+        return preview(conn,self.cid,self.candidate,clock=self.clock,**{**options,**changes})
+
+    def test_composition_rebases_whole_cues_without_export(self):
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            options=self.composition_inputs(conn)
+            changes=conn.total_changes
+            with patch("subprocess.Popen",side_effect=AssertionError("no native execution")):
+                result=self.composition(conn,options)
+                self.assertEqual(result,self.composition(conn,options))
+            self.assertEqual(result["caption_timing"],[{"start_ms":0,"end_ms":2000}])
+            self.assertEqual(result["excluded_cue_count"],2)
+            self.assertEqual(result["included_cue_count"],1)
+            self.assertNotIn("PRIVATE_CAPTION",json.dumps(result))
+            self.assertFalse(result["launch_authorized"])
+            self.assertEqual(conn.total_changes,changes)
+            for table in ("rendered_clips","media_slots","media_tasks"):
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+
+    def test_composition_rejects_partial_or_rounded_away_cues(self):
+        with database(self.data) as conn:
+            options=self.composition_inputs(conn,start=2500)
+            with self.assertRaisesRegex(ValueError,"intersects"):
+                self.composition(conn,options)
+            options=self.composition_inputs(conn,cues=[{"start_ms":1001,"end_ms":1009,"text":"Short"}])
+            with self.assertRaisesRegex(ValueError,"too short"):
+                self.composition(conn,options)
+
+    def test_composition_branding_and_stale_assets(self):
+        import struct,zlib
+        from cliplard.branding import save as save_brand
+        def png(color):
+            def chunk(kind,data):
+                return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+            return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))
+                    +chunk(b"IDAT",zlib.compress(b"\0"+color))+chunk(b"IEND",b""))
+        logo=self.source.parent/"private-logo.png"
+        logo.write_bytes(png(b"\xff\0\0"))
+        with database(self.data) as conn:
+            options=self.composition_inputs(conn)
+            brand=save_brand(conn,self.cid,name="Local",font="sans",color="#FFFFFF",caption_style="outline",
+                             logo_path=logo,logo_confirmed=True,clock=self.clock)
+            ref={"template_id":brand["template_id"],"template_revision":brand["revision"],"template_sha256":brand["sha256"]}
+            result=self.composition(conn,options,**ref)
+            self.assertIsNotNone(result["branding"]["logo_sha256"])
+            self.assertNotIn(str(logo),json.dumps(result))
+            self.assertNotEqual(result["review_sha256"],self.composition(conn,options)["review_sha256"])
+            with self.assertRaises(ValueError):
+                self.composition(conn,options,**ref,profile="vertical-pad-box-h264-aac-v1")
+            logo.write_bytes(png(b"\0\0\xff"))
+            with self.assertRaises(ValueError):
+                self.composition(conn,options,**ref)
+
+    def test_composition_rejects_stale_caption_and_revocation(self):
+        with database(self.data) as conn:
+            options=self.composition_inputs(conn)
+            new=self.save(conn,self.open(conn))
+            with self.assertRaises(ValueError):
+                self.composition(conn,options)
+            self.approve(conn,new)
+            current={**options,"caption_revision":new["revision"],"caption_sha256":new["sha256"]}
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.composition(conn,current)

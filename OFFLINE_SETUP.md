@@ -50,3 +50,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Timeline render review
 
 `python -m cliplard --data-dir <existing-data-dir> timeline-render-preflight <campaign-id> <candidate-id> --revision <revision> --revision-sha256 <digest> --profile <fixed-profile>` checks the latest saved timeline against current local processing permission and reads source bytes for eligibility. No media decoder, encoder, output creation or worker reservation. Review fingerprint is not a launch token. Exit 0 means advisory report produced, not that the edited timeline can be rendered. Native media geometry, edited captions and keyframe application remain unverified.
+
+## Composition review
+
+`composition-preflight` uses the same campaign, candidate, timeline revision/hash and fixed caption-compatible profile as `timeline-render-preflight`, plus `--caption-revision` and `--caption-sha256`. Optional branding requires all of `--template-id`, `--template-revision`, `--template-sha256`. Whole captions within trim are rebased; partial or centisecond-rounded-away cues are rejected. Outside cues are counted, not exported. The report contains timing and hashes, not subtitle text or logo bytes. Reads source and optional bounded logo bytes; no native render, font verification, file creation or launch permission.

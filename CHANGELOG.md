@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added revision-bound caption and branding composition preflight.
 - Added read-only exact timeline revision render preflight and regression coverage.
 - Corrected long-transcription readiness test fixture transaction boundaries.
 - Added read-only advisory long transcription readiness and explicit model asset verification.
