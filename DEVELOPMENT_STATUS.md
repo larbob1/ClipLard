@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: ce2f057af7c0dc7f1bea01cf467acd44761d6278
+Prior baseline: 1e8c2b17d2fe932e9d8ac4086e01a7fda5a6fa70
 
 ## Implemented
-- Cycle 170: cycle 169 Linux Python 3.13 CI job 145872765017 ran 826 tests, 817 passed, nine skipped; 205-folder-blocker automatic continuation regression passed. Linux 3.12 passed, Windows pending at inspection; cycle 168 three jobs passed, fourth pending. Consolidated automatic rendering and enabled crop-generation policy into one joined snapshot; matching dynamic policy path drops from four explicit SELECTs to three with generation enabled, from two to one with generation disabled. Atomic claim decodes already loaded row instead of reselecting it; existing BEGIN IMMEDIATE, ownership, admission, plan checks unchanged. Added two query-count regressions including EXPLAIN QUERY PLAN on joined policy SQL (no fixed plan text or latency threshold). New CI pending; query counts derived from code, not measured latency or full workload benchmark. No schema/index, scan limit, dependency, permission or worker execution changes.
+- Cycle 171: cycle 170 Linux Python 3.13 CI job 145873296757 ran 828 tests, 819 passed, nine skipped; joined dynamic policy query count and atomic single-read claim regressions passed. Linux 3.12 passed, Windows pending at inspection; cycle 169 matrix all four passed. Added common grouped media_task_counts helper for both task kinds, scoped or global, and one joined enabled-flag query for progress snapshots instead of four policy reads plus repeated campaign validation. Derived query count 19 to 11 SELECTs for campaign progress, 14 to 13 for populated desktop status pages. Added mixed-kind/campaign/state and stage-flag regression fixtures, updated dashboard query-count guard. Existing execution policy checks, snapshot boundaries, public response schema and zero defaults preserved. New CI pending; no measured wall-time improvement, schema, dependency, permission or worker changes.
 
 ## Next
-1. Verify cycle 170 CI and correct regressions.
-2. Review scheduler query-plan evidence and remaining repeated campaign progress aggregation; avoid schema/index changes without measured evidence.
+1. Verify cycle 171 CI and correct regressions.
+2. Inspect legacy dashboard count scans and scheduler readiness aggregation for safe query reductions; preserve contracts.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.

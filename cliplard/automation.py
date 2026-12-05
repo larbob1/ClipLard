@@ -12,6 +12,18 @@ TASK_STATES=("queued","running","completed","failed","review_required","cancelle
 CLIP_STATES=("prepared","exported","failed")
 
 
+def media_task_counts(conn,campaign_id=None):
+    """Aggregate both kinds once; callers own snapshot and scope validation."""
+    sql="SELECT kind,state,COUNT(*) FROM media_tasks"
+    args=()
+    if campaign_id is not None:
+        sql+=" WHERE campaign_id=?"
+        args=(campaign_id,)
+    values={(kind,state):n for kind,state,n in conn.execute(sql+" GROUP BY kind,state",args)}
+    return {kind:{state:values.get((kind,state),0) for state in TASK_STATES}
+            for kind in ("transcribe","render")}
+
+
 def progress(conn,campaign_id,*,clock=time.time):
     """Read a consistent historical snapshot; no file access or rights grants."""
     if conn.in_transaction:
@@ -28,15 +40,20 @@ def _progress_locked(conn,campaign_id,*,clock=time.time):
     def grouped(sql,states):
         values=dict(conn.execute(sql,(campaign_id,)))
         return {state:values.get(state,0) for state in states}
-    tasks={}
-    for kind in ("transcribe","render"):
-        values=dict(conn.execute("""SELECT state,COUNT(*) FROM media_tasks
-            WHERE campaign_id=? AND kind=? GROUP BY state""",(campaign_id,kind)))
-        tasks[kind]={state:values.get(state,0) for state in TASK_STATES}
+    tasks=media_task_counts(conn,campaign_id)
+    # Reporting needs only stored enabled flags, not full execution policies.
+    # Campaign existence was already checked in this read transaction.
+    enabled=conn.execute("""SELECT COALESCE(tp.enabled,0),COALESCE(wp.enabled,0),
+        COALESCE(gp.enabled,0),COALESCE(rp.enabled,0) FROM campaigns c
+        LEFT JOIN transcription_policies tp ON tp.campaign_id=c.id
+        LEFT JOIN workflow_policies wp ON wp.campaign_id=c.id
+        LEFT JOIN crop_generation_policies gp ON gp.campaign_id=c.id
+        LEFT JOIN render_policies rp ON rp.campaign_id=c.id WHERE c.id=?""",
+        (campaign_id,)).fetchone()
     return {
         "schema_version":1,"campaign_id":campaign_id,"paused":campaign.paused,
         "automation_mode":campaign.automation_mode,
-        "stage_enabled":{name:module.policy(conn,campaign_id)["enabled"] for name,module in STAGES},
+        "stage_enabled":{name:bool(flag) for (name,_),flag in zip(STAGES,enabled)},
         "discovered_local":count("SELECT COUNT(*) FROM campaign_candidates WHERE campaign_id=?",campaign_id),
         "discovered_external":count("SELECT COUNT(*) FROM campaign_external_candidates WHERE campaign_id=?",campaign_id),
         "current_permission_records":count("""SELECT COUNT(*) FROM local_permissions p

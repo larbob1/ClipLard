@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Consolidate campaign progress policy flags and media task count queries.
 - Combine dynamic render policy reads and avoid duplicate task fetch during atomic claims.
 - Allow one additional bounded candidate window for explicitly requested automatic rendering.
 - Centralize guarded selection predicates and support explicit finite ordered candidate continuation.

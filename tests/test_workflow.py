@@ -885,3 +885,51 @@ class WorkflowTests(unittest.TestCase):
                 self.assertTrue(plan)
                 self.assertEqual(conn.total_changes,before)
                 self.assertEqual(list_slots(conn),[])
+
+    def test_progress_combines_policy_flags_and_both_media_kinds(self):
+        from cliplard.automation import progress,TASK_STATES
+        from cliplard.transcription_workflow import configure as transcription_policy
+        from cliplard.render_workflow import configure as render_policy
+        from cliplard.crop_generation import configure as crop_policy
+        from cliplard.media_tasks import _encode,_digest
+        with database(self.data) as conn:
+            self.enable(conn)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            transcription_policy(conn,self.campaign,enabled=True)
+            render_policy(conn,self.campaign,enabled=True,folder=self.source.parent)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            transcription_policy(conn,other,enabled=True)
+            expected={kind:{state:0 for state in TASK_STATES} for kind in ("transcribe","render")}
+            for i,(kind,state,cid) in enumerate((
+                    ("transcribe","queued",self.campaign),("transcribe","failed",self.campaign),
+                    ("render","queued",self.campaign),("render","cancelled",self.campaign),
+                    ("render","queued",other))):
+                raw=_encode({"campaign_id":cid,"kind":kind,"fixture":i})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,?,?,?,?,50,10)""",
+                    (f"aggregate-{i}",cid,kind,raw,_digest(raw),state))
+                if cid==self.campaign:
+                    expected[kind][state]+=1
+            conn.commit()
+            statements=[]
+            before=conn.total_changes
+            conn.set_trace_callback(statements.append)
+            try:
+                report=progress(conn,self.campaign,clock=lambda:20)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(report["media_tasks"],expected)
+            self.assertEqual(report["stage_enabled"],{"transcription":True,"highlights":True,
+                                                      "crop":True,"render":True})
+            selects=[s for s in statements if s.lstrip().upper().startswith("SELECT")]
+            self.assertEqual(len(selects),11)
+            self.assertEqual(sum("GROUP BY kind,state" in s for s in selects),1)
+            self.assertEqual(conn.total_changes,before)
+            separate=progress(conn,other,clock=lambda:20)
+            self.assertEqual(separate["stage_enabled"],{"transcription":True,"highlights":False,
+                                                        "crop":False,"render":False})
+            self.assertEqual(separate["media_tasks"]["render"]["queued"],1)
+            self.assertEqual(sum(separate["media_tasks"]["transcribe"].values()),0)
+            self.assertFalse(conn.in_transaction)

@@ -158,7 +158,7 @@ class DesktopStatusTests(unittest.TestCase):
                     report=desktop_status(conn,page=page,clock=lambda:20)
                 finally:
                     conn.set_trace_callback(None)
-                self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),14)
+                self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),13)
                 self.assertEqual([row["id"] for row in report["campaigns"]],wanted)
                 self.assertEqual(report["media_tasks"]["transcribe"]["queued"],2)
                 self.assertEqual(report["permission_records"],2)
@@ -171,3 +171,24 @@ class DesktopStatusTests(unittest.TestCase):
                     self.assertEqual(row["production_transcripts"],0)
                 self.assertFalse(conn.in_transaction)
                 self.assertFalse(report["publishing_enabled"])
+
+    def test_global_task_counts_preserve_kind_and_state_across_campaigns(self):
+        from cliplard.automation import TASK_STATES,media_task_counts
+        from cliplard.media_tasks import _encode,_digest
+        with database(self.data) as conn:
+            first=create_campaign(conn,"First").id
+            second=create_campaign(conn,"Second").id
+            for i,(cid,kind,state) in enumerate(((first,"render","queued"),(second,"render","queued"),
+                                                (second,"transcribe","failed"),(first,"transcribe","cancelled"))):
+                raw=_encode({"campaign_id":cid,"kind":kind,"fixture":i})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,?,?,?,?,50,10)""",(f"global-{i}",cid,kind,raw,_digest(raw),state))
+            conn.commit()
+            report=desktop_status(conn)
+            self.assertEqual(report["media_tasks"],{
+                "render":{state:2 if state=="queued" else 0 for state in TASK_STATES},
+                "transcribe":{state:int(state in ("failed","cancelled")) for state in TASK_STATES}})
+            self.assertEqual(report["campaigns"][0]["media_tasks"],media_task_counts(conn,first))
+            self.assertEqual(report["campaigns"][1]["media_tasks"],media_task_counts(conn,second))
+            self.assertFalse(conn.in_transaction)

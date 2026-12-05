@@ -3,7 +3,7 @@ import time
 import re
 from .campaigns import get_campaign,set_paused,MODES
 from .status import dashboard_status
-from .automation import TASK_STATES
+from .automation import TASK_STATES,media_task_counts
 
 CAMPAIGN_LIMIT=25
 CANDIDATE_STATES=("pending","approved","rejected")
@@ -16,9 +16,7 @@ def _counts(conn,sql,states,args=()):
 
 
 def _tasks(conn,campaign_id=None):
-    return {kind:_counts(conn,"""SELECT state,COUNT(*) FROM media_tasks WHERE kind=?
-            AND (? IS NULL OR campaign_id=?) GROUP BY state""",TASK_STATES,(kind,campaign_id,campaign_id))
-            for kind in ("transcribe","render")}
+    return media_task_counts(conn,campaign_id)
 
 
 def _candidates(conn,campaign_id=None):
