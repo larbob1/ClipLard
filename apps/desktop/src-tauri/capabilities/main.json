@@ -1,0 +1,8 @@
+{
+  "identifier": "main",
+  "description": "Development shell; no filesystem, shell or network plugins.",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}

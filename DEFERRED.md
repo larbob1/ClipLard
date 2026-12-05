@@ -1,0 +1,14 @@
+# Deferred work
+
+All items remain open unless resolution evidence is recorded. Continue independent tasks.
+
+| ID | Milestone | Task / blocker | Required action or dependency | Priority | Status |
+|---|---|---|---|---|---|
+| D001 | 0.1.0 | Project license not selected | Owner selects or approves license | Medium | Pending approval |
+| D002 | 0.1.0 | Desktop native build and smoke testing | Rust, system WebView dependencies, installed JS dependencies; validate Linux and Windows | High | Pending environment |
+| D003 | 0.1.0 | Python 3.12 and Windows regression validation | Compatible CI or local test environment | High | Pending environment |
+| D004 | 0.1.0 | Dependency lockfiles and native icons | Dependency resolution and native packaging toolchain | High | Pending environment |
+| D005 | 1.0.0 | Live account publishing validation | Eligible accounts, official API approvals, explicit owner authorization; mocks first | High | Pending external access |
+| D006 | 0.1.0 | Full 379-entry feature traceability | Import original feature inventory, consolidate without losing scope | High | Pending source inventory |
+
+Recorded 2026-12-05. D002/D004 preparatory work: desktop source and configuration scaffold. No live account operations attempted.
