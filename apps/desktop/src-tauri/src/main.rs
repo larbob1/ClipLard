@@ -359,9 +359,23 @@ async fn backend_mock_draft_preview(campaign_id:String,draft_id:String)->Result<
         .await.map_err(|_|"Mock draft preview unavailable.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_analytics(campaign_id:String,compare:Option<String>,start_day:u64,end_day:u64)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||compare.as_ref().is_some_and(|v|!hex_id(v,32)||v==&campaign_id)||
+       end_day>4102358400||start_day%86400!=0||end_day%86400!=0||end_day<=start_day||end_day-start_day>31*86400{
+        return Err("Invalid analytics selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let start=start_day.to_string();let end=end_day.to_string();
+        let mut args=vec!["synthetic-dashboard",campaign_id.as_str(),"--start-day",start.as_str(),"--end-day",end.as_str()];
+        if let Some(ref c)=compare{args.extend(["--compare",c.as_str()]);}
+        run_backend(&args)
+    }).await.map_err(|_|"Analytics unavailable.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

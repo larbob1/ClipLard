@@ -41,3 +41,5 @@ Logs now displays the bounded local activity ring with severity/category filters
 Accounts displays offline mock fixtures with explicit simulated authorization, expiry, refresh, disconnect and revocation controls. No real account login or credential inputs. Native build/interaction validation remains outstanding.
 
 Publishing exposes an explicit offline preview for a stored campaign/draft ID. Draft creation is CLI-only; the preview never publishes or establishes publication permission. Native testing remains outstanding.
+
+Analytics provides an offline fixture report for one or two stored campaign IDs and up to 31 UTC days, with coverage and common-scale daily views. CSV export is CLI-only. Native compilation and interaction testing remain outstanding.

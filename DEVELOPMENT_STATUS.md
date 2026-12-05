@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: dd8cc99f611c2e1192b2e9d4b0224d2876794e44
+Prior baseline: 5bcc3e0c8e0ec7e0573350738668fe0d1a49e4a1
 
 ## Implemented
-- W046 schema 37 immutable synthetic daily metrics, accepted mock draft scope, exact replay/conflict protection, timestamp validation, campaign/clip aggregates and eight tests.
-- W045 Linux 3.12 CI 47566839550: 604 discovered, 597 passed, seven skipped; final matrix checked separately.
+- W047 bounded synthetic analytics dashboard, paired watch/completion metrics, comparisons, fixed-field exclusive CSV, desktop Analytics source and seven tests. No migration.
+- W046 Linux 3.12 CI 47567152575: 612 discovered, 605 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Synthetic recorded increments only; no real analytics or native dashboard. Absent days are not inferred.
+- Current CI pending. Native desktop and GUI export validation deferred. No real provider metrics or measured retention curves.
 
 ## Next
-1. Verify schema 37 CI and correct regressions.
-2. W047 analytics dashboard.
+1. Verify CI and correct regressions.
+2. W048 bounded learning.

@@ -132,3 +132,5 @@
 - Added schema 36 reviewed translation revisions, exact offline fixtures, preserved timings and non-overwriting SRT/VTT export.
 
 - Added schema 37 synthetic daily metric imports and campaign/clip summaries, explicit missing values, replay safety and eight tests.
+
+- Added bounded synthetic analytics dashboard, campaign comparisons, paired watch/completion metrics, safe CSV and desktop viewer source; seven tests.

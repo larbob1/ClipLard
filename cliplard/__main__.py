@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,15 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    ad=commands.add_parser("synthetic-dashboard")
+    ac=commands.add_parser("synthetic-dashboard-csv")
+    for ap in (ad,ac):
+        ap.add_argument("campaign_id")
+        ap.add_argument("--compare")
+        ap.add_argument("--start-day",type=int,required=True)
+        ap.add_argument("--end-day",type=int,required=True)
+    ac.add_argument("destination",type=Path)
+    ac.add_argument("--confirm",action="store_true",required=True)
     commands.add_parser("synthetic-metrics-import")
     sm=commands.add_parser("synthetic-metrics-summary")
     sm.add_argument("campaign_id")
@@ -708,6 +717,12 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command in ("synthetic-dashboard","synthetic-dashboard-csv"):
+                ids=[args.campaign_id]+([args.compare] if args.compare is not None else [])
+                if args.command=="synthetic-dashboard":
+                    result=analytics_dashboard.dashboard(conn,ids,args.start_day,args.end_day)
+                else:
+                    result=analytics_dashboard.export_csv(conn,ids,args.start_day,args.end_day,args.destination,confirmed=args.confirm)
             elif args.command == "synthetic-metrics-import":
                 raw=sys.stdin.buffer.read(synthetic_analytics.MAX_INPUT+1)
                 if len(raw)>synthetic_analytics.MAX_INPUT:

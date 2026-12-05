@@ -607,3 +607,38 @@ export async function readMockDraftPreview(campaignId:string,draftId:string):Pro
       v.published!==false||v.publishing_enabled!==false)throw new Error("Invalid mock preview");
   return v as unknown as MockDraftPreview;
 }
+
+const analyticsKeys=["views","likes","comments","shares","watch_ms","completed_views"] as const;
+type Metric={sum:number|null;known_rows:number;missing_rows:number};
+type Ratio={value:number|null;paired_rows:number;denominator_views:number};
+type AnalyticsDay={day_utc:number;row_count:number;views:number|null;views_known_rows:number;watch_ms:number|null;watch_known_rows:number;completed_views:number|null;completion_known_rows:number};
+type AnalyticsCampaign={campaign_id:string;summary:{row_count:number;clip_count:number;draft_count:number;metrics:Record<typeof analyticsKeys[number],Metric>};average_watch_ms:Ratio;completion_fraction:Ratio;days:AnalyticsDay[]};
+export type AnalyticsDashboard={start_day:number;end_day:number;campaigns:AnalyticsCampaign[];simulated:true;publishing_enabled:false};
+function ratio(v:unknown,n:number,max:number):boolean{
+  return object(v)&&count(v.paired_rows)&&v.paired_rows<=n&&count(v.denominator_views)&&
+    (v.denominator_views===0?v.value===null:typeof v.value==="number"&&Number.isFinite(v.value)&&v.value>=0&&v.value<=max);
+}
+function analyticsCampaign(v:unknown,id:string,start:number,end:number):boolean{
+  if(!object(v)||v.campaign_id!==id||!object(v.summary)||!Array.isArray(v.days)||v.days.length!==(end-start)/86400)return false;
+  const s=v.summary;if(!count(s.row_count)||s.row_count>10000||!count(s.clip_count)||!count(s.draft_count)||s.clip_count>s.draft_count||s.draft_count>s.row_count||!object(s.metrics))return false;
+  const n=s.row_count,m=s.metrics;
+  if(!analyticsKeys.every(k=>{const x=m[k];return object(x)&&count(x.known_rows)&&count(x.missing_rows)&&x.known_rows+x.missing_rows===n&&
+      (x.known_rows===0?x.sum===null:count(x.sum));})||
+      !ratio(v.average_watch_ms,n,1e15)||!ratio(v.completion_fraction,n,1))return false;
+  if(!v.days.every((d,i)=>{
+    if(!object(d)||d.day_utc!==start+i*86400||!count(d.row_count)||d.row_count>n)return false;
+    const rows=d.row_count;
+    return [["views","views_known_rows"],["watch_ms","watch_known_rows"],["completed_views","completion_known_rows"]].every(([k,c])=>{const known=d[c];return count(known)&&known<=rows&&(known===0?d[k]===null:count(d[k]));});
+  }))return false;
+  return (v.days as AnalyticsDay[]).reduce((total,d)=>total+d.row_count,0)===n;
+}
+export async function readAnalytics(campaignId:string,compare:string|null,startDay:number,endDay:number):Promise<AnalyticsDashboard>{
+  if(!validId(campaignId)||(compare!==null&&(!validId(compare)||compare===campaignId))||
+      !count(startDay)||!count(endDay)||startDay%86400!==0||endDay%86400!==0||endDay<=startDay||endDay-startDay>31*86400||endDay>4102358400)throw new Error("Invalid analytics selection");
+  const v=await invoke<unknown>("backend_analytics",{campaignId,compare,startDay,endDay});
+  const ids=compare===null?[campaignId]:[campaignId,compare];
+  if(!object(v)||v.schema_version!==1||v.start_day!==startDay||v.end_day!==endDay||v.simulated!==true||
+      v.metric_kind!=="daily_increment"||v.publishing_enabled!==false||!Array.isArray(v.campaigns)||
+      v.campaigns.length!==ids.length||!v.campaigns.every((c,i)=>analyticsCampaign(c,ids[i],startDay,endDay)))throw new Error("Invalid analytics response");
+  return v as unknown as AnalyticsDashboard;
+}

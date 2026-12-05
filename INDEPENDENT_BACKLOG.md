@@ -513,7 +513,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W046 — Analytics foundation
 
-Cycle 93: schema 37 immutable daily-increment synthetic metrics scoped to accepted mock drafts, idempotent exact replay and conflict refusal, completed UTC-day validation, explicit null vs zero, bounded counts and campaign/clip summaries with coverage; eight tests. CI pending. No real analytics collection, account access, dashboard or learning; next W047.
+Cycle 93: schema 37 immutable daily-increment synthetic metrics scoped to accepted mock drafts, idempotent exact replay and conflict refusal, completed UTC-day validation, explicit null vs zero, bounded counts and campaign/clip summaries with coverage; eight tests; Linux 3.12 CI 47567152575 passed (612 discovered, 605 passed, seven skips). No real analytics collection, account access, dashboard or learning; next W047.
 
 - [ ] W046.1 — Normalized synthetic metric schema
 - [ ] W046.2 — Idempotent fixture import
@@ -523,6 +523,8 @@ Cycle 93: schema 37 immutable daily-increment synthetic metrics scoped to accept
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W047 — Analytics dashboard
+
+Cycle 94: bounded 31-day UTC series for up to two campaigns, paired-row weighted watch/completion proxies, explicit gaps and coverage, fixed-field non-overwriting CSV, typed desktop bridge and Analytics panel source with common-scale daily bars; seven tests. CI pending. Native desktop validation and real provider analytics outstanding. No measured retention curve or publication.
 
 - [ ] W047.1 — Time-series local metric views
 - [ ] W047.2 — Campaign comparison filters

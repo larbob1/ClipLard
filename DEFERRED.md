@@ -84,3 +84,5 @@ D005/D007 update (cycle 91): local metadata revisions and extractive fixture sug
 D007 update (cycle 92): offline translation revisions and SRT/VTT export implemented; CI pending. Actual local translation model, language registry coverage, translation accuracy, native subtitle playback and desktop editor remain outstanding. No network or publication integration.
 
 D005/D007 update (cycle 93): normalized synthetic daily analytics and CLI summaries implemented; CI pending. Real account analytics, provider semantics, dashboard and native integration remain outstanding. No live data collection or automated learning.
+
+D005/D007 update (cycle 94): synthetic analytics dashboard backend, CLI CSV export and desktop read-only viewer source implemented; CI pending. Native desktop and GUI CSV destination validation, real provider metrics/retention semantics remain outstanding. Completion is a proxy only.
