@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added read-only database backup/restore preflight, non-overwriting destination checks, database-only manifest and eight regression tests.
 - Added single-snapshot combined campaign cost/runtime report with explicit non-additive coverage and five regression tests.
 - Removed circular runtime/publishing import dependency and added fresh-process import-order regression tests.
 - Added schema 39 queued media attempt runtime journal, monotonic timing, interruption-aware reports and migration/backup regression coverage.
