@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import patch, SimpleNamespace
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from cliplard.highlight_context import review_context, preview_context
 from cliplard.transcription import Transcript, Segment

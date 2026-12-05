@@ -10,7 +10,7 @@ Prior baseline: 80aa3003cf25385a5dcdecede9d18b326b2d7e72
 - W015 CI verified: all four jobs passed (47557350670).
 
 ## Validation
-- Current W016 CI pending. No actual language-quality evaluation, engagement prediction, production semantic inference or publishing.
+- W016 CI 47557544413 failed all four jobs because the test module imported SimpleNamespace from unittest.mock instead of types. Corrected the import; replacement CI pending. No actual language-quality evaluation, engagement prediction, production semantic inference or publishing.
 - Context review is heuristic, English lexical cues only, with no automatic boundary correction or CLI/desktop wiring.
 
 ## Next

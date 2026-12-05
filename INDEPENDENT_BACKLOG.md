@@ -183,7 +183,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W016 — Highlight context quality
 
-Cycle 60 adds deterministic context diagnostics, possible sentence-boundary and missing-context signals, opening hook cues and exact transcript segment evidence; internal permission-gated preview, seven regression tests. Existing selection unchanged; CI pending. Linguistic accuracy and engagement prediction are not verified.
+Cycle 60 adds deterministic context diagnostics, possible sentence-boundary and missing-context signals, opening hook cues and exact transcript segment evidence; internal permission-gated preview, seven regression tests. Existing selection unchanged; CI 47557544413 failed on a test-module import error. Cycle 61 corrects the import; replacement CI pending. Linguistic accuracy and engagement prediction are not verified.
 
 - [ ] W016.1 — Incomplete sentence detector
 - [ ] W016.2 — Standalone context boundary rules
