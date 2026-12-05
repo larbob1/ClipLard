@@ -586,6 +586,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W051 — Security hardening
 
+Cycle 108: fixed argument-error redaction, bounded event counts and stored activity sequence/timestamp checks, diagnostics use existing current-schema database only (no initialization/migration), five synthetic security tests and desktop security/dependency boundary documentation. No native security certification, dependency resolution or permission expansion; CI pending.
+
 Cycle 107: strict shared bounded JSON parser across seven desktop request handlers, duplicate/nonfinite/surrogate/depth/node rejection, lexical local path rules for backup/discovery/enabled render and cross-platform Windows reserved names, text validation for campaign/discovery/render, campaign native stdin migration (legacy explicit CLI argument retained), five regression tests. No permission expansion, no filesystem sandbox or native validation claim. CI pending.
 
 - [ ] W051.1 — Strict desktop IPC contract audit

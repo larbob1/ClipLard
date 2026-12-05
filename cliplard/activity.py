@@ -1,4 +1,5 @@
 """Bounded local diagnostics. No free text, command arguments, paths or IDs."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -6,7 +7,7 @@ import sqlite3
 import time
 
 from .events import _EVENTS,emit_event
-from .storage import database
+from .migrations import SCHEMA_VERSION
 
 CAPACITY=1000
 SEVERITIES=("info","warning","error")
@@ -32,6 +33,8 @@ def record(conn,event,*,clock=time.time):
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         seq=conn.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM activity_events").fetchone()[0]
+        if type(seq) is not int or not 1<=seq<=9007199254740991:
+            raise ValueError("Invalid activity sequence")
         slot=(seq-1)%CAPACITY+1
         conn.execute("""INSERT INTO activity_events VALUES (?,?,?,?,?,?)
             ON CONFLICT(slot) DO UPDATE SET sequence=excluded.sequence,timestamp=excluded.timestamp,
@@ -42,19 +45,19 @@ def record(conn,event,*,clock=time.time):
 def emit_local(data_dir,event,*,persist=True,**counts):
     """Keep existing stderr contract; diagnostic failure cannot undo committed work."""
     # New persistent-only codes need no extension to the legacy stderr contract.
+    _classification(event)
     emit_event(event if event in _EVENTS else "settings.completed",**counts)
     if not persist:
         return
     try:
-        # Never create a new database as an error-reporting side effect.
-        from .storage import DB_NAME
-    except ImportError:
-        DB_NAME="cliplard.sqlite3"
-    directory=Path(data_dir).expanduser()
-    if not (directory/DB_NAME).is_file():
-        return
-    try:
-        with database(directory) as conn:
+        # Diagnostics must neither initialize nor upgrade an application database.
+        path=(Path(data_dir).expanduser()/"cliplard.sqlite3").resolve(strict=True)
+        if not path.is_file():
+            return
+        with closing(sqlite3.connect(path.as_uri()+"?mode=rw",uri=True,timeout=1)) as conn:
+            if conn.execute("PRAGMA user_version").fetchone()[0]!=SCHEMA_VERSION:
+                return
+            conn.execute("PRAGMA trusted_schema=OFF")
             record(conn,event)
     except (OSError,sqlite3.Error,ValueError):
         # Fixed text only; never print exception details or paths.
@@ -80,7 +83,9 @@ def page(conn,*,severity="all",category="all",before=None,limit=50):
     items=[]
     for seq,stamp,event,level,cat in rows[:limit]:
         # Reject tampered rows instead of forwarding arbitrary stored strings.
-        if _classification(event)!=(level,cat):
+        if (type(seq) is not int or not 1<=seq<=9007199254740991 or
+                type(stamp) is not int or not 0<=stamp<=4102444800 or
+                _classification(event)!=(level,cat)):
             raise ValueError("Invalid stored diagnostic event")
         items.append({"sequence":seq,"timestamp":stamp,"event":event,"severity":level,"category":cat})
     return {"schema_version":1,"items":items,"next_before":items[-1]["sequence"] if len(rows)>limit else None,

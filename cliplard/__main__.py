@@ -70,8 +70,14 @@ from .desktop_discovery_jobs import list_discovery_jobs,cancel_discovery_job
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
+class _PrivateArgumentParser(argparse.ArgumentParser):
+    """Do not echo rejected CLI values, including paths or accidental secrets."""
+    def error(self,message):
+        self.exit(2,"cliplard: invalid arguments; see --help\n")
+
+
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="cliplard")
+    parser = _PrivateArgumentParser(prog="cliplard")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)

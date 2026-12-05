@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Hardened CLI diagnostic redaction and non-migrating activity logging; documented native trust and dependency boundaries.
 - Hardened desktop request JSON and lexical local path validation, moved native campaign payloads to stdin, and added malformed-input regression tests.
 - Added read-only desktop backup/recovery preflight panel and typed IPC with four Python regression tests.
 - Added confirmed snapshot creation and restore with advisory preview binding, copied-manifest check and stopped-worker/paused-campaign safeguards.

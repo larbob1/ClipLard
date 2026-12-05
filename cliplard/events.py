@@ -32,9 +32,9 @@ _EVENTS = {
 
 
 def emit_event(event: str, **counts: int) -> None:
-    if event not in _EVENTS or counts.keys() != _EVENTS[event]:
+    if not isinstance(event,str) or event not in _EVENTS or counts.keys() != _EVENTS[event]:
         raise ValueError("Unsupported diagnostic event or fields")
-    if any(type(value) is not int or value < 0 for value in counts.values()):
+    if any(type(value) is not int or not 0 <= value <= 9007199254740991 for value in counts.values()):
         raise ValueError("Diagnostic counts must be nonnegative integers")
     record = {"timestamp": datetime.now(timezone.utc).isoformat(),
               "event": event, **counts}
