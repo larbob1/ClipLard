@@ -12,7 +12,7 @@ from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission
 from .clip_library import record_prepared, mark_export, require_export_owner
-from .render_profiles import SOURCE, DYNAMIC, get_profile
+from .render_profiles import SOURCE, DYNAMIC, get_profile, LOUDNORM_FILTER
 from .crop_plans import read_plan, filtergraph
 from .captions import build_cues
 from .caption_styles import encode_ass
@@ -35,10 +35,15 @@ def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
             0<=start_ms<end_ms and 1000<=end_ms-start_ms<=120000):
         raise ValueError("Invalid clip range")
     composite_args=["-filter_threads","1","-noautorotate"] if layout.composite else []
-    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*composite_args,*_input(snapshot),
-          "-ss",f"{start_ms/1000:.3f}","-t",f"{(end_ms-start_ms)/1000:.3f}",
+    seek=["-ss",f"{start_ms/1000:.3f}"]
+    # Input seek for normalized profiles so the filter does not analyze
+    # the discarded preceding interval. No tempo or silence-removal filter.
+    input_args=[*seek,"-t",f"{(end_ms-start_ms)/1000:.3f}",*_input(snapshot)] if layout.audio_normalized else [*_input(snapshot),*seek]
+    audio_args=["-af",LOUDNORM_FILTER] if layout.audio_normalized else []
+    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*composite_args,*input_args,
+          "-t",f"{(end_ms-start_ms)/1000:.3f}",
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
-          "-vf",layout.filtergraph,*encoder_args(layout.encoder),"-c:a","aac","-b:a","128k","-ar","48000",
+          "-vf",layout.filtergraph,*encoder_args(layout.encoder),*audio_args,"-c:a","aac","-b:a","128k","-ar","48000",
           "-ac","2","-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192)
 
@@ -137,6 +142,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
             raise ValueError("Rendered clip does not match vertical profile")
     if layout.dynamic or layout.composite:
         _check_orientation(video)
+    if layout.dynamic or layout.composite or layout.audio_normalized:
         validate_stream_timing(streams,expected_seconds)
     return info
 

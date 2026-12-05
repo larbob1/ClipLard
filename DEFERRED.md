@@ -48,3 +48,5 @@ D019 update (cycle 73): schema 25 CI passed all four jobs. Schema 26 adds explic
 D019 update (cycle 74): W027 adds fixed emphasis styles and conditional synthetic native libass test. Actual font/glyph bounds, platform overlay clearance, end-to-end native edited-caption rendering and desktop selection remain unverified; CI pending. No user-provided ASS commands accepted.
 
 D020 (W028): branding template persistence and private preview compilation implemented; CI pending. Production render selection, pinned template/export provenance, actual logo compositing and native font/overlay validation, desktop controls remain outstanding. Local logo-use confirmation is not publication permission. Continue W029 independent audio processing.
+
+D021 (W029): optional single-pass loudnorm profile and bounded stereo sample diagnostics implemented; CI pending. Native A/V test, measured integrated loudness and true-peak verification, real-media silence quality and desktop integration remain outstanding. Trim recommendations are review-only and do not change source/caption/export timing. No owner action needed for independent development.

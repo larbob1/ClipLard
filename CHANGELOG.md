@@ -95,3 +95,6 @@
 - Added fixed word-highlight and word-pop caption styles, actual word timing selection, bounded animation and safe-zone presets, CPU/NVENC profiles and six regression tests.
 
 - Added schema 27 versioned campaign branding templates, validated static PNG references, fixed font/color presets, trusted ASS preview compilation, logo geometry and seven tests.
+
+- Added optional fixed loudness-normalized vertical render profile and stereo audio diagnostics with review-only silence trim suggestions.
+ Seven regression tests include a conditional native synthetic A/V timing check.

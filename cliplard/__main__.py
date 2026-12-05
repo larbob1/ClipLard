@@ -45,7 +45,7 @@ from .media_slots import media_slot,sample_media,running_count,list_slots,clear_
 from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
-from . import library_details,caption_editor
+from . import library_details,caption_editor,audio_analysis
 from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
@@ -224,6 +224,13 @@ def main(argv=None) -> int:
     render.add_argument("--crop-plan-id")
     render.add_argument("--caption-revision",type=int)
     render.add_argument("--caption-revision-sha256")
+    audio=commands.add_parser("audio-analyze")
+    audio.add_argument("campaign_id")
+    audio.add_argument("candidate_id")
+    audio.add_argument("--ffmpeg",type=Path,required=True)
+    audio.add_argument("--ffprobe",type=Path,required=True)
+    audio.add_argument("--gaming",action="store_true",default=None)
+    audio.add_argument("--idle-confirmed",action="store_true",default=None)
     hardware = commands.add_parser("hardware-check",help="Inspect trusted local FFmpeg encoders")
     hardware.add_argument("--ffmpeg",type=Path,required=True)
     hardware.add_argument("--test-gpu",action="store_true")
@@ -829,6 +836,9 @@ def main(argv=None) -> int:
                                         gaming=args.gaming,idle=args.idle_confirmed)
                 running=running_count(conn,int(time.time()))
                 result=resource_status(read_settings(conn),sample,running=running)
+            elif args.command == "audio-analyze":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=audio_analysis.analyze_candidate(conn,args.campaign_id,args.candidate_id,sample,args.ffmpeg,args.ffprobe)
             elif args.command == "hardware-check":
                 result = hardware_status(args.ffmpeg,test_gpu=args.test_gpu)
             elif args.command == "clips-list":

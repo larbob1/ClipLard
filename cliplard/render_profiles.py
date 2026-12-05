@@ -11,6 +11,7 @@ class RenderProfile:
     encoder: str = "libx264"
     dynamic: bool = False
     composite: bool = False
+    audio_normalized: bool = False
 
 
 SOURCE = "source-h264-aac-v1"
@@ -19,6 +20,8 @@ DYNAMIC_OUTLINE = "vertical-subject-outline-h264-aac-v1"
 DYNAMIC_BOX = "vertical-subject-box-h264-aac-v1"
 VERTICAL_CROP = "vertical-crop-h264-aac-v1"
 VERTICAL_PAD = "vertical-pad-h264-aac-v1"
+VERTICAL_NORMALIZED = "vertical-crop-loudnorm-h264-aac-v1"
+LOUDNORM_FILTER = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000"
 VERTICAL_SPLIT = "vertical-split-h264-aac-v1"
 VERTICAL_BLUR = "vertical-blur-h264-aac-v1"
 
@@ -57,6 +60,7 @@ VERTICAL_WORD_POP = "vertical-crop-word-pop-h264-aac-v1"
 
 _CPU = {
     **_BASE,
+    VERTICAL_NORMALIZED: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),audio_normalized=True),
     VERTICAL_SPLIT: RenderProfile(_SPLIT_GRAPH,(1080,1920),composite=True),
     VERTICAL_BLUR: RenderProfile(_BLUR_GRAPH,(1080,1920),composite=True),
     DYNAMIC: RenderProfile("",(1080,1920),dynamic=True),
@@ -75,6 +79,7 @@ NVENC_FALLBACK = MappingProxyType({
     "vertical-subject-outline-nvenc-aac-v1": DYNAMIC_OUTLINE,
     "vertical-subject-box-nvenc-aac-v1": DYNAMIC_BOX,
     "vertical-crop-nvenc-aac-v1": VERTICAL_CROP,
+    "vertical-crop-loudnorm-nvenc-aac-v1": VERTICAL_NORMALIZED,
     "vertical-pad-nvenc-aac-v1": VERTICAL_PAD,
     "vertical-split-nvenc-aac-v1": VERTICAL_SPLIT,
     "vertical-blur-nvenc-aac-v1": VERTICAL_BLUR,
@@ -86,7 +91,7 @@ NVENC_FALLBACK = MappingProxyType({
 PROFILES = MappingProxyType({
     **_CPU,
     **{name:RenderProfile(_CPU[cpu].filtergraph,_CPU[cpu].dimensions,
-                          _CPU[cpu].caption_style,"h264_nvenc",_CPU[cpu].dynamic,_CPU[cpu].composite)
+                          _CPU[cpu].caption_style,"h264_nvenc",_CPU[cpu].dynamic,_CPU[cpu].composite,_CPU[cpu].audio_normalized)
        for name,cpu in NVENC_FALLBACK.items()},
 })
 

@@ -315,7 +315,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W028 — Branding and templates
 
-Cycle 75: schema 27 versioned campaign branding templates, immutable revision and digest checks, explicit local PNG logo-use confirmation, bounded strict PNG subset and asset fingerprint validation, fixed font whitelist and hex colors, trusted ASS preview compilation and fixed logo overlay geometry. Seven synthetic tests; CI pending. Actual compositing/render queue linkage and desktop controls remain D020.
+Cycle 75: schema 27 versioned campaign branding templates, immutable revision and digest checks, explicit local PNG logo-use confirmation, bounded strict PNG subset and asset fingerprint validation, fixed font whitelist and hex colors, trusted ASS preview compilation and fixed logo overlay geometry. Seven synthetic tests; Linux 3.12 CI 47561332549 passed (479 discovered, 473 passed, six skips). Actual compositing/render queue linkage and desktop controls remain D020.
 
 - [ ] W028.1 — Versioned branding template schema
 - [ ] W028.2 — Validated local logo reference model
@@ -325,6 +325,8 @@ Cycle 75: schema 27 versioned campaign branding templates, immutable revision an
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W029 — Audio processing
+
+Cycle 76: fixed optional single-pass loudnorm profile, compatible NVENC fallback, stream timing validation, bounded stereo PCM sample-peak/RMS/full-scale and silence diagnostics, conservative review-only edge trim suggestions, scoped CLI analysis and seven regression tests including conditional native A/V fixture. CI pending; true peak/LUFS measurement and native validation separate.
 
 - [ ] W029.1 — Loudness normalization profile
 - [ ] W029.2 — Silence analysis and safe trimming rules
