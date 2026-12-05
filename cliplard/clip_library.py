@@ -29,7 +29,7 @@ def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=S
         raise ValueError("Invalid caption digest")
     if token is not None and (not isinstance(token,str) or len(token)!=32):
         raise ValueError("Invalid export token")
-    if (profile==DYNAMIC)!=(crop_plan_sha256 is not None):
+    if layout.dynamic!=(crop_plan_sha256 is not None):
         raise ValueError("Missing or unexpected crop plan digest")
     if crop_plan_sha256 is not None and conn.execute(
             "SELECT 1 FROM crop_plans WHERE sha256=? AND candidate_id=?",

@@ -180,10 +180,10 @@ class SubjectTests(unittest.TestCase):
         self.prepare()
         plan=self.make_plan()
         output=self.root/"result.mp4"
-        def render(tool,snapshot,destination,row,stored):
+        def render(tool,snapshot,destination,row,stored,*,encoder="libx264"):
             self.assertEqual(stored["points"],plan["points"])
             destination.write_bytes(b"synthetic output")
-        with patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)),patch("cliplard.renderer._render_dynamic",side_effect=render),patch("cliplard.renderer.validate_output",return_value=MediaInfo(4,1080,1920,25,True)),patch("cliplard.renderer._run",return_value=b""):
+        with patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)),patch("cliplard.renderer.validate_dynamic_source"),patch("cliplard.renderer._render_dynamic",side_effect=render),patch("cliplard.renderer.validate_output",return_value=MediaInfo(4,1080,1920,25,True)),patch("cliplard.renderer._run",return_value=b""):
             with database(self.data) as conn:
                 result=render_candidate(conn,self.campaign,self.candidate,output,self.tool,self.tool,
                     profile=DYNAMIC,crop_plan_id=plan["id"],clock=lambda:15)
@@ -205,3 +205,35 @@ class SubjectTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render_candidate(conn,self.campaign,self.candidate,output,self.tool,self.tool,profile=DYNAMIC,crop_plan_id=plan["id"],clock=lambda:16)
         self.assertFalse(output.exists())
+
+    def test_dynamic_caption_profiles_preserve_both_digests(self):
+        from cliplard.renderer import render_candidate
+        from cliplard.render_profiles import DYNAMIC_OUTLINE
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        plan=self.make_plan()
+        output=self.root/"captioned.mp4"
+        def base(tool,snapshot,destination,row,stored,*,encoder):
+            destination.write_bytes(b"base")
+        def burn(tool,intermediate,destination,payload,*,encoder):
+            self.assertIn(b"Synthetic example.",payload)
+            self.assertEqual(intermediate.read_bytes(),b"base")
+            destination.write_bytes(b"captioned")
+        with patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)),patch("cliplard.renderer.validate_dynamic_source"),patch("cliplard.renderer._render_dynamic",side_effect=base),patch("cliplard.renderer._burn_captions",side_effect=burn),patch("cliplard.renderer.validate_output",return_value=MediaInfo(4,1080,1920,25,True)),patch("cliplard.renderer._run",return_value=b""):
+            with database(self.data) as conn:
+                result=render_candidate(conn,self.campaign,self.candidate,output,self.tool,self.tool,
+                    profile=DYNAMIC_OUTLINE,crop_plan_id=plan["id"],clock=lambda:15)
+        with database(self.data) as conn:
+            stored=list_clips(conn,self.campaign)[0]
+            self.assertEqual(stored["caption_sha256"],result["caption_sha256"])
+            self.assertEqual(stored["crop_plan_sha256"],plan["sha256"])
+
+    def test_dynamic_gpu_fallback_preserves_geometry_and_style(self):
+        from cliplard.render_profiles import NVENC_FALLBACK,get_profile
+        from cliplard.hardware import select_profile
+        for name,cpu in NVENC_FALLBACK.items():
+            if get_profile(name).dynamic:
+                self.assertTrue(get_profile(cpu).dynamic)
+                self.assertEqual(get_profile(name).caption_style,get_profile(cpu).caption_style)
+                with patch("cliplard.hardware.inspect_encoders",return_value={"libx264_listed":True,"h264_nvenc_listed":False}):
+                    self.assertEqual(select_profile(self.tool,name,allow_cpu_fallback=True),(cpu,True))

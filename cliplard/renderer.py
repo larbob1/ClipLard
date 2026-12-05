@@ -1,6 +1,7 @@
 """Explicit local rendering of approved candidates; no publication or overwrite."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -28,7 +29,7 @@ def _hash(path):
 
 def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
     layout=get_profile(profile)
-    if profile==DYNAMIC:
+    if layout.dynamic:
         raise ValueError("Dynamic profile requires validated crop plan")
     if any(type(n) is not int for n in (start_ms,end_ms)) or not (
             0<=start_ms<end_ms and 1000<=end_ms-start_ms<=120000):
@@ -41,7 +42,7 @@ def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
     _run(args,300,8192)
 
 
-def _render_dynamic(ffmpeg,snapshot,output,row,plan):
+def _render_dynamic(ffmpeg,snapshot,output,row,plan,*,encoder="libx264"):
     # Input seek precedes the crop filter; filter time begins at first decoded
     # frame. Disable rotation to match coded-coordinate detector sampling.
     graph=filtergraph(plan,row)
@@ -49,7 +50,7 @@ def _render_dynamic(ffmpeg,snapshot,output,row,plan):
           "-noautorotate","-ss",f"{row['start_ms']/1000:.3f}",*_input(snapshot),
           "-t",f"{(row['end_ms']-row['start_ms'])/1000:.3f}",
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
-          "-metadata:s:v:0","rotate=0","-vf",graph,*encoder_args("libx264"),"-c:a","aac",
+          "-metadata:s:v:0","rotate=0","-vf",graph,*encoder_args(encoder),"-c:a","aac",
           "-b:a","128k","-ar","48000","-ac","2","-movflags","+faststart","-fs",
           str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192)
@@ -68,12 +69,52 @@ def _burn_captions(ffmpeg,base,output,payload,*,encoder="libx264"):
     _run(args,300,8192,cwd=base.parent)
 
 
+def _check_orientation(video):
+    # Reject rather than guess display transforms. Explicit square pixels only.
+    if (video.get("sample_aspect_ratio")!="1:1" or
+            video.get("tags",{}).get("rotate","0") not in ("0",0) or
+            any(side.get("side_data_type")=="Display Matrix" or "rotation" in side
+                for side in video.get("side_data_list",[]))):
+        raise ValueError("Dynamic crop requires unrotated square-pixel video")
+
+
+def validate_dynamic_source(ffprobe,snapshot,plan):
+    payload=_run([_tool(ffprobe),"-v","error",*_input(snapshot),
+        "-show_entries","stream=codec_type,width,height,sample_aspect_ratio:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=side_data_type,rotation",
+        "-of","json"],30,1024**2)
+    try:
+        streams=json.loads(payload)["streams"]
+        video=next(s for s in streams if s.get("codec_type")=="video" and
+                   not s.get("disposition",{}).get("attached_pic",0))
+        _check_orientation(video)
+        if (video["width"],video["height"])!=(plan["source_width"],plan["source_height"]):
+            raise ValueError("Source dimensions changed")
+    except (KeyError,TypeError,StopIteration,AttributeError,ValueError) as exc:
+        raise ValueError("Unsupported dynamic source geometry") from exc
+
+
+def validate_stream_timing(streams,expected_seconds):
+    """Container-level timeline checks, not proof of perceptual synchronization."""
+    try:
+        video=next(s for s in streams if s["codec_type"]=="video")
+        audio=next(s for s in streams if s["codec_type"]=="audio")
+        vs,vd,aas,ad=(float(s[k]) for s,k in ((video,"start_time"),(video,"duration"),
+                                              (audio,"start_time"),(audio,"duration")))
+        if not all(math.isfinite(v) for v in (vs,vd,aas,ad)) or not (
+            vd>0 and ad>0 and abs(vs)<=.1 and abs(aas)<=.1 and abs(vs-aas)<=.1 and
+            abs(vd-expected_seconds)<=.25 and abs(ad-expected_seconds)<=.25 and
+            abs((vs+vd)-(aas+ad))<=.25):
+            raise ValueError("Stream timing outside tolerance")
+    except (KeyError,TypeError,StopIteration,ValueError,OverflowError) as exc:
+        raise ValueError("Dynamic clip stream timing failed") from exc
+
+
 def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
     layout=get_profile(profile)
     if output.is_symlink() or not output.is_file() or not 0<output.stat().st_size<MAX_OUTPUT_BYTES:
         raise ValueError("Invalid output file size")
     payload=_run([_tool(ffprobe),"-v","error",*_input(output),
-        "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate:stream_disposition=attached_pic",
+        "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate,start_time,duration:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=side_data_type,rotation",
         "-of","json"],30,1024**2)
     info=parse_probe(payload)
     streams=json.loads(payload)["streams"]
@@ -89,6 +130,9 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
         video=next(s for s in streams if s["codec_type"]=="video")
         if (info.width,info.height)!=layout.dimensions or video.get("sample_aspect_ratio")!="1:1":
             raise ValueError("Rendered clip does not match vertical profile")
+    if layout.dynamic:
+        _check_orientation(video)
+        validate_stream_timing(streams,expected_seconds)
     return info
 
 
@@ -110,7 +154,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     if destination.exists() or destination.is_symlink():
         raise ValueError("Output already exists")
     row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
-    if (profile==DYNAMIC)!=(crop_plan_id is not None):
+    if layout.dynamic!=(crop_plan_id is not None):
         raise ValueError("Dynamic profile requires a crop plan; other profiles do not accept one")
     crop_digest=plan=None
     if crop_plan_id is not None:
@@ -131,19 +175,23 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
         source=probe_snapshot(ffprobe,snapshot)
         if not source.has_audio or row["end_ms"]/1000>source.duration_seconds:
             raise ValueError("Clip exceeds media coverage or lacks audio")
-        if plan is not None and (source.width,source.height)!=(plan["source_width"],plan["source_height"]):
-            raise ValueError("Source dimensions changed")
+        if plan is not None:
+            validate_dynamic_source(ffprobe,snapshot,plan)
         with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:
             output=Path(tmp)/"clip.mp4"
             expected=(row["end_ms"]-row["start_ms"])/1000
             caption_digest=None
-            if plan is not None:
-                _render_dynamic(ffmpeg,snapshot,output,row,plan)
-            elif layout.caption_style is None:
-                _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"],profile=profile)
+            def render_base(target):
+                if plan is not None:
+                    _render_dynamic(ffmpeg,snapshot,target,row,plan,encoder=layout.encoder)
+                else:
+                    _render(ffmpeg,snapshot,target,row["start_ms"],row["end_ms"],profile=profile)
+
+            if layout.caption_style is None:
+                render_base(output)
             else:
                 base=Path(tmp)/"base.mp4"
-                _render(ffmpeg,snapshot,base,row["start_ms"],row["end_ms"],profile=profile)
+                render_base(base)
                 base_info=validate_output(ffprobe,base,expected,profile=profile)
                 stored=_check_candidate(conn,campaign_id,row,clock=clock)
                 duration=min(row["end_ms"]-row["start_ms"],int(base_info.duration_seconds*1000))

@@ -33,3 +33,4 @@
 - Added schema v12 shared media admission slots, volume-aware CLI checks and offline subject crop planning; ten new tests.
 - Added optional local cascade detector, verified grayscale frame sampling, crop preview CLI and seven regression tests.
 - Added schema v13 persistent crop plans, numeric dynamic crop filter, experimental subject render profile, output provenance and five regression tests.
+- Added dynamic caption/GPU profiles, source orientation and timeline guards, and five regression tests including conditional native synthetic motion/sampling.

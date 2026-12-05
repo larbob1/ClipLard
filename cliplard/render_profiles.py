@@ -9,10 +9,13 @@ class RenderProfile:
     dimensions: tuple[int,int] | None
     caption_style: str | None = None
     encoder: str = "libx264"
+    dynamic: bool = False
 
 
 SOURCE = "source-h264-aac-v1"
 DYNAMIC = "vertical-subject-h264-aac-v1"
+DYNAMIC_OUTLINE = "vertical-subject-outline-h264-aac-v1"
+DYNAMIC_BOX = "vertical-subject-box-h264-aac-v1"
 VERTICAL_CROP = "vertical-crop-h264-aac-v1"
 VERTICAL_PAD = "vertical-pad-h264-aac-v1"
 
@@ -35,7 +38,9 @@ VERTICAL_PAD_CAPTIONS = "vertical-pad-box-h264-aac-v1"
 
 _CPU = {
     **_BASE,
-    DYNAMIC: RenderProfile("",(1080,1920)),
+    DYNAMIC: RenderProfile("",(1080,1920),dynamic=True),
+    DYNAMIC_OUTLINE: RenderProfile("",(1080,1920),"outline",dynamic=True),
+    DYNAMIC_BOX: RenderProfile("",(1080,1920),"box",dynamic=True),
     VERTICAL_CROP_CAPTIONS: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),"outline"),
     VERTICAL_PAD_CAPTIONS: RenderProfile(_BASE[VERTICAL_PAD].filtergraph,(1080,1920),"box"),
 }
@@ -43,6 +48,9 @@ _CPU = {
 # Preserve the exact layout and caption style when changing encoding device.
 NVENC_FALLBACK = MappingProxyType({
     "source-nvenc-aac-v1": SOURCE,
+    "vertical-subject-nvenc-aac-v1": DYNAMIC,
+    "vertical-subject-outline-nvenc-aac-v1": DYNAMIC_OUTLINE,
+    "vertical-subject-box-nvenc-aac-v1": DYNAMIC_BOX,
     "vertical-crop-nvenc-aac-v1": VERTICAL_CROP,
     "vertical-pad-nvenc-aac-v1": VERTICAL_PAD,
     "vertical-crop-outline-nvenc-aac-v1": VERTICAL_CROP_CAPTIONS,
@@ -51,7 +59,7 @@ NVENC_FALLBACK = MappingProxyType({
 PROFILES = MappingProxyType({
     **_CPU,
     **{name:RenderProfile(_CPU[cpu].filtergraph,_CPU[cpu].dimensions,
-                          _CPU[cpu].caption_style,"h264_nvenc")
+                          _CPU[cpu].caption_style,"h264_nvenc",_CPU[cpu].dynamic)
        for name,cpu in NVENC_FALLBACK.items()},
 })
 
