@@ -28,6 +28,7 @@ from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
+from .render_workflow import policy as render_workflow_policy,configure as render_workflow_configure,tick as render_workflow_tick,list_runs as render_workflow_runs
 from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
 from .media_tasks import enqueue_transcribe,enqueue_render,list_tasks,request as task_request,execute_task,change_task,next_task,reconcile_task
 from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
@@ -257,6 +258,20 @@ def main(argv=None) -> int:
     wt.add_argument("campaign_id")
     wt.add_argument("--gaming",action="store_true",default=None)
     wt.add_argument("--idle-confirmed",action="store_true",default=None)
+    rp=commands.add_parser("render-workflow-policy")
+    rp.add_argument("campaign_id")
+    rc=commands.add_parser("render-workflow-configure")
+    rc.add_argument("campaign_id")
+    rc.add_argument("state",choices=("enabled","disabled"))
+    rc.add_argument("--folder",type=Path)
+    rc.add_argument("--profile",choices=tuple(PROFILES),default="vertical-crop-outline-h264-aac-v1")
+    rc.add_argument("--allow-cpu-fallback",action="store_true")
+    rr=commands.add_parser("render-workflow-runs")
+    rr.add_argument("campaign_id")
+    rw=commands.add_parser("render-workflow-tick")
+    rw.add_argument("campaign_id")
+    rw.add_argument("--gaming",action="store_true",default=None)
+    rw.add_argument("--idle-confirmed",action="store_true",default=None)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -425,6 +440,19 @@ def main(argv=None) -> int:
                     sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
                                         nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
                     result=execute_task(conn,task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+            elif args.command == "render-workflow-policy":
+                result=render_workflow_policy(conn,args.campaign_id)
+            elif args.command == "render-workflow-configure":
+                result=render_workflow_configure(conn,args.campaign_id,enabled=args.state=="enabled",
+                    folder=args.folder,profile=args.profile,allow_cpu_fallback=args.allow_cpu_fallback)
+            elif args.command == "render-workflow-runs":
+                result={"runs":render_workflow_runs(conn,args.campaign_id)}
+            elif args.command == "render-workflow-tick":
+                configured=render_workflow_policy(conn,args.campaign_id)
+                destination=Path(configured["folder"])/"preview.mp4" if configured["folder"] else None
+                sample=sample_media(args.data_dir.expanduser(),destination=destination,
+                                    gaming=args.gaming,idle=args.idle_confirmed)
+                result=render_workflow_tick(conn,args.campaign_id,sample)
             elif args.command == "workflow-policy":
                 result=workflow_policy(conn,args.campaign_id)
             elif args.command == "workflow-configure":
@@ -487,7 +515,7 @@ def main(argv=None) -> int:
             emit_event("hardware.completed")
         elif args.command.startswith(("media-enqueue-","media-task")) or args.command in ("media-work-task","media-work-next"):
             emit_event("media_tasks.completed")
-        elif args.command.startswith("workflow-"):
+        elif args.command.startswith(("workflow-","render-workflow-")):
             emit_event("workflow.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")

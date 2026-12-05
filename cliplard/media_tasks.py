@@ -94,6 +94,18 @@ def enqueue_render(conn,campaign_id,candidate_id,destination,*,profile=SOURCE,
                    crop_plan_id=None,allow_cpu_fallback=False,priority=50,clock=time.time):
     if conn.in_transaction or type(allow_cpu_fallback) is not bool:
         raise ValueError("Invalid render task")
+    row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        return _enqueue_render_locked(conn,campaign_id,row,destination,profile=profile,
+            crop_plan_id=crop_plan_id,allow_cpu_fallback=allow_cpu_fallback,priority=priority,clock=clock)
+
+
+def _enqueue_render_locked(conn,campaign_id,row,destination,*,profile=SOURCE,
+                          crop_plan_id=None,allow_cpu_fallback=False,priority=50,clock=time.time):
+    if not conn.in_transaction:
+        raise ValueError("Render enqueue requires writer transaction")
+    candidate_id=row["id"]
     layout=get_profile(profile)
     if layout.dynamic!=(crop_plan_id is not None) or (allow_cpu_fallback and layout.encoder!="h264_nvenc"):
         raise ValueError("Invalid render profile options")
@@ -101,33 +113,30 @@ def enqueue_render(conn,campaign_id,candidate_id,destination,*,profile=SOURCE,
     if not destination.is_absolute() or destination.suffix.lower()!=".mp4":
         raise ValueError("Expected absolute MP4 destination")
     destination=destination.parent.resolve(strict=True)/destination.name
-    row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
-    with conn:
-        conn.execute("BEGIN IMMEDIATE")
-        # Existing candidate loader requires an idle connection; compare the
-        # original validated row under lock, then execution revalidates fully.
-        from .clip_candidates import _row,_check_candidate
-        if _row(conn,campaign_id,candidate_id)!=row:
-            raise ValueError("Candidate changed")
-        _check_candidate(conn,campaign_id,row,clock=clock)
-        if destination.exists() or destination.is_symlink() or conn.execute(
-                "SELECT 1 FROM rendered_clips WHERE path=? AND state IN ('prepared','exported')",
-                (str(destination),)).fetchone():
-            raise ValueError("Destination unavailable")
-        path=conn.execute("SELECT path FROM transcripts WHERE id=?",(row["transcript_id"],)).fetchone()[0]
-        permission=_permission(conn,campaign_id,path)
-        plan_digest=read_plan(conn,campaign_id,row,crop_plan_id)[0] if crop_plan_id is not None else None
-        data={"kind":"render","campaign_id":campaign_id,"candidate":row,
-              "permission_sha256":_permission_digest(permission),"destination":str(destination),
-              "profile":profile,"crop_plan_id":crop_plan_id,"crop_plan_sha256":plan_digest,
-              "allow_cpu_fallback":allow_cpu_fallback}
-        # Prevent different active requests from reserving the same destination.
-        for (raw,) in conn.execute("""SELECT request_json FROM media_tasks
-                WHERE kind='render' AND state IN ('queued','running','review_required')"""):
-            other=json.loads(raw)
-            if other["destination"]==str(destination) and other!=data:
-                raise ValueError("Destination reserved by media task")
-        return _insert(conn,data,priority,int(clock()))
+    # Existing candidate loader requires an idle connection; compare the
+    # original validated row under lock, then execution revalidates fully.
+    from .clip_candidates import _row,_check_candidate
+    if _row(conn,campaign_id,candidate_id)!=row:
+        raise ValueError("Candidate changed")
+    _check_candidate(conn,campaign_id,row,clock=clock)
+    if destination.exists() or destination.is_symlink() or conn.execute(
+            "SELECT 1 FROM rendered_clips WHERE path=? AND state IN ('prepared','exported')",
+            (str(destination),)).fetchone():
+        raise ValueError("Destination unavailable")
+    path=conn.execute("SELECT path FROM transcripts WHERE id=?",(row["transcript_id"],)).fetchone()[0]
+    permission=_permission(conn,campaign_id,path)
+    plan_digest=read_plan(conn,campaign_id,row,crop_plan_id)[0] if crop_plan_id is not None else None
+    data={"kind":"render","campaign_id":campaign_id,"candidate":row,
+          "permission_sha256":_permission_digest(permission),"destination":str(destination),
+          "profile":profile,"crop_plan_id":crop_plan_id,"crop_plan_sha256":plan_digest,
+          "allow_cpu_fallback":allow_cpu_fallback}
+    # Prevent different active requests from reserving the same destination.
+    for (raw,) in conn.execute("""SELECT request_json FROM media_tasks
+            WHERE kind='render' AND state IN ('queued','running','review_required')"""):
+        other=json.loads(raw)
+        if other["destination"]==str(destination) and other!=data:
+            raise ValueError("Destination reserved by media task")
+    return _insert(conn,data,priority,int(clock()))
 
 
 def list_tasks(conn,campaign_id):
@@ -146,6 +155,9 @@ def next_task(conn,*,kind,device=None,campaign_id=None):
     rows=conn.execute("""SELECT t.id FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
         WHERE t.state='queued' AND t.attempts<3 AND t.kind=? AND c.paused=0
         AND (? IS NULL OR t.campaign_id=?)
+        AND NOT EXISTS (SELECT 1 FROM render_runs rr LEFT JOIN render_policies rp
+            ON rp.campaign_id=t.campaign_id WHERE rr.task_id=t.id
+            AND (COALESCE(rp.enabled,0)=0 OR c.automation_mode='manual'))
         ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id))
     for (identifier,) in rows:
         data=request(conn,identifier)
@@ -168,8 +180,14 @@ def claim_task(conn,task_id,sample,*,clock=time.time):
         data=request(conn,task_id)
         if row["state"]!="queued" or row["attempts"]>=3:
             raise ValueError("Task not claimable")
-        if get_campaign(conn,row["campaign_id"]).paused:
+        campaign=get_campaign(conn,row["campaign_id"])
+        if campaign.paused:
             raise ResourceDeferred(("campaign_paused",))
+        if conn.execute("SELECT 1 FROM render_runs WHERE task_id=?",(task_id,)).fetchone():
+            enabled=conn.execute("SELECT enabled FROM render_policies WHERE campaign_id=?",
+                                 (row["campaign_id"],)).fetchone()
+            if campaign.automation_mode=="manual" or not enabled or not enabled[0]:
+                raise ResourceDeferred(("render_workflow_disabled",))
         gpu=(data["device"]=="cuda" if row["kind"]=="transcribe"
              else get_profile(data["profile"]).encoder=="h264_nvenc")
         now=int(clock())

@@ -137,3 +137,85 @@ class WorkflowTests(unittest.TestCase):
             conn.commit()
             self.assertFalse(policy(conn,other)["enabled"])
             self.assertEqual(list_runs(conn,other),[])
+
+
+    def approved_candidate(self,conn):
+        from cliplard.clip_candidates import review_candidate
+        self.enable(conn)
+        self.completed(conn)
+        identifier=self.run_tick(conn)["run"]["candidate_ids"][0]
+        review_candidate(conn,self.campaign,identifier,"approved",clock=lambda:15)
+        conn.commit()
+        return identifier
+
+    def test_render_workflow_opt_in_and_review_gate(self):
+        from cliplard.render_workflow import configure,tick as schedule,policy as render_policy
+        with database(self.data) as conn:
+            self.enable(conn)
+            self.completed(conn)
+            self.run_tick(conn)
+            self.assertFalse(render_policy(conn,self.campaign)["enabled"])
+            with self.assertRaises(ResourceDeferred):
+                schedule(conn,self.campaign,self.good,clock=lambda:15)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:15)["task"])
+
+    def test_approved_render_schedule_and_dedup(self):
+        from cliplard.render_workflow import configure,tick as schedule,list_runs
+        from cliplard.media_tasks import request
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            result=schedule(conn,self.campaign,self.good,clock=lambda:16)
+            task=result["task"]
+            self.assertEqual(task["state"],"queued")
+            self.assertEqual(request(conn,task["id"])["destination"],str(self.source.parent/(identifier+".mp4")))
+            self.assertEqual(request(conn,task["id"])["profile"],"vertical-crop-outline-h264-aac-v1")
+        with database(self.data) as conn:
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:17)["task"])
+            self.assertEqual(list_runs(conn,self.campaign)[0]["task_id"],task["id"])
+
+    def test_disabled_render_policy_blocks_queued_dispatch(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.media_tasks import claim_task,next_task
+        with database(self.data) as conn:
+            self.approved_candidate(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:16)["task"]
+            configure(conn,self.campaign,enabled=False)
+            self.assertIsNone(next_task(conn,kind="render"))
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,task["id"],self.good,clock=lambda:17)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            self.assertEqual(next_task(conn,kind="render"),task["id"])
+
+    def test_existing_output_is_never_overwritten(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            output=self.source.parent/(identifier+".mp4")
+            output.write_bytes(b"existing")
+            result=schedule(conn,self.campaign,self.good,clock=lambda:16)
+            self.assertIsNone(result["task"])
+            self.assertEqual(result["blocked"],1)
+            self.assertEqual(output.read_bytes(),b"existing")
+
+    def test_manual_render_task_blocks_automatic_duplicate(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.media_tasks import enqueue_render
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            enqueue_render(conn,self.campaign,identifier,self.source.parent/"manual.mp4",clock=lambda:16)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:17)["task"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks WHERE kind='render'").fetchone()[0],1)
+
+    def test_render_policy_rejects_dynamic_and_missing_folder(self):
+        from cliplard.render_workflow import configure
+        from cliplard.render_profiles import DYNAMIC
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                configure(conn,self.campaign,enabled=True)
+            with self.assertRaises(ValueError):
+                configure(conn,self.campaign,enabled=True,folder=self.source.parent,profile=DYNAMIC)

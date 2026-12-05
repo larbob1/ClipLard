@@ -37,3 +37,4 @@
 - Added schema v14 durable explicit transcription/render tasks, shared resource admission, provenance checks and conservative interruption handling, with nine regression tests.
 - Added priority-based one-shot dispatch, atomic task-to-export journal linkage and explicit task reconciliation; four regression tests.
 - Added schema v15 per-campaign opt-in highlight policy, resource-aware one-shot transcription-to-highlight workflow, atomic completion records and seven regression tests.
+- Added schema v16 approved-candidate rendering workflow, fixed layout/output policy, rotating candidate scan and atomic task linkage; six regression tests.

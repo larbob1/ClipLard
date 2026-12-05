@@ -3,21 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 36fbf2f8eaba377dcf7872569f7340025f0e3313
+Prior baseline: 04d06ed0dc1308986bc00cfdb59bd1d821d51e59
 
 ## Implemented
-- Schema v15 per-campaign opt-in highlight workflow policy, duration/count configuration, shared resource admission and one-shot stage dispatch.
-- Completed queued transcription provenance checks, atomic candidate and stage journal commit, duplicate prevention including empty results, pending manual review preserved.
-- Seven new tests; migration and backup validation updated.
+- Schema v16 opt-in approved-candidate render scheduling, explicit existing output folder, fixed profile, optional NVENC fallback, rotating bounded scan, stable output name, atomic task and workflow record, progress listing.
+- Disabled policy blocks queued automatic task claims; manual approval preserved. Six tests and backup/migration updates.
 
 ## Validation
-- CI 47548931892 passed four Linux/Windows Python 3.12/3.13 jobs: 210 discovered, 206 passed, four native skips per job.
-- Current 217-test suite awaits CI. No local execution claimed.
-- Workflow requires enabled resumed nonmanual campaign; processes one eligible completed task per tick. Blocked items remain pending; 20-item scan window can starve later items. No continuous worker, automatic approval/render enqueue, semantic model or publishing.
+- CI 47549234598 passed four Windows/Linux Python 3.12/3.13 jobs: 217 discovered, 213 passed, four native skips each.
+- Current 223-test suite awaits CI. No local execution claimed.
+- Fixed profiles only; dynamic needs explicit plan. One automatic run per candidate, no automatic requeue after cancellation. Already running work is not cancelled by policy change. Existing direct manual commands may still race but exclusive journal/export guards remain. No continuous service, discovery-to-transcribe automation, actual inference or publishing. Highlight-stage blocked scan fairness remains open.
 
 ## Next
-1. Verify CI and resolve regressions.
-2. Add approved-candidate-to-render scheduling with explicit output directory and deduplication; improve blocked-stage handling.
-3. Continue segmented transcription, animated captions, feature registry, desktop and official providers.
-
-No real inference, downloads or posting.
+1. Verify CI, fix regressions.
+2. Add permission-bound automatic discovery-to-transcription scheduling and improve highlight-stage fairness.
+3. Continue segmented transcription, feature registry, desktop integration and native validation.
