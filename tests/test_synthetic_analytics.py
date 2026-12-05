@@ -198,6 +198,7 @@ class AnalyticsTests(unittest.TestCase):
 
     def test_schema36_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=36")

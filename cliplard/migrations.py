@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 38
+SCHEMA_VERSION = 39
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -566,6 +566,18 @@ def migrate(conn: sqlite3.Connection) -> None:
                 PRIMARY KEY(campaign_id,revision)
             )""")
             conn.execute("PRAGMA user_version = 38")
+        if version < 39:
+            conn.execute("""CREATE TABLE media_runtime_attempts (
+                task_id TEXT NOT NULL REFERENCES media_tasks(id),
+                attempt INTEGER NOT NULL CHECK(attempt BETWEEN 1 AND 3),
+                started_at INTEGER NOT NULL CHECK(started_at BETWEEN 0 AND 4102444800),
+                state TEXT NOT NULL CHECK(state IN ('running','completed','failed','review_required','interrupted')),
+                elapsed_ms INTEGER CHECK(elapsed_ms BETWEEN 0 AND 604800000),
+                CHECK(state NOT IN ('running','interrupted') OR elapsed_ms IS NULL),
+                PRIMARY KEY(task_id,attempt)
+            )""")
+            conn.execute("CREATE INDEX media_runtime_started ON media_runtime_attempts(started_at,task_id)")
+            conn.execute("PRAGMA user_version = 39")
         conn.commit()
     except BaseException:
         conn.rollback()

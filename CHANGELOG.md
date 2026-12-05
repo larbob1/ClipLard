@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added schema 39 queued media attempt runtime journal, monotonic timing, interruption-aware reports and migration/backup regression coverage.
 - Added revision-checked local electricity scenario preferences and explicit saved cost report selection; six regression tests.
 - Added bounded informational inspection runtime and electricity cost preview with caller-supplied assumptions and seven regression tests.
 - Use the current schema constant in historical upgrade assertions to avoid stale version expectations.

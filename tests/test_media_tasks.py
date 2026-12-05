@@ -143,3 +143,68 @@ class MediaTaskTests(unittest.TestCase):
                 reconcile_task(conn,task["id"],"abandon")
             self.assertEqual(reconcile_task(conn,task["id"],"abandon",confirmed=True)["state"],"failed")
             self.assertEqual(change_task(conn,task["id"],"retry")["state"],"queued")
+
+    def test_runtime_success_and_retry_accounting(self):
+        from cliplard.worker_runtime import report
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            with patch("cliplard.media_tasks.transcribe_local",side_effect=ValueError("fixture")):
+                execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,
+                             clock=lambda:12,monotonic_ns=iter([0,500000000]).__next__)
+            change_task(conn,task["id"],"retry")
+            with patch("cliplard.media_tasks.transcribe_local",return_value={"id":"synthetic"}):
+                execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,
+                             clock=lambda:13,monotonic_ns=iter([0,1500000000]).__next__)
+        with database(self.data) as conn:
+            item=report(conn,self.campaign,12,14)["by_kind"]["transcribe"]
+            self.assertEqual(item["attempt_count"],2)
+            self.assertEqual(item["known_count"],2)
+            self.assertEqual(item["summed_task_ms"],2000)
+            self.assertEqual(item["outcomes"]["failed"],1)
+            self.assertEqual(item["outcomes"]["completed"],1)
+            self.assertEqual(report(conn,self.campaign,13,14)["by_kind"]["transcribe"]["summed_task_ms"],1500)
+
+    def test_runtime_interruption_unknown(self):
+        from cliplard.worker_runtime import report
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            with patch("cliplard.media_tasks.transcribe_local",side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,clock=lambda:12)
+        with database(self.data) as conn:
+            item=report(conn,self.campaign,0,20)["by_kind"]["transcribe"]
+            self.assertEqual(item["outcomes"]["running"],1)
+            self.assertIsNone(item["summed_task_ms"])
+            change_task(conn,task["id"],"recover-stopped",confirmed=True)
+            item=report(conn,self.campaign,0,20)["by_kind"]["transcribe"]
+            self.assertEqual(item["outcomes"]["interrupted"],1)
+            self.assertEqual(item["unknown_count"],1)
+            self.assertIsNone(item["summed_task_ms"])
+
+    def test_runtime_no_claim_on_denial(self):
+        from cliplard.worker_runtime import report
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,task["id"],Resources(),clock=lambda:12)
+            self.assertEqual(report(conn,self.campaign,0,20)["by_kind"]["transcribe"]["attempt_count"],0)
+
+    def test_runtime_elapsed_validation(self):
+        from cliplard.worker_runtime import elapsed_ms
+        self.assertEqual(elapsed_ms(100,100),0)
+        self.assertEqual(elapsed_ms(100,2500000),2)
+        for start,end in ((4,3),(True,100),(-1,4),(0,604800001000000)):
+            self.assertIsNone(elapsed_ms(start,end))
+
+    def test_runtime_schema38_running_task_recovery(self):
+        from cliplard.worker_runtime import report
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            claim_task(conn,task["id"],self.sample,clock=lambda:12)
+            conn.execute("DROP TABLE media_runtime_attempts")
+            conn.execute("PRAGMA user_version=38")
+            conn.commit()
+        with database(self.data) as conn:
+            change_task(conn,task["id"],"recover-stopped",confirmed=True)
+            self.assertEqual(report(conn,self.campaign,0,20)["by_kind"]["transcribe"]["attempt_count"],0)
+            self.assertEqual(list_slots(conn),[])

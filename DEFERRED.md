@@ -94,3 +94,5 @@ D026 update (cycle 96): persistent revision-checked synthetic apply/reset and CL
 D027 (W049, 0.22.0, recorded 2026-12-05): inspection-only cost preview and scenario assumptions implemented; CI pending. Full media worker monotonic timing, persistent rate assumptions, cross-campaign power attribution, actual power sampling and desktop display remain outstanding. No real cost or savings claims. No owner action required for independent implementation; local measurement needs native runtime.
 
 D027 update (cycle 100): persistent revision-checked device assumptions and explicit report selection implemented; CI pending. Worker monotonic timing, cross-campaign attribution, actual energy sampling and desktop controls remain outstanding. No owner action required for source work.
+
+D027 update (cycle 101): queued transcription/render attempt timing and separate campaign runtime report implemented; CI pending. Native runtime and power validation, direct/other worker coverage, device interval attribution, combined cost estimation and desktop display remain outstanding. No fabricated legacy or interrupted durations.

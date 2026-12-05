@@ -16,6 +16,7 @@ from .clip_library import _row as clip_row,_integrity
 from .clip_candidates import _row as candidate_row,_check_candidate
 from .resources import admission
 from .settings import read_settings
+from . import worker_runtime
 from .renderer import render_candidate
 from .transcript_pipeline import transcribe_local
 
@@ -258,17 +259,20 @@ def claim_task(conn,task_id,sample,*,clock=time.time,memory_estimate=None,max_gp
         conn.execute("INSERT INTO media_slots VALUES (?,?,?)",(slot,row["kind"],now))
         conn.execute("UPDATE media_tasks SET state='running',attempts=attempts+1,slot_id=? WHERE id=?",
                      (slot,task_id))
+        worker_runtime.start(conn,task_id,row["attempts"]+1,now)
     return slot
 
 
-def _finish(conn,task_id,slot,state,result_id=None):
+def _finish(conn,task_id,slot,state,result_id=None,*,elapsed=None,interrupted=False):
     if conn.execute("""UPDATE media_tasks SET state=?,slot_id=NULL,result_id=COALESCE(?,result_id)
         WHERE id=? AND state='running' AND slot_id=?""",(state,result_id,task_id,slot)).rowcount!=1:
         raise ValueError("Media task ownership changed")
+    worker_runtime.finish(conn,task_id,_get(conn,task_id)["attempts"],
+                          "interrupted" if interrupted else state,elapsed)
     conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
 
 
-def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=time.time):
+def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=time.time,monotonic_ns=time.monotonic_ns):
     """Run one explicit task. No unattended retries after a possible export."""
     data=request(conn,task_id)
     if data["kind"]=="transcribe":
@@ -278,6 +282,7 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
     elif ffprobe is None:
         raise ValueError("FFprobe required")
     slot=claim_task(conn,task_id,sample,clock=clock)
+    started=monotonic_ns()
     try:
         campaign=data["campaign_id"]
         if data["kind"]=="transcribe":
@@ -288,7 +293,8 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
             result=transcribe_local(conn,campaign,path,ffmpeg,provider,seconds=data["seconds"],
                                     expected_permission=permission,clock=clock)
             # Transcript insertion and task completion commit together.
-            _finish(conn,task_id,slot,"completed",result["id"])
+            _finish(conn,task_id,slot,"completed",result["id"],
+                    elapsed=worker_runtime.elapsed_ms(started,monotonic_ns()))
             conn.commit()
         else:
             row=load_approved_candidate(conn,campaign,data["candidate"]["id"],clock=clock)
@@ -313,14 +319,16 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
                 **({k:data[k] for k in ("caption_revision","caption_revision_sha256")} if "caption_revision" in data else {}))
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                _finish(conn,task_id,slot,"completed",result["clip_id"])
+                _finish(conn,task_id,slot,"completed",result["clip_id"],
+                        elapsed=worker_runtime.elapsed_ms(started,monotonic_ns()))
         return _public(_get(conn,task_id))
     except Exception:
         conn.rollback()
         # Rendering may already have committed an export. Never retry it.
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            _finish(conn,task_id,slot,"failed" if data["kind"]=="transcribe" else "review_required")
+            _finish(conn,task_id,slot,"failed" if data["kind"]=="transcribe" else "review_required",
+                    elapsed=worker_runtime.elapsed_ms(started,monotonic_ns()))
         return _public(_get(conn,task_id))
     # BaseException / process death leaves a durable reservation and running row.
 
@@ -342,7 +350,7 @@ def change_task(conn,task_id,action,*,confirmed=False,expected_attempts=None):
                 raise ValueError("A matching active task exists")
             conn.execute("UPDATE media_tasks SET state='queued' WHERE id=?",(task_id,))
         elif action=="recover-stopped" and confirmed is True and row["state"]=="running":
-            _finish(conn,task_id,row["slot_id"],"review_required")
+            _finish(conn,task_id,row["slot_id"],"review_required",interrupted=True)
         else:
             raise ValueError("Task transition unavailable")
     return _public(_get(conn,task_id))

@@ -552,6 +552,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W049 — Cost reporting
 
+Cycle 101: schema 39 durable queued media runtime attempts, transactional admission/finish linkage, monotonic millisecond timing, explicit unknown interruption and legacy recovery, bounded campaign admission-cohort report and CLI, backup schema validation, five focused tests plus 26 historical downgrade fixtures updated. CI pending. Task durations are not deduplicated device runtime or measured energy; direct and other workers excluded.
+
 Cycle 100: persistent local device cost scenario preferences in existing settings table, explicitly validated namespace separated from resource settings, monotonic revision checks and confirmed set/reset, explicit saved report selection and pinned revision, three CLI commands and six tests. No migration, no new worker timing, no billing or measured energy. CI pending.
 
 Cycle 99: W049 read-only versioned inspection runtime/cost report and CLI, bounded interval coverage, campaign scoping, overlapping interval union, explicit unknown/open/subsecond coverage, optional user-supplied low/high watts and rate in currency microunits, integer energy/cost scenarios and seven tests. No new DB migration; existing inspection journal used. Full media worker monotonic runtime instrumentation, persistent rate preferences, native energy validation and desktop remain outstanding. No bills, revenues, or measured energy claimed.

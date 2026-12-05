@@ -225,6 +225,7 @@ class RendererTests(unittest.TestCase):
     def test_v9_upgrade(self):
         self.prepare()
         with database(self.data) as conn:
+            conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
@@ -446,6 +447,7 @@ class RendererTests(unittest.TestCase):
         with self.mocks():
             result=self.render()
         with database(self.data) as conn:
+            conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")

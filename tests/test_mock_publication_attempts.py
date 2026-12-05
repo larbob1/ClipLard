@@ -184,6 +184,7 @@ class AttemptTests(unittest.TestCase):
     def test_schema33_upgrade(self):
         with database(self.data) as conn:
             did=self.reserved(conn)
+            conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")

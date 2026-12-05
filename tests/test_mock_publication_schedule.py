@@ -159,6 +159,7 @@ class PublicationScheduleTests(unittest.TestCase):
 
     def test_schema32_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
