@@ -3,14 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 9c41650044aac29b11b914b4e0e4702124ccaa08
+Prior baseline: 461ae5b34be61782e889b9878f66db8758729e8a
 
 ## Implemented
-- Cycle 121: reconciled all 55 package evidence states with representative named modules in the successful Linux 3.13 log (run 47572428626, 726 tests, 719 passed, seven native skips). 53 packages have observed Python test anchors; W053 remains source-only and W055 documentation. Module counts are non-additive single-line observations, not per-feature acceptance. Historical notes and all 220 IDs preserved; original inventory D006 unresolved.
+- Cycle 122: consolidated 55 existing packages and all 220 checklist IDs into 11 primary acceptance groups and seven cross-cutting overlap clusters; created separate 15-package independent follow-up queue F001–F015. No original requirements removed or automatically closed. Two source review findings prioritized: optional worker timing exception isolation and SQLite internal-object filter literal matching. No reproduction or source fixes in this documentation cycle.
+- W055 planning checklist 4/4; D006 original feature inventory unresolved.
 
 ## Validation
-- Documentation reconciliation checked against existing successful CI log and 55 package rows. No new tests executed. Native frontend, AI/media runtime, production and distribution gates remain open.
+- Verified all 55 package IDs assigned exactly once and all 220 original checklist IDs preserved. Documentation only; no new runtime tests. Latest backend matrix 47572428626 passed all four jobs, seven native-media skips on Linux 3.13.
 
 ## Next
-1. W055.3 consolidate overlapping acceptance dependencies without deleting scope.
-2. W055.4 prioritize independent implementation follow-ups and preserve deferred gates.
+1. F001 reproduce and isolate worker telemetry clock failures; preserve journal and stopped-worker semantics.
+2. F002 literal schema internal-name matching regression.
+3. F003 desktop source consistency audit; continue FOLLOW_UP_BACKLOG.md independently.

@@ -71,3 +71,5 @@ This is a **representative test-module evidence index**, not a claim of complete
 - D006 remains open: no original 379-entry registry, no product completion percentage. See [FEATURE_TRACEABILITY.md](FEATURE_TRACEABILITY.md), [DEFERRED.md](DEFERRED.md), [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md).
 
 Next: group overlapping requirements by dependency and produce a prioritized independent follow-up queue. Do not collapse distinct acceptance gates or discard scope.
+
+Cycle 122: acceptance overlap and independent follow-up planning documented in ACCEPTANCE_GROUPS.md and FOLLOW_UP_BACKLOG.md. No new runtime validation or per-feature acceptance claim.

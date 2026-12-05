@@ -77,3 +77,5 @@ Every original W001.1–W055.4 checklist identifier remains in the backlog. Cros
 Next: compare actual checklist requirements with source/test anchors and the latest evidence, then group overlaps by shared acceptance dependency without deleting identifiers or historical notes. Track independent follow-up work separately. D006 remains unresolved until the original inventory is available; do not fabricate missing entries.
 
 See [WORK_PACKAGE_EVIDENCE.md](WORK_PACKAGE_EVIDENCE.md) for the reconciled package-level test anchors and evidence boundaries. Historical notes remain unchanged.
+
+See [ACCEPTANCE_GROUPS.md](ACCEPTANCE_GROUPS.md) for the consolidated acceptance groups and [FOLLOW_UP_BACKLOG.md](FOLLOW_UP_BACKLOG.md) for separately identified independent follow-ups. Original checklist scope is preserved.

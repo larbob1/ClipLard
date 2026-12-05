@@ -1,0 +1,27 @@
+# Independent follow-up backlog
+
+Prepared 2026-12-05 from current source review and known open scope. These 15 **new follow-up packages** use F identifiers to avoid altering W001–W055 or claiming to recover the original 379-feature list. Each is a planned work unit, not a unique product feature. Inspect live repository and existing tests first, correct regressions before new work, skip owner/external blockers and preserve authorization/permission fences. No native installs, release, live account connections, data deletion or expansion of permissions is authorized by this queue.
+
+| ID | Priority | Traceable existing scope | Task | Acceptance boundary |
+|---|---|---|---|---|
+| F001 | P0 | W049/W030, D027/D022 | Isolate worker timing failures | Make optional monotonic telemetry fail closed to unknown duration without changing task success, failure or export journal; test clock exceptions before/after work and no stranded slots; preserve BaseException interruption. |
+| F002 | P0 | W052, D030 | Correct database schema inventory | Use literal SQLite internal-name prefix matching, test unexpected similarly named objects, document schema-name-only scope; no repair/migration/delete. |
+| F003 | P0 | W051/W054, D029/D032 | Desktop source consistency audit | Review TSX imports, JSX wrappers, useId/ref wiring and static IPC inventory; add focused source guards where useful; native compile remains separately blocked. |
+| F004 | P1 | W053, D031 | Finish inline focus source coverage | Folder editor/detail/scan and remaining asynchronous confirmation paths; no keyboard trap, no focus theft; document native acceptance. |
+| F005 | P1 | W007/W008, D012 | Read-only permissions and inspection UX | Scoped permission expiry/revocation impact previews, sanitized aggregate reporting, explicitly distinguish native probe execution and reconciliation. |
+| F006 | P1 | W010/W011/W012, D009/D013 | Long transcription launch readiness | Build read-only plan/config/asset identity validation and resource estimates with fixtures; no model load or production inference or simulated transcript promotion. |
+| F007 | P1 | W023/W025, D017 | Timeline revision render preflight | Validate exact approved source, immutable edit revision, bounded trim and crop geometry; design pinned render request and fail closed until execution contract reviewed. |
+| F008 | P1 | W026/W028, D019/D020 | Caption and branding revision compatibility | Read-only revision-bound composition preview, stale asset and permission rejection; no arbitrary ASS or unverified logo usage. |
+| F009 | P1 | W031/W025, D023 | Export QC and lineage summaries | Read-only scope-bound recorded QC/lineage and missing/changed indicators; actual native decoding and publication policy separately gated. |
+| F010 | P1 | W034/W035/W036, D025 | Scheduler state and policy diagnostics | Read-only readiness, deterministic window and queue ownership reporting; no background loop, automatic worker launch or reservation clearing. |
+| F011 | P1 | W039/W044/W045, D005 | Metadata revision draft preview | Exact approved metadata and translation provenance, stale source rejection and offline-only compatibility review; no live account or actual posting. |
+| F012 | P2 | W040/W041, D005 | Offline calendar and attempt review | Read-only schedule and synthetic reconciliation summaries with pending/ambiguous state visibility; never infer remote outcomes. |
+| F013 | P2 | W049/W047, D027 | Campaign cost report usability | Read-only scoped bounded report views; synthetic scenario assumptions and unknown device attribution explicit; no real energy/revenue claim. |
+| F014 | P2 | W050/W052, D028/D030 | Maintenance review integration | Expose bounded read-only health/retention summaries, no deletion/repair/activation; separate review of native paths and confirmed backup execution. |
+| F015 | P2 | W054/W055, D006/D032 | Evidence and independent backlog drift guards | Test/check ID preservation, source anchors and documented release status; never infer product completeness or fabricate missing original inventory. |
+
+## Execution order
+
+F001 and F002 are concrete source risks observed at the baseline: `media_tasks.execute_task` calls injected monotonic timing after admission and in completion/failure handling; `database_health.report` uses SQL LIKE with an unescaped underscore. These are review findings, not reproduced failures; reproduce using focused tests before correction. F003 is a source audit, not a frontend compilation claim. P1/P2 tasks remain subject to current implementation and dependency review; split or reorder if necessary. If a native step or owner decision is required, record it in DEFERRED.md and continue the next independent task.
+
+Acceptance: each implementation cycle records commit, test evidence, skipped or unavailable runtime validation and remaining scope. No backlog item is complete solely because code exists. D001/D005/D006/D032 and the other deferred items remain open.
