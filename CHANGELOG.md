@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Batch page-scoped campaign dashboard counts and policy lookups without changing report format.
 - Reduce clip history queries and skip unnecessary source verification for ineligible historical export details.
 - Bound source fingerprint and snapshot reads against observed size; reject oversized processing inputs before hashing.
 - Bound historical export verification by canonical digest and renderer size limits; retain invalid prepared reservations.

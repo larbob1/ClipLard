@@ -40,23 +40,39 @@ def desktop_status(conn,*,page=0,clock=time.time):
         total=count("SELECT COUNT(*) FROM campaigns")
         page=min(page,max(0,(total-1)//CAMPAIGN_LIMIT))
         campaigns=[]
-        rows=conn.execute("""SELECT id,name,automation_mode,paused FROM campaigns
-            ORDER BY name,id LIMIT ? OFFSET ?""",(CAMPAIGN_LIMIT,page*CAMPAIGN_LIMIT)).fetchall()
-        for cid,name,mode,paused in rows:
-            stages={}
-            for label,table in (("transcription","transcription_policies"),
-                                ("highlights","workflow_policies"),("render","render_policies")):
-                row=conn.execute(f"SELECT enabled FROM {table} WHERE campaign_id=?",(cid,)).fetchone()
-                stages[label]=bool(row and row[0])
-            campaigns.append({"id":cid,"name":name,"automation_mode":mode,"paused":bool(paused),
-                "stage_enabled":stages,
-                "discovered_local":count("SELECT COUNT(*) FROM campaign_candidates WHERE campaign_id=?",cid),
-                "production_transcripts":count("""SELECT COUNT(*) FROM transcripts
-                    WHERE campaign_id=? AND simulated=0 AND provider!='fixture'""",cid),
-                "candidates":_candidates(conn,cid),"media_tasks":_tasks(conn,cid),
-                "exported_clips":count("""SELECT COUNT(*) FROM rendered_clips r
-                    JOIN clip_candidates c ON c.id=r.candidate_id JOIN transcripts t ON t.id=c.transcript_id
-                    WHERE t.campaign_id=? AND r.state='exported'""",cid)})
+        rows=conn.execute("""SELECT c.id,c.name,c.automation_mode,c.paused,
+            COALESCE(tp.enabled,0),COALESCE(wp.enabled,0),COALESCE(rp.enabled,0)
+            FROM campaigns c
+            LEFT JOIN transcription_policies tp ON tp.campaign_id=c.id
+            LEFT JOIN workflow_policies wp ON wp.campaign_id=c.id
+            LEFT JOIN render_policies rp ON rp.campaign_id=c.id
+            ORDER BY c.name,c.id LIMIT ? OFFSET ?""",(CAMPAIGN_LIMIT,page*CAMPAIGN_LIMIT)).fetchall()
+        if rows:
+            ids=tuple(row[0] for row in rows)
+            # Only bound placeholders are interpolated; scope is the visible page.
+            marks=",".join("?" for _ in ids)
+            discovered=dict(conn.execute(f"""SELECT campaign_id,COUNT(*) FROM campaign_candidates
+                WHERE campaign_id IN ({marks}) GROUP BY campaign_id""",ids))
+            transcripts=dict(conn.execute(f"""SELECT campaign_id,COUNT(*) FROM transcripts
+                WHERE campaign_id IN ({marks}) AND simulated=0 AND provider!='fixture'
+                GROUP BY campaign_id""",ids))
+            candidates={(cid,state):n for cid,state,n in conn.execute(f"""SELECT t.campaign_id,c.state,COUNT(*)
+                FROM clip_candidates c JOIN transcripts t ON t.id=c.transcript_id
+                WHERE t.campaign_id IN ({marks}) GROUP BY t.campaign_id,c.state""",ids)}
+            tasks={(cid,kind,state):n for cid,kind,state,n in conn.execute(f"""SELECT campaign_id,kind,state,COUNT(*)
+                FROM media_tasks WHERE campaign_id IN ({marks}) GROUP BY campaign_id,kind,state""",ids)}
+            exports=dict(conn.execute(f"""SELECT t.campaign_id,COUNT(*) FROM rendered_clips r
+                JOIN clip_candidates c ON c.id=r.candidate_id JOIN transcripts t ON t.id=c.transcript_id
+                WHERE t.campaign_id IN ({marks}) AND r.state='exported' GROUP BY t.campaign_id""",ids))
+            for cid,name,mode,paused,transcribe,highlights,render in rows:
+                campaigns.append({"id":cid,"name":name,"automation_mode":mode,"paused":bool(paused),
+                    "stage_enabled":{"transcription":bool(transcribe),"highlights":bool(highlights),"render":bool(render)},
+                    "discovered_local":discovered.get(cid,0),
+                    "production_transcripts":transcripts.get(cid,0),
+                    "candidates":{state:candidates.get((cid,state),0) for state in CANDIDATE_STATES},
+                    "media_tasks":{kind:{state:tasks.get((cid,kind,state),0) for state in TASK_STATES}
+                                   for kind in ("transcribe","render")},
+                    "exported_clips":exports.get(cid,0)})
         return {"schema_version":2,"page":page,"page_size":CAMPAIGN_LIMIT,"version":legacy["version"],"source_videos":legacy["source_videos"],
             "discovery_jobs":{state:legacy[f"{state}_jobs"] for state in
                               ("queued","running","completed","failed","cancelled")},

@@ -135,3 +135,39 @@ class DesktopStatusTests(unittest.TestCase):
             return json.loads(output.getvalue())
         self.assertFalse(call("desktop-campaign-state",identifier,"resumed","manual")["paused"])
         self.assertFalse(call("desktop-status","--page","1")["campaigns"][0]["paused"])
+
+    def test_dashboard_uses_constant_page_queries_and_scoped_counts(self):
+        source=self.root/"fixture.mp4"
+        source.write_bytes(b"synthetic")
+        with database(self.data) as conn:
+            ids=[create_campaign(conn,f"Campaign {i:02d}").id for i in range(30)]
+            for cid in (ids[0],ids[29]):
+                set_paused(conn,cid,False)
+            register_candidate(conn,source)
+            for cid in (ids[0],ids[29]):
+                conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(cid,str(source)))
+                record_local_permission(conn,cid,source,"Synthetic fixture",now=10)
+            conn.commit()
+            for cid in (ids[0],ids[29]):
+                enqueue_transcribe(conn,cid,source,clock=lambda:11)
+            configure(conn,ids[29],enabled=True)
+            for page,wanted in ((0,ids[:25]),(1,ids[25:]),(999,ids[25:])):
+                statements=[]
+                conn.set_trace_callback(statements.append)
+                try:
+                    report=desktop_status(conn,page=page,clock=lambda:20)
+                finally:
+                    conn.set_trace_callback(None)
+                self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),14)
+                self.assertEqual([row["id"] for row in report["campaigns"]],wanted)
+                self.assertEqual(report["media_tasks"]["transcribe"]["queued"],2)
+                self.assertEqual(report["permission_records"],2)
+                for row in report["campaigns"]:
+                    selected=row["id"] in (ids[0],ids[29])
+                    self.assertEqual(row["discovered_local"],int(selected))
+                    self.assertEqual(row["media_tasks"]["transcribe"]["queued"],int(selected))
+                    self.assertEqual(row["stage_enabled"]["transcription"],row["id"]==ids[29])
+                    self.assertEqual(row["exported_clips"],0)
+                    self.assertEqual(row["production_transcripts"],0)
+                self.assertFalse(conn.in_transaction)
+                self.assertFalse(report["publishing_enabled"])
