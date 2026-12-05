@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: e6a81bcadda6280de8e047b5d0454cc0ae0a8498
+Prior baseline: 76db21ad789cf2b7548f6f4bf465a8171465bcc8
 
 ## Implemented
-- Cycle 157: cycle 156 Linux Python 3.13 job 145865374727 ran 805 tests, 796 passed, nine skipped; mixed-state scheduler regression explicitly passed. Both Linux jobs passed; Windows pending at inspection. Cycle 155 all four matrix jobs passed. Consolidated discovery enqueue eligibility into a single SQL selection under existing caller-owned transaction, sharing the due-source predicate while keeping standalone due-source behavior intact. Active queued/running jobs (including expired leases) and recent terminal failures remain excluded; exact cooldown equality remains eligible, ordered by source ID. Eliminates up to two Python SQL lookups per due source; no measured latency claim. Added mixed fixture tracing one SELECT and checking scope, disabled sources, history, cooldown equality, deduplication and unchanged existing job policy. New CI pending. No schema, permission, worker execution or dependency changes.
+- Cycle 158: cycle 157 Linux Python 3.13 CI job 145865861693 ran 806 tests, 797 passed, nine skipped; discovery batch/cooldown regression explicitly passed. Both Linux jobs passed, Windows pending at review; cycle 156 matrix all four passed. Media next_task now streams bounded selection rows including request and digest, shares decoding with request(), eliminating one SQL lookup per examined candidate; global transcription selection of 200 candidates reduces 201 SELECTs to one by source inspection. Preserves priority, scope, automatic-policy gates, 200-candidate limit, device filtering, digest and scope verification, and existing atomic claim checks. Adds two tests for 200-row trace, unchanged examination limit, malformed digest/scope and no claim. Existing examination cap can hide matching tasks behind incompatible candidates; tracked as next independent selection design issue, not silently widened. New CI pending. No schema, native execution or permissions changes; no latency benchmark.
 
 ## Next
-1. Verify cycle 156/157 CI and correct regressions.
-2. Audit task selection and read-only query limits; review queue scaling with synthetic fixtures without changing claim/recovery policy.
-3. N001/native validation remain outstanding; preserve existing release and approval gates.
+1. Verify cycle 157/158 CI and correct regressions.
+2. Review device-filtered task starvation behind the existing 200-row examination cap; retain bounded validation and fail-closed integrity semantics.
+3. N001/native validation remain deferred; preserve external and release gates.
 
 NOT RELEASE READY.

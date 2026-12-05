@@ -261,3 +261,54 @@ class MediaTaskTests(unittest.TestCase):
                     self.assertEqual(list_slots(conn),[])
         with database(self.data) as conn:
             self.assertEqual(report(conn,self.campaign,20,22)["by_kind"]["transcribe"]["outcomes"]["interrupted"],2)
+
+    def test_selection_decodes_bounded_cursor_without_per_task_queries(self):
+        from cliplard.media_tasks import next_task,_encode,_digest,request
+        with database(self.data) as conn:
+            selected=self.enqueue(conn)
+            template=request(conn,selected["id"])
+            for i in range(199):
+                raw=_encode({**template,"device":"cuda","seconds":i+1})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,'transcribe',?,?,'queued',99,10)""",
+                    (f"fixture-{i:03d}",self.campaign,raw,_digest(raw)))
+            conn.commit()
+            before=conn.total_changes
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                self.assertEqual(next_task(conn,kind="transcribe",device="cpu"),selected["id"])
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),1)
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
+            self.assertEqual(conn.execute("SELECT SUM(attempts) FROM media_tasks").fetchone()[0],0)
+            # The existing 200-candidate examination bound is intentionally retained.
+            raw=_encode({**template,"device":"cuda","seconds":200})
+            conn.execute("""INSERT INTO media_tasks
+                (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                VALUES ('extra',?,'transcribe',?,?,'queued',99,10)""",
+                (self.campaign,raw,_digest(raw)))
+            self.assertIsNone(next_task(conn,kind="transcribe",device="cpu"))
+
+    def test_selection_validates_digest_and_scope_without_claiming(self):
+        from cliplard.media_tasks import next_task,request,_encode,_digest
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            original=request(conn,task["id"])
+            for raw,digest,message in (
+                    ("{}","0"*64,"Task request integrity failed"),
+                    ("[]",_digest("[]"),"Task scope changed"),
+                    (_encode({**original,"campaign_id":"f"*32}),
+                     _digest(_encode({**original,"campaign_id":"f"*32})),"Task scope changed")):
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,digest,task["id"]))
+                conn.commit()
+                with self.assertRaisesRegex(ValueError,message):
+                    next_task(conn,kind="transcribe",device="cpu")
+                with self.assertRaisesRegex(ValueError,message):
+                    request(conn,task["id"])
+                self.assertEqual(list_slots(conn),[])
+                self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)

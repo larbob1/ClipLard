@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Remove per-candidate request lookups during bounded media task selection while retaining request integrity checks.
 - Batch discovery enqueue selection while preserving retry cooldowns and active-job deduplication.
 - Use consistent single-statement global reservation and discovery lease counts.
 - Consolidate scheduler queue queries and reduce synthetic analytics aggregation allocations.

@@ -43,15 +43,19 @@ def _public(row):
     return {k:v for k,v in row.items() if k not in ("request_json","slot_id")}
 
 
-def request(conn,task_id):
-    row=_get(conn,task_id)
+def _decode_request(row):
     raw=row["request_json"]
-    if len(raw)>32768 or _digest(raw)!=row["request_sha256"]:
+    if not isinstance(raw,str) or len(raw)>32768 or _digest(raw)!=row["request_sha256"]:
         raise ValueError("Task request integrity failed")
     data=json.loads(raw)
-    if data["campaign_id"]!=row["campaign_id"] or data["kind"]!=row["kind"]:
+    if (not isinstance(data,dict) or data.get("campaign_id")!=row["campaign_id"]
+            or data.get("kind")!=row["kind"]):
         raise ValueError("Task scope changed")
     return data
+
+
+def request(conn,task_id):
+    return _decode_request(_get(conn,task_id))
 
 
 def _insert(conn,data,priority,now):
@@ -194,7 +198,10 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         raise ValueError("Invalid scheduler selection")
     if campaign_id is not None:
         get_campaign(conn,campaign_id)
-    rows=conn.execute("""SELECT t.id FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
+    # Decode the bounded selection cursor directly rather than looking up
+    # each candidate again. Claim still reloads and validates current state.
+    rows=conn.execute("""SELECT t.id,t.campaign_id,t.kind,t.request_json,t.request_sha256
+        FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
         WHERE t.state='queued' AND t.attempts<3 AND t.kind=? AND c.paused=0
         AND (? IS NULL OR t.campaign_id=?)
         AND (?=0 OR EXISTS (SELECT 1 FROM transcription_runs tr WHERE tr.task_id=t.id)
@@ -206,8 +213,9 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
             ON tp.campaign_id=t.campaign_id WHERE tr.task_id=t.id
             AND (COALESCE(tp.enabled,0)=0 OR c.automation_mode='manual'))
         ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id,int(automatic_only)))
-    for (identifier,) in rows:
-        data=request(conn,identifier)
+    for identifier,cid,task_kind,raw,digest in rows:
+        data=_decode_request({"campaign_id":cid,"kind":task_kind,
+                              "request_json":raw,"request_sha256":digest})
         if kind=="transcribe" and device is not None and data["device"]!=device:
             continue
         if kind=="render" and not _automatic_dynamic_policy_matches(conn,identifier,data):
