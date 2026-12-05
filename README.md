@@ -254,3 +254,7 @@ Internal `speaker_scene` validates clip-relative anonymous speaker turns and sce
 ### Shot-aware tracking preview
 
 Internal `crop_tracking.preview_tracking` consumes simulated anonymous associated subject observations and ordered scene boundaries. It retains visible labels, holds briefly when missing (default 1500 ms), reacquires or recenters after the hold, and clears tracking/smoothing at the first observation after a shot change. It uses the existing even bounded crop geometry. Shot IDs accompany every point; a future renderer must not interpolate between shots. No production tracking, actual identity association or renderer changes are enabled.
+
+### Crop-plan integrity and listing
+
+`crop-plans-list CAMPAIGN_ID CANDIDATE_ID --include-invalid` reports invalid/stale entries by ID and status without exposing their payload. Default listing remains strict and current candidate eligibility is required. Dynamic export preparation, library eligibility checks and explicit recovery adoption revalidate the linked stored crop plan digest; file integrity is reported independently. Invalid orientation metadata fails closed. Native rendering still requires installed FFmpeg/FFprobe and verification.

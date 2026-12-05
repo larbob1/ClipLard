@@ -10,6 +10,7 @@ from .campaigns import get_campaign
 from .clip_candidates import load_approved_candidate, _row as candidate_row, _check_candidate
 
 from .render_profiles import SOURCE, DYNAMIC, get_profile
+from .crop_plans import verify_plan_digest
 
 PROFILE = SOURCE
 EXPORT_LEASE_SECONDS = 300
@@ -31,10 +32,12 @@ def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=S
         raise ValueError("Invalid export token")
     if layout.dynamic!=(crop_plan_sha256 is not None):
         raise ValueError("Missing or unexpected crop plan digest")
-    if crop_plan_sha256 is not None and conn.execute(
-            "SELECT 1 FROM crop_plans WHERE sha256=? AND candidate_id=?",
-            (crop_plan_sha256,candidate["id"])).fetchone() is None:
-        raise ValueError("Unknown crop plan provenance")
+    if crop_plan_sha256 is not None:
+        scope=conn.execute("SELECT campaign_id FROM transcripts WHERE id=?",
+                           (candidate["transcript_id"],)).fetchone()
+        if scope is None:
+            raise ValueError("Unknown crop plan campaign")
+        verify_plan_digest(conn,scope[0],candidate,crop_plan_sha256)
     identifier=uuid4().hex
     conn.execute("""INSERT INTO rendered_clips
         (id,candidate_id,path,source_sha256,transcript_sha256,reviewed_at,output_sha256,
@@ -124,6 +127,15 @@ def _integrity(row):
         return "unavailable"
 
 
+def _check_crop_provenance(conn,campaign_id,row,candidate):
+    layout=get_profile(row["profile"])
+    digest=row["crop_plan_sha256"]
+    if layout.dynamic!=(digest is not None):
+        raise ValueError("Missing or unexpected crop plan provenance")
+    if layout.dynamic:
+        verify_plan_digest(conn,campaign_id,candidate,digest)
+
+
 def verify_clip(conn,campaign_id,clip_id,*,clock=time.time):
     """Verify file bytes separately from current local processing eligibility.
 
@@ -138,6 +150,7 @@ def verify_clip(conn,campaign_id,clip_id,*,clock=time.time):
     if row["state"]=="exported" and integrity=="verified":
         try:
             candidate=load_approved_candidate(conn,campaign_id,row["candidate_id"],clock=clock)
+            _check_crop_provenance(conn,campaign_id,row,candidate)
             eligible=all(candidate[key]==row[key] for key in
                          ("source_sha256","transcript_sha256","reviewed_at"))
         except (ValueError,OSError):
@@ -175,6 +188,7 @@ def reconcile_export(conn,campaign_id,clip_id,decision,*,confirmed=False,clock=t
                     ("source_sha256","transcript_sha256","reviewed_at")):
                 raise ValueError("Review provenance changed")
             _check_candidate(conn,campaign_id,candidate,clock=clock)
+            _check_crop_provenance(conn,campaign_id,row,candidate)
             state="exported"
         else:
             # Never release a reservation over a present or unreadable file.

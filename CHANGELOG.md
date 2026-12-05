@@ -71,3 +71,5 @@
 - Added simulated anonymous speaker/scene timeline, turn coverage diagnostics, speaker-associated crop preview and seven regression tests.
 
 - Added simulated shot-aware crop tracking with label continuity, bounded missing-observation hold, recentering, shot reset and eight regression tests.
+
+- Fixed crop-plan list dispatch; added opt-in invalid-plan reporting, linked crop provenance rechecks for export/library/recovery, orientation guards and four regression tests.

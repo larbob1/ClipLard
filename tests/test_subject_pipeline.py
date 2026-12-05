@@ -191,6 +191,60 @@ class SubjectTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(list_clips(conn,self.campaign)[0]["crop_plan_sha256"],plan["sha256"])
 
+    def test_invalid_plan_listing_and_cli_dispatch(self):
+        from cliplard.crop_plans import list_plans
+        from cliplard.__main__ import main
+        import io
+        from contextlib import redirect_stdout
+        self.prepare()
+        plan=self.make_plan()
+        with database(self.data) as conn:
+            conn.execute("UPDATE crop_plans SET payload_json='{}' WHERE id=?",(plan["id"],))
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                list_plans(conn,self.campaign,self.candidate,clock=lambda:15)
+            expected=[{"id":plan["id"],"status":"invalid_or_stale"}]
+            self.assertEqual(list_plans(conn,self.campaign,self.candidate,
+                                        include_invalid=True,clock=lambda:15),expected)
+        with patch("cliplard.__main__.list_plans",return_value=expected) as listing, \
+                patch("cliplard.__main__.sample_media") as sample, redirect_stdout(io.StringIO()):
+            main(["--data-dir",str(self.data),"crop-plans-list",self.campaign,self.candidate,"--include-invalid"])
+            self.assertTrue(listing.call_args.kwargs["include_invalid"])
+            sample.assert_not_called()
+
+    def test_dynamic_library_checks_linked_plan_integrity(self):
+        from cliplard.clip_library import record_prepared,mark_export,verify_clip,reconcile_export
+        from cliplard.clip_candidates import load_approved_candidate
+        from cliplard.render_profiles import DYNAMIC
+        self.prepare()
+        plan=self.make_plan()
+        output=self.root/"library.mp4"
+        output.write_bytes(b"synthetic output")
+        pending=self.root/"pending.mp4"
+        pending.write_bytes(output.read_bytes())
+        digest=hashlib.sha256(output.read_bytes()).hexdigest()
+        info=MediaInfo(4,1080,1920,25,True)
+        with database(self.data) as conn:
+            row=load_approved_candidate(conn,self.campaign,self.candidate,clock=lambda:15)
+            clip=record_prepared(conn,row,output,digest,output.stat().st_size,info,now=15,
+                                 profile=DYNAMIC,crop_plan_sha256=plan["sha256"])
+            mark_export(conn,clip,"exported")
+            prepared=record_prepared(conn,row,pending,digest,pending.stat().st_size,info,now=15,
+                                     profile=DYNAMIC,crop_plan_sha256=plan["sha256"])
+        with database(self.data) as conn:
+            self.assertTrue(verify_clip(conn,self.campaign,clip,clock=lambda:16)["local_processing_eligible"])
+            conn.execute("UPDATE crop_plans SET payload_json='{}' WHERE id=?",(plan["id"],))
+        with database(self.data) as conn:
+            report=verify_clip(conn,self.campaign,clip,clock=lambda:17)
+            self.assertEqual(report["integrity"],"verified")
+            self.assertFalse(report["local_processing_eligible"])
+            with self.assertRaises(ValueError):
+                reconcile_export(conn,self.campaign,prepared,"adopt",confirmed=True,clock=lambda:17)
+            with self.assertRaises(ValueError):
+                record_prepared(conn,row,self.root/"new.mp4",digest,output.stat().st_size,info,
+                                now=17,profile=DYNAMIC,crop_plan_sha256=plan["sha256"])
+            self.assertEqual(conn.execute("SELECT state FROM rendered_clips WHERE id=?",(prepared,)).fetchone()[0],"prepared")
+
     def test_dynamic_requires_plan_and_current_approval(self):
         from cliplard.renderer import render_candidate
         from cliplard.render_profiles import DYNAMIC

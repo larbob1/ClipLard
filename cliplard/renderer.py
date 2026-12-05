@@ -71,10 +71,14 @@ def _burn_captions(ffmpeg,base,output,payload,*,encoder="libx264"):
 
 def _check_orientation(video):
     # Reject rather than guess display transforms. Explicit square pixels only.
-    if (video.get("sample_aspect_ratio")!="1:1" or
-            video.get("tags",{}).get("rotate","0") not in ("0",0) or
-            any(side.get("side_data_type")=="Display Matrix" or "rotation" in side
-                for side in video.get("side_data_list",[]))):
+    tags=video.get("tags",{})
+    sides=video.get("side_data_list",[])
+    if (video.get("sample_aspect_ratio")!="1:1" or not isinstance(tags,dict)
+            or not isinstance(sides,list) or any(not isinstance(side,dict) for side in sides)
+            or (type(tags.get("rotate","0")) not in (str,int))
+            or tags.get("rotate","0") not in ("0",0)
+            or any(str(side.get("side_data_type","")).casefold()=="display matrix" or "rotation" in side
+                   for side in sides)):
         raise ValueError("Dynamic crop requires unrotated square-pixel video")
 
 

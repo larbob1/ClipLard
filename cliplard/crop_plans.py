@@ -89,13 +89,35 @@ def read_plan(conn,campaign_id,candidate,plan_id):
     return digest,plan
 
 
-def list_plans(conn,campaign_id,candidate_id,*,clock=time.time):
+def verify_plan_digest(conn,campaign_id,candidate,digest):
+    """Revalidate the exact persisted plan linked by an export journal."""
+    if not _hex(digest):
+        raise ValueError("Invalid crop plan digest")
+    stored=conn.execute("SELECT id FROM crop_plans WHERE sha256=? AND candidate_id=?",
+                        (digest,candidate["id"])).fetchone()
+    if stored is None:
+        raise ValueError("Missing crop plan provenance")
+    actual,_=read_plan(conn,campaign_id,candidate,stored[0])
+    if actual!=digest:
+        raise ValueError("Crop plan provenance changed")
+
+
+def list_plans(conn,campaign_id,candidate_id,*,include_invalid=False,clock=time.time):
+    if type(include_invalid) is not bool:
+        raise ValueError("Invalid listing option")
     row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
     result=[]
     for (identifier,) in conn.execute("SELECT id FROM crop_plans WHERE candidate_id=? ORDER BY created_at DESC,id LIMIT 100",
                                       (candidate_id,)):
-        digest,plan=read_plan(conn,campaign_id,row,identifier)
-        result.append({"id":identifier,"sha256":digest,**plan})
+        try:
+            digest,plan=read_plan(conn,campaign_id,row,identifier)
+        except ValueError:
+            if not include_invalid:
+                raise
+            # Historical invalid entries expose no untrusted payload or digest.
+            result.append({"id":identifier,"status":"invalid_or_stale"})
+        else:
+            result.append({"id":identifier,"sha256":digest,**plan})
     return result
 
 

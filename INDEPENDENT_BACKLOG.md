@@ -216,7 +216,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W019 — Advanced crop tracking
 
-Cycle 63: internal simulated shot-aware tracking with caller-supplied anonymous labels, validated confidence/speed/hold policy, deterministic acquisition, missing observation hold and gradual recenter, scene reset and shot IDs. Eight tests; CI pending. No actual association or render integration; shot IDs must prevent cross-cut interpolation in any future consumer.
+Cycle 63: internal simulated shot-aware tracking with caller-supplied anonymous labels, validated confidence/speed/hold policy, deterministic acquisition, missing observation hold and gradual recenter, scene reset and shot IDs. Eight tests; CI 47558164686 passed all four jobs. No actual association or render integration; shot IDs must prevent cross-cut interpolation in any future consumer.
 
 - [ ] W019.1 — Identity continuity abstraction
 - [ ] W019.2 — Missing-observation smoothing
@@ -226,6 +226,8 @@ Cycle 63: internal simulated shot-aware tracking with caller-supplied anonymous 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W020 — Dynamic crop safety
+
+Cycle 64: fixed unreachable crop-plan list CLI, opt-in invalid/stale row reporting, revalidated exact crop digest at export journal creation, library verification and adoption, hardened orientation metadata checks and timeline regressions. Four new tests; CI pending. Native interpolation validation remains conditional on installed media tools.
 
 - [ ] W020.1 — Verify stored crop-plan provenance in exports
 - [ ] W020.2 — Handle stale crop-plan listing safely

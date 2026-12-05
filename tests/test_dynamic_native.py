@@ -40,6 +40,34 @@ class DynamicTests(unittest.TestCase):
             with patch("cliplard.renderer._run",return_value=json.dumps({"streams":[stream]}).encode()):
                 validate_dynamic_source(tool,source,plan)
 
+    def test_orientation_malformed_and_explicit_guards(self):
+        from cliplard.renderer import _check_orientation
+        for changes in ({"sample_aspect_ratio":None},{"sample_aspect_ratio":"0:1"},
+                        {"tags":{"rotate":"180"}},{"tags":{"rotate":False}},
+                        {"tags":None},{"side_data_list":None},{"side_data_list":[None]},
+                        {"side_data_list":[{"side_data_type":"display matrix"}]}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                _check_orientation({"sample_aspect_ratio":"1:1",**changes})
+        _check_orientation({"sample_aspect_ratio":"1:1","tags":{"rotate":"0"},
+                            "side_data_list":[{"side_data_type":"Other"}]})
+
+    def test_crop_timeline_boundary_validation(self):
+        from cliplard.crop_plans import filtergraph
+        row,plan=row_plan()
+        graph=filtergraph(plan,row)
+        self.assertIn("clip((t-0.000)/2.000,0,1)",graph)
+        self.assertIn("2*floor",graph)
+        self.assertTrue(graph.startswith("setpts=PTS-STARTPTS,"))
+        for time_ms in (-1,0,1999,4000):
+            row,plan=row_plan()
+            plan["points"][1]["time_ms"]=time_ms
+            with self.assertRaises(ValueError):
+                filtergraph(plan,row)
+        row,plan=row_plan()
+        plan["points"][0]["x"]=230
+        plan["points"][1]["x"]=0
+        self.assertIn("+(-230)*clip",filtergraph(plan,row))
+
     def test_stream_timing_rejects_missing_or_skewed_audio(self):
         video={"codec_type":"video","start_time":"0","duration":"3.96"}
         audio={"codec_type":"audio","start_time":"0","duration":"4"}

@@ -250,6 +250,7 @@ def main(argv=None) -> int:
     crop_list=commands.add_parser("crop-plans-list")
     crop_list.add_argument("campaign_id")
     crop_list.add_argument("candidate_id")
+    crop_list.add_argument("--include-invalid",action="store_true")
     for command in (inspect,transcribe,render,crop):
         command.add_argument("--nvidia-smi",type=Path)
         command.add_argument("--gaming",action="store_true",default=None)
@@ -635,14 +636,15 @@ def main(argv=None) -> int:
                     result = render_candidate(conn,args.campaign_id,args.candidate_id,
                         args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
                         allow_cpu_fallback=args.allow_cpu_fallback,crop_plan_id=args.crop_plan_id)
-            elif args.command in ("crop-preview","crop-plans-list"):
+            elif args.command == "crop-preview":
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
                 with media_slot(conn,"inspect",sample):
                     action=generate_plan if args.persist else preview_crop
                     result=action(conn,args.campaign_id,args.candidate_id,args.ffmpeg,args.ffprobe,
                                         LocalCascade(args.cascade),interval_ms=args.interval_ms)
             elif args.command == "crop-plans-list":
-                result={"plans":list_plans(conn,args.campaign_id,args.candidate_id)}
+                result={"plans":list_plans(conn,args.campaign_id,args.candidate_id,
+                                           include_invalid=args.include_invalid)}
             elif args.command == "media-enqueue-transcribe":
                 result=enqueue_transcribe(conn,args.campaign_id,args.path,seconds=args.seconds,
                                           device=args.device,priority=args.priority)
