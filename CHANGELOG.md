@@ -6,3 +6,4 @@
 - Added unvalidated Tauri/React desktop shell with fourteen navigation views and explicit disconnected state.
 - Added persistent deferred-work and development-status documents.
 - Added versioned source-count dashboard contract, two unit tests and a fixed native status bridge; desktop integration unverified.
+- Added allowlisted JSON diagnostics on stderr, local and mock discovery adapters, preview-only mock publishing contract, and six regression tests.

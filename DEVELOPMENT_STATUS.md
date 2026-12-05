@@ -3,23 +3,27 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4ee02d410f5a0ab4c7fc841421c1148b76c45212
+Prior baseline: 8b349002814978d803a5305d8d1d245a42f106e3
 Milestone: foundation; issue #1.
 
 ## Implemented
 - Python CLI, local candidate discovery, SQLite metadata storage and rights invalidation.
-- Versioned dashboard status with real source counts and explicit null metrics for unavailable pipeline stages.
-- Tauri/React navigation and dashboard; narrow fixed native status command invokes an explicitly configured trusted Python interpreter in isolated mode. No network listener, no arbitrary frontend command arguments, no live publishing.
+- Versioned dashboard status; Tauri/React shell and fixed native status bridge (desktop runtime unverified).
+- Structured JSON diagnostic events on stderr with UTC timestamps and strict field allowlists. No raw paths, credentials or exception strings in these events. CLI stdout remains machine-readable.
+- Discovery provider protocol, local adapter integrated into CLI, and mock discovery adapter. No external source acquisition.
+- Publishing preview protocol and mock provider; deterministic simulated results, no file or network access, no publish method.
 - Persistent deferred register and changelog.
 
 ## Validation
-- Full Python suite passed 5/5 on Linux / Python 3.13.5. All seven Python source/test files reconstructed in sandbox matched Git blob hashes at b8e15782ca20531c7c840ed69b0df3d8a3ea0a1e. Command: python -m unittest discover -s tests -v. Direct clone unavailable due to DNS/network restrictions.
-- Rust, frontend and native GUI integration not compiled or executed. Dependency resolution and packaging outstanding.
+- Full Python suite passed 11/11 in Linux sandbox, Python 3.13.5, using reconstructed files. Command: python -m unittest discover -s tests -v. Git blob identity verification follows the implementation commit.
+- Native frontend, Rust, and desktop GUI remain unverified. No live accounts accessed.
+- Structured events are emitted to stderr only; persistent log storage, rotation, GUI display and general application logging are future work.
 
 ## Next tasks
-1. Implement structured redacted logging and discovery/publishing adapter contracts.
-2. Generate dependency locks and CI, validate native bridge and dashboard on Linux and Windows.
-3. Create complete feature registry and trace acceptance evidence.
-4. Complete setup, packaging and release gates before marking milestone done.
+1. Set up safe Python CI on Linux/Windows; validate Python 3.12 and record actual results.
+2. Implement persistent settings and schema migrations; preserve outstanding foundation gates.
+3. Generate desktop dependency locks, validate native bridge and dashboard when toolchain available.
+4. Create complete feature registry and trace acceptance evidence.
+5. Complete setup, packaging and release gates before marking milestone done.
 
-See DEFERRED.md and ROADMAP.md. No accounts connected.
+See DEFERRED.md and ROADMAP.md.

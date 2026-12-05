@@ -1,0 +1,20 @@
+"""Structured diagnostics that omit raw paths, credentials and exception text."""
+import json
+import sys
+from datetime import datetime, timezone
+
+_EVENTS = {
+    "discovery.completed": frozenset({"scanned"}),
+    "status.completed": frozenset({"source_videos"}),
+    "command.failed": frozenset(),
+}
+
+
+def emit_event(event: str, **counts: int) -> None:
+    if event not in _EVENTS or counts.keys() != _EVENTS[event]:
+        raise ValueError("Unsupported diagnostic event or fields")
+    if any(type(value) is not int or value < 0 for value in counts.values()):
+        raise ValueError("Diagnostic counts must be nonnegative integers")
+    record = {"timestamp": datetime.now(timezone.utc).isoformat(),
+              "event": event, **counts}
+    print(json.dumps(record, separators=(",", ":")), file=sys.stderr)

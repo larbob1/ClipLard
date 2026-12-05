@@ -3,10 +3,10 @@ import argparse
 import json
 from pathlib import Path
 import sqlite3
-import sys
 
 from . import __version__
-from .discovery import discover_local
+from .events import emit_event
+from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .storage import database, default_data_dir, register_candidate
 
@@ -23,16 +23,21 @@ def main(argv=None) -> int:
         with database(args.data_dir.expanduser()) as conn:
             if args.command == "discover":
                 scanned = 0
-                for path in discover_local(args.folder):
-                    register_candidate(conn, path)
+                for candidate in LocalDiscoveryProvider(args.folder).discover():
+                    assert candidate.local_path is not None
+                    register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
             else:
                 result = dashboard_status(conn)
+        if args.command == "discover":
+            emit_event("discovery.completed", scanned=scanned)
+        else:
+            emit_event("status.completed", source_videos=result["source_videos"])
         print(json.dumps(result))
         return 0
-    except (OSError, sqlite3.Error) as exc:
-        print(f"ClipLard: {exc}", file=sys.stderr)
+    except (OSError, sqlite3.Error):
+        emit_event("command.failed")
         return 1
 
 if __name__ == "__main__":
