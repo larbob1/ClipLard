@@ -40,3 +40,5 @@ D016 update (cycle 67): schema 22 CI 47558946845 passed four jobs. Schema 23 add
 D017 (W023, recorded 2026-12-05): Timeline edit state and append-only revision API implemented, CI pending. User-facing editor/preview, explicit edited-revision render linkage, re-render provenance and actual media validation remain outstanding. Existing render scheduler never consumes draft revisions; no source or export changes. Continue W024 independent preview/thumbnail contracts.
 
 D018 (W024): process-local thumbnail contract/cache implemented; CI pending. Full-motion preview and safe desktop IPC/asset transport, native decoder smoke and UI integration remain outstanding. No HTTP server or unrestricted local file URL exposed. Cache expiry is lazy; no persistent image files. Continue W025 independent library work.
+
+D019 (W026): caption revision editor and approved ASS payload contract implemented; CI pending. Explicit caption revision linkage to render task and export journal, final export revalidation, desktop controls and native render validation remain outstanding. No automatic application of drafts or approval grants. Continue independent work; no owner action needed.

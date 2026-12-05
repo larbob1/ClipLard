@@ -282,7 +282,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W025 — Clip library improvements
 
-Cycle 71: scoped export detail and paginated candidate lineage, explicit bounded integrity summary, confirmed revision-pinned re-render requests using current approved source with new destination and existing queue safeguards, CLI commands and seven tests. CI pending. Historical lineage is candidate-based, not an explicit persisted parent-export link. Desktop UI and edited-revision render integration remain outstanding.
+Cycle 71: scoped export detail and paginated candidate lineage, explicit bounded integrity summary, confirmed revision-pinned re-render requests using current approved source with new destination and existing queue safeguards, CLI commands and seven tests; CI 47560284213 passed all four jobs. Historical lineage is candidate-based, not an explicit persisted parent-export link. Desktop UI and edited-revision render integration remain outstanding.
 
 - [ ] W025.1 — Clip metadata detail view
 - [ ] W025.2 — Manual re-render request validation
@@ -292,6 +292,8 @@ Cycle 71: scoped export detail and paginated candidate lineage, explicit bounded
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W026 — Caption editor
+
+Cycle 72 (partial): schema 25 caption revisions, actual word/segment initialization, bounded manual cue edits, timestamp overlap prevention, explicit revision approval, stale-save checks and approved ASS payload compilation. Eight tests; CI pending. Render task and export provenance integration remain D019.
 
 - [ ] W026.1 — Word and segment cue editing model
 - [ ] W026.2 — Timestamp overlap validation
