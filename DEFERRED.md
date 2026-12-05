@@ -22,3 +22,5 @@ D009 (0.8.0): actual Faster-Whisper CPU/CUDA inference and dependency compatibil
 D010 (0.14.0): real NVENC rendering, driver/runtime compatibility and CPU/GPU benchmark on target hardware require local installed compatible FFmpeg and NVIDIA runtime. Mock tests and synthetic preflight implemented; no driver installs or hardware benchmark claimed.
 
 D011 (0.11.0): actual OpenCV cascade inference and subject-tracking quality validation require trusted installed dependencies and a local cascade asset, plus eligible test media. Mock tests only; no model or package downloads.
+
+D012 (W008): desktop inspection execution and interrupted-run reconciliation require safe long-running process lifecycle, slot-to-run ownership and explicit stopped-worker recovery. Current short-deadline bridge exposes history only; actual native FFprobe smoke requires a trusted installed executable and synthetic eligible media. Continue W009 independently.

@@ -27,3 +27,5 @@ Processing now includes a paginated task history with campaign name/ID, kind and
 Source videos, Permissions and Clips now expose bounded local library records, candidate transcript excerpts with explicit separate source review confirmation, approval/rejection and export integrity checks. No video player or permission-edit controls yet. Native build and IPC validation pending.
 
 Source/Permissions views now support exact registered-source detail, explicit record/renew/revoke, optional expiry and byte eligibility checks. Evidence is sent through bounded stdin, not arguments or logs. Refresh after uncertain outcomes. No acquisition or publishing; native execution pending.
+
+Source records expose Inspection history: fixed read-only IPC, 25-item pages, stored probe metadata and sanitized failures. Probe execution and recovery remain CLI-only/deferred. Native validation pending.

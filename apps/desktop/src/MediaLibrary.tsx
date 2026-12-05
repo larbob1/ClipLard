@@ -5,6 +5,7 @@ import {readLibrary,libraryStates,previewCandidate,reviewLibraryCandidate,verify
 
 import {PermissionEditor} from "./PermissionEditor";
 import {SourceAudit} from "./SourceAudit";
+import {InspectionHistory} from "./InspectionHistory";
 
 function time(ms:number){return (ms/1000).toFixed(2)+" s";}
 export function MediaLibrary({initialView,refresh,onChanged}:{initialView:LibraryView;refresh:number;onChanged:()=>void}){
@@ -22,9 +23,10 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   const [confirmed,setConfirmed]=useState(false);
   const [permission,setPermission]=useState<PermissionDetail|null>(null);
   const [auditCampaign,setAuditCampaign]=useState<string|null>(null);
+  const [inspection,setInspection]=useState<LibrarySource|null>(null);
   const lock=useRef(false);
   useEffect(()=>{
-    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);setAuditCampaign(null);
+    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);setAuditCampaign(null);setInspection(null);
     readLibrary(view,page,state,query).then(v=>{if(!cancelled)setResult(v);},()=>{if(!cancelled)setResult(null);})
       .finally(()=>{if(!cancelled)setLoading(false);});
     return()=>{cancelled=true;};
@@ -91,6 +93,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
       <button type="submit" disabled={busy}>Search</button>
     </form>
     {notice&&<p role="status">{notice}</p>}
+    {inspection&&view==="sources"&&<InspectionHistory key={inspection.id} source={inspection} onClose={()=>setInspection(null)}/>}
     {auditCampaign&&view==="sources"&&<SourceAudit key={auditCampaign} campaignId={auditCampaign} onClose={()=>setAuditCampaign(null)}/>}
     {permission&&<PermissionEditor detail={permission} busy={busy||loading} onSave={(action,evidence,expiresAt)=>void savePermission(action,evidence,expiresAt)} onCancel={()=>setPermission(null)}/>}
     {review&&<div className="campaign">
@@ -112,7 +115,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
           <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
             {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"approved")}>Review / approve</button>}
               {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"rejected")}>Reject</button>}</>:
-              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission} onClick={()=>void editPermission(item)}>Permission</button><button disabled={busy||!!permission} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign} onClick={()=>setAuditCampaign(item.campaign_id)}>Audit campaign</button></>}
+              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection} onClick={()=>void editPermission(item)}>Permission</button><button disabled={busy||!!permission||!!inspection} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setAuditCampaign(item.campaign_id)}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setInspection(item)}>Inspection history</button></>}
           </td></tr>)}</tbody></table></div>
       {result.items.length===0&&<p>No matching records.</p>}
     </>}

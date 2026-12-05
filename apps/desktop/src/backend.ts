@@ -362,3 +362,33 @@ export async function readSourceAudit(campaignId:string,page:number,sort:SourceA
   if(!sourceFileStates.every(s=>count(counts[s])&&counts[s]===items.filter(i=>i.file_state===s).length))throw new Error("Invalid audit counts");
   return v as unknown as SourceAuditPage;
 }
+
+export type InspectionState="running"|"completed"|"failed";
+export type InspectionError="inspection_failed"|"source_changed"|"invalid_result";
+export interface InspectionRun {
+  id:string;started_at:number;finished_at:number|null;state:InspectionState;error_code:InspectionError|null;
+  duration_seconds:number|null;width:number|null;height:number|null;frame_rate:number|null;has_audio:boolean|null;
+}
+export interface InspectionPage {
+  source_id:string;page:number;page_size:25;total:number;items:InspectionRun[];historical_only:true;publishing_enabled:false;
+}
+function positiveFinite(v:unknown):v is number{return typeof v==="number"&&Number.isFinite(v)&&v>0;}
+function validInspection(v:unknown):boolean{
+  if(!object(v)||!validId(v.id)||!count(v.started_at)||
+    !["running","completed","failed"].includes(String(v.state)))return false;
+  if(v.state==="running" ? v.finished_at!==null : !count(v.finished_at)||v.finished_at<v.started_at)return false;
+  if(v.state==="failed" ? !["inspection_failed","source_changed","invalid_result"].includes(String(v.error_code)) : v.error_code!==null)return false;
+  if(v.state!=="completed")return v.duration_seconds===null&&v.width===null&&v.height===null&&v.frame_rate===null&&v.has_audio===null;
+  return positiveFinite(v.duration_seconds)&&count(v.width)&&v.width>=1&&v.width<=16384&&
+    count(v.height)&&v.height>=1&&v.height<=16384&&
+    (v.frame_rate===null||positiveFinite(v.frame_rate)&&v.frame_rate<=1000)&&typeof v.has_audio==="boolean";
+}
+export async function readInspectionHistory(source:LibrarySource,page:number):Promise<InspectionPage>{
+  const v=await invoke<unknown>("backend_inspection_history",{campaignId:source.campaign_id,sourceId:source.id,page});
+  if(!object(v)||v.source_id!==source.id||!count(v.page)||v.page>40000||v.page_size!==25||
+    !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
+    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !v.items.every(validInspection)||new Set(v.items.map(i=>i.id)).size!==v.items.length||
+    v.historical_only!==true||v.publishing_enabled!==false)throw new Error("Invalid inspection history");
+  return v as unknown as InspectionPage;
+}

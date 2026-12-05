@@ -270,9 +270,21 @@ async fn backend_source_audit(campaign_id:String,page:u32,sort:String,search:Str
     }).await.map_err(|_|"Source audit failed.".to_string())?
 }
 
+// Read-only: the bridge's short deadline is not suitable for actual probing.
+#[tauri::command]
+async fn backend_inspection_history(campaign_id:String,source_id:String,page:u32)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&source_id,64)||page>40000{
+        return Err("Invalid inspection history request.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        run_backend(&["media-inspection-history",&campaign_id,&source_id,"--page",&page])
+    }).await.map_err(|_|"Inspection history unavailable.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

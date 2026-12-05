@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b94587fab0583f73fcec5049d2c7ad5955218b14
+Prior baseline: 9e7feff06719a13e85bf91216df5823eba409659
 
 ## Implemented
-- W008 backend/CLI persistent inspection runs, explicit authorized synchronous inspection, resource admission, sanitized diagnostic results and paginated metadata history. Schema 18 migration and backup validation, seven tests.
-- W007 fixture correction: commit generated candidate before review. Existing review guard unchanged.
+- W008 desktop inspection history: scoped read-only native command, validated frontend contract, 25-item pages, duration/resolution/FPS/audio and sanitized errors. Three additional backend history tests. No migration.
+- W007 correction and schema 18 inspection backend verified.
 
 ## Validation
-- W007 CI 47554695443 initially reported two Linux fixture errors (316 discovered, 310 passed, two errors, four skips); full matrix outcome not yet checked due to unavailable log.
-- Current 323-test suite awaits CI. Native FFprobe and desktop validation pending.
-- W008 no persistent queued worker or desktop history view yet. Interrupted runs may remain historical running; slot recovery separate. No actual owner media access or publishing.
+- CI 47554981138 passed all four Windows/Linux Python 3.12/3.13 jobs: 323 discovered, 319 passed, four skips each.
+- Current 326-test suite awaits CI. Native frontend/Rust/FFprobe execution remains unverified.
+- W008 inspection execution remains synchronous CLI-only; desktop long-running execution and interrupted run reconciliation deferred as D012. History may be stale and running records do not establish liveness. No automatic recovery, publication or media access from desktop history.
 
 ## Next
-1. Verify CI and address regressions, including schema 18 migration.
-2. Complete W008 desktop history display before W009 segmented audio design.
-3. Continue independent backlog.
+1. Verify CI, correct regressions.
+2. W009 segmented audio extraction, absolute timestamps and overlap boundary tests.
+3. Continue independent backlog; retain D012 until safe lifecycle work.

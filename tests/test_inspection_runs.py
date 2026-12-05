@@ -112,3 +112,53 @@ class InspectionTests(unittest.TestCase):
             code=main(["--data-dir",str(self.data),"media-inspection-history",self.cid,self.sid])
         self.assertEqual(code,0)
         self.assertEqual(json.loads(out.getvalue())["total"],0)
+
+    def test_history_pagination_stable_and_scoped(self):
+        with database(self.data) as conn:
+            digest=hashlib.sha256(self.path.read_bytes()).hexdigest()
+            for i in range(30):
+                conn.execute("""INSERT INTO inspection_runs
+                    (id,campaign_id,path,source_sha256,permission_sha256,started_at,finished_at,state,error_code)
+                    VALUES (?,?,?,?,?,10,11,'failed','inspection_failed')""",
+                    (f"{i:032x}",self.cid,str(self.path),digest,"a"*64))
+            conn.commit()
+            first=inspection_history(conn,self.cid,self.sid)
+            second=inspection_history(conn,self.cid,self.sid,page=99)
+            self.assertEqual(first["total"],30)
+            self.assertEqual(len(first["items"]),25)
+            self.assertEqual(second["page"],1)
+            self.assertEqual(len(second["items"]),5)
+            self.assertEqual([r["id"] for r in first["items"]+second["items"]],
+                             [f"{i:032x}" for i in range(30)])
+            for page in (-1,True,40001):
+                with self.assertRaises(ValueError):
+                    inspection_history(conn,self.cid,self.sid,page=page)
+
+    def test_history_remains_read_only_after_revocation_and_missing_file(self):
+        with database(self.data) as conn:
+            with patch("cliplard.inspection_runs.inspect_media",return_value=MediaInfo(30,320,180,None,False)):
+                run=self.run_probe(conn)["run"]
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            self.path.unlink()
+            with patch("cliplard.inspection_runs.inspect_media") as probe:
+                h=inspection_history(conn,self.cid,self.sid)
+                probe.assert_not_called()
+            self.assertEqual(h["items"],[run])
+            self.assertIsNone(h["items"][0]["frame_rate"])
+            self.assertFalse(h["items"][0]["has_audio"])
+            self.assertTrue(h["historical_only"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+
+    def test_interrupted_record_is_not_recovered_by_listing(self):
+        with database(self.data) as conn:
+            conn.execute("""INSERT INTO inspection_runs
+                (id,campaign_id,path,source_sha256,permission_sha256,started_at,state)
+                VALUES (?,?,?,?,?,10,'running')""",
+                ("a"*32,self.cid,str(self.path),"b"*64,"c"*64))
+            conn.commit()
+            result=inspection_history(conn,self.cid,self.sid)["items"][0]
+            self.assertEqual(result["state"],"running")
+            self.assertIsNone(result["finished_at"])
+            self.assertIsNone(result["duration_seconds"])
+            self.assertEqual(conn.execute("SELECT state FROM inspection_runs").fetchone()[0],"running")
