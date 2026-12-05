@@ -1,0 +1,120 @@
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from cliplard.campaigns import create_campaign, update_campaign, set_paused
+from cliplard.campaign_discovery import add_source, enable_source
+from cliplard.jobs import (enqueue_due, claim, finish, recover_expired, get_job,
+                          list_jobs, cancel, execute_claimed)
+from cliplard.storage import database
+
+
+class JobsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.data = self.root / "db"
+        with database(self.data) as conn:
+            self.campaign = create_campaign(conn, "Queue")
+            update_campaign(conn, self.campaign.id, automation_mode="semi_automatic", discovery_interval_minutes=5)
+            set_paused(conn, self.campaign.id, False)
+            self.source = self.add(conn, "media")
+
+    def add(self, conn, name):
+        folder = self.root / name
+        folder.mkdir()
+        (folder / "clip.mp4").touch()
+        source = add_source(conn, self.campaign.id, folder)
+        enable_source(conn, source.id, True)
+        return source
+
+    def test_dedup_and_restart(self):
+        with database(self.data) as conn:
+            ids = enqueue_due(conn, 1000)
+            self.assertEqual(len(ids), 1)
+            self.assertEqual(enqueue_due(conn, 1001), [])
+        with database(self.data) as conn:
+            job = claim(conn, 1002)
+            self.assertEqual(job["id"], ids[0])
+            self.assertIsNone(claim(conn, 1003))
+            self.assertNotIn("lease_token", list_jobs(conn)[0])
+
+    def test_priority_order(self):
+        with database(self.data) as conn:
+            low = enqueue_due(conn, 1000, priority=10)[0]
+            self.add(conn, "higher")
+            high = enqueue_due(conn, 1001, priority=90)[0]
+            self.assertEqual(claim(conn, 1001)["id"], high)
+            self.assertEqual(claim(conn, 1001)["id"], low)
+
+    def test_retry_limits(self):
+        with database(self.data) as conn:
+            job_id = enqueue_due(conn, 1000, max_attempts=2)[0]
+            job = claim(conn, 1000)
+            self.assertEqual(finish(conn, job_id, job["lease_token"], False, 1001), "queued")
+            self.assertIsNone(claim(conn, 1030))
+            job = claim(conn, 1031)
+            self.assertEqual(job["attempts"], 2)
+            self.assertEqual(finish(conn, job_id, job["lease_token"], False, 1032), "failed")
+            self.assertEqual(enqueue_due(conn, 1033), [])
+            self.assertEqual(len(enqueue_due(conn, 1332)), 1)
+
+    def test_expired_worker_cannot_finish(self):
+        with database(self.data) as conn:
+            job_id = enqueue_due(conn, 1000)[0]
+            old = claim(conn, 1000, lease_seconds=10)
+        with database(self.data) as conn:
+            self.assertEqual(recover_expired(conn, 1010), 1)
+            new = claim(conn, 1010)
+            self.assertNotEqual(old["lease_token"], new["lease_token"])
+            with self.assertRaises(ValueError):
+                finish(conn, job_id, old["lease_token"], True, 1011)
+            self.assertEqual(finish(conn, job_id, new["lease_token"], True, 1011), "completed")
+
+    def test_final_expiry_is_terminal(self):
+        with database(self.data) as conn:
+            job_id = enqueue_due(conn, 1000, max_attempts=1)[0]
+            claim(conn, 1000, lease_seconds=5)
+            recover_expired(conn, 1005)
+            self.assertEqual(get_job(conn, job_id)["state"], "failed")
+
+    def test_paused_or_disabled_not_claimed(self):
+        with database(self.data) as conn:
+            enqueue_due(conn, 1000)
+            set_paused(conn, self.campaign.id, True)
+            self.assertIsNone(claim(conn, 1001))
+            set_paused(conn, self.campaign.id, False)
+            enable_source(conn, self.source.id, False)
+            self.assertIsNone(claim(conn, 1001))
+
+    def test_cancel_queued(self):
+        with database(self.data) as conn:
+            job_id = enqueue_due(conn, 1000)[0]
+            cancel(conn, job_id)
+            self.assertIsNone(claim(conn, 1001))
+            self.assertEqual(get_job(conn, job_id)["state"], "cancelled")
+
+    def test_execute_local_scan(self):
+        with patch("cliplard.jobs.time.time", return_value=1000):
+            with database(self.data) as conn:
+                job_id = enqueue_due(conn)[0]
+                job = claim(conn)
+            with database(self.data) as conn:
+                result = execute_claimed(conn, job_id, job["lease_token"])
+                self.assertEqual(result["state"], "completed")
+                self.assertEqual(result["run"]["matched"], 1)
+                self.assertEqual(conn.execute("SELECT rights_status FROM source_videos").fetchone()[0], "unverified")
+                self.assertEqual(enqueue_due(conn), [])
+
+    def test_policy_change_after_claim(self):
+        with patch("cliplard.jobs.time.time", return_value=1000):
+            with database(self.data) as conn:
+                job_id = enqueue_due(conn)[0]
+                job = claim(conn)
+                set_paused(conn, self.campaign.id, True)
+            with database(self.data) as conn:
+                self.assertTrue(execute_claimed(conn, job_id, job["lease_token"])["blocked"])
+                self.assertEqual(get_job(conn, job_id)["attempts"], 0)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM source_videos").fetchone()[0], 0)

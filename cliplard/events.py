@@ -12,6 +12,7 @@ _EVENTS = {
     "restore.completed": frozenset(),
     "campaign.completed": frozenset(),
     "source.completed": frozenset(),
+    "jobs.completed": frozenset(),
 }
 
 

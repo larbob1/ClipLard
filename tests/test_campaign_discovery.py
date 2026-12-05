@@ -6,6 +6,7 @@ from cliplard.campaigns import create_campaign, update_campaign, set_paused
 from cliplard.campaign_discovery import (add_source, enable_source, list_sources,
                                         due_sources, scan_source, history)
 from cliplard.storage import database
+from cliplard.migrations import SCHEMA_VERSION
 
 
 class CampaignDiscoveryTests(unittest.TestCase):
@@ -85,9 +86,9 @@ class CampaignDiscoveryTests(unittest.TestCase):
     def test_v3_upgrade(self):
         with database(self.data) as conn:
             campaign = create_campaign(conn, "Keep")
-            for table in ("campaign_candidates", "discovery_runs", "campaign_sources"):
+            for table in ("jobs", "campaign_candidates", "discovery_runs", "campaign_sources"):
                 conn.execute(f"DROP TABLE {table}")
             conn.execute("PRAGMA user_version=3")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
             self.assertEqual(list_sources(conn, campaign.id), [])

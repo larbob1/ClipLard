@@ -3,24 +3,24 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 35f231095a30e24a9d02055a8fae8f46b12fd9b3
-Milestone: foundation remains open; independent 0.2–0.4 backend work.
+Prior baseline: d6b0b546197b8d6675fc17847b0d22bc91bec050
+Milestone: foundation open; independent backend work through local discovery queue.
 
 ## Implemented
-- Existing local CLI, SQLite migrations, settings, backup/restore, campaign preferences, diagnostic events, mock providers and unverified desktop shell/bridge.
-- Schema v4: campaign-specific local source configuration, disabled defaults, filename keyword include/exclude, source enable/disable, campaign candidate deduplication and run history.
-- Explicit one-shot discovery tick; due checks respect enabled sources, pause state, automation mode and configured intervals. No daemon, network acquisition or publication.
-- Six new regression tests; updated migration fixture and backup validation.
+- Existing CLI, SQLite storage/settings/backup, campaigns, local source discovery, diagnostics, mock providers, unverified desktop shell and status bridge.
+- Schema v5 durable local discovery jobs, active-job deduplication, priority ordering, expiring lease tokens, bounded retries, expired lease recovery and queued cancellation.
+- Explicit enqueue, list, recover, cancel and one-shot worker commands. Worker claims persist before execution; scan and completion are transactional. Recheck campaign policy at execution.
+- Nine new regression tests; updated schema migration fixtures and backup validation.
 
 ## Validation
-- Previous CI run 47541876272 at 35f231095a30e24a9d02055a8fae8f46b12fd9b3 passed all four Linux/Windows Python 3.12/3.13 jobs (29 tests).
-- Current suite of 35 tests awaits CI. No local execution claimed.
-- Native desktop, automatic backups, older-schema restore, resource enforcement, creator metadata filters and continuous scheduler remain outstanding.
+- Prior CI run 47542156149 at d6b0b546197b8d6675fc17847b0d22bc91bec050 passed all four Linux/Windows Python 3.12/3.13 jobs (35-test suite).
+- Current 44-test suite awaits CI; no local execution claimed.
+- Queue supports only local metadata discovery. No background daemon, lease renewal, bounded scan batches, dashboard queue counts, remote publication retries or processing workers. Direct scan commands remain separate; do not mix with queued work concurrently. Native desktop and other deferred gates remain open.
 
 ## Next
-1. Verify latest CI and fix regressions.
-2. Implement persistent job/lease infrastructure and bounded scans; separate scheduling and execution.
-3. Add metadata-only official discovery adapters with mock tests, and creator filters.
-4. Complete feature registry and native validation when available.
+1. Verify CI and fix regressions.
+2. Separate bounded discovery scanning from writer transactions, add worker heartbeat and scheduler coordination.
+3. Implement metadata-only official discovery adapters and creator filters; mock external access.
+4. Complete feature registry, native testing and remaining storage work.
 
 No live accounts accessed or publishing enabled.

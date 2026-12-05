@@ -10,6 +10,7 @@ from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
                                  scan_source, history)
+from .jobs import enqueue_due, list_jobs, claim, execute_claimed, recover_expired, cancel
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -62,6 +63,13 @@ def main(argv=None) -> int:
         command.add_argument("source_id")
     commands.add_parser("discovery-due", help="List due local sources; does not scan")
     commands.add_parser("discovery-tick", help="Run one explicit local scheduling pass")
+    enqueue = commands.add_parser("jobs-enqueue-due")
+    enqueue.add_argument("--priority", type=int, default=50)
+    commands.add_parser("jobs-list")
+    commands.add_parser("jobs-work-once")
+    commands.add_parser("jobs-recover")
+    cancel_job = commands.add_parser("jobs-cancel")
+    cancel_job.add_argument("job_id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -73,6 +81,18 @@ def main(argv=None) -> int:
             restore_database(args.backup_file, args.new_data_dir)
             emit_event("restore.completed")
             print(json.dumps({"restored_to_new_directory": True}))
+            return 0
+        if args.command == "jobs-work-once":
+            # Commit the claim before execution so interrupted workers can be recovered.
+            with database(args.data_dir.expanduser()) as conn:
+                job = claim(conn)
+            if job is None:
+                result = {"job": None}
+            else:
+                with database(args.data_dir.expanduser()) as conn:
+                    result = execute_claimed(conn, job["id"], job["lease_token"])
+            emit_event("jobs.completed")
+            print(json.dumps(result))
             return 0
         with database(args.data_dir.expanduser()) as conn:
             if args.command == "discover":
@@ -115,6 +135,15 @@ def main(argv=None) -> int:
                 conn.execute("BEGIN IMMEDIATE")
                 runs = [scan_source(conn, source_id, scheduled=True) for source_id in due_sources(conn)]
                 result = {"runs": [run for run in runs if run is not None]}
+            elif args.command == "jobs-enqueue-due":
+                result = {"job_ids": enqueue_due(conn, priority=args.priority)}
+            elif args.command == "jobs-list":
+                result = {"jobs": list_jobs(conn)}
+            elif args.command == "jobs-recover":
+                result = {"recovered": recover_expired(conn)}
+            elif args.command == "jobs-cancel":
+                cancel(conn, args.job_id)
+                result = {"cancelled": True}
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -125,6 +154,8 @@ def main(argv=None) -> int:
             emit_event("campaign.completed")
         elif args.command.startswith("source-") or args.command.startswith("discovery-"):
             emit_event("source.completed")
+        elif args.command.startswith("jobs-"):
+            emit_event("jobs.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))
