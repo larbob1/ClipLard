@@ -67,3 +67,7 @@ Baseline `f9413e2f92201e560c99746549f6620cf4759495`, [run 47576731350](https://g
 ## Later regression checkpoint (cycle 146)
 
 Reviewed source `e46de9f188cc6a9b61226a22e21a8e35bbf99e97`, [run 47578911721](https://github.com/larbob1/ClipLard/actions/runs/47578911721): both Linux jobs passed; Windows jobs in progress at inspection. Linux Python 3.13 [job 145858612256](https://github.com/larbob1/ClipLard/actions/runs/47578911721/job/145858612256) reported 787 tests, 780 passed and seven skipped. All three N006 offline workflow additions explicitly passed (changed assets, revoked ambiguous attempt, interrupted ownership). Prior N005 [run 47578649781](https://github.com/larbob1/ClipLard/actions/runs/47578649781) completed 4/4 jobs. Static command inventory now contains 37 fixed handlers; native invocation remains unvalidated. N001 complete-checkout parser still blocked. **NOT RELEASE READY**; no acceptance gate waived.
+
+## Later regression checkpoint (cycle 150)
+
+Reviewed source `c2eba3f0c26131d6ae9ef44dfba908590ff7178a`, [run 47579878965](https://github.com/larbob1/ClipLard/actions/runs/47579878965). Linux Python 3.13 [job 145861675753](https://github.com/larbob1/ClipLard/actions/runs/47579878965/job/145861675753): 791 tests, 783 passed, eight skipped (seven native media, one installed compiler unavailable). Both Linux jobs skipped the compiler-backed check explicitly; N001 remains open. Windows status pending at review. No React typecheck or native build evidence. **NOT RELEASE READY**.

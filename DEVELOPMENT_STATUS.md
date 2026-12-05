@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: c9bd0334fc2148094d3baea017f02724118e23a1
+Prior baseline: c2eba3f0c26131d6ae9ef44dfba908590ff7178a
 
 ## Implemented
-- Cycle 149: N001 local full checkout remains blocked (git ls-remote DNS failure; public pinned archive download unavailable; connector tree lists the complete frontend but cannot directly materialize it into sandbox; attempted batched source scan exceeded connector call limit). Added a development-only compiler loader and optional installed-compiler test to existing Python regression discovery, running the source checker and four TypeScript contract scripts without dependency installation or workflow/permission changes. Source checker now reports compiler version. Local two-file synthetic TS/TSX fixture passed and deliberately missing named export was rejected (Node 22.16.0, TypeScript 5.8.3); exact checker and loader blob hashes recorded after fixture. Full source check and all contract scripts on actual checkout await CI; unavailable installed compiler yields explicit skip. No native build or React typecheck.
-- Cycle 148 CI 47579617717: both Linux jobs and Windows Python 3.13 passed; Windows 3.12 was pending at initial review.
+- Cycle 150: cycle 149 Linux Python 3.13 job 145861675753 ran 791 tests, 783 passed, eight skipped (seven native media plus compiler-backed check); Linux 3.12 also explicitly skipped compiler check. Windows completion pending at inspection. N001 remains unvalidated: sandbox GitHub DNS still fails; no dependency installation attempted. Improved installed compiler detection using known Node executable-relative locations; recursive source inventory rejects symbolic links and checks local CSS references. Added disposable nested fixture regression and recursive source count. Exact checker blob 648995faa9f4274c3ee498529012b842b22aa3b1 locally exercised with Node 22.16.0/TypeScript 5.8.3: three source files and three imports accepted; missing CSS, source symlink and malformed nested TS rejected. Full checkout/compiler execution remains pending; no React typecheck/native build. No schema, permission or workflow changes.
+- Cycle 148 CI 47579617717: all four jobs passed.
 
 ## Next
-1. Verify cycle 148/149 CI, including compiler version, full source parser output and contract scripts if installed; fix actual failures.
-2. N001 remains pending until actual complete-source evidence is observed. Native validation and external requirements remain deferred.
+1. Verify cycle 149/150 CI and whether installed compiler discovery succeeds. Do not treat skip as pass.
+2. If N001 remains blocked, retain approved offline parser commands for native environment; move to independent acceptance and source hardening tasks instead of repeating checkout attempts.
 
 NOT RELEASE READY.

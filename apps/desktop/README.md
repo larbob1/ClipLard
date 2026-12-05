@@ -52,4 +52,4 @@ Before preparing a native environment, run `python -m cliplard setup-diagnostics
 
 See ../../NATIVE_BUILD_CHECKLIST.md for source configuration review, static guards and required native/reproducibility evidence. Packaging remains disabled; lockfiles and native execution are outstanding.
 
-After approved dependency installation, run `npm run check:source` to parse the flat TS/TSX source inventory and verify direct named local imports using the installed TypeScript compiler API. This does not install packages, start Vite, typecheck React props or compile Tauri. `npm run build` remains the actual frontend typecheck/build gate.
+After approved dependency installation, run `npm run check:source` to recursively parse the TS/TSX source inventory and verify direct named local imports and local stylesheet references using the installed TypeScript compiler API. This does not install packages, start Vite, typecheck React props or compile Tauri. `npm run build` remains the actual frontend typecheck/build gate.
