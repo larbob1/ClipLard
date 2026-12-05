@@ -274,3 +274,7 @@ Enable the campaign crop workflow explicitly with `crop-workflow-configure CAMPA
 ### Additional vertical layouts
 
 `vertical-split-h264-aac-v1` stacks the left and right halves of a single unrotated square-pixel source in two fitted 1080×960 panels; intended for side-by-side interviews, not automatic speaker detection. `vertical-blur-h264-aac-v1` fits the full source over a blurred center-cropped background. Both output 1080×1920 and require bounded aligned source dimensions and validated output stream timing. Matching `vertical-split-nvenc-aac-v1` and `vertical-blur-nvenc-aac-v1` support explicit compatible CPU fallback. Existing layout defaults and permission gates remain unchanged.
+
+### Non-destructive timeline editing (schema 24)
+
+Internal `timeline_editor.open_editor`, `save_edit` and `history` provide append-only edit revisions. Trims remain within the approved source interval and are at least one second. Optional crop keyframes use a verified persisted crop plan for fixed crop dimensions; positions must be even, in bounds and start at trim-relative time zero. Every save requires the observed revision and candidate/permission base digest. Stale drafts return an unmodified default decision and a stale status; corrupted revisions fail closed. No source bytes, candidate approval, crop plans or existing exports are modified. The draft is not a render request; edited rendering, CLI/desktop controls and preview are outstanding.

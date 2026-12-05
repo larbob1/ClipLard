@@ -249,7 +249,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W022 — Layout options
 
-Cycle 68: fixed stacked left/right interview and blurred-background layouts, CPU/NVENC profile mapping, strict aligned geometry and output timing checks, four new tests. Synthetic single-frame FFmpeg graph smoke passed in isolated container; full CI pending. No speaker inference or multi-source compositing.
+Cycle 68: fixed stacked left/right interview and blurred-background layouts, CPU/NVENC profile mapping, strict aligned geometry and output timing checks, four new tests. CI 47559551471 passed all four jobs (431 discovered, 426 passed, five skips Linux 3.12). Synthetic single-frame FFmpeg graph smoke passed in isolated container. No speaker inference or multi-source compositing.
 
 - [ ] W022.1 — Safe split-screen layout graph
 - [ ] W022.2 — Blurred background layout
@@ -259,6 +259,8 @@ Cycle 68: fixed stacked left/right interview and blurred-background layouts, CPU
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W023 — Timeline editor foundation
+
+Cycle 69: schema 24 append-only timeline revisions, source-relative manual trim within approved candidate, verified base crop geometry and trim-relative bounded keyframes, stale-save checks with review/permission binding, historical revision metadata and eight tests. CI pending. Internal API only; edited rendering and desktop controls deferred D017.
 
 - [ ] W023.1 — Non-destructive edit decision schema
 - [ ] W023.2 — Validated manual trim controls
