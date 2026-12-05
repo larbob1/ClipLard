@@ -140,3 +140,5 @@ D006 update (cycle 121): representative evidence reconciliation for 55 packages 
 D006 update (cycle 122): W055 baseline mapping, representative evidence reconciliation, overlap grouping and new independent follow-up queue documented. Original 379-entry registry is still unavailable; no owner/external gate waived. F001–F015 are new planning IDs, not recovered original entries.
 
 D027 update (cycle 123): optional monotonic sampling failures now record unknown durations without changing task outcome; four regression methods added, CI pending. Native measurement and other-worker coverage remain outstanding; interruption/recovery unchanged.
+
+D030 update (cycle 124): literal-prefix schema inventory correction reproduced in isolated SQLite and regression test added; CI pending. Inventory is names/types only, no repair or migration. Real workload measurements and historical archive validation remain outstanding.

@@ -81,3 +81,26 @@ class DatabaseHealthTests(unittest.TestCase):
             self.assertEqual(result["status"],"incomplete")
             self.assertNotIn("PRIVATE_FIXTURE",out.getvalue()+err.getvalue())
         self.assertEqual(self.path.read_bytes(),b"PRIVATE_FIXTURE")
+
+    def test_literal_internal_prefix_keeps_similarly_named_objects(self):
+        with database(self.data) as conn:
+            conn.execute("CREATE TABLE sqliteXprivate_fixture (id INTEGER PRIMARY KEY)")
+            conn.execute("CREATE TABLE SqliteYprivate_fixture (value TEXT UNIQUE)")
+            conn.execute("CREATE VIEW SQLITEZprivate_fixture AS SELECT id FROM sqliteXprivate_fixture")
+            # The UNIQUE constraint generates an actual sqlite_autoindex entry.
+            self.assertGreater(conn.execute(
+                "SELECT COUNT(*) FROM sqlite_schema WHERE name GLOB 'sqlite_autoindex_*'"
+            ).fetchone()[0],0)
+            # Reproduce the historical filter defect on this disposable database.
+            old=conn.execute("SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'").fetchall()
+            self.assertFalse(any("private_fixture" in name.lower() for (name,) in old))
+        before=self.path.read_bytes()
+        result=report(self.data)
+        self.assertEqual(result["status"],"issues_detected")
+        self.assertEqual(result["checks"]["schema_inventory"],"fail")
+        self.assertEqual(result["unexpected_object_count"],3)
+        self.assertEqual(result["missing_expected_tables"],[])
+        self.assertEqual(result["missing_expected_indexes"],[])
+        self.assertEqual(result["checks"]["quick_check"],"pass")
+        self.assertNotIn("private_fixture",json.dumps(result).lower())
+        self.assertEqual(self.path.read_bytes(),before)

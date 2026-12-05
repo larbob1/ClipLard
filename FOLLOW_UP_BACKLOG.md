@@ -29,3 +29,6 @@ Acceptance: each implementation cycle records commit, test evidence, skipped or 
 ## Implementation evidence
 
 Cycle 123 (F001): optional monotonic sampling catches ordinary exceptions and invalid readings as unknown, preserves BaseException interruption and durable recovery, and leaves actual task/journal errors unchanged. Four regression methods cover six transcription clock/outcome cases, start/end interruption, committed synthetic export and encoder-failure review. Existing known-duration test retained. Source defect identified; pre-fix reproduction not executed separately. CI pending; no native inference/encoding.
+
+Cycle 124 (F002): reproduced LIKE underscore wildcard defect in a disposable in-memory SQLite database: two valid similarly named user tables excluded by historical predicate, both retained by literal-prefix GLOB. Corrected read-only schema inventory to case-normalized literal sqlite_ prefix exclusion; added regression test covering two tables, a view, genuine SQLite autoindexes, privacy, byte preservation and historical predicate. Inventory checks names/types only, not full definitions. No schema or repair changes. CI pending.
+F001 CI 47573405480 at cycle 124: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress; tests (windows-latest, 3.12): success.

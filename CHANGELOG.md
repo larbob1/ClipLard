@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Fixed literal SQLite internal-name filtering in read-only schema diagnostics.
 - Isolated optional worker timing failures from task outcome and durable export recovery.
 - Consolidated acceptance dependencies and prepared a separate independent follow-up backlog.
 - Reconciled work-package evidence against observed regression test modules while preserving outstanding gates.

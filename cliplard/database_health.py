@@ -1,4 +1,7 @@
-"""Bounded read-only database health report; never opens the migrating storage API."""
+"""Bounded read-only database health report; never opens the migrating storage API.
+
+Inventory compares object types and names, not complete SQL definitions.
+"""
 from contextlib import closing
 from pathlib import Path
 import sqlite3
@@ -65,8 +68,10 @@ def report(data_dir):
                 return {**result,"reason":"unsupported_database_size"}
             result["logical_database_bytes"]=pages*size
             result["freelist_bytes"]=free*size
+            # GLOB treats underscore literally, unlike SQL LIKE. SQLite reserves
+            # the case-insensitive sqlite_ prefix; retain similarly named user objects.
             objects=conn.execute("""SELECT type,name FROM sqlite_schema
-                WHERE name NOT LIKE 'sqlite_%' LIMIT ?""",(MAX_OBJECTS+1,)).fetchall()
+                WHERE lower(name) NOT GLOB 'sqlite_*' LIMIT ?""",(MAX_OBJECTS+1,)).fetchall()
             if len(objects)>MAX_OBJECTS:
                 return {**result,"reason":"schema_inventory_limit"}
             expected={("table",name) for name in TABLES}|{("index",name) for name in INDEXES}
