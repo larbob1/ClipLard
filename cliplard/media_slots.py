@@ -1,0 +1,83 @@
+"""Database-scoped admission reservations for synchronous media CLI work."""
+from contextlib import contextmanager
+from dataclasses import replace
+from pathlib import Path
+import shutil
+import tempfile
+import time
+from uuid import uuid4
+
+from .resources import admission, sample_resources
+from .settings import read_settings
+
+
+class ResourceDeferred(ValueError):
+    def __init__(self,reasons):
+        self.reasons=tuple(reasons)
+        super().__init__("Media admission deferred")
+
+
+def running_count(conn,now):
+    return (conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0]+
+            conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until>?",
+                         (now,)).fetchone()[0])
+
+
+def sample_media(data_dir,*,destination=None,nvidia_smi=None,gaming=None,idle=None):
+    sample=sample_resources(data_dir,nvidia_smi=nvidia_smi,gaming=gaming,idle=idle)
+    free=[sample.free_disk_bytes]
+    volumes=[Path(tempfile.gettempdir())]
+    if destination is not None:
+        volumes.append(Path(destination).expanduser().parent)
+    for volume in volumes:
+        try:
+            free.append(shutil.disk_usage(volume).free)
+        except OSError:
+            free.append(None)
+    return replace(sample,free_disk_bytes=None if None in free else min(free))
+
+
+@contextmanager
+def media_slot(conn,kind,sample,*,requires_gpu=False,clock=time.time):
+    """Reserve before work and release after transaction completion.
+
+    No expiry: a stopped process can leave a slot until explicit recovery.
+    This prevents an inference with unknown runtime from silently losing its
+    reservation. CLI callers must not leave subprocesses running on return.
+    """
+    if conn.in_transaction or kind not in ("render","transcribe","inspect"):
+        raise ValueError("Invalid media reservation request")
+    token=uuid4().hex
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        now=int(clock())
+        result=admission(read_settings(conn),sample,running=running_count(conn,now),
+                         requires_gpu=requires_gpu)
+        if not result["allowed"]:
+            raise ResourceDeferred(result["reasons"])
+        conn.execute("INSERT INTO media_slots VALUES (?,?,?)",(token,kind,now))
+    try:
+        yield
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        with conn:
+            conn.execute("DELETE FROM media_slots WHERE id=?",(token,))
+
+
+def list_slots(conn):
+    return [dict(zip(("id","kind","started_at"),row)) for row in conn.execute(
+        "SELECT id,kind,started_at FROM media_slots ORDER BY started_at,id")]
+
+
+def clear_stopped_slot(conn,slot_id,*,confirmed=False):
+    """Administrative recovery only after all associated processes stopped."""
+    if confirmed is not True or conn.in_transaction:
+        raise ValueError("Explicit stopped-worker confirmation required")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("DELETE FROM media_slots WHERE id=?",(slot_id,)).rowcount!=1:
+            raise ValueError("Unknown media slot")
+    return {"cleared":True}

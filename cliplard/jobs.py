@@ -10,6 +10,7 @@ from .discovery import discover_local
 from .storage import register_candidate
 from .settings import read_settings
 from .resources import admission
+from .media_slots import running_count
 
 _COLUMNS = "id, source_id, state, priority, created_at, available_at, attempts, max_attempts, lease_token, lease_until"
 _KEYS = _COLUMNS.split(", ")
@@ -84,7 +85,7 @@ def claim(conn, now=None, *, lease_seconds=300, resources=None):
     recover_expired(conn, now)
     settings=read_settings(conn)
     cap=min(settings["max_local_jobs"],1) if settings["resource_mode"] in ("eco","idle_only") else settings["max_local_jobs"]
-    running=conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running'").fetchone()[0]
+    running=running_count(conn,now)
     if running>=cap or settings["resource_mode"]=="gaming":
         return None
     if resources is not None and not admission(settings,resources,running=running)["allowed"]:

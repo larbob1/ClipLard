@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -182,6 +182,13 @@ def migrate(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE rendered_clips ADD COLUMN export_until INTEGER")
             conn.execute("ALTER TABLE rendered_clips ADD COLUMN reconciled_at INTEGER")
             conn.execute("PRAGMA user_version = 11")
+        if version < 12:
+            conn.execute("""CREATE TABLE media_slots (
+                id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL CHECK(kind IN ('render','transcribe','inspect')),
+                started_at INTEGER NOT NULL CHECK(started_at>=0)
+            )""")
+            conn.execute("PRAGMA user_version = 12")
         conn.commit()
     except BaseException:
         conn.rollback()

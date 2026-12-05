@@ -25,6 +25,8 @@ from .clip_candidates import generate_candidates, list_candidates, review_candid
 from .renderer import render_candidate
 from .hardware import hardware_status
 from .resources import sample_resources,resource_status
+from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
+from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
 from .captions import export_srt
@@ -176,6 +178,14 @@ def main(argv=None) -> int:
     recovery.add_argument("clip_id")
     recovery.add_argument("decision",choices=("adopt","abandon"))
     recovery.add_argument("--confirm-no-active-render",action="store_true",required=True)
+    for command in (inspect,transcribe,render):
+        command.add_argument("--nvidia-smi",type=Path)
+        command.add_argument("--gaming",action="store_true",default=None)
+        command.add_argument("--idle-confirmed",action="store_true",default=None)
+    commands.add_parser("media-slots-list")
+    clear = commands.add_parser("media-slots-clear")
+    clear.add_argument("slot_id")
+    clear.add_argument("--confirm-stopped",action="store_true",required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -273,13 +283,18 @@ def main(argv=None) -> int:
                 revoke_local_permission(conn,args.campaign_id,args.path.expanduser().absolute())
                 result = {"revoked": True}
             elif args.command == "media-inspect":
-                result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
-                                       args.ffprobe).to_dict()
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                with media_slot(conn,"inspect",sample):
+                    result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
+                                           args.ffprobe).to_dict()
             elif args.command == "transcribe-local":
                 config = WhisperConfig(args.model_dir,args.model_label,args.device,args.compute_type,
                                        args.cpu_threads,args.language)
-                result = transcribe_local(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
-                                          args.ffmpeg,LocalWhisper(config),seconds=args.seconds)
+                sample=sample_media(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,
+                                    gaming=args.gaming,idle=args.idle_confirmed)
+                with media_slot(conn,"transcribe",sample,requires_gpu=args.device=="cuda"):
+                    result = transcribe_local(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
+                                              args.ffmpeg,LocalWhisper(config),seconds=args.seconds)
             elif args.command == "highlights-preview":
                 result = preview_highlights(conn,args.campaign_id,args.transcript_id,
                     min_ms=args.min_ms,max_ms=args.max_ms,target_ms=args.target_ms,
@@ -294,13 +309,20 @@ def main(argv=None) -> int:
                 result = review_candidate(conn,args.campaign_id,args.candidate_id,
                     "approved" if args.command=="candidates-approve" else "rejected")
             elif args.command == "clip-render":
-                result = render_candidate(conn,args.campaign_id,args.candidate_id,
-                    args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
-                    allow_cpu_fallback=args.allow_cpu_fallback)
+                sample=sample_media(args.data_dir.expanduser(),destination=args.destination,
+                                    nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
+                with media_slot(conn,"render",sample,requires_gpu=get_profile(args.profile).encoder=="h264_nvenc"):
+                    result = render_candidate(conn,args.campaign_id,args.candidate_id,
+                        args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
+                        allow_cpu_fallback=args.allow_cpu_fallback)
+            elif args.command == "media-slots-list":
+                result={"slots":list_slots(conn)}
+            elif args.command == "media-slots-clear":
+                result=clear_stopped_slot(conn,args.slot_id,confirmed=args.confirm_stopped)
             elif args.command == "resources-check":
                 sample=sample_resources(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,
                                         gaming=args.gaming,idle=args.idle_confirmed)
-                running=conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until>?",(int(time.time()),)).fetchone()[0]
+                running=running_count(conn,int(time.time()))
                 result=resource_status(read_settings(conn),sample,running=running)
             elif args.command == "hardware-check":
                 result = hardware_status(args.ffmpeg,test_gpu=args.test_gpu)
@@ -341,7 +363,7 @@ def main(argv=None) -> int:
             emit_event("render.completed")
         elif args.command == "hardware-check":
             emit_event("hardware.completed")
-        elif args.command == "resources-check":
+        elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")
         elif args.command.startswith("clips-"):
             emit_event("library.completed")
@@ -351,6 +373,10 @@ def main(argv=None) -> int:
             emit_event("settings.completed")
         print(json.dumps(result))
         return 0
+    except ResourceDeferred as exc:
+        emit_event("resources.deferred")
+        print(json.dumps({"deferred":True,"reasons":exc.reasons}))
+        return 2
     except (OSError, sqlite3.Error, ValueError):
         emit_event("command.failed")
         return 1

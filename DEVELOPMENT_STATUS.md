@@ -3,22 +3,24 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3354c72ad63c004f0f97eccd9a62f25bae438bb9
+Prior baseline: 30ba1a84caa3e3197a6b623af9a56cd896764673
 
 ## Implemented
-- Local processing foundation through GPU profiles and export recovery.
-- CPU/RAM/disk telemetry, optional NVIDIA utilization/VRAM query, deterministic resource admission, explicit activity signals and resources-check CLI.
-- Discovery queue concurrency cap enforced under writer lock; jobs-work-once uses resource sample. Nine new tests; no migration.
+- Existing local discovery, eligibility, transcription, rendering, captioning and resource policies.
+- Schema v12 media reservations shared with discovery claims. CLI inspection, transcription and rendering use resource admission across data/temp/destination volumes; explicit interrupted-slot recovery.
+- Anonymous subject observation contracts and bounded offline 9:16 crop planner; no detector or render connection.
+- Ten new synthetic regression tests and migration/backup updates.
 
 ## Validation
-- CI 47546902361 passed four Linux/Windows Python 3.12/3.13 jobs: 161 discovered, 158 passed, three native skips.
-- Current 170-test suite awaits CI. Native telemetry and GPU runtime not tested in this cycle.
-- Admission is point-in-time and only enforced for the discovery worker CLI plus queue concurrency/mode checks; manual rendering/transcription/direct scans and other databases not governed. Gaming/idle signals not automatically detected. No resource reservation, continuous monitoring, or live cancellation.
+- CI 47547160090 passed four Linux/Windows Python 3.12/3.13 jobs: 170 discovered, 167 passed, three native skips per job.
+- Current 180-test suite awaits CI. No local execution claimed.
+- Reservations do not expire automatically; manual clear only when worker and children are stopped. No process identity proof, continuous resource checks, cancellation or cross-database cap. GPU requests require telemetry even with fallback enabled. Direct backend calls and direct scans not governed. Stop old workers before migration.
+- Actual detector, tracking/render integration, real model inference, GPU benchmarks and desktop validation remain open.
 
 ## Next
-1. Verify CI and resolve regressions.
-2. Extend resource admission to durable processing workers and destination/temp volumes.
-3. Add subject tracking data contracts and offline crop planning.
-4. Continue segmented transcription, semantic highlights, feature registry, desktop and external provider work.
+1. Verify CI and fix regressions.
+2. Add optional local detector adapter and verified-frame sampling.
+3. Connect crop plans to rendering with provenance and native validation.
+4. Continue durable media jobs, segmented transcription, resource monitoring, feature registry and desktop.
 
-No downloads, live accounts or publishing.
+No real media rights granted, downloads or publishing.

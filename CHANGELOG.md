@@ -30,3 +30,4 @@
 - Added schema v11, persisted ASS caption digest, fenced export ownership leases and explicit prepared-export reconciliation, plus six regression tests.
 - Added encoder inventory, explicit NVENC synthetic preflight, five fixed GPU profiles, opt-in preflight CPU fallback and eight regression tests.
 - Added Linux/Windows resource telemetry, optional NVIDIA telemetry, deterministic admission checks and discovery queue concurrency enforcement; nine regression tests.
+- Added schema v12 shared media admission slots, volume-aware CLI checks and offline subject crop planning; ten new tests.
