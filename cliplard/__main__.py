@@ -28,7 +28,7 @@ from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
-from .media_tasks import enqueue_transcribe,enqueue_render,list_tasks,request as task_request,execute_task,change_task
+from .media_tasks import enqueue_transcribe,enqueue_render,list_tasks,request as task_request,execute_task,change_task,next_task,reconcile_task
 from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
 from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
@@ -220,18 +220,27 @@ def main(argv=None) -> int:
     tl.add_argument("campaign_id")
     tw=commands.add_parser("media-work-task")
     tw.add_argument("task_id")
-    tw.add_argument("--ffmpeg",type=Path,required=True)
-    tw.add_argument("--ffprobe",type=Path)
-    tw.add_argument("--model-dir",type=Path)
-    tw.add_argument("--model-label")
-    tw.add_argument("--compute-type")
-    tw.add_argument("--nvidia-smi",type=Path)
-    tw.add_argument("--gaming",action="store_true",default=None)
-    tw.add_argument("--idle-confirmed",action="store_true",default=None)
+    nw=commands.add_parser("media-work-next")
+    nw.add_argument("kind",choices=("transcribe","render"))
+    nw.add_argument("--device",choices=("cpu","cuda"),default="cpu")
+    nw.add_argument("--campaign-id")
+    for tw in (tw,nw):
+        tw.add_argument("--ffmpeg",type=Path,required=True)
+        tw.add_argument("--ffprobe",type=Path)
+        tw.add_argument("--model-dir",type=Path)
+        tw.add_argument("--model-label")
+        tw.add_argument("--compute-type")
+        tw.add_argument("--nvidia-smi",type=Path)
+        tw.add_argument("--gaming",action="store_true",default=None)
+        tw.add_argument("--idle-confirmed",action="store_true",default=None)
     tc=commands.add_parser("media-task-control")
     tc.add_argument("task_id")
     tc.add_argument("action",choices=("cancel","retry","recover-stopped"))
     tc.add_argument("--confirm-stopped",action="store_true")
+    rec=commands.add_parser("media-task-reconcile")
+    rec.add_argument("task_id")
+    rec.add_argument("decision",choices=("complete","abandon"))
+    rec.add_argument("--confirm-stopped",action="store_true",required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -380,19 +389,26 @@ def main(argv=None) -> int:
                 result={"tasks":list_tasks(conn,args.campaign_id)}
             elif args.command == "media-task-control":
                 result=change_task(conn,args.task_id,args.action,confirmed=args.confirm_stopped)
-            elif args.command == "media-work-task":
-                task=task_request(conn,args.task_id)
-                provider=None
-                if task["kind"]=="transcribe":
-                    if args.model_dir is None or args.model_label is None:
-                        raise ValueError("Local model configuration required")
-                    device=task["device"]
-                    config=WhisperConfig(args.model_dir,args.model_label,device,
-                        args.compute_type or ("int8" if device=="cpu" else "float16"))
-                    provider=LocalWhisper(config)
-                sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
-                                    nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
-                result=execute_task(conn,args.task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+            elif args.command == "media-task-reconcile":
+                result=reconcile_task(conn,args.task_id,args.decision,confirmed=args.confirm_stopped)
+            elif args.command in ("media-work-task","media-work-next"):
+                task_id=args.task_id if args.command=="media-work-task" else next_task(
+                    conn,kind=args.kind,device=args.device,campaign_id=args.campaign_id)
+                if task_id is None:
+                    result={"task":None}
+                else:
+                    task=task_request(conn,task_id)
+                    provider=None
+                    if task["kind"]=="transcribe":
+                        if args.model_dir is None or args.model_label is None:
+                            raise ValueError("Local model configuration required")
+                        device=task["device"]
+                        config=WhisperConfig(args.model_dir,args.model_label,device,
+                            args.compute_type or ("int8" if device=="cpu" else "float16"))
+                        provider=LocalWhisper(config)
+                    sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
+                                        nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
+                    result=execute_task(conn,task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
             elif args.command == "media-slots-list":
                 result={"slots":list_slots(conn)}
             elif args.command == "media-slots-clear":
@@ -443,7 +459,7 @@ def main(argv=None) -> int:
             emit_event("render.completed")
         elif args.command == "hardware-check":
             emit_event("hardware.completed")
-        elif args.command.startswith(("media-enqueue-","media-task")) or args.command=="media-work-task":
+        elif args.command.startswith(("media-enqueue-","media-task")) or args.command in ("media-work-task","media-work-next"):
             emit_event("media_tasks.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")

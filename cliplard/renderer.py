@@ -136,7 +136,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
     return info
 
 
-def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,expected_candidate=None,expected_permission=None,clock=time.time):
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,expected_candidate=None,expected_permission=None,expected_crop_digest=None,journal_callback=None,clock=time.time):
     """Render one reviewed candidate from verified bytes and export atomically.
 
     Uses a private staging directory on the destination filesystem and an
@@ -161,6 +161,8 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     crop_digest=plan=None
     if crop_plan_id is not None:
         crop_digest,plan=read_plan(conn,campaign_id,row,crop_plan_id)
+        if expected_crop_digest is not None and crop_digest!=expected_crop_digest:
+            raise ValueError("Queued crop plan changed")
     path=Path(conn.execute("SELECT path FROM transcripts WHERE id=? AND campaign_id=?",
                            (row["transcript_id"],campaign_id)).fetchone()[0])
     permission=_permission(conn,campaign_id,path)
@@ -225,6 +227,8 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 recheck()
                 clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()),
                                         profile=profile,caption_sha256=caption_digest,token=token,crop_plan_sha256=crop_digest)
+                if journal_callback is not None:
+                    journal_callback(conn,clip_id)
             # A crash between journal commit and final commit leaves a prepared
             # record. Never retry or adopt that path automatically.
             link_attempted=False

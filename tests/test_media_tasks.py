@@ -115,3 +115,31 @@ class MediaTaskTests(unittest.TestCase):
         with database(self.data) as conn:
             with self.assertRaises(ResourceDeferred):
                 claim_task(conn,second["id"],self.sample,clock=lambda:12)
+
+
+    def test_priority_dispatch_skips_paused_and_device_mismatch(self):
+        from cliplard.media_tasks import next_task
+        with database(self.data) as conn:
+            low=self.enqueue(conn)
+            high=enqueue_transcribe(conn,self.campaign,self.source,seconds=120,priority=99,clock=lambda:11)
+            enqueue_transcribe(conn,self.campaign,self.source,seconds=180,device="cuda",priority=100,clock=lambda:11)
+            self.assertEqual(next_task(conn,kind="transcribe",device="cpu"),high["id"])
+            change_task(conn,high["id"],"cancel")
+            self.assertEqual(next_task(conn,kind="transcribe",device="cpu"),low["id"])
+            set_paused(conn,self.campaign,True)
+            self.assertIsNone(next_task(conn,kind="transcribe",device="cpu"))
+
+    def test_interrupted_transcription_reconciliation(self):
+        from cliplard.media_tasks import reconcile_task
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            slot=claim_task(conn,task["id"],self.sample,clock=lambda:12)
+            with self.assertRaises(ValueError):
+                clear_stopped_slot(conn,slot,confirmed=True)
+            change_task(conn,task["id"],"recover-stopped",confirmed=True)
+            with self.assertRaises(ValueError):
+                reconcile_task(conn,task["id"],"complete",confirmed=True)
+            with self.assertRaises(ValueError):
+                reconcile_task(conn,task["id"],"abandon")
+            self.assertEqual(reconcile_task(conn,task["id"],"abandon",confirmed=True)["state"],"failed")
+            self.assertEqual(change_task(conn,task["id"],"retry")["state"],"queued")

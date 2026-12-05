@@ -11,7 +11,9 @@ from .crop_plans import read_plan
 from .eligibility import local_processing_eligibility
 from .media_slots import running_count,ResourceDeferred
 from .processing_input import _permission
-from .render_profiles import SOURCE,get_profile
+from .render_profiles import SOURCE,get_profile,NVENC_FALLBACK
+from .clip_library import _row as clip_row,_integrity
+from .clip_candidates import _row as candidate_row,_check_candidate
 from .resources import admission
 from .settings import read_settings
 from .renderer import render_candidate
@@ -135,6 +137,28 @@ def list_tasks(conn,campaign_id):
         (campaign_id,))]
 
 
+def next_task(conn,*,kind,device=None,campaign_id=None):
+    """Select one queued task in priority order; claim rechecks atomically."""
+    if kind not in ("transcribe","render") or device not in (None,"cpu","cuda"):
+        raise ValueError("Invalid scheduler selection")
+    if campaign_id is not None:
+        get_campaign(conn,campaign_id)
+    rows=conn.execute("""SELECT t.id FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
+        WHERE t.state='queued' AND t.attempts<3 AND t.kind=? AND c.paused=0
+        AND (? IS NULL OR t.campaign_id=?)
+        ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id))
+    for (identifier,) in rows:
+        data=request(conn,identifier)
+        if kind=="transcribe" and device is not None and data["device"]!=device:
+            continue
+        if kind=="render" and device is not None:
+            gpu=get_profile(data["profile"]).encoder=="h264_nvenc"
+            if gpu!=(device=="cuda"):
+                continue
+        return identifier
+    return None
+
+
 def claim_task(conn,task_id,sample,*,clock=time.time):
     if conn.in_transaction:
         raise ValueError("Claim requires idle connection")
@@ -160,7 +184,7 @@ def claim_task(conn,task_id,sample,*,clock=time.time):
 
 
 def _finish(conn,task_id,slot,state,result_id=None):
-    if conn.execute("""UPDATE media_tasks SET state=?,slot_id=NULL,result_id=?
+    if conn.execute("""UPDATE media_tasks SET state=?,slot_id=NULL,result_id=COALESCE(?,result_id)
         WHERE id=? AND state='running' AND slot_id=?""",(state,result_id,task_id,slot)).rowcount!=1:
         raise ValueError("Media task ownership changed")
     conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
@@ -198,9 +222,16 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
                 raise ValueError("Queued permission changed")
             if data["crop_plan_id"] is not None and read_plan(conn,campaign,row,data["crop_plan_id"])[0]!=data["crop_plan_sha256"]:
                 raise ValueError("Queued crop plan changed")
+            def bind_journal(connection,clip_id):
+                if connection is not conn or not conn.in_transaction or conn.execute(
+                        """UPDATE media_tasks SET result_id=? WHERE id=? AND state='running'
+                        AND slot_id=? AND result_id IS NULL""",(clip_id,task_id,slot)).rowcount!=1:
+                    raise ValueError("Task journal ownership changed")
+
             result=render_candidate(conn,campaign,row["id"],data["destination"],ffmpeg,ffprobe,
                 profile=data["profile"],crop_plan_id=data["crop_plan_id"],allow_cpu_fallback=data["allow_cpu_fallback"],
-                expected_candidate=row,expected_permission=permission,clock=clock)
+                expected_candidate=row,expected_permission=permission,expected_crop_digest=data["crop_plan_sha256"],
+                journal_callback=bind_journal,clock=clock)
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 _finish(conn,task_id,slot,"completed",result["clip_id"])
@@ -229,4 +260,64 @@ def change_task(conn,task_id,action,*,confirmed=False):
             _finish(conn,task_id,row["slot_id"],"review_required")
         else:
             raise ValueError("Task transition unavailable")
+    return _public(_get(conn,task_id))
+
+
+def reconcile_task(conn,task_id,decision,*,confirmed=False,clock=time.time):
+    """Resolve reviewed tasks without creating, deleting or adopting unlinked files."""
+    if confirmed is not True or conn.in_transaction or decision not in ("complete","abandon"):
+        raise ValueError("Explicit stopped-worker confirmation required")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        task=_get(conn,task_id)
+        data=request(conn,task_id)
+        if task["state"]!="review_required":
+            raise ValueError("Task is not awaiting review")
+        if task["kind"]=="transcribe":
+            # Transcript insertion and completion are atomic; interrupted tasks
+            # have no committed result. A new attempt remains explicit.
+            if decision!="abandon" or task["result_id"] is not None:
+                raise ValueError("Cannot reconcile transcription result")
+            state="failed"
+        else:
+            destination=Path(data["destination"])
+            linked=clip_row(conn,task["campaign_id"],task["result_id"]) if task["result_id"] else None
+            if decision=="complete":
+                if linked is None or linked["state"]!="exported":
+                    raise ValueError("A linked finalized export is required")
+                original=data["candidate"]
+                candidate=candidate_row(conn,task["campaign_id"],original["id"])
+                allowed_profiles={data["profile"]}
+                if data["allow_cpu_fallback"] and data["profile"] in NVENC_FALLBACK:
+                    allowed_profiles.add(NVENC_FALLBACK[data["profile"]])
+                if (candidate!=original or linked["path"]!=str(destination) or
+                        linked["candidate_id"]!=original["id"] or
+                        any(linked[k]!=original[k] for k in ("source_sha256","transcript_sha256","reviewed_at")) or
+                        linked["profile"] not in allowed_profiles or linked["crop_plan_sha256"]!=data["crop_plan_sha256"]):
+                    raise ValueError("Export provenance mismatch")
+                _check_candidate(conn,task["campaign_id"],candidate,clock=clock)
+                path=conn.execute("SELECT path FROM transcripts WHERE id=?",(candidate["transcript_id"],)).fetchone()[0]
+                if _permission_digest(_permission(conn,task["campaign_id"],path))!=data["permission_sha256"]:
+                    raise ValueError("Queued permission changed")
+                if data["crop_plan_id"] is not None and read_plan(conn,task["campaign_id"],candidate,data["crop_plan_id"])[0]!=data["crop_plan_sha256"]:
+                    raise ValueError("Queued crop plan changed")
+                if _integrity(linked)!="verified":
+                    raise ValueError("Export integrity failed")
+                state="completed"
+            else:
+                # Missing parent or unavailable filesystem is ambiguous.
+                if destination.parent.resolve(strict=True)!=destination.parent:
+                    raise ValueError("Destination parent changed")
+                try:
+                    destination.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise ValueError("Destination exists")
+                if (linked is not None and linked["state"]!="failed") or conn.execute(
+                        "SELECT 1 FROM rendered_clips WHERE path=? AND state IN ('prepared','exported')",
+                        (str(destination),)).fetchone():
+                    raise ValueError("Resolve export journal first")
+                state="cancelled"
+        conn.execute("UPDATE media_tasks SET state=? WHERE id=?",(state,task_id))
     return _public(_get(conn,task_id))

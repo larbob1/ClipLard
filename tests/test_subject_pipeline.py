@@ -257,3 +257,52 @@ class SubjectTests(unittest.TestCase):
             self.assertEqual(result["state"],"review_required")
             with self.assertRaises(ValueError):
                 change_task(conn,task["id"],"retry")
+
+
+    def test_render_task_journal_link_survives_late_failure(self):
+        from cliplard.media_tasks import enqueue_render,execute_task,reconcile_task
+        from cliplard.resources import Resources,GIB
+        from cliplard.clip_library import record_prepared,mark_export
+        self.prepare()
+        sample=Resources(30*GIB,8*GIB,10)
+        output=self.root/"linked.mp4"
+        with database(self.data) as conn:
+            task=enqueue_render(conn,self.campaign,self.candidate,output,clock=lambda:14)
+            def render(connection,campaign,candidate,destination,*args,**kwargs):
+                output.write_bytes(b"synthetic export")
+                row=kwargs["expected_candidate"]
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    identifier=record_prepared(connection,row,output,hashlib.sha256(output.read_bytes()).hexdigest(),
+                        output.stat().st_size,MediaInfo(4,320,180,25,True),now=15)
+                    kwargs["journal_callback"](connection,identifier)
+                    mark_export(connection,identifier,"exported")
+                raise ValueError("late failure")
+            with patch("cliplard.media_tasks.render_candidate",side_effect=render):
+                result=execute_task(conn,task["id"],sample,self.tool,ffprobe=self.tool,clock=lambda:15)
+            self.assertEqual(result["state"],"review_required")
+            self.assertIsNotNone(result["result_id"])
+            output.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                reconcile_task(conn,task["id"],"complete",confirmed=True,clock=lambda:16)
+            output.write_bytes(b"synthetic export")
+            recovered=reconcile_task(conn,task["id"],"complete",confirmed=True,clock=lambda:16)
+            self.assertEqual(recovered["state"],"completed")
+            self.assertEqual(recovered["result_id"],result["result_id"])
+
+    def test_unlinked_render_recovery_never_adopts_existing_file(self):
+        from cliplard.media_tasks import enqueue_render,execute_task,reconcile_task
+        from cliplard.resources import Resources,GIB
+        self.prepare()
+        output=self.root/"unlinked.mp4"
+        with database(self.data) as conn:
+            task=enqueue_render(conn,self.campaign,self.candidate,output,clock=lambda:14)
+            with patch("cliplard.media_tasks.render_candidate",side_effect=ValueError("fixture")):
+                execute_task(conn,task["id"],Resources(30*GIB,8*GIB,10),self.tool,ffprobe=self.tool,clock=lambda:15)
+            output.write_bytes(b"unlinked")
+            for decision in ("complete","abandon"):
+                with self.assertRaises(ValueError):
+                    reconcile_task(conn,task["id"],decision,confirmed=True,clock=lambda:16)
+            output.unlink()
+            self.assertEqual(reconcile_task(conn,task["id"],"abandon",confirmed=True,clock=lambda:16)["state"],"cancelled")
+            self.assertFalse(output.exists())
