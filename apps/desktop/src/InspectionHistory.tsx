@@ -28,6 +28,7 @@ export function InspectionHistory({source,onClose}:{source:LibrarySource;onClose
       <button onClick={onClose}>Close</button>
     </div>
     {loading?<p role="status">Loading inspection history…</p>:!result?<p role="status">Inspection history unavailable. Refresh or use the local CLI.</p>:<>
+      <p>{result.state_counts.completed} completed · {result.state_counts.failed} failed · {result.state_counts.running} running records (not confirmed live).</p>
       <p>{result.total} runs · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
       <div className="toolbar">
         <button disabled={result.page===0} onClick={()=>{setLoading(true);setPage(result.page-1);}}>Previous</button>

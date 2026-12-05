@@ -187,3 +187,25 @@ class InspectionTests(unittest.TestCase):
             self.assertIsNone(result["finished_at"])
             self.assertIsNone(result["duration_seconds"])
             self.assertEqual(conn.execute("SELECT state FROM inspection_runs").fetchone()[0],"running")
+
+    def test_state_totals_cover_all_pages_without_probe_or_recovery(self):
+        with database(self.data) as conn:
+            with patch("cliplard.inspection_runs.inspect_media",return_value=MediaInfo(30,320,180,25,True)):
+                self.run_probe(conn)
+            for i in range(26):
+                conn.execute("""INSERT INTO inspection_runs
+                    (id,campaign_id,path,source_sha256,permission_sha256,started_at,finished_at,state,error_code)
+                    VALUES (?,?,?,?,?,10,11,'failed','inspection_failed')""",
+                    (f"{i:032x}",self.cid,str(self.path),"b"*64,"c"*64))
+            conn.execute("""INSERT INTO inspection_runs
+                (id,campaign_id,path,source_sha256,permission_sha256,started_at,state)
+                VALUES (?,?,?,?,?,12,'running')""",("f"*32,self.cid,str(self.path),"b"*64,"c"*64))
+            conn.commit()
+            changes=conn.total_changes
+            with patch("cliplard.inspection_runs.inspect_media",side_effect=AssertionError("no probe")):
+                for page in (0,1):
+                    result=inspection_history(conn,self.cid,self.sid,page=page)
+                    self.assertEqual(result["state_counts"],{"running":1,"completed":1,"failed":26})
+                    self.assertEqual(result["total"],28)
+            self.assertEqual(conn.total_changes,changes)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)

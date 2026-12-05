@@ -141,3 +141,35 @@ class LifecycleTests(unittest.TestCase):
             code=main(["--data-dir",str(self.data),"permission-warnings",self.cid,"--days","7"])
         self.assertEqual(code,0)
         self.assertEqual(json.loads(out.getvalue())["total"],1)
+
+    def test_desktop_review_summary_is_scoped_and_read_only(self):
+        with database(self.data) as conn:
+            self.record(conn)
+            candidate,clip=self.export(conn)
+            enqueue_transcribe(conn,self.cid,self.source,clock=lambda:16)
+            enqueue_render(conn,self.cid,candidate,self.root/"next.mp4",clock=lambda:16)
+            # Register same source in another campaign without granting rights there.
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.other,str(self.source)))
+            conn.commit()
+            from unittest.mock import patch
+            changes=conn.total_changes
+            with patch("cliplard.eligibility._fingerprint",side_effect=AssertionError("no file reads")):
+                detail=source_detail(conn,self.cid,self.sid,clock=lambda:20)
+            summary=detail["review_summary"]
+            self.assertEqual(summary["campaign_counts"],permission_warnings(conn,self.cid,clock=lambda:20)["counts"])
+            self.assertEqual(summary["campaign_total"],1)
+            self.assertEqual(summary["transcripts"],1)
+            self.assertEqual(summary["candidates"],1)
+            self.assertEqual(summary["exports"],1)
+            self.assertEqual(summary["queued_tasks"],2)
+            self.assertEqual(summary["running_tasks"],0)
+            self.assertFalse(summary["file_integrity_checked"])
+            self.assertFalse(summary["publishing_enabled"])
+            self.assertNotIn("private evidence",json.dumps(summary))
+            self.assertNotIn(str(self.root),json.dumps(summary))
+            self.assertEqual(conn.total_changes,changes)
+            other_id=hashlib.sha256((self.other+"\0"+str(self.source)).encode()).hexdigest()
+            other=source_detail(conn,self.other,other_id,clock=lambda:20)["review_summary"]
+            self.assertEqual(other["campaign_counts"]["unverified"],1)
+            self.assertEqual(other["transcripts"],0)
+            self.assertEqual(other["media_tasks"],0)

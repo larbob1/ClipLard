@@ -89,11 +89,16 @@ def inspection_history(conn,campaign_id,source_id,*,page=0):
     with conn:
         conn.execute("BEGIN")
         path=_resolve(conn,campaign_id,source_id)
-        total=conn.execute("SELECT COUNT(*) FROM inspection_runs WHERE campaign_id=? AND path=?",
-                           (campaign_id,path)).fetchone()[0]
+        counts=dict.fromkeys(("running","completed","failed"),0)
+        for state,count in conn.execute("""SELECT state,COUNT(*) FROM inspection_runs
+                WHERE campaign_id=? AND path=? GROUP BY state""",(campaign_id,path)):
+            if state not in counts:
+                raise ValueError("Invalid recorded inspection state")
+            counts[state]=count
+        total=sum(counts.values())
         page=min(page,max(0,(total-1)//25))
         ids=conn.execute("""SELECT id FROM inspection_runs WHERE campaign_id=? AND path=?
             ORDER BY started_at DESC,id LIMIT 25 OFFSET ?""",(campaign_id,path,page*25)).fetchall()
         items=[_result(conn,i[0]) for i in ids]
     return {"source_id":source_id,"page":page,"page_size":25,"total":total,"items":items,
-            "historical_only":True,"publishing_enabled":False}
+            "state_counts":counts,"historical_only":True,"publishing_enabled":False}

@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: c07d582754478864b623e0ddb15734859ca60381
+Prior baseline: 8a0cc2ae7679b98f84e5ec0c36126ee4aac2b637
 
 ## Implemented
-- Cycle 126 (F004): added named discovery folder detail/register/edit/scan focus regions with nested return targets, form confirmation guidance, persistent scan busy/history status, and scope-generation fencing for delayed detail/history responses. Campaign navigation clears stale editors/reviews and fences delayed edit fetches; media library audit/inspection panels gain focus restoration, mutually exclusive source review actions and stale-preview/detail fencing. No backend, permissions, native dialog removal or confirmation bypass. Frontend compiler and native interaction checks remain pending.
-- F003 CI 47573838451: tests (windows-latest, 3.13): in_progress; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success.
+- Cycle 127 (F005): reused permission lifecycle aggregates inside existing read snapshot for desktop permission detail, 30-day campaign warnings and source-scoped related record counts, fixed-state inspection totals across pages, strict frontend response validation and read-only UI explanations. Two regression methods cover scope, no file fingerprint/probe or mutation, and history pagination. Existing IPC names/permissions and schema unchanged. Counts omit other worker types/downstream records and do not authorize processing or publication. CI pending; frontend/native validation outstanding.
 
 ## Validation
-- Source review only, no native UI or frontend parser/typecheck execution. Existing backend validation preserved. No schema or IPC change.
+- Two new Python regression methods pending CI; F003 static guards 4/4. No native build or runtime test.
 
 ## Next
-1. Verify F003 CI; resolve regressions.
-2. F005 read-only permissions and inspection UX.
-3. F006 long transcription launch readiness.
+1. Verify CI; correct regressions.
+2. F006 long transcription launch readiness.
+3. F007 timeline revision render preflight.

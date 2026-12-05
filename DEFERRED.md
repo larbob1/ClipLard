@@ -146,3 +146,5 @@ D030 update (cycle 124): literal-prefix schema inventory correction reproduced i
 D029/D031/D032 update (cycle 125): source import audit and optional compiler-API checker added; Python static guard CI pending, full TSX parser/typecheck and native runtime execution remain unverified. No dependency installation or permission expansion.
 
 D031 update (cycle 126): folder nested focus, scan confirmation busy state, audit/inspection focus and delayed response scope fences implemented. Native enable/disable confirmation retained. TSX compilation, screen-reader and interactive async timing checks remain outstanding; no certification.
+
+D012/D031 update (cycle 127): read-only permission warnings, related-record counts and inspection history state totals implemented via existing IPC; native probe execution/recovery, UI validation and full downstream impact coverage remain outstanding. No grant, deletion, recovery or process launch.

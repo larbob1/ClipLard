@@ -39,7 +39,7 @@ def _revision(snapshot):
     return hashlib.sha256(json.dumps(snapshot,separators=(",",":")).encode()).hexdigest()
 
 
-def source_detail(conn,campaign_id,source_id):
+def source_detail(conn,campaign_id,source_id,*,clock=time.time):
     if conn.in_transaction:
         raise ValueError("Source detail requires idle connection")
     with conn:
@@ -49,13 +49,28 @@ def source_detail(conn,campaign_id,source_id):
         if len(path)>4096:
             raise ValueError("Source path exceeds desktop limit")
         candidate,permission=snapshot
+        # Local import avoids the existing lifecycle -> desktop resolver dependency.
+        from .permission_lifecycle import _now,_warnings_locked,_impact_locked
+        now=_now(clock)
+        warnings=_warnings_locked(conn,campaign_id,30,now)
+        impact=_impact_locked(conn,campaign_id,source_id,path,candidate,permission)
+        # Count stored related records, not deletions or verified eligibility.
+        summary={"observed_at":now,"warning_days":30,"campaign_counts":warnings["counts"],
+                 "campaign_total":warnings["total"],"transcripts":impact["transcripts"],
+                 "candidates":sum(impact["candidates"].values()),
+                 "exports":sum(impact["exports"].values()),
+                 "media_tasks":sum(impact["media_tasks"].values()),
+                 "queued_tasks":impact["media_tasks"].get("queued",0),
+                 "running_tasks":impact["media_tasks"].get("running",0),
+                 "unclassified_malformed_tasks":impact["unclassified_malformed_tasks"],
+                 "file_integrity_checked":False,"changed_records":0,"publishing_enabled":False}
         return {"id":source_id,"campaign_id":campaign_id,"path":path,
                 "size_bytes":candidate[0],"globally_revoked":candidate[2]=="revoked",
                 "permission_exists":permission is not None,
                 "recorded_at":permission[1] if permission else None,
                 "expires_at":permission[2] if permission else None,
                 "revoked":bool(permission and permission[3]),
-                "revision":_revision(snapshot),"publishing_enabled":False}
+                "revision":_revision(snapshot),"review_summary":summary,"publishing_enabled":False}
 
 
 def change_permission(conn,payload,*,clock=time.time):

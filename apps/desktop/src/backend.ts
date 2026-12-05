@@ -221,9 +221,29 @@ export async function verifyLibraryExport(item:LibraryExport):Promise<{integrity
   return {integrity:v.integrity,local_processing_eligible:v.local_processing_eligible};
 }
 
+export interface PermissionReviewSummary {
+  observed_at:number;warning_days:30;campaign_counts:Record<"revoked"|"unverified"|"expired"|"expiring"|"recorded",number>;
+  campaign_total:number;transcripts:number;candidates:number;exports:number;media_tasks:number;
+  queued_tasks:number;running_tasks:number;unclassified_malformed_tasks:number;
+  file_integrity_checked:false;changed_records:0;publishing_enabled:false;
+}
+function validPermissionReview(v:unknown):boolean {
+  if(!object(v)||!count(v.observed_at)||v.observed_at>4102444800||v.warning_days!==30||
+     !object(v.campaign_counts)||!count(v.campaign_total)||v.file_integrity_checked!==false||
+     v.changed_records!==0||v.publishing_enabled!==false)return false;
+  const counts=v.campaign_counts;
+  const keys=["revoked","unverified","expired","expiring","recorded"];
+  if(Object.keys(counts).length!==keys.length||!keys.every(k=>count(counts[k])))return false;
+  const sum=keys.reduce((n,k)=>n+Number(counts[k]),0);
+  if(!Number.isSafeInteger(sum)||sum!==v.campaign_total)return false;
+  return count(v.transcripts)&&count(v.candidates)&&count(v.exports)&&count(v.media_tasks)&&
+    count(v.queued_tasks)&&count(v.running_tasks)&&v.queued_tasks+v.running_tasks<=v.media_tasks&&
+    count(v.unclassified_malformed_tasks);
+}
 export interface PermissionDetail {
   id:string;campaign_id:string;path:string;size_bytes:number;globally_revoked:boolean;
   permission_exists:boolean;recorded_at:number|null;expires_at:number|null;revoked:boolean;revision:string;
+  review_summary:PermissionReviewSummary;
   publishing_enabled:false;
 }
 export async function readPermission(item:LibrarySource):Promise<PermissionDetail>{
@@ -231,7 +251,7 @@ export async function readPermission(item:LibrarySource):Promise<PermissionDetai
   if(!object(v)||v.id!==item.id||v.campaign_id!==item.campaign_id||typeof v.path!=="string"||v.path.length>8192||
     !count(v.size_bytes)||typeof v.globally_revoked!=="boolean"||typeof v.permission_exists!=="boolean"||
     typeof v.revoked!=="boolean"||!(v.recorded_at===null||count(v.recorded_at))||!(v.expires_at===null||count(v.expires_at))||
-    typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision)||v.publishing_enabled!==false)throw new Error("Invalid permission detail");
+    typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision)||v.publishing_enabled!==false||!validPermissionReview(v.review_summary))throw new Error("Invalid permission detail");
   return v as unknown as PermissionDetail;
 }
 export async function changePermission(detail:PermissionDetail,action:"record"|"revoke",evidence:string,expiresAt:number|null):Promise<void>{
@@ -370,7 +390,7 @@ export interface InspectionRun {
   duration_seconds:number|null;width:number|null;height:number|null;frame_rate:number|null;has_audio:boolean|null;
 }
 export interface InspectionPage {
-  source_id:string;page:number;page_size:25;total:number;items:InspectionRun[];historical_only:true;publishing_enabled:false;
+  source_id:string;page:number;page_size:25;total:number;items:InspectionRun[];state_counts:Record<InspectionState,number>;historical_only:true;publishing_enabled:false;
 }
 function positiveFinite(v:unknown):v is number{return typeof v==="number"&&Number.isFinite(v)&&v>0;}
 function validInspection(v:unknown):boolean{
@@ -389,6 +409,8 @@ export async function readInspectionHistory(source:LibrarySource,page:number):Pr
     !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
     !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
     !v.items.every(validInspection)||new Set(v.items.map(i=>i.id)).size!==v.items.length||
+    !object(v.state_counts)||Object.keys(v.state_counts).length!==3||!count(v.state_counts.running)||!count(v.state_counts.completed)||!count(v.state_counts.failed)||
+    v.state_counts.running+v.state_counts.completed+v.state_counts.failed!==v.total||
     v.historical_only!==true||v.publishing_enabled!==false)throw new Error("Invalid inspection history");
   return v as unknown as InspectionPage;
 }

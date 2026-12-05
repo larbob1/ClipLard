@@ -12,6 +12,8 @@ export function PermissionEditor({detail,busy,onSave,onCancel}:{
   const hintId=useId();
   const expiryInvalid=expires!==null&&(!Number.isSafeInteger(expires)||expires<=Date.now()/1000);
   const evidenceInvalid=!evidence.trim();
+  const summary=detail.review_summary;
+  const recordState=detail.globally_revoked||detail.revoked?"Revoked":!detail.permission_exists||detail.recorded_at===null||detail.recorded_at>summary.observed_at?"Unverified":detail.expires_at!==null&&detail.expires_at<=summary.observed_at?"Expired":detail.expires_at!==null&&detail.expires_at<=summary.observed_at+30*86400?"Expires within 30 days":"Recorded (not byte-verified)";
   const valid=action==="record"?!detail.globally_revoked&&!!evidence.trim()&&(expires===null||Number.isSafeInteger(expires)&&expires>Date.now()/1000):
     detail.permission_exists&&!detail.revoked;
   function submit(e:FormEvent){e.preventDefault();if(confirmed&&valid&&!busy)onSave(action,evidence,expires);}
@@ -20,6 +22,16 @@ export function PermissionEditor({detail,busy,onSave,onCancel}:{
     <p className="transcript-excerpt">{detail.path}</p>
     <p>{detail.permission_exists?(detail.revoked?"Record revoked":"Existing permission record"):"No permission record"} · {detail.globally_revoked?"Source globally revoked":"Not globally revoked"}</p>
     {detail.expires_at!==null&&<p>Recorded expiration: {new Date(detail.expires_at*1000).toLocaleString()}</p>}
+    <p>Record status at review: {recordState}. No current file-byte check was performed.</p>
+    <details><summary>Campaign permission warnings (30 days)</summary>
+      <p>{summary.campaign_total} registered source records · {summary.campaign_counts.expiring} expiring · {summary.campaign_counts.expired} expired · {summary.campaign_counts.revoked} revoked · {summary.campaign_counts.unverified} unverified · {summary.campaign_counts.recorded} other recorded.</p>
+      <p>Counts are stored-record status at {new Date(summary.observed_at*1000).toLocaleString()}, not proof of ownership or eligibility.</p>
+    </details>
+    <details open={action==="revoke"}><summary>Related records affected by a permission change</summary>
+      <p>{summary.transcripts} transcripts · {summary.candidates} candidates · {summary.exports} export records · {summary.media_tasks} related media tasks ({summary.queued_tasks} queued, {summary.running_tasks} recorded running).</p>
+      {summary.unclassified_malformed_tasks>0&&<p>{summary.unclassified_malformed_tasks} malformed campaign task records could not be classified by source.</p>}
+      <p>Historical counts only, not a deletion or cancellation plan. Other worker types and downstream records are not enumerated. Revocation does not remove exports or immediately stop workers.</p>
+    </details>
     <label>Action<select value={action} disabled={busy} onChange={e=>{setAction(e.target.value as "record"|"revoke");setConfirmed(false);}}>
       <option value="record" disabled={detail.globally_revoked}>Record / renew permission</option>
       <option value="revoke" disabled={!detail.permission_exists||detail.revoked}>Revoke record</option></select></label>

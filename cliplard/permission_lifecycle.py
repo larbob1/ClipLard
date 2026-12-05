@@ -30,17 +30,23 @@ def permission_warnings(conn,campaign_id,*,days=30,clock=time.time):
     with conn:
         conn.execute("BEGIN")
         get_campaign(conn,campaign_id)
-        rows=conn.execute("""SELECT CASE
-            WHEN v.rights_status='revoked' OR p.revoked=1 THEN 'revoked'
-            WHEN p.path IS NULL OR p.recorded_at>? THEN 'unverified'
-            WHEN p.expires_at<=? THEN 'expired'
-            WHEN p.expires_at<=? THEN 'expiring'
-            ELSE 'recorded' END AS status,COUNT(*)
-            FROM campaign_candidates c JOIN source_videos v ON v.path=c.path
-            LEFT JOIN local_permissions p ON p.campaign_id=c.campaign_id AND p.path=c.path
-            WHERE c.campaign_id=? GROUP BY status""",(now,now,now+days*86400,campaign_id))
-        counts=dict.fromkeys(("revoked","unverified","expired","expiring","recorded"),0)
-        counts.update(dict(rows))
+        return _warnings_locked(conn,campaign_id,days,now)
+
+
+def _warnings_locked(conn,campaign_id,days,now):
+    if not conn.in_transaction:
+        raise ValueError("Warning report requires active transaction")
+    rows=conn.execute("""SELECT CASE
+        WHEN v.rights_status='revoked' OR p.revoked=1 THEN 'revoked'
+        WHEN p.path IS NULL OR p.recorded_at>? THEN 'unverified'
+        WHEN p.expires_at<=? THEN 'expired'
+        WHEN p.expires_at<=? THEN 'expiring'
+        ELSE 'recorded' END AS status,COUNT(*)
+        FROM campaign_candidates c JOIN source_videos v ON v.path=c.path
+        LEFT JOIN local_permissions p ON p.campaign_id=c.campaign_id AND p.path=c.path
+        WHERE c.campaign_id=? GROUP BY status""",(now,now,now+days*86400,campaign_id))
+    counts=dict.fromkeys(("revoked","unverified","expired","expiring","recorded"),0)
+    counts.update(dict(rows))
     return {"campaign_id":campaign_id,"observed_at":now,"warning_days":days,"counts":counts,
             "total":sum(counts.values()),"publishing_enabled":False}
 
@@ -52,23 +58,29 @@ def revocation_impact(conn,campaign_id,source_id):
         conn.execute("BEGIN")
         path=_resolve(conn,campaign_id,source_id)
         candidate,permission=_snapshot(conn,campaign_id,path)
-        scope=(campaign_id,path)
-        transcript_count=conn.execute("SELECT COUNT(*) FROM transcripts WHERE campaign_id=? AND path=?",scope).fetchone()[0]
-        candidates=dict(conn.execute("""SELECT k.state,COUNT(*) FROM clip_candidates k
-            JOIN transcripts t ON t.id=k.transcript_id WHERE t.campaign_id=? AND t.path=? GROUP BY k.state""",scope))
-        exports=dict(conn.execute("""SELECT r.state,COUNT(*) FROM rendered_clips r
-            JOIN clip_candidates k ON k.id=r.candidate_id JOIN transcripts t ON t.id=k.transcript_id
-            WHERE t.campaign_id=? AND t.path=? GROUP BY r.state""",scope))
-        # Guard JSON extraction on malformed historical records; count them separately.
-        tasks=dict(conn.execute("""SELECT m.state,COUNT(*) FROM media_tasks m
-            WHERE m.campaign_id=? AND (CASE WHEN json_valid(m.request_json) THEN
-                CASE WHEN m.kind='transcribe' THEN json_extract(m.request_json,'$.path')=?
-                WHEN m.kind='render' THEN EXISTS(SELECT 1 FROM clip_candidates k
-                    JOIN transcripts t ON t.id=k.transcript_id WHERE t.campaign_id=m.campaign_id
-                    AND t.path=? AND k.id=json_extract(m.request_json,'$.candidate.id'))
-                ELSE 0 END ELSE 0 END) GROUP BY m.state""",(campaign_id,path,path)))
-        unknown=conn.execute("""SELECT COUNT(*) FROM media_tasks WHERE campaign_id=?
-            AND NOT json_valid(request_json)""",(campaign_id,)).fetchone()[0]
+        return _impact_locked(conn,campaign_id,source_id,path,candidate,permission)
+
+
+def _impact_locked(conn,campaign_id,source_id,path,candidate,permission):
+    if not conn.in_transaction:
+        raise ValueError("Impact preview requires active transaction")
+    scope=(campaign_id,path)
+    transcript_count=conn.execute("SELECT COUNT(*) FROM transcripts WHERE campaign_id=? AND path=?",scope).fetchone()[0]
+    candidates=dict(conn.execute("""SELECT k.state,COUNT(*) FROM clip_candidates k
+        JOIN transcripts t ON t.id=k.transcript_id WHERE t.campaign_id=? AND t.path=? GROUP BY k.state""",scope))
+    exports=dict(conn.execute("""SELECT r.state,COUNT(*) FROM rendered_clips r
+        JOIN clip_candidates k ON k.id=r.candidate_id JOIN transcripts t ON t.id=k.transcript_id
+        WHERE t.campaign_id=? AND t.path=? GROUP BY r.state""",scope))
+    # Guard JSON extraction on malformed historical records; count them separately.
+    tasks=dict(conn.execute("""SELECT m.state,COUNT(*) FROM media_tasks m
+        WHERE m.campaign_id=? AND (CASE WHEN json_valid(m.request_json) THEN
+            CASE WHEN m.kind='transcribe' THEN json_extract(m.request_json,'$.path')=?
+            WHEN m.kind='render' THEN EXISTS(SELECT 1 FROM clip_candidates k
+                JOIN transcripts t ON t.id=k.transcript_id WHERE t.campaign_id=m.campaign_id
+                AND t.path=? AND k.id=json_extract(m.request_json,'$.candidate.id'))
+            ELSE 0 END ELSE 0 END) GROUP BY m.state""",(campaign_id,path,path)))
+    unknown=conn.execute("""SELECT COUNT(*) FROM media_tasks WHERE campaign_id=?
+        AND NOT json_valid(request_json)""",(campaign_id,)).fetchone()[0]
     return {"campaign_id":campaign_id,"source_id":source_id,"permission_exists":permission is not None,
             "revoked":candidate[2]=="revoked" or bool(permission and permission[3]),"transcripts":transcript_count,
             "candidates":candidates,"exports":exports,"media_tasks":tasks,"unclassified_malformed_tasks":unknown,
