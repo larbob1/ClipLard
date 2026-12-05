@@ -88,3 +88,52 @@ export async function changeCampaignState(c: CampaignStatus, paused: boolean): P
     throw new Error("Campaign state response could not be verified");
   }
 }
+
+export interface CampaignDetail {
+  id: string;
+  name: string;
+  topic: string;
+  automation_mode: CampaignStatus["automation_mode"];
+  paused: boolean;
+  daily_post_limit: number;
+  discovery_interval_minutes: number;
+  revision: string;
+  publishing_enabled: false;
+}
+
+export type CampaignSave =
+  | {action: "create"; name: string; topic: string}
+  | {action: "duplicate"; id: string; revision: string; name: string}
+  | {action: "edit"; id: string; revision: string; name: string; topic: string;
+      automation_mode: CampaignDetail["automation_mode"]; daily_post_limit: number; discovery_interval_minutes: number};
+
+function parseCampaignDetail(value: unknown): CampaignDetail {
+  if (!object(value) || typeof value.id !== "string" || !/^[0-9a-f]{32}$/.test(value.id) ||
+      typeof value.name !== "string" || value.name.length > 200 ||
+      typeof value.topic !== "string" || value.topic.length > 1000 ||
+      typeof value.automation_mode !== "string" || !["manual","semi_automatic","autonomous"].includes(value.automation_mode) ||
+      typeof value.paused !== "boolean" ||
+      !count(value.daily_post_limit) || value.daily_post_limit < 1 || value.daily_post_limit > 20 ||
+      !count(value.discovery_interval_minutes) || value.discovery_interval_minutes < 5 || value.discovery_interval_minutes > 1440 ||
+      typeof value.revision !== "string" || !/^[0-9a-f]{64}$/.test(value.revision) || value.publishing_enabled !== false) {
+    throw new Error("Invalid campaign response");
+  }
+  return value as unknown as CampaignDetail;
+}
+
+export async function readCampaignDetail(id: string): Promise<CampaignDetail> {
+  const result = parseCampaignDetail(await invoke<unknown>("backend_campaign_detail",{campaignId:id}));
+  if (result.id !== id) throw new Error("Unexpected campaign");
+  return result;
+}
+
+export async function saveCampaign(payload: CampaignSave): Promise<CampaignDetail> {
+  const result = parseCampaignDetail(await invoke<unknown>("backend_campaign_save",{payload}));
+  if (result.name !== payload.name.trim() ||
+      (payload.action === "edit" && result.id !== payload.id) ||
+      (payload.action !== "edit" && (!result.paused || result.automation_mode !== "manual")) ||
+      (payload.action === "duplicate" && result.id === payload.id)) {
+    throw new Error("Campaign save could not be confirmed");
+  }
+  return result;
+}

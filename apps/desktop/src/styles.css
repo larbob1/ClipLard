@@ -44,3 +44,8 @@ dt { color: #a8aebd; } dd { margin: 0; }
 .table-wrap th, .table-wrap td { text-align:left; padding:9px; border-bottom:1px solid #343943; }
 .table-wrap tbody th { font-weight:500; color:#b0b6c5; }
 .table-wrap td { font-variant-numeric:tabular-nums; }
+
+.campaign-editor { display:grid; gap:12px; margin-bottom:20px; }
+.campaign-editor label { display:grid; gap:6px; color:#b0b6c5; font-size:14px; }
+.campaign-editor input,.campaign-editor select { width:100%; min-width:0; background:#101218; border:1px solid #363b49; border-radius:6px; padding:9px; font:inherit; color:#e6e8ef; }
+.campaign-editor input:focus-visible,.campaign-editor select:focus-visible { outline:2px solid #c4b5fd; outline-offset:2px; }

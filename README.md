@@ -160,3 +160,7 @@ Explicitly enqueue eligible local transcription (`media-enqueue-transcribe CAMPA
 ### Desktop campaign controls
 
 Desktop status contract v2 supports 25-item pages, with global totals unchanged. `desktop-campaign-state ID paused|resumed EXPECTED_MODE` changes only the local pause state, rejecting stale resume mode under a writer transaction. The Tauri bridge exposes only typed status and campaign-state handlers, no generic shell access. The UI confirms resume and refreshes after either success or uncertain failure. Running work may finish; no workers are started and publishing remains disabled. Legacy status v2 is unchanged. Native build unverified.
+
+### Desktop campaign editor
+
+`desktop-campaign-detail ID` returns bounded local campaign preferences and a content revision. `desktop-campaign-save JSON_OBJECT` accepts only create/edit/duplicate fields with explicit validation and an 8 KiB request cap; edits and copies reject stale preference revisions. The typed desktop editor exposes name, topic, local automation mode, discovery interval and future inactive daily post limit. New and duplicate campaigns are manual and paused; changes in mode pause the original. No deletion, rights grants, live accounts or worker startup. Legacy CLI and database schema unchanged.

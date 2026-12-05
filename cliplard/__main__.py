@@ -42,6 +42,7 @@ from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
+from .desktop_campaigns import campaign_detail,save_campaign
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -57,6 +58,10 @@ def main(argv=None) -> int:
     dc.add_argument("id")
     dc.add_argument("state",choices=("paused","resumed"))
     dc.add_argument("expected_mode",choices=MODES)
+    detail=commands.add_parser("desktop-campaign-detail")
+    detail.add_argument("id")
+    save=commands.add_parser("desktop-campaign-save")
+    save.add_argument("payload")
     discover = commands.add_parser("discover", help="Register local video candidates")
     discover.add_argument("folder", type=Path)
     commands.add_parser("settings-show", help="Show resource preferences")
@@ -545,6 +550,10 @@ def main(argv=None) -> int:
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
             elif args.command == "desktop-status":
                 result = desktop_status(conn,page=args.page)
+            elif args.command == "desktop-campaign-detail":
+                result=campaign_detail(conn,args.id)
+            elif args.command == "desktop-campaign-save":
+                result=save_campaign(conn,args.payload)
             elif args.command == "desktop-campaign-state":
                 result=change_campaign_state(conn,args.id,paused=args.state=="paused",expected_mode=args.expected_mode)
             else:
@@ -553,7 +562,7 @@ def main(argv=None) -> int:
             emit_event("discovery.completed", scanned=scanned)
         elif args.command in ("status","desktop-status"):
             emit_event("status.completed", source_videos=result["source_videos"])
-        elif args.command.startswith("campaign-") or args.command=="desktop-campaign-state":
+        elif args.command.startswith("campaign-") or args.command.startswith("desktop-campaign-"):
             emit_event("campaign.completed")
         elif args.command.startswith("source-") or args.command.startswith("discovery-"):
             emit_event("source.completed")

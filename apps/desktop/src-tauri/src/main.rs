@@ -75,9 +75,32 @@ async fn backend_campaign_state(campaign_id: String, paused: bool, expected_mode
     }).await.map_err(|_| "Campaign state task failed.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_campaign_detail(campaign_id: String) -> Result<serde_json::Value, String> {
+    if campaign_id.len() != 32 || !campaign_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err("Invalid campaign identifier.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || run_backend(&["desktop-campaign-detail", &campaign_id]))
+        .await.map_err(|_| "Campaign detail task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_campaign_save(payload: serde_json::Value) -> Result<serde_json::Value, String> {
+    if !payload.is_object() {
+        return Err("Invalid campaign request.".into());
+    }
+    let json = serde_json::to_string(&payload).map_err(|_| "Invalid campaign request.")?;
+    if json.len() > 8192 {
+        return Err("Campaign request too large.".into());
+    }
+    // The JSON is a single data argument, never a command, path or shell string.
+    tauri::async_runtime::spawn_blocking(move || run_backend(&["desktop-campaign-save", &json]))
+        .await.map_err(|_| "Campaign save task failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
