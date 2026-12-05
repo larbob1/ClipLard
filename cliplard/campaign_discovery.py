@@ -74,15 +74,28 @@ def enable_source(conn, source_id, enabled):
     return get_source(conn, source_id)
 
 
+_DUE_SOURCES_SQL = """SELECT s.id FROM campaign_sources s
+    JOIN campaigns c ON c.id=s.campaign_id
+    WHERE s.enabled=1 AND c.paused=0 AND c.automation_mode!='manual'
+    AND NOT EXISTS (SELECT 1 FROM discovery_runs r WHERE r.source_id=s.id
+        AND r.started_at > ? - c.discovery_interval_minutes * 60)"""
+
+
 def due_sources(conn, now=None):
     now = int(time.time()) if now is None else now
-    rows = conn.execute("""SELECT s.id FROM campaign_sources s
-        JOIN campaigns c ON c.id=s.campaign_id
-        WHERE s.enabled=1 AND c.paused=0 AND c.automation_mode!='manual'
-        AND NOT EXISTS (SELECT 1 FROM discovery_runs r WHERE r.source_id=s.id
-            AND r.started_at > ? - c.discovery_interval_minutes * 60)
-        ORDER BY s.id""", (now,))
-    return [row[0] for row in rows]
+    return [row[0] for row in conn.execute(_DUE_SOURCES_SQL+" ORDER BY s.id",(now,))]
+
+
+def enqueueable_sources(conn, now):
+    """Queue eligibility under caller-owned transaction, without changing due_sources."""
+    if not conn.in_transaction:
+        raise ValueError("Enqueue selection requires a transaction")
+    return [row[0] for row in conn.execute(_DUE_SOURCES_SQL+"""
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.source_id=s.id
+            AND j.state IN ('queued','running'))
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.source_id=s.id
+            AND j.state='failed' AND j.available_at > ? - c.discovery_interval_minutes*60)
+        ORDER BY s.id""",(now,now))]
 
 
 def history(conn, source_id):

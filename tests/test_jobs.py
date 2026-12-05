@@ -228,3 +228,53 @@ class JobsTests(unittest.TestCase):
             self.assertIsNone(claim(conn,1000))
             self.assertIsNone(claim(conn,1000,resources=Resources(30*GIB,8*GIB,10,idle=False)))
             self.assertIsNotNone(claim(conn,1000,resources=Resources(30*GIB,8*GIB,10,idle=True)))
+
+    def test_enqueue_selection_batches_checks_and_preserves_cooldowns(self):
+        from cliplard.campaign_discovery import due_sources, enqueueable_sources
+        now=1000
+        with database(self.data) as conn:
+            sources={name:self.add(conn,name).id for name in
+                     ("ready","delayed","running","expired","recent-fail","boundary-fail",
+                      "recent-run","boundary-run","disabled","cancelled")}
+            for label,state,available,lease in (
+                    ("delayed","queued",now+10,None),("running","running",now-10,now+1),
+                    ("expired","running",now-10,now),("recent-fail","failed",now-299,None),
+                    ("boundary-fail","failed",now-300,None),("cancelled","cancelled",now-1,None)):
+                conn.execute("""INSERT INTO jobs
+                    (id,source_id,state,priority,created_at,available_at,attempts,max_attempts,lease_token,lease_until)
+                    VALUES (?,?,?,20,?,?,1,2,?,?)""",
+                    (label,sources[label],state,now-400,available,
+                     "fixture-"+label if lease is not None else None,lease))
+            for label,started in (("recent-run",now-299),("boundary-run",now-300)):
+                conn.execute("INSERT INTO discovery_runs VALUES (?,?,?,'completed',0)",
+                             (label,sources[label],started))
+            enable_source(conn,sources["disabled"],False)
+            other=create_campaign(conn,"Paused").id
+            update_campaign(conn,other,automation_mode="semi_automatic")
+            conn.execute("INSERT INTO campaign_sources VALUES ('paused-source',?,?, '[]','[]',1)",
+                         (other,str(self.root/"paused")))
+            conn.commit()
+            with self.assertRaises(ValueError):
+                enqueueable_sources(conn,now)
+            due=due_sources(conn,now)
+            self.assertIn(sources["delayed"],due)
+            self.assertIn(sources["recent-fail"],due)
+            self.assertNotIn(sources["recent-run"],due)
+            expected=sorted([self.source.id]+[sources[k] for k in
+                            ("ready","boundary-fail","boundary-run","cancelled")])
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                ids=enqueue_due(conn,now,priority=90,max_attempts=5)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),1)
+            self.assertEqual([get_job(conn,i)["source_id"] for i in ids],expected)
+            self.assertTrue(all(get_job(conn,i)["priority"]==90 and
+                                get_job(conn,i)["max_attempts"]==5 for i in ids))
+            self.assertEqual(enqueue_due(conn,now),[])
+            self.assertEqual(get_job(conn,"delayed")["priority"],20)
+            self.assertEqual(get_job(conn,"expired")["state"],"running")
+            self.assertEqual(get_job(conn,"expired")["lease_until"],now)
+            self.assertEqual(get_job(conn,"recent-fail")["state"],"failed")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM source_videos").fetchone()[0],0)

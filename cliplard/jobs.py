@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from pathlib import Path
 
-from .campaign_discovery import due_sources, get_source
+from .campaign_discovery import enqueueable_sources, get_source
 from .campaigns import get_campaign
 from .discovery import discover_local
 from .storage import register_candidate
@@ -50,18 +50,9 @@ def enqueue_due(conn, now=None, *, priority=50, max_attempts=3):
     now = _now(now)
     _lock(conn)
     ids = []
-    for source_id in due_sources(conn, now):
-        # Existing active jobs retain their original retry policy.
-        active = conn.execute("SELECT id FROM jobs WHERE source_id=? AND state IN ('queued','running')",
-                              (source_id,)).fetchone()
-        if active:
-            continue
-        # After terminal failure, wait a campaign interval before scheduling again.
-        recent = conn.execute("""SELECT 1 FROM jobs j JOIN campaign_sources s ON s.id=j.source_id
-            JOIN campaigns c ON c.id=s.campaign_id WHERE j.source_id=? AND j.state='failed'
-            AND j.available_at > ? - c.discovery_interval_minutes*60""", (source_id, now)).fetchone()
-        if recent:
-            continue
+    # Select all eligible sources once while holding the existing writer lock.
+    # The unique active-source index remains the final duplicate safeguard.
+    for source_id in enqueueable_sources(conn, now):
         job_id = uuid4().hex
         conn.execute("""INSERT INTO jobs(id,source_id,state,priority,created_at,available_at,max_attempts)
             VALUES (?,?,'queued',?,?,?,?)""", (job_id, source_id, priority, now, now, max_attempts))
