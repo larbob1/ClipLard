@@ -247,6 +247,7 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         params.extend((known,known,dynamic,dynamic))
         # When generation policy is enabled, a missing scoped plan or a
         # different recorded digest cannot pass the existing Python fence.
+        # Known, unambiguous model/interval mismatches also cannot pass.
         # This is a negative routing hint only, never proof of plan integrity.
         routing+=""" AND CASE WHEN typeof(t.request_json)='text'
             AND length(t.request_json)<=32768 AND json_valid(t.request_json)
@@ -272,7 +273,21 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
                     WHERE p.id=json_extract(t.request_json,'$.crop_plan_id')
                     AND p.candidate_id=json_extract(t.request_json,'$.candidate.id')
                     AND p.sha256=json_extract(t.request_json,'$.crop_plan_sha256')
-                    AND tr.campaign_id=t.campaign_id)
+                    AND tr.campaign_id=t.campaign_id
+                    AND CASE WHEN typeof(p.payload_json)='text'
+                        AND length(p.payload_json)<=65536 AND json_valid(p.payload_json)
+                        THEN CASE WHEN json_type(p.payload_json,'$.model_sha256')='text'
+                            AND length(json_extract(p.payload_json,'$.model_sha256'))=64
+                            AND json_extract(p.payload_json,'$.model_sha256') NOT GLOB '*[^0-9a-f]*'
+                            AND json_type(p.payload_json,'$.interval_ms')='integer'
+                            AND json_extract(p.payload_json,'$.interval_ms') BETWEEN 2000 AND 10000
+                            AND (SELECT COUNT(*) FROM json_each(p.payload_json)
+                                WHERE key IN ('model_sha256','interval_ms'))=2
+                            AND EXISTS (SELECT 1 FROM crop_generation_policies current
+                                WHERE current.campaign_id=t.campaign_id AND current.enabled=1
+                                AND (current.model_sha256!=json_extract(p.payload_json,'$.model_sha256')
+                                  OR current.interval_ms!=json_extract(p.payload_json,'$.interval_ms')))
+                            THEN 0 ELSE 1 END ELSE 1 END=1)
                 THEN 0 ELSE 1 END ELSE 1 END=1"""
         params.append(dynamic)
     # Decode selected rows directly; claim reloads and validates current state.

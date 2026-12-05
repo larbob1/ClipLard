@@ -695,6 +695,35 @@ class WorkflowTests(unittest.TestCase):
                 claim_task(conn,"crop-task-000",self.good,clock=lambda:18)
             self.assertEqual(conn.total_changes,before)
             self.assertEqual(list_slots(conn),[])
+            # Now supply distinct scoped plans with matching request digests,
+            # but stale model or sampling interval, rather than missing plans.
+            stored=json.loads(conn.execute("SELECT payload_json FROM crop_plans WHERE id=?",
+                                           (original["crop_plan_id"],)).fetchone()[0])
+            for i in range(205):
+                cid=f"crop-fixture-{i:03d}"
+                tid=f"crop-task-{i:03d}"
+                plan={**stored,"candidate_id":cid}
+                if i%2:
+                    plan["model_sha256"]="b"*64
+                else:
+                    plan.update(interval_ms=4000,sample_count=1,samples_with_subject=1,
+                                points=stored["points"][:1])
+                payload=_encode(plan)
+                digest=_digest(payload)
+                pid="stale-plan-"+cid
+                conn.execute("INSERT INTO crop_plans VALUES (?,?,?,?,?)",(pid,cid,digest,payload,16))
+                raw=_encode({**original,"candidate":{**original["candidate"],"id":cid},
+                             "crop_plan_id":pid,"crop_plan_sha256":digest})
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,_digest(raw),tid))
+            conn.commit()
+            before=conn.total_changes
+            self.assertEqual(select_task(conn,**options),
+                             {"task_id":selected["id"],"examined":1,"limit_reached":False})
+            self.assertTrue(all("render_policy_changed" in item["reasons"] for item in
+                                preview(conn,self.campaign,kind="render")["items"]))
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
             crop_policy(conn,self.campaign,enabled=False)
             self.assertEqual(select_task(conn,**options)["task_id"],"crop-task-000")
 
@@ -729,3 +758,34 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(select_task(conn,**options),
                              {"task_id":None,"examined":1,"limit_reached":False})
             self.assertEqual(list_slots(conn),[])
+
+    def test_crop_policy_hints_keep_ambiguous_payloads_in_full_validation(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.crop_generation import configure as crop_policy
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import select_task,request,_encode,_digest
+        with database(self.data) as conn:
+            candidate=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,candidate)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            original=request(conn,task["id"])
+            pid=original["crop_plan_id"]
+            stored=conn.execute("SELECT payload_json FROM crop_plans WHERE id=?",(pid,)).fetchone()[0]
+            options={"kind":"render","device":"cpu","automatic_only":True}
+            for raw,expected in (
+                    ('{"model_sha256":'+_encode("b"*64)+','+stored[1:],task["id"]),
+                    ('{"interval_ms":4000,'+stored[1:],task["id"]),
+                    (_encode({**json.loads(stored),"interval_ms":"4000"}),None),
+                    ("{}",None)):
+                digest=_digest(raw)
+                conn.execute("UPDATE crop_plans SET payload_json=?,sha256=? WHERE id=?",(raw,digest,pid))
+                request_raw=_encode({**original,"crop_plan_sha256":digest})
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (request_raw,_digest(request_raw),task["id"]))
+                conn.commit()
+                self.assertEqual(select_task(conn,**options),
+                                 {"task_id":expected,"examined":1,"limit_reached":False})
+                self.assertEqual(list_slots(conn),[])
