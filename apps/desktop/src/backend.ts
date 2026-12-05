@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import {validInspectionCoverage,costEstimateMatches} from "./costContract";
+import {validPermissionRecord,validDiagnosticState} from "./reviewContract";
 
 export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
 export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
@@ -252,7 +253,7 @@ export async function readPermission(item:LibrarySource):Promise<PermissionDetai
   if(!object(v)||v.id!==item.id||v.campaign_id!==item.campaign_id||typeof v.path!=="string"||v.path.length>8192||
     !count(v.size_bytes)||typeof v.globally_revoked!=="boolean"||typeof v.permission_exists!=="boolean"||
     typeof v.revoked!=="boolean"||!(v.recorded_at===null||count(v.recorded_at))||!(v.expires_at===null||count(v.expires_at))||
-    typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision)||v.publishing_enabled!==false||!validPermissionReview(v.review_summary))throw new Error("Invalid permission detail");
+    typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision)||v.publishing_enabled!==false||!validPermissionReview(v.review_summary)||!validPermissionRecord(v))throw new Error("Invalid permission detail");
   return v as unknown as PermissionDetail;
 }
 export async function changePermission(detail:PermissionDetail,action:"record"|"revoke",evidence:string,expiresAt:number|null):Promise<void>{
@@ -786,6 +787,7 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
   const v=await invoke<unknown>("backend_maintenance_review",{payload:{mode,before_utc:beforeUtc}});
   if(!object(v)||v.schema_version!==1||v.mode!==mode||v.read_only!==true||v.maintenance_performed!==false||v.publishing_enabled!==false||!object(v.report))throw new Error("Invalid maintenance response");
   const r=v.report;
+  if(!validDiagnosticState(r,mode))throw new Error("Inconsistent diagnostic result");
   const common=["incomplete","missing","incompatible"];
   const reasons=["database_missing","database_unavailable","unsupported_database_file","schema_version_mismatch","unsupported_database_size","schema_inventory_limit","check_budget_exceeded","database_check_unavailable","query_plan_unavailable","retention_preview_unavailable"];
   if(r.schema_version!==1||r.read_only!==true||r.publishing_enabled!==false||!diagnosticCount(r.database_schema)||

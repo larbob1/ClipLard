@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added permission and maintenance response consistency checks and offline contract tests.
 - Added exact cost-report consistency checks and offline TypeScript contract tests.
 - Corrected release gate inventory test to recognize titled gate rows.
 - Added traceability drift guards and follow-up evidence checkpoint.

@@ -172,3 +172,5 @@ D030/D031 update (cycle 137): health, plan and retention desktop diagnostic sour
 D006/D032 update (cycle 138): original work-package/checklist identifiers and traceability anchors reconciled; F001–F015 evidence indexed separately. Original 379-entry inventory, dependency locks, native compilation and distribution acceptance remain outstanding. No owner/external gate waived.
 
 D032 update (cycle 140): complete checkout remains unavailable in sandbox due GitHub DNS failure. Isolated cost contract strict typecheck and fixture assertions executed with local compiler, not full frontend compilation. N001 deferred; no dependency installation.
+
+D031/D032 update (cycle 141): isolated review contract strict typecheck and 20 synthetic behavior assertions passed; native IPC/UI and full application compilation remain outstanding. No new permissions or mutation paths.

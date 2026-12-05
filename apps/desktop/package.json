@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "check:source": "node scripts/check-source.mjs",
-    "test:cost-contract": "node scripts/test-cost-contract.mjs"
+    "test:cost-contract": "node scripts/test-cost-contract.mjs",
+    "test:review-contract": "node scripts/test-review-contract.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

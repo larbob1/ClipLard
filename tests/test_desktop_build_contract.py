@@ -152,3 +152,12 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("costEstimateMatches(i.covered_wall_seconds",backend)
         self.assertTrue((DESKTOP/"src"/"costContract.ts").is_file())
         self.assertTrue((DESKTOP/"scripts"/"test-cost-contract.mjs").is_file())
+
+    def test_review_contract_source_wired(self):
+        frontend=read_json(DESKTOP/"package.json")
+        self.assertEqual(frontend["scripts"]["test:review-contract"],"node scripts/test-review-contract.mjs")
+        backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertIn("!validPermissionRecord(v)",backend)
+        self.assertIn("!validDiagnosticState(r,mode)",backend)
+        self.assertTrue((DESKTOP/"src"/"reviewContract.ts").is_file())
+        self.assertTrue((DESKTOP/"scripts"/"test-review-contract.mjs").is_file())
