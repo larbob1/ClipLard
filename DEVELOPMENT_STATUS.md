@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 30f975102310f7f417824029be371e69d6c407b5
+Prior baseline: dd8cc99f611c2e1192b2e9d4b0224d2876794e44
 
 ## Implemented
-- W045 schema 36 reviewed translation revisions, exact offline translation fixtures, language-tag validation, source timing/provenance binding, non-overwriting SRT/VTT and eight tests.
-- W044 Linux 3.12 CI 47566492079: 596 discovered, 589 passed, seven skipped; final matrix checked separately.
+- W046 schema 37 immutable synthetic daily metrics, accepted mock draft scope, exact replay/conflict protection, timestamp validation, campaign/clip aggregates and eight tests.
+- W045 Linux 3.12 CI 47566839550: 604 discovered, 597 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Actual translation model, semantic accuracy, native playback and desktop integration outstanding.
+- Current CI pending. Synthetic recorded increments only; no real analytics or native dashboard. Absent days are not inferred.
 
 ## Next
-1. Verify schema 36 CI and correct regressions.
-2. W046 synthetic analytics foundation.
+1. Verify schema 37 CI and correct regressions.
+2. W047 analytics dashboard.

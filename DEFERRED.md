@@ -82,3 +82,5 @@ D005/D007 update (cycle 90): versioned per-report offline export compatibility p
 D005/D007 update (cycle 91): local metadata revisions and extractive fixture suggestions implemented; CI pending. Real local model metadata generation, semantic factual verification, automatic hashtag suggestions, desktop authoring and binding approved revisions to immutable publication drafts remain outstanding. No publication rights granted.
 
 D007 update (cycle 92): offline translation revisions and SRT/VTT export implemented; CI pending. Actual local translation model, language registry coverage, translation accuracy, native subtitle playback and desktop editor remain outstanding. No network or publication integration.
+
+D005/D007 update (cycle 93): normalized synthetic daily analytics and CLI summaries implemented; CI pending. Real account analytics, provider semantics, dashboard and native integration remain outstanding. No live data collection or automated learning.

@@ -96,6 +96,7 @@ class LocalModelTests(unittest.TestCase):
 
     def test_schema19_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
             conn.execute("DROP TABLE mock_publication_attempts")
@@ -117,7 +118,7 @@ class LocalModelTests(unittest.TestCase):
             conn.execute("DROP TABLE local_models")
             conn.execute("PRAGMA user_version=19")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],36)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
             self.assertEqual(inventory(conn)["total"],0)
             self.assertIsNone(preference(conn,self.cid)["preference"])
 

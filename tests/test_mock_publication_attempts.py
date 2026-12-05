@@ -183,10 +183,11 @@ class AttemptTests(unittest.TestCase):
     def test_schema33_upgrade(self):
         with database(self.data) as conn:
             did=self.reserved(conn)
+            conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
             conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("PRAGMA user_version=33")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],36)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
             self.assertEqual(status(conn,self.cid,did)["state"],"not_started")

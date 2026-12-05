@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,12 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    commands.add_parser("synthetic-metrics-import")
+    sm=commands.add_parser("synthetic-metrics-summary")
+    sm.add_argument("campaign_id")
+    sm.add_argument("--clip-id")
+    sm.add_argument("--start-day",type=int)
+    sm.add_argument("--end-day",type=int)
     to=commands.add_parser("translation-open")
     ts=commands.add_parser("translation-save")
     ta=commands.add_parser("translation-approve")
@@ -702,6 +708,14 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "synthetic-metrics-import":
+                raw=sys.stdin.buffer.read(synthetic_analytics.MAX_INPUT+1)
+                if len(raw)>synthetic_analytics.MAX_INPUT:
+                    raise ValueError("Oversized synthetic metrics input")
+                result=synthetic_analytics.import_day(conn,raw.decode("utf-8"))
+            elif args.command == "synthetic-metrics-summary":
+                result=synthetic_analytics.summary(conn,args.campaign_id,clip_id=args.clip_id,
+                    start_day=args.start_day,end_day=args.end_day)
             elif args.command == "translation-open":
                 result=translation.open_editor(conn,args.campaign_id,args.clip_id,args.target_language)
             elif args.command == "translation-save":

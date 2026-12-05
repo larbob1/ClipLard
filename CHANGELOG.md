@@ -130,3 +130,5 @@
 - Added schema 35 local metadata authoring, exact-cue fixture suggestions, hashtag validation, immutable revisions and explicit review.
 
 - Added schema 36 reviewed translation revisions, exact offline fixtures, preserved timings and non-overwriting SRT/VTT export.
+
+- Added schema 37 synthetic daily metric imports and campaign/clip summaries, explicit missing values, replay safety and eight tests.

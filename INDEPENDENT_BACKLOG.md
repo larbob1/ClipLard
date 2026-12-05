@@ -502,7 +502,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W045 — Translation and subtitles
 
-Cycle 92: schema 36 clip/language-scoped immutable translation revisions, narrow validated language tags, exact synthetic translation contract/refusal, preserved source cue timing, explicit review and non-overwriting SRT/VTT export with provenance recheck; eight tests. CI pending. No real translation model, semantic accuracy guarantee, GUI or publication integration.
+Cycle 92: schema 36 clip/language-scoped immutable translation revisions, narrow validated language tags, exact synthetic translation contract/refusal, preserved source cue timing, explicit review and non-overwriting SRT/VTT export with provenance recheck; eight tests; Linux 3.12 CI 47566839550 passed (604 discovered, 597 passed, seven skips). No real translation model, semantic accuracy guarantee, GUI or publication integration.
 
 - [ ] W045.1 — Offline translation adapter contract
 - [ ] W045.2 — Language metadata validation
@@ -512,6 +512,8 @@ Cycle 92: schema 36 clip/language-scoped immutable translation revisions, narrow
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W046 — Analytics foundation
+
+Cycle 93: schema 37 immutable daily-increment synthetic metrics scoped to accepted mock drafts, idempotent exact replay and conflict refusal, completed UTC-day validation, explicit null vs zero, bounded counts and campaign/clip summaries with coverage; eight tests. CI pending. No real analytics collection, account access, dashboard or learning; next W047.
 
 - [ ] W046.1 — Normalized synthetic metric schema
 - [ ] W046.2 — Idempotent fixture import

@@ -141,6 +141,7 @@ class CropGenerationTests(unittest.TestCase):
 
     def test_v21_upgrade_and_cancel(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
             conn.execute("DROP TABLE mock_publication_attempts")
@@ -158,7 +159,7 @@ class CropGenerationTests(unittest.TestCase):
             conn.execute("DROP TABLE crop_generation_tasks")
             conn.execute("PRAGMA user_version=21")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],36)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
             task=self.queue(conn)
             self.assertEqual(change_task(conn,self.cid,task["id"],"cancel")["state"],"cancelled")
             self.assertNotEqual(self.queue(conn)["id"],task["id"])
