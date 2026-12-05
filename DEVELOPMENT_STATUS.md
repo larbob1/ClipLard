@@ -13,8 +13,7 @@ Milestone: foundation; issue #1.
 - Persistent deferred register and changelog.
 
 ## Validation
-- Two new Python status unit tests passed on Linux / Python 3.13.5, reconstructed source in sandbox; check blob identities against this commit.
-- Historical three foundation tests recorded in roadmap; full suite to be independently verified.
+- Full Python suite passed 5/5 on Linux / Python 3.13.5. All seven Python source/test files reconstructed in sandbox matched Git blob hashes at b8e15782ca20531c7c840ed69b0df3d8a3ea0a1e. Command: python -m unittest discover -s tests -v. Direct clone unavailable due to DNS/network restrictions.
 - Rust, frontend and native GUI integration not compiled or executed. Dependency resolution and packaging outstanding.
 
 ## Next tasks
