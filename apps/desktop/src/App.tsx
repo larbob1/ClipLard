@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { readBackendStatus, type BackendStatus } from "./backend";
+import { readBackendStatus, jobStates, taskStates, type BackendStatus, type TaskCounts } from "./backend";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -19,6 +19,12 @@ const sections = [
 ] as const;
 
 type Section = typeof sections[number][0];
+
+function QueueTable({transcription,render}: {transcription: TaskCounts; render: TaskCounts}) {
+  return <div className="table-wrap"><table><thead><tr><th>State</th><th>Transcription</th><th>Rendering</th></tr></thead>
+    <tbody>{taskStates.map(state => <tr key={state}><th scope="row">{state.replaceAll("_"," ")}</th><td>{transcription[state]}</td><td>{render[state]}</td></tr>)}</tbody>
+  </table></div>;
+}
 
 export function App() {
   const [active, setActive] = useState<Section>("Dashboard");
@@ -54,23 +60,51 @@ export function App() {
         <div className="content">
           <p className="eyebrow">CLIPLARD / DEVELOPMENT BUILD</p>
           <h1>{active}</h1><p className="muted">{description}</p>
+          {["Dashboard","Campaigns","Processing"].includes(active) && <div className="toolbar">
+            <button disabled={loading} onClick={() => setRequest(n => n + 1)}>{loading ? "Refreshing…" : "Refresh status"}</button>
+            <span className="muted">Stored records · read-only</span>
+          </div>}
           {active === "Dashboard" ? <>
             <section className="metrics" aria-label="System overview">
-              {["Source videos", "Generated clips", "Queued jobs", "Published posts"].map((label, index) =>
-                <article className="panel metric" key={label}><h2>{label}</h2><strong>{status && index === 0 ? status.source_videos : status && index === 2 ? status.queued_jobs : "—"}</strong><p>{index === 0 || index === 2 ? (status ? (index === 0 ? "Registered candidates" : "Local discovery only") : "Not connected") : "Not implemented"}</p></article>)}
+              {[
+                ["Source videos", status?.source_videos, "Registered local candidates"],
+                ["Exported clips", status?.clips.exported, "Recorded finalized exports"],
+                ["Awaiting review", status?.candidates.pending, "Pending clip candidates"],
+                ["Queued media tasks", status ? status.media_tasks.transcribe.queued + status.media_tasks.render.queued : undefined, "Transcription and rendering"],
+              ].map(([label, value, note]) =>
+                <article className="panel metric" key={label}><h2>{label}</h2><strong>{value ?? "—"}</strong><p>{note}</p></article>)}
             </section>
             <section className="panel"><h2>Application status</h2>
-              <dl><dt>Backend</dt><dd>{status ? status.version : "Unavailable"}</dd><dt>Publishing</dt><dd>Disabled</dd><dt>AI processing</dt><dd>Not implemented</dd>
-              {status && <><dt>Unverified sources</dt><dd>{status.unverified_sources}</dd><dt>Approved sources</dt><dd>{status.approved_sources}</dd><dt>Revoked sources</dt><dd>{status.revoked_sources}</dd></>}</dl>
-              <button disabled={loading} onClick={() => setRequest(n => n + 1)}>Refresh status</button>
-              {!status && !loading && <p>Install the backend and configure CLIPLARD_PYTHON in the desktop launch environment.</p>}
+              <dl><dt>Backend</dt><dd>{status?.version ?? "Unavailable"}</dd><dt>Publishing</dt><dd>Disabled</dd>
+                <dt>Campaigns</dt><dd>{status?.campaign_count ?? "—"}</dd>
+                <dt>Permission records</dt><dd>{status?.permission_records ?? "—"}</dd>
+                <dt>Production transcripts</dt><dd>{status?.production_transcripts ?? "—"}</dd></dl>
+              <p>Permission records are date-checked, not verified against current file bytes. Export counts are journal records, not live integrity checks.</p>
+              {!status && !loading && <p>Install the matching backend and configure CLIPLARD_PYTHON in the desktop launch environment.</p>}
             </section>
             <section className="panel"><h2>Discovery queue</h2>
-              {status ? <dl><dt>Queued</dt><dd>{status.queued_jobs}</dd><dt>Running state</dt><dd>{status.running_jobs}</dd><dt>Completed</dt><dd>{status.completed_jobs}</dd><dt>Failed</dt><dd>{status.failed_jobs}</dd><dt>Cancelled</dt><dd>{status.cancelled_jobs}</dd></dl> : <p>Backend unavailable.</p>}
-              <p>Counts reflect stored job states. Expired leases are recovered by worker or recovery commands.</p>
+              {status ? <dl>{jobStates.map(state => <div className="count-row" key={state}><dt>{state}</dt><dd>{status.discovery_jobs[state]}</dd></div>)}</dl> : <p>Backend unavailable.</p>}
+              <p>Counts reflect stored states, including leases awaiting recovery.</p>
             </section>
-            <section className="panel"><h2>Getting started</h2><p>The desktop foundation is under development. The Python CLI supports local candidate discovery. No live publishing or account access is available.</p></section>
-          </> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+          </> : active === "Campaigns" ? <section className="panel">
+            <h2>Campaign progress</h2>
+            {!status ? <p>Backend unavailable.</p> : status.campaigns.length === 0 ? <p>No campaigns registered. Create one using the local CLI.</p> : <>
+              <p>Showing {status.campaigns.length} of {status.campaign_count} campaigns.</p>
+              <div className="campaign-list">{status.campaigns.map(c => <article className="campaign" key={c.id}>
+                <h3>{c.name}</h3>
+                <p>{c.automation_mode.replaceAll("_"," ")} · {c.paused ? "Paused" : "Resumed"}</p>
+                <dl><dt>Discovered</dt><dd>{c.discovered_local}</dd><dt>Transcripts</dt><dd>{c.production_transcripts}</dd>
+                  <dt>Awaiting review</dt><dd>{c.candidates.pending}</dd><dt>Approved</dt><dd>{c.candidates.approved}</dd>
+                  <dt>Exported clips</dt><dd>{c.exported_clips}</dd></dl>
+                <p>Enabled policies: {Object.entries(c.stage_enabled).filter(([,on]) => on).map(([stage]) => stage).join(", ") || "None"}</p>
+                <QueueTable transcription={c.media_tasks.transcribe} render={c.media_tasks.render}/>
+              </article>)}</div>
+            </>}
+          </section> : active === "Processing" ? <section className="panel">
+            <h2>Media processing queue</h2>
+            {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
+            <p>Running records can include interrupted workers awaiting recovery. Queue controls remain CLI-only.</p>
+          </section> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>

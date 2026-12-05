@@ -16,7 +16,7 @@ fn read_backend_status() -> Result<serde_json::Value, String> {
         return Err("Backend interpreter must be a Windows executable.".into());
     }
     let mut command = Command::new(python);
-    command.args(["-I", "-m", "cliplard", "status"])
+    command.args(["-I", "-m", "cliplard", "desktop-status"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -24,6 +24,14 @@ fn read_backend_status() -> Result<serde_json::Value, String> {
         command.creation_flags(0x08000000);
     }
     let mut child = command.spawn().map_err(|_| "Could not start the backend.")?;
+    // Drain stdout while the process runs to avoid a full-pipe deadlock.
+    let stdout = child.stdout.take().ok_or("Backend output unavailable.")?;
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = stdout.take(65537).read_to_end(&mut bytes).map(|_| bytes);
+        let _ = sender.send(result);
+    });
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match child.try_wait() {
@@ -37,10 +45,10 @@ fn read_backend_status() -> Result<serde_json::Value, String> {
             }
         }
     }
-    let mut bytes = Vec::new();
-    child.stdout.take().ok_or("Backend output unavailable.")?
-        .take(8193).read_to_end(&mut bytes).map_err(|_| "Backend output unreadable.")?;
-    if bytes.len() > 8192 {
+    let bytes = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map_err(|_| "Backend output timed out.")?
+        .map_err(|_| "Backend output unreadable.")?;
+    if bytes.len() > 65536 {
         return Err("Backend status exceeded expected size.".into());
     }
     serde_json::from_slice(&bytes).map_err(|_| "Invalid backend status response.".into())

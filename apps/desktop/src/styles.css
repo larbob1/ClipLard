@@ -30,3 +30,17 @@ dl { display: grid; grid-template-columns: 140px 1fr; gap: 10px; font-size: 14px
 dt { color: #a8aebd; } dd { margin: 0; }
 @media(max-width: 1000px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media(max-width: 650px) { .shell { grid-template-columns: 155px minmax(0, 1fr); } .content, .topbar { padding: 15px; } .metrics { grid-template-columns: 1fr; } .brand { font-size: 15px; gap: 6px; } .mark { width: 30px; height: 30px; } dl { grid-template-columns: 1fr; } }
+
+.toolbar { display:flex; align-items:center; gap:14px; margin:20px 0; flex-wrap:wrap; }
+.toolbar button { padding:8px 14px; color:inherit; background:#302a47; border:1px solid #49405f; border-radius:7px; cursor:pointer; }
+.toolbar button:disabled { opacity:.6; cursor:default; }
+.count-row { display:contents; }
+.count-row dt, .table-wrap tbody th { text-transform:capitalize; }
+.campaign-list { display:grid; gap:14px; }
+.campaign { border:1px solid #363b49; border-radius:8px; padding:16px; min-width:0; }
+.campaign h3 { margin:0; overflow-wrap:anywhere; }
+.table-wrap { overflow-x:auto; }
+.table-wrap table { width:100%; border-collapse:collapse; font-size:14px; }
+.table-wrap th, .table-wrap td { text-align:left; padding:9px; border-bottom:1px solid #343943; }
+.table-wrap tbody th { font-weight:500; color:#b0b6c5; }
+.table-wrap td { font-variant-numeric:tabular-nums; }

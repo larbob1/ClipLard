@@ -1,32 +1,78 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
+export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
+const candidateStates = ["pending", "approved", "rejected"] as const;
+const clipStates = ["prepared", "exported", "failed"] as const;
+const stages = ["transcription", "highlights", "render"] as const;
+type Counts<K extends string> = Record<K, number>;
+export type TaskCounts = Counts<typeof taskStates[number]>;
+type MediaTasks = { transcribe: TaskCounts; render: TaskCounts };
+type CandidateCounts = Counts<typeof candidateStates[number]>;
+
+export interface CampaignStatus {
+  id: string;
+  name: string;
+  automation_mode: "manual" | "semi_automatic" | "autonomous";
+  paused: boolean;
+  stage_enabled: Record<typeof stages[number], boolean>;
+  discovered_local: number;
+  production_transcripts: number;
+  candidates: CandidateCounts;
+  media_tasks: MediaTasks;
+  exported_clips: number;
+}
+
 export interface BackendStatus {
-  schema_version: 2;
+  schema_version: 1;
   version: string;
   source_videos: number;
-  unverified_sources: number;
-  approved_sources: number;
-  revoked_sources: number;
-  generated_clips: null;
-  queued_jobs: number;
-  running_jobs: number;
-  completed_jobs: number;
-  failed_jobs: number;
-  cancelled_jobs: number;
-  published_posts: null;
+  permission_records: number;
+  production_transcripts: number;
+  discovery_jobs: Counts<typeof jobStates[number]>;
+  candidates: CandidateCounts;
+  media_tasks: MediaTasks;
+  clips: Counts<typeof clipStates[number]>;
+  campaign_count: number;
+  campaigns: CampaignStatus[];
   publishing_enabled: false;
 }
 
-export async function readBackendStatus(): Promise<BackendStatus> {
-  const value = await invoke<unknown>("backend_status");
-  if (typeof value !== "object" || value === null) throw new Error("Invalid backend status");
-  const data = value as Record<string, unknown>;
-  const counts = ["source_videos", "unverified_sources", "approved_sources", "revoked_sources", "queued_jobs", "running_jobs", "completed_jobs", "failed_jobs", "cancelled_jobs"];
-  if (data.schema_version !== 2 || typeof data.version !== "string" ||
-      counts.some(k => typeof data[k] !== "number" || !Number.isSafeInteger(data[k]) || (data[k] as number) < 0) ||
-      data.generated_clips !== null || data.published_posts !== null ||
-      data.publishing_enabled !== false) {
-    throw new Error("Incompatible backend status");
+const object = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const count = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const counts = (value: unknown, keys: readonly string[]) =>
+  object(value) && keys.every(key => count(value[key]));
+const media = (value: unknown) =>
+  object(value) && counts(value.transcribe, taskStates) && counts(value.render, taskStates);
+function campaign(value: unknown): boolean {
+  if (!object(value)) return false;
+  const enabled = value.stage_enabled;
+  return typeof value.id === "string" && /^[0-9a-f]{32}$/.test(value.id) &&
+    typeof value.name === "string" && value.name.length <= 200 &&
+    typeof value.automation_mode === "string" &&
+    ["manual", "semi_automatic", "autonomous"].includes(value.automation_mode) &&
+    typeof value.paused === "boolean" && object(enabled) &&
+    stages.every(stage => typeof enabled[stage] === "boolean") &&
+    count(value.discovered_local) && count(value.production_transcripts) && count(value.exported_clips) &&
+    counts(value.candidates, candidateStates) && media(value.media_tasks);
+}
+
+export function parseBackendStatus(value: unknown): BackendStatus {
+  if (!object(value) || value.schema_version !== 1 || typeof value.version !== "string" ||
+      !count(value.source_videos) || !count(value.permission_records) || !count(value.production_transcripts) ||
+      !count(value.campaign_count) || !counts(value.discovery_jobs, jobStates) ||
+      !counts(value.candidates, candidateStates) || !media(value.media_tasks) || !counts(value.clips, clipStates) ||
+      !Array.isArray(value.campaigns) || value.campaigns.length > 25 ||
+      value.campaigns.length !== Math.min(value.campaign_count, 25) || !value.campaigns.every(campaign) ||
+      new Set(value.campaigns.map(c => c.id)).size !== value.campaigns.length ||
+      value.publishing_enabled !== false) {
+    throw new Error("Incompatible desktop status");
   }
-  return data as unknown as BackendStatus;
+  return value as unknown as BackendStatus;
+}
+
+export async function readBackendStatus(): Promise<BackendStatus> {
+  return parseBackendStatus(await invoke<unknown>("backend_status"));
 }

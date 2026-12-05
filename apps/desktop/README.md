@@ -15,3 +15,5 @@ npm run tauri dev
 ```
 
 Dependency lockfiles and icons must be generated and reviewed before reproducible builds. Native packaging and GUI validation remain outstanding. Browser-only Vite preview will report backend unavailable because it has no Tauri IPC.
+
+The read-only bridge now invokes the fixed `desktop-status` command. Dashboard, Campaigns and Processing display real historical counts with manual refresh. Campaign list is limited to the first 25 by name; totals cover all campaigns. No credentials, source paths or permission evidence exposed by the structured fields. Legacy `status` CLI remains v2. No account, queue or campaign mutation controls. Native compilation and bridge smoke remain outstanding.
