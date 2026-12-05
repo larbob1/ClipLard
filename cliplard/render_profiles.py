@@ -10,6 +10,7 @@ class RenderProfile:
     caption_style: str | None = None
     encoder: str = "libx264"
     dynamic: bool = False
+    composite: bool = False
 
 
 SOURCE = "source-h264-aac-v1"
@@ -18,6 +19,22 @@ DYNAMIC_OUTLINE = "vertical-subject-outline-h264-aac-v1"
 DYNAMIC_BOX = "vertical-subject-box-h264-aac-v1"
 VERTICAL_CROP = "vertical-crop-h264-aac-v1"
 VERTICAL_PAD = "vertical-pad-h264-aac-v1"
+VERTICAL_SPLIT = "vertical-split-h264-aac-v1"
+VERTICAL_BLUR = "vertical-blur-h264-aac-v1"
+
+# Single input, fixed left/right panels; no speaker recognition or extra media.
+_PANEL = ("scale=1080:960:force_original_aspect_ratio=decrease:"
+          "force_divisible_by=2,pad=1080:960:(ow-iw)/2:(oh-ih)/2:black")
+_SPLIT_GRAPH = ("setsar=1,split=2[l][r];"
+    "[l]crop=w='2*floor(iw/4)':h=ih:x=0:y=0,"+_PANEL+"[top];"
+    "[r]crop=w='2*floor(iw/4)':h=ih:x=iw-ow:y=0,"+_PANEL+"[bottom];"
+    "[top][bottom]vstack=inputs=2,setsar=1")
+# Crop before scaling; blur a small image to bound filter work.
+_BLUR_GRAPH = ("setsar=1,split=2[bg][fg];"
+    "[bg]crop=w='18*floor(min(iw/18,ih/32))':h='32*floor(min(iw/18,ih/32))',"
+    "scale=270:480,boxblur=12:2,scale=1080:1920[back];"
+    "[fg]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[front];"
+    "[back][front]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1")
 
 _BASE = {
     SOURCE: RenderProfile(
@@ -38,6 +55,8 @@ VERTICAL_PAD_CAPTIONS = "vertical-pad-box-h264-aac-v1"
 
 _CPU = {
     **_BASE,
+    VERTICAL_SPLIT: RenderProfile(_SPLIT_GRAPH,(1080,1920),composite=True),
+    VERTICAL_BLUR: RenderProfile(_BLUR_GRAPH,(1080,1920),composite=True),
     DYNAMIC: RenderProfile("",(1080,1920),dynamic=True),
     DYNAMIC_OUTLINE: RenderProfile("",(1080,1920),"outline",dynamic=True),
     DYNAMIC_BOX: RenderProfile("",(1080,1920),"box",dynamic=True),
@@ -53,13 +72,15 @@ NVENC_FALLBACK = MappingProxyType({
     "vertical-subject-box-nvenc-aac-v1": DYNAMIC_BOX,
     "vertical-crop-nvenc-aac-v1": VERTICAL_CROP,
     "vertical-pad-nvenc-aac-v1": VERTICAL_PAD,
+    "vertical-split-nvenc-aac-v1": VERTICAL_SPLIT,
+    "vertical-blur-nvenc-aac-v1": VERTICAL_BLUR,
     "vertical-crop-outline-nvenc-aac-v1": VERTICAL_CROP_CAPTIONS,
     "vertical-pad-box-nvenc-aac-v1": VERTICAL_PAD_CAPTIONS,
 })
 PROFILES = MappingProxyType({
     **_CPU,
     **{name:RenderProfile(_CPU[cpu].filtergraph,_CPU[cpu].dimensions,
-                          _CPU[cpu].caption_style,"h264_nvenc",_CPU[cpu].dynamic)
+                          _CPU[cpu].caption_style,"h264_nvenc",_CPU[cpu].dynamic,_CPU[cpu].composite)
        for name,cpu in NVENC_FALLBACK.items()},
 })
 

@@ -34,7 +34,8 @@ def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
     if any(type(n) is not int for n in (start_ms,end_ms)) or not (
             0<=start_ms<end_ms and 1000<=end_ms-start_ms<=120000):
         raise ValueError("Invalid clip range")
-    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*_input(snapshot),
+    composite_args=["-filter_threads","1","-noautorotate"] if layout.composite else []
+    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*composite_args,*_input(snapshot),
           "-ss",f"{start_ms/1000:.3f}","-t",f"{(end_ms-start_ms)/1000:.3f}",
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
           "-vf",layout.filtergraph,*encoder_args(layout.encoder),"-c:a","aac","-b:a","128k","-ar","48000",
@@ -134,7 +135,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
         video=next(s for s in streams if s["codec_type"]=="video")
         if (info.width,info.height)!=layout.dimensions or video.get("sample_aspect_ratio")!="1:1":
             raise ValueError("Rendered clip does not match vertical profile")
-    if layout.dynamic:
+    if layout.dynamic or layout.composite:
         _check_orientation(video)
         validate_stream_timing(streams,expected_seconds)
     return info
@@ -185,6 +186,11 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
         source=probe_snapshot(ffprobe,snapshot)
         if not source.has_audio or row["end_ms"]/1000>source.duration_seconds:
             raise ValueError("Clip exceeds media coverage or lacks audio")
+        if layout.composite:
+            if not (32<=source.width<=16384 and 32<=source.height<=16384 and
+                    source.width%4==0 and source.height%2==0):
+                raise ValueError("Composite layout requires bounded aligned source geometry")
+            validate_dynamic_source(ffprobe,snapshot,{"source_width":source.width,"source_height":source.height})
         if plan is not None:
             validate_dynamic_source(ffprobe,snapshot,plan)
         with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:

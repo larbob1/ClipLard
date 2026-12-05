@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 055975671be9b19e08a6c473138c3a291ab05d95
+Prior baseline: b5555e1b3b5e983d68f3073330d7db68da3a20d7
 
 ## Implemented
-- W021: schema 23 opt-in crop generation policies, bounded automatic scheduling and CPU worker integration, CLI task controls, matching-model/interval render linkage and queued dynamic policy fencing. Five regression tests and migration fixtures updated.
-- W021 schema 22 CI 47558946845 passed all four jobs; Linux Python 3.12: 422 discovered, 418 passed, four skips.
+- W022 fixed vertical split-screen (single-source left/right halves) and blurred-background profiles, equivalent NVENC options, source alignment and orientation guards, output timing checks and four tests. No schema change.
+- W021 CI 47559320534: Linux Python 3.12 verified 427 discovered, 423 passed, four skips; final matrix check pending at time of implementation.
 
 ## Validation
-- Current CI pending. Synthetic/mock only; no native detector, actual media or hardware validation.
-- D016 remains open for desktop controls and native end-to-end validation. No background daemon added. Obsolete queued tasks require explicit cancellation, and failed automatic tasks are not recreated.
+- Isolated FFmpeg 7.1.5 synthetic one-frame filtergraph smoke passed for both proposed graphs; not a native end-to-end export or GPU test.
+- Current CI pending. No real podcast footage, speaker recognition, multi-source layout or owner hardware testing.
 
 ## Next
-1. Verify schema 23 CI; fix regressions.
-2. W022 split-screen and blurred-background layout options.
+1. Verify CI and correct regressions.
+2. W023 timeline editor foundation.

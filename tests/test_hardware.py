@@ -42,6 +42,7 @@ class HardwareTests(unittest.TestCase):
         for gpu,cpu in NVENC_FALLBACK.items():
             self.assertEqual(get_profile(gpu).filtergraph,get_profile(cpu).filtergraph)
             self.assertEqual(get_profile(gpu).caption_style,get_profile(cpu).caption_style)
+            self.assertEqual(get_profile(gpu).composite,get_profile(cpu).composite)
             with patch("cliplard.hardware._run",side_effect=[self.inventory,ValueError("fixture")]):
                 self.assertEqual(select_profile(self.tool,gpu,allow_cpu_fallback=True),(cpu,True))
             with patch("cliplard.hardware._run",side_effect=[self.inventory,ValueError("fixture")]):

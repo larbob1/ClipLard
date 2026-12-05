@@ -249,6 +249,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W022 — Layout options
 
+Cycle 68: fixed stacked left/right interview and blurred-background layouts, CPU/NVENC profile mapping, strict aligned geometry and output timing checks, four new tests. Synthetic single-frame FFmpeg graph smoke passed in isolated container; full CI pending. No speaker inference or multi-source compositing.
+
 - [ ] W022.1 — Safe split-screen layout graph
 - [ ] W022.2 — Blurred background layout
 - [ ] W022.3 — Podcast interview layout fixtures
