@@ -337,9 +337,24 @@ async fn backend_activity(severity:String,category:String,before:Option<u64>)->R
     }).await.map_err(|_|"Activity unavailable.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_mock_accounts()->Result<serde_json::Value,String>{
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["mock-accounts"]))
+        .await.map_err(|_|"Mock account inventory unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_mock_account_change(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    if !payload.is_object(){return Err("Invalid mock account request.".into());}
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid mock account request.")?;
+    if bytes.len()>2048{return Err("Mock account request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["mock-account-change"],Some(bytes)))
+        .await.map_err(|_|"Mock account change failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

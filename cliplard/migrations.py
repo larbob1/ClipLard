@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -468,6 +468,17 @@ def migrate(conn: sqlite3.Connection) -> None:
                 category TEXT NOT NULL CHECK(length(category)<=32)
             )""")
             conn.execute("PRAGMA user_version = 30")
+        if version < 31:
+            conn.execute("""CREATE TABLE mock_accounts (
+                id TEXT PRIMARY KEY CHECK(length(id)=32),
+                platform TEXT NOT NULL CHECK(platform IN ('youtube','instagram','facebook','tiktok','snapchat')),
+                state TEXT NOT NULL CHECK(state IN ('disconnected','authorized','revoked')),
+                revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 1000000),
+                updated_at INTEGER NOT NULL CHECK(updated_at BETWEEN 0 AND 4102444800),
+                expires_at INTEGER CHECK(expires_at>updated_at AND expires_at<=4102444800),
+                CHECK((state='authorized')=(expires_at IS NOT NULL))
+            )""")
+            conn.execute("PRAGMA user_version = 31")
         conn.commit()
     except BaseException:
         conn.rollback()

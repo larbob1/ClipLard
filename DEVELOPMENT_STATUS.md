@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 802a275852886a3a5c23f205ba5a9def6026e8f0
+Prior baseline: cadd0532ad5c48ef139e02c3608ca37e3b6b592f
 
 ## Implemented
-- W037 schema 30 bounded 1,000-event local diagnostic ring, allowlisted fixed event codes, severity/category filtering, keyset pages, non-overwriting JSON report, desktop Logs viewer and seven regression tests.
-- W036 CI 47564042170 passed all four jobs; Linux Python 3.12: 535 discovered, 528 passed, seven skipped.
+- W038 schema 31 offline account capabilities and bounded mock lifecycle, one-hour simulated expiry, revision-checked transitions, CLI and desktop Accounts panel source, eight tests.
+- W037 Linux 3.12 CI 47564393393: 542 discovered, 535 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Native desktop build and interactive smoke remain D007. CLI export only. Logging is best-effort command diagnostics, not full worker outcome tracing.
+- Current CI pending. Native desktop build and interaction remain D007. No real identity, credentials, network, eligibility or publication; live integrations remain D005.
 
 ## Next
-1. Verify schema 30 CI and correct regressions.
-2. W038 offline account capability groundwork.
+1. Verify schema 31 CI and correct regressions.
+2. W039 publishing draft infrastructure (dry-run only).

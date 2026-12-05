@@ -224,6 +224,7 @@ class RendererTests(unittest.TestCase):
     def test_v9_upgrade(self):
         self.prepare()
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
             conn.execute("DROP TABLE scheduler_campaign_schedules")
             conn.execute("DROP TABLE scheduler_state")
@@ -253,7 +254,7 @@ class RendererTests(unittest.TestCase):
             conn.execute("DROP TABLE rendered_clips")
             conn.execute("PRAGMA user_version=9")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],30)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],31)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
 
@@ -437,6 +438,7 @@ class RendererTests(unittest.TestCase):
         with self.mocks():
             result=self.render()
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
             conn.execute("DROP TABLE scheduler_campaign_schedules")
             conn.execute("DROP TABLE scheduler_state")
@@ -467,7 +469,7 @@ class RendererTests(unittest.TestCase):
                 conn.execute("ALTER TABLE rendered_clips DROP COLUMN "+name)
             conn.execute("PRAGMA user_version=10")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],30)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],31)
             self.assertEqual(conn.execute("SELECT state,caption_sha256 FROM rendered_clips WHERE id=?",
                                           (result["clip_id"],)).fetchone(),("exported",None))
 

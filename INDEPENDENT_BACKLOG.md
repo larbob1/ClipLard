@@ -414,7 +414,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W037 — Persistent activity diagnostics
 
-Cycle 84: schema 30 bounded 1,000-event diagnostic ring, allowlisted fixed event codes and derived severity/category, keyset filtering, CLI integration and exclusive-create JSON report, desktop Logs view and seven tests. CI pending. Command completion is not evidence of media success; no paths, IDs, free text or raw exceptions persisted. Native desktop validation and GUI report destination selection remain D007.
+Cycle 84: schema 30 bounded 1,000-event diagnostic ring, allowlisted fixed event codes and derived severity/category, keyset filtering, CLI integration and exclusive-create JSON report, desktop Logs view and seven tests; Linux 3.12 CI 47564393393 passed (542 discovered, 535 passed, seven skips). Command completion is not evidence of media success; no paths, IDs, free text or raw exceptions persisted. Native desktop validation and GUI report destination selection remain D007.
 
 - [ ] W037.1 — Bounded redacted event storage design
 - [ ] W037.2 — Event severity and category filtering
@@ -424,6 +424,8 @@ Cycle 84: schema 30 bounded 1,000-event diagnostic ring, allowlisted fixed event
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W038 — Account capability groundwork
+
+Cycle 85: schema 31 bounded offline mock accounts, fixed platform fixture capabilities, simulated authorization/expiry/refresh/disconnect/revocation, optimistic state checks, credential-free desktop Accounts panel and CLI, eight tests. CI pending. No network connection, real account identity, token storage, eligibility grant or live publishing. Native UI validation D007; live integrations D005 remain gated.
 
 - [ ] W038.1 — Offline account capability schema
 - [ ] W038.2 — Mock account health states

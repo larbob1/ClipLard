@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity
+from . import activity,mock_accounts
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,8 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    commands.add_parser("mock-accounts")
+    commands.add_parser("mock-account-change")
     al=commands.add_parser("activity-list")
     al.add_argument("--severity",choices=("all",*activity.SEVERITIES),default="all")
     al.add_argument("--category",choices=("all",*activity.CATEGORIES),default="all")
@@ -597,7 +599,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("activity-list","activity-export","status","desktop-status","backup","restore"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore"),**counts)
     try:
         if args.command == "backup":
             backup_database(args.data_dir, args.destination)
@@ -630,6 +632,13 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "mock-accounts":
+                result=mock_accounts.snapshot(conn)
+            elif args.command == "mock-account-change":
+                raw=sys.stdin.buffer.read(mock_accounts.MAX_INPUT+1)
+                if len(raw)>mock_accounts.MAX_INPUT:
+                    raise ValueError("Oversized fixture input")
+                result=mock_accounts.change(conn,raw.decode("utf-8"))
             elif args.command == "activity-list":
                 result=activity.page(conn,severity=args.severity,category=args.category,before=args.before)
             elif args.command == "activity-export":

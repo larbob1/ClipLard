@@ -37,3 +37,5 @@ W033 adds a configurable minimum free VRAM preference and a temperature display 
 Campaign cards now expose per-stage transcription, highlight and render policy editors with revision-checked saves, explicit confirmation, trusted render profile selection and read-only workflow preview. Crop generation is visible in preview but retains its CLI policy editor. No tick executes through this UI. Native desktop validation remains deferred.
 
 Logs now displays the bounded local activity ring with severity/category filters, refresh and older-event navigation. Diagnostic JSON export is CLI-only; no arbitrary file write exposed through IPC. Native desktop validation remains deferred.
+
+Accounts displays offline mock fixtures with explicit simulated authorization, expiry, refresh, disconnect and revocation controls. No real account login or credential inputs. Native build/interaction validation remains outstanding.
