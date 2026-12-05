@@ -17,6 +17,7 @@ def database(data_dir: Path):
     data_dir.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(data_dir / "cliplard.sqlite3")
     try:
+        conn.execute("PRAGMA foreign_keys=ON")
         migrate(conn)
         conn.execute("PRAGMA journal_mode=WAL")
         with conn:

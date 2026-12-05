@@ -11,6 +11,7 @@ _EVENTS = {
     "backup.completed": frozenset(),
     "restore.completed": frozenset(),
     "campaign.completed": frozenset(),
+    "source.completed": frozenset(),
 }
 
 

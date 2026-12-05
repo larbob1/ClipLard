@@ -20,6 +20,11 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
     conn.execute("SELECT path, size_bytes, mtime_ns, rights_status FROM source_videos LIMIT 0")
     read_settings(conn)
     list_campaigns(conn)
+    conn.execute("SELECT id, campaign_id, folder, include_json, exclude_json, enabled FROM campaign_sources LIMIT 0")
+    conn.execute("SELECT id, source_id, started_at, outcome, matched FROM discovery_runs LIMIT 0")
+    conn.execute("SELECT campaign_id, path FROM campaign_candidates LIMIT 0")
+    if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise ValueError("Database references failed validation")
 
 
 def _copy_snapshot(source: Path, destination: Path) -> None:

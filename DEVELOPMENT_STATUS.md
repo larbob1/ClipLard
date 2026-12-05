@@ -3,26 +3,24 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 42f734aa2066c353f89c08156428c6109994eef2
-Milestone: foundation remains open; independent 0.2.0 and 0.3.0 backend work.
+Prior baseline: 35f231095a30e24a9d02055a8fae8f46b12fd9b3
+Milestone: foundation remains open; independent 0.2–0.4 backend work.
 
 ## Implemented
-- Python CLI, local candidate discovery, SQLite storage and rights invalidation.
-- Versioned dashboard, Tauri/React shell, fixed status bridge (native runtime unverified).
-- Structured diagnostics, local/mock discovery adapters, preview-only mock publisher.
-- Resource preferences, transactional schema migration, non-overwriting backup and restore.
-- Schema v3 and persistent campaign create/list/edit/duplicate/pause/resume; campaigns default to manual and paused, mode changes pause, copies reset to manual/paused.
-- Campaign configuration only; no scheduler, worker, account authorization or publishing side effects.
+- Existing local CLI, SQLite migrations, settings, backup/restore, campaign preferences, diagnostic events, mock providers and unverified desktop shell/bridge.
+- Schema v4: campaign-specific local source configuration, disabled defaults, filename keyword include/exclude, source enable/disable, campaign candidate deduplication and run history.
+- Explicit one-shot discovery tick; due checks respect enabled sources, pause state, automation mode and configured intervals. No daemon, network acquisition or publication.
+- Six new regression tests; updated migration fixture and backup validation.
 
 ## Validation
-- CI run 47541650986, baseline 42f734aa2066c353f89c08156428c6109994eef2: four successful Linux/Windows Python 3.12/3.13 jobs, covering the previous 22-test suite.
-- Seven new campaign regression tests added; execution pending.
-- Native desktop, resource enforcement, automatic backups, old-schema backup restore and campaign UI remain unverified or unimplemented.
+- Previous CI run 47541876272 at 35f231095a30e24a9d02055a8fae8f46b12fd9b3 passed all four Linux/Windows Python 3.12/3.13 jobs (29 tests).
+- Current suite of 35 tests awaits CI. No local execution claimed.
+- Native desktop, automatic backups, older-schema restore, resource enforcement, creator metadata filters and continuous scheduler remain outstanding.
 
 ## Next
-1. Verify new CI and fix failures.
-2. Add independent campaign source configuration and discovery schedules.
-3. Add durable discovery jobs and local discovery history.
-4. Complete feature registry and native desktop validation when available.
+1. Verify latest CI and fix regressions.
+2. Implement persistent job/lease infrastructure and bounded scans; separate scheduling and execution.
+3. Add metadata-only official discovery adapters with mock tests, and creator filters.
+4. Complete feature registry and native validation when available.
 
-No accounts connected or live publishing enabled.
+No live accounts accessed or publishing enabled.

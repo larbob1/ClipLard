@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -42,6 +42,30 @@ def migrate(conn: sqlite3.Connection) -> None:
                     CHECK (discovery_interval_minutes BETWEEN 5 AND 1440)
             )""")
             conn.execute("PRAGMA user_version = 3")
+        if version < 4:
+            conn.execute("""CREATE TABLE campaign_sources (
+                id TEXT PRIMARY KEY,
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                folder TEXT NOT NULL,
+                include_json TEXT NOT NULL,
+                exclude_json TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+                UNIQUE(campaign_id, folder)
+            )""")
+            conn.execute("""CREATE TABLE discovery_runs (
+                id TEXT PRIMARY KEY,
+                source_id TEXT NOT NULL REFERENCES campaign_sources(id),
+                started_at INTEGER NOT NULL,
+                outcome TEXT NOT NULL CHECK(outcome IN ('completed','failed')),
+                matched INTEGER NOT NULL CHECK(matched >= 0)
+            )""")
+            conn.execute("CREATE INDEX discovery_runs_source_time ON discovery_runs(source_id, started_at)")
+            conn.execute("""CREATE TABLE campaign_candidates (
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                path TEXT NOT NULL REFERENCES source_videos(path),
+                PRIMARY KEY(campaign_id, path)
+            )""")
+            conn.execute("PRAGMA user_version = 4")
         conn.commit()
     except BaseException:
         conn.rollback()

@@ -8,6 +8,8 @@ from . import __version__
 from .events import emit_event
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
+from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
+                                 scan_source, history)
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -48,6 +50,18 @@ def main(argv=None) -> int:
     for action in ("campaign-pause", "campaign-resume"):
         command = commands.add_parser(action)
         command.add_argument("id")
+    source_add = commands.add_parser("source-add")
+    source_add.add_argument("campaign_id")
+    source_add.add_argument("folder", type=Path)
+    source_add.add_argument("--include", action="append", default=[])
+    source_add.add_argument("--exclude", action="append", default=[])
+    source_list = commands.add_parser("source-list")
+    source_list.add_argument("campaign_id")
+    for action in ("source-enable", "source-disable", "source-scan", "source-history"):
+        command = commands.add_parser(action)
+        command.add_argument("source_id")
+    commands.add_parser("discovery-due", help="List due local sources; does not scan")
+    commands.add_parser("discovery-tick", help="Run one explicit local scheduling pass")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -85,6 +99,22 @@ def main(argv=None) -> int:
                 result = duplicate_campaign(conn, args.id, args.name).to_dict()
             elif args.command in ("campaign-pause", "campaign-resume"):
                 result = set_paused(conn, args.id, args.command == "campaign-pause").to_dict()
+            elif args.command == "source-add":
+                result = add_source(conn, args.campaign_id, args.folder, args.include, args.exclude).to_dict()
+            elif args.command == "source-list":
+                result = {"sources": [s.to_dict() for s in list_sources(conn, args.campaign_id)]}
+            elif args.command in ("source-enable", "source-disable"):
+                result = enable_source(conn, args.source_id, args.command == "source-enable").to_dict()
+            elif args.command == "source-scan":
+                result = scan_source(conn, args.source_id)
+            elif args.command == "source-history":
+                result = {"runs": history(conn, args.source_id)}
+            elif args.command == "discovery-due":
+                result = {"due_source_ids": due_sources(conn)}
+            elif args.command == "discovery-tick":
+                conn.execute("BEGIN IMMEDIATE")
+                runs = [scan_source(conn, source_id, scheduled=True) for source_id in due_sources(conn)]
+                result = {"runs": [run for run in runs if run is not None]}
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -93,6 +123,8 @@ def main(argv=None) -> int:
             emit_event("status.completed", source_videos=result["source_videos"])
         elif args.command.startswith("campaign-"):
             emit_event("campaign.completed")
+        elif args.command.startswith("source-") or args.command.startswith("discovery-"):
+            emit_event("source.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

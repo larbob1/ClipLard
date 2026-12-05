@@ -10,6 +10,7 @@ from cliplard.__main__ import main
 from cliplard.campaigns import (create_campaign, get_campaign, list_campaigns,
                                 update_campaign, duplicate_campaign, set_paused)
 from cliplard.storage import database
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.settings import write_setting, read_settings
 
 
@@ -70,10 +71,11 @@ class CampaignTests(unittest.TestCase):
     def test_v2_upgrade_preserves_settings(self):
         with database(self.root) as conn:
             write_setting(conn, "gpu_busy_percent", 55)
-            conn.execute("DROP TABLE campaigns")
+            for table in ("campaign_candidates", "discovery_runs", "campaign_sources", "campaigns"):
+                conn.execute(f"DROP TABLE {table}")
             conn.execute("PRAGMA user_version = 2")
         with database(self.root) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
             self.assertEqual(read_settings(conn)["gpu_busy_percent"], 55)
             self.assertEqual(list_campaigns(conn), [])
 
