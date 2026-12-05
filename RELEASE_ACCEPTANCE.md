@@ -1,0 +1,61 @@
+# Release acceptance evidence — development checkpoint
+
+Recorded: 2026-12-05  
+Reviewed source commit: `b971aeb45af8ec08d0ca5f98c1aa0f67837dd2f6`  
+Version: 0.1.0-dev (Python 0.1.0.dev0), schema 39
+
+**Decision: NOT RELEASE READY.** This is a source-development checkpoint, not an installer, publication approval, security certification or version promotion. No production release is authorized.
+
+## Verified CI evidence
+
+Latest reviewed regression run: [47572428626](https://github.com/larbob1/ClipLard/actions/runs/47572428626), 2/4 successful jobs at this review. A pending job is not a pass. Results are specific to the reviewed commit.
+
+| Environment | Observed status | Evidence |
+|---|---|---|
+| tests (ubuntu-latest, 3.13) | success | [Job 145838074001](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074001) |
+| tests (ubuntu-latest, 3.12) | success | [Job 145838074230](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074230) |
+| tests (windows-latest, 3.13) | in_progress | [Job 145838074252](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074252) |
+| tests (windows-latest, 3.12) | in_progress | [Job 145838074299](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074299) |
+
+Linux Python 3.13 log: 726 tests reported, 719 passed, zero failures/errors and seven skipped. All three offline integration tests and six static build-contract tests passed in that job. Previous setup diagnostics run [47572016969](https://github.com/larbob1/ClipLard/actions/runs/47572016969) passed all four environments.
+
+### Native tests skipped in Linux Python 3.13
+
+All seven skips report missing native FFmpeg/media tools:
+- Audio analysis: synthetic normalized A/V timing.
+- Composite layouts: synthetic interview and blur frames.
+- Dynamic crop: native color motion and sampling.
+- Emphasis captions: native synthetic libass.
+- Renderer: native caption profiles, synthetic render, vertical profiles.
+
+A successful Python matrix with skipped native tests is not evidence that native rendering works. The integration fixture uses a test-only provider, synthetic data, mocked media tool boundaries and an actual disposable database; it never establishes real AI inference, valid encoded video, account eligibility or publishing.
+
+## Acceptance gates
+
+Status vocabulary: **validated** = linked evidence within named scope; **partial** = some implementation/evidence, further work needed; **blocked** = missing environment, source inventory or authorization; **not run** = test not executed. No gate is waived. These categories are not a feature completion percentage.
+
+| Gate | Status at checkpoint | Evidence and remaining requirement |
+|---|---|---|
+| G01 Core Python regression | Partial — matrix pending | Run above; native skips excluded. Require all supported CI environments to pass for release candidate. |
+| G02 Offline workflow integration | Validated in Linux 3.13 fixture scope | Three named integration tests; finish matrix and repeat on candidate commit. |
+| G03 Data integrity and recovery | Partial | Migration-prefix rollback matrix, read-only maintenance diagnostics and fixture restore; historical archived upgrade and real-world recovery smoke still D030/D028. |
+| G04 Desktop frontend compilation | Not run | Strict TypeScript configuration and source checks do not compile TSX. Require typecheck and production frontend build; D002/D031/D032. |
+| G05 Native runtime on both OSes | Blocked | Tauri build, all 33 typed IPC interactions, interpreter compatibility, process lifecycle and native smoke; D002/D007/D022/D029/D032. |
+| G06 Dependency and distribution provenance | Blocked | Exact resolved npm/Cargo/Python build dependencies, lockfiles, license inventory, vulnerability audit, toolchains, reproducibility; D004/D029/D032. |
+| G07 Local model runtime and AI quality | Blocked | Trusted local assets, actual CPU/CUDA transcription, long-window alignment, optional semantic and tracking quality; D009/D011/D013–D016. |
+| G08 Media rendering and quality | Partial | Fixture tests exist; native skipped tests, real output timing/captions/compositing and QC need validation; D010/D019–D023. |
+| G09 Resource safety and endurance | Partial | Resource admission, queue journals and synthetic runtime reporting; measured CPU/GPU/thermal/VRAM behavior, sustained workloads and shutdown/recovery; D010/D022/D024–D027. |
+| G10 Desktop interaction and accessibility | Partial | Source improvements/checklist; native keyboard, screen reader, layout, focus and state smoke; D031. |
+| G11 Rights and authorization boundaries | Partial | Offline rights/provenance and revocation tests; real provider licensing/acquisition and authorized scope verification; D005/D008. |
+| G12 Live platform integrations | Blocked | Official platform eligibility, API approvals, account authorization and real integration validation not established. Mock publishing only; D005/D008. |
+| G13 Feature inventory reconciliation | Blocked | W001–W055 work package inventory exists; original 379-entry list missing, D006. W055 mapping still pending. |
+| G14 Packaging/license/release approval | Blocked | License choice, installer icons/configuration, signing decision, native install/uninstall/upgrade, artifact digests and explicit release approval; D001/D004/D032. |
+
+## Release decision process
+
+1. Record exact release-candidate commit, platform/tool versions, test scope, outcome, sanitized evidence and unresolved defects. Re-run relevant checks after changes; never transfer a historical pass to a new build without justification.
+2. Resolve failures and skipped required tests before claiming readiness. Independent source implementation may continue while external gates remain blocked.
+3. Require separate owner decisions for license and distribution; do not treat a successful fixture, public source visibility or this checklist as permission to release or connect real accounts.
+4. Keep live publishing disabled and preserve permission and recovery safeguards. No credentials, real source records or private filesystem paths in release evidence.
+
+Related documents: [native build checklist](NATIVE_BUILD_CHECKLIST.md), [offline setup](OFFLINE_SETUP.md), [security boundaries](SECURITY_BOUNDARIES.md), [accessibility checklist](apps/desktop/ACCESSIBILITY_CHECKLIST.md), [deferred register](DEFERRED.md), [independent backlog](INDEPENDENT_BACKLOG.md).

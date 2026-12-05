@@ -631,16 +631,18 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W054 — Release preparation
 
+Cycle 119: consolidated release acceptance evidence into RELEASE_ACCEPTANCE.md with commit-scoped CI links, 726 Linux 3.13 tests (719 passed, seven native-media skips), three successful offline integration tests and 14 scoped gates. Latest matrix 2/4 successful at review. Native compilation, actual AI/media runtime, dependency audit, packaging, original feature inventory and live platform gates remain outstanding. No release authorization or production change.
+
 Cycle 118: three disposable offline integration tests exercising real local discovery, rights gates, queued transcription/render journal, candidate review, simulated account/draft/calendar/attempt and analytics, runtime reporting, database health and snapshot restore. Test-only generated audio/provider and mocked media encoder/probe; separate genuine simulated-transcript rejection and revoked-permission attempt gate. No native inference/encoding, real media, network or publishing evidence; no production changes. CI pending.
 
 Cycle 117: native build configuration source audit, six static regression tests covering aligned versions, strict local frontend build, capability/Cargo inventory, CSP, 33 fixed IPC commands and read-only Python CI. Added native build/release evidence checklist. No lockfiles fabricated, dependency install, native compilation, permission or packaging change. Prior setup CI status recorded; new tests pending.
 
 Cycle 116: offline setup-diagnostics CLI with fixed PATH inventory, optional package metadata, Python/SQLite and desktop interpreter configuration state; five regression tests and offline setup/troubleshooting documentation. No subprocesses, installation, database, network or GPU/model execution. Corrected stale README entry-point status; native build and dependency audit still deferred. CI pending.
 
-- [ ] W054.1 — Offline setup and prerequisite diagnostics
+- [x] W054.1 — Offline setup and prerequisite diagnostics (Python CI 47572016969)
 - [ ] W054.2 — Native build checklist and reproducible configuration review
 - [ ] W054.3 — Synthetic end-to-end fixture workflow
-- [ ] W054.4 — Release acceptance evidence checklist
+- [x] W054.4 — Release acceptance evidence checklist (RELEASE_ACCEPTANCE.md; not a release approval)
 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 

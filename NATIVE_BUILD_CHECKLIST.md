@@ -37,3 +37,5 @@ Static contract tests in tests/test_desktop_build_contract.py detect unreviewed 
 - [ ] Only after packaging, license, dependency and signing decisions are approved: validate install, uninstall, upgrade and artifact distribution on disposable systems.
 
 Evidence record: commit, platform, tool versions, command/test identifier, pass/fail/skipped, sanitized log or artifact reference, unresolved defect, owner decision where required. All unchecked entries are outstanding. Existing Python CI is evidence for backend tests only.
+
+See [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) for the commit-scoped acceptance matrix and observed native-test skips. No native checklist item is marked passed by Python-only evidence.

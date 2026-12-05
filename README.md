@@ -18,7 +18,7 @@ python -m unittest discover -s tests -v
 
 Use `--data-dir PATH` before a subcommand to select an isolated data directory. Discovery records paths and file metadata only; it does not infer rights or upload files. Every candidate starts unverified. No external services, model downloads or account credentials are required.
 
-See [OFFLINE_SETUP.md](OFFLINE_SETUP.md) for prerequisite inventory and offline troubleshooting. See [ROADMAP.md](ROADMAP.md), [AGENTS.md](AGENTS.md) and [SECURITY.md](SECURITY.md). Only use permitted media acquisition and documented reuse rights. Live publishing requires explicit account authorization and is disabled by default.
+See [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) for the current evidence checkpoint and outstanding release gates. See [OFFLINE_SETUP.md](OFFLINE_SETUP.md) for prerequisite inventory and offline troubleshooting. See [ROADMAP.md](ROADMAP.md), [AGENTS.md](AGENTS.md) and [SECURITY.md](SECURITY.md). Only use permitted media acquisition and documented reuse rights. Live publishing requires explicit account authorization and is disabled by default.
 
 A source license has not been selected yet; public repository visibility alone does not grant an open-source license.
 
