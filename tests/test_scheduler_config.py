@@ -145,6 +145,7 @@ class ScheduleTests(unittest.TestCase):
     def test_schema28_upgrade_preserves_scheduler_and_defaults(self):
         with database(self.data) as conn:
             self.start(conn)
+            conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
             conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("DROP TABLE mock_publication_slots")
@@ -154,6 +155,6 @@ class ScheduleTests(unittest.TestCase):
             conn.execute("DROP TABLE scheduler_campaign_schedules")
             conn.execute("PRAGMA user_version=28")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],35)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],36)
             self.assertEqual(status(conn)["state"],"ready")
             self.assertFalse(preview(conn,self.cid,at_utc=utc(2026,1,5))["configured"])

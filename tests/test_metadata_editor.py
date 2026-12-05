@@ -154,8 +154,9 @@ class MetadataEditorTests(unittest.TestCase):
 
     def test_schema34_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE translation_revisions")
             conn.execute("DROP TABLE metadata_revisions")
             conn.execute("PRAGMA user_version=34")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],35)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],36)
             self.assertIsNone(self.read(conn)["current"])

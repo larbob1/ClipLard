@@ -1,0 +1,181 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from cliplard.campaigns import create_campaign,set_paused
+from cliplard.clip_candidates import generate_candidates,review_candidate,_row
+from cliplard.clip_library import record_prepared,mark_export
+from cliplard.eligibility import record_local_permission,revoke_local_permission
+from cliplard.media_tools import MediaInfo
+from cliplard.storage import database,register_candidate
+from cliplard.transcription import Transcript,Segment
+from cliplard.translation import open_editor,save,approve,export as export_translation,language,FixtureTranslator
+
+
+class TranslationTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name).resolve()
+        self.data=self.root/"db"
+        self.source=self.root/"source.mp4"
+        self.source.write_bytes(b"synthetic")
+        self.output=self.root/"export.mp4"
+        self.output.write_bytes(b"export bytes")
+        self.clock=lambda:20
+        with database(self.data) as conn:
+            self.cid=create_campaign(conn,"Library").id
+            set_paused(conn,self.cid,False)
+            register_candidate(conn,self.source)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.cid,str(self.source)))
+            record_local_permission(conn,self.cid,self.source,"Synthetic",now=10)
+            sha=conn.execute("SELECT sha256 FROM local_permissions").fetchone()[0]
+            t=Transcript("en",6000,(Segment(1000,5000,"Example."),))
+            conn.execute("INSERT INTO transcripts VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("t",self.cid,str(self.source),sha,"fixture-test","test",0,6000,11,json.dumps(t.to_dict())))
+        with database(self.data) as conn:
+            self.candidate=generate_candidates(conn,self.cid,"t",clock=lambda:12,
+                min_ms=1000,max_ms=6000,target_ms=4000)[0]["id"]
+        with database(self.data) as conn:
+            review_candidate(conn,self.cid,self.candidate,"approved",clock=lambda:13)
+        with database(self.data) as conn:
+            self.clip=self.export(conn,self.output,"exported")
+
+    def export(self,conn,path,state):
+        row=_row(conn,self.cid,self.candidate)
+        payload=b"export bytes"
+        identifier=record_prepared(conn,row,path,hashlib.sha256(payload).hexdigest(),len(payload),
+                                   MediaInfo(4,320,180,25,True),now=15)
+        if state!="prepared":
+            mark_export(conn,identifier,state)
+        conn.commit()
+        return identifier
+
+
+
+    def read(self,conn,target="es"):
+        return open_editor(conn,self.cid,self.clip,target,clock=self.clock)
+
+    def edit(self,conn,texts=None,origin="fixture_v1",target="es",revision=None,base=None):
+        current=self.read(conn,target)
+        return save(conn,self.cid,self.clip,target,json.dumps({"origin":origin,"texts":texts if texts is not None else current["fixture_texts"]}),
+                    expected_revision=revision if revision is not None else (current["current"]["revision"] if current["current"] else 0),
+                    expected_base_sha256=base if base is not None else current["base_sha256"],clock=self.clock)
+
+    def review(self,conn,ref,confirmed=True):
+        return approve(conn,self.cid,self.clip,"es",ref["revision"],ref["sha256"],confirmed=confirmed,clock=self.clock)
+
+    def write(self,conn,ref,path,confirmed=True):
+        return export_translation(conn,self.cid,self.clip,"es",ref["revision"],ref["sha256"],path,confirmed=confirmed,clock=self.clock)
+
+    def test_language_tags_and_exact_fixtures(self):
+        self.assertEqual(language("pt-BR"),"pt-BR")
+        for tag in ("EN","en-us","und","zxx","en_US","",None):
+            with self.assertRaises(ValueError):
+                language(tag)
+        self.assertEqual(FixtureTranslator().translate("en","fr",("Example.",)),("Exemple.",))
+        with self.assertRaises(ValueError):
+            FixtureTranslator().translate("en","es",("Unsupported phrase.",))
+        with database(self.data) as conn:
+            self.assertIsNone(self.read(conn,"de")["fixture_texts"])
+            with self.assertRaises(ValueError):
+                self.read(conn,"en-US")
+
+    def test_read_only_and_preserved_cue_timing(self):
+        with database(self.data) as conn:
+            before=conn.total_changes
+            source=self.read(conn)
+            self.assertEqual(source["fixture_texts"],["Ejemplo."])
+            self.assertEqual(conn.total_changes,before)
+            self.edit(conn)
+            current=self.read(conn)["current"]
+            self.assertEqual(current["cues"],[{**source["source_cues"][0],"text":"Ejemplo."}])
+            self.assertFalse(current["approved"])
+
+    def test_revision_persistence_and_review(self):
+        with database(self.data) as conn:
+            first=self.edit(conn)
+            with self.assertRaises(ValueError):
+                self.review(conn,first,confirmed=False)
+            self.review(conn,first)
+        with database(self.data) as conn:
+            self.assertTrue(self.read(conn)["current"]["approved"])
+            second=self.edit(conn,["Un ejemplo."],origin="manual")
+            self.assertEqual(second["revision"],2)
+            self.assertFalse(self.read(conn)["current"]["approved"])
+            with self.assertRaises(ValueError):
+                self.review(conn,first)
+            self.assertIsNone(self.read(conn,"fr")["current"])
+
+    def test_validation_and_conflicting_edit(self):
+        with database(self.data) as conn:
+            for texts,origin in (([],"manual"),(["x","y"],"manual"),([""],"manual"),
+                                (["x\nx"],"manual"),(["x"*501],"manual"),(["wrong"],"fixture_v1")):
+                with self.subTest(texts=texts,origin=origin),self.assertRaises(ValueError):
+                    self.edit(conn,texts,origin=origin)
+            self.edit(conn)
+            for options in ({"revision":0},{"base":"0"*64}):
+                with self.assertRaises(ValueError):
+                    self.edit(conn,**options)
+
+    def test_srt_vtt_export_review_and_no_overwrite(self):
+        with database(self.data) as conn:
+            ref=self.edit(conn,["Ejemplo & prueba <tag>."],origin="manual")
+            srt=self.root/"es.srt"
+            vtt=self.root/"es.vtt"
+            with self.assertRaises(ValueError):
+                self.write(conn,ref,srt)
+            self.review(conn,ref)
+            with self.assertRaises(ValueError):
+                self.write(conn,ref,srt,confirmed=False)
+            result=self.write(conn,ref,srt)
+            self.assertEqual(result["sha256"],hashlib.sha256(srt.read_bytes()).hexdigest())
+            self.assertIn("00:00:00,000 --> 00:00:04,000",srt.read_text())
+            result=self.write(conn,ref,vtt)
+            self.assertTrue(vtt.read_text().startswith("WEBVTT\n\n"))
+            self.assertIn("00:00:00.000 --> 00:00:04.000",vtt.read_text())
+            self.assertIn("&amp;",vtt.read_text())
+            self.assertNotIn("<tag>",vtt.read_text())
+            self.assertFalse(result["publishing_enabled"])
+            original=srt.read_bytes()
+            with self.assertRaises(FileExistsError):
+                self.write(conn,ref,srt)
+            self.assertEqual(srt.read_bytes(),original)
+
+    def test_changed_export_and_revoked_permission(self):
+        with database(self.data) as conn:
+            ref=self.review(conn,self.edit(conn))
+            path=self.root/"es.srt"
+            self.output.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                self.write(conn,ref,path)
+            self.output.write_bytes(b"export bytes")
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.write(conn,ref,path)
+            self.assertFalse(path.exists())
+
+    def test_tampering_and_scope_rejected(self):
+        with database(self.data) as conn:
+            ref=self.edit(conn)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            with self.assertRaises(ValueError):
+                open_editor(conn,other,self.clip,"es",clock=self.clock)
+            conn.execute("UPDATE translation_revisions SET payload_json='{}'")
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.read(conn)
+            with self.assertRaises(ValueError):
+                self.review(conn,ref)
+
+    def test_schema35_upgrade(self):
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE translation_revisions")
+            conn.execute("PRAGMA user_version=35")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],36)
+            self.assertIsNone(self.read(conn)["current"])

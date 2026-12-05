@@ -491,7 +491,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W044 — Metadata authoring
 
-Cycle 91: schema 35 candidate/platform-scoped immutable metadata revisions, exact complete-cue extractive suggestions and refusal, bounded hashtag validation, manual edits, stale/provenance checks and explicit review, CLI and eight tests. CI pending. Extractive matching is not factual verification. No AI model invocation, automatic hashtag generation, desktop editor or publication draft binding; outstanding validation recorded.
+Cycle 91: schema 35 candidate/platform-scoped immutable metadata revisions, exact complete-cue extractive suggestions and refusal, bounded hashtag validation, manual edits, stale/provenance checks and explicit review, CLI and eight tests; Linux 3.12 CI 47566492079 passed (596 discovered, 589 passed, seven skips). Extractive matching is not factual verification. No AI model invocation, automatic hashtag generation, desktop editor or publication draft binding; outstanding validation recorded.
 
 - [ ] W044.1 — Grounded title/description draft schema
 - [ ] W044.2 — Hashtag candidate validation
@@ -501,6 +501,8 @@ Cycle 91: schema 35 candidate/platform-scoped immutable metadata revisions, exac
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W045 — Translation and subtitles
+
+Cycle 92: schema 36 clip/language-scoped immutable translation revisions, narrow validated language tags, exact synthetic translation contract/refusal, preserved source cue timing, explicit review and non-overwriting SRT/VTT export with provenance recheck; eight tests. CI pending. No real translation model, semantic accuracy guarantee, GUI or publication integration.
 
 - [ ] W045.1 — Offline translation adapter contract
 - [ ] W045.2 — Language metadata validation

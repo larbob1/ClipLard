@@ -80,3 +80,5 @@ D005/D007 update (cycle 89): offline platform fixture adapters and CLI local rev
 D005/D007 update (cycle 90): versioned per-report offline export compatibility presets implemented; CI pending. Persistent preset editor, desktop compatibility UI, native media verification, actual platform requirements and live authorization remain outstanding. Cover inspection is explicit and uses existing narrow local PNG validation. No upload.
 
 D005/D007 update (cycle 91): local metadata revisions and extractive fixture suggestions implemented; CI pending. Real local model metadata generation, semantic factual verification, automatic hashtag suggestions, desktop authoring and binding approved revisions to immutable publication drafts remain outstanding. No publication rights granted.
+
+D007 update (cycle 92): offline translation revisions and SRT/VTT export implemented; CI pending. Actual local translation model, language registry coverage, translation accuracy, native subtitle playback and desktop editor remain outstanding. No network or publication integration.

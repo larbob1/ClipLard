@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2bc0fe29245df3729728f97edd6610c7fb8e9fab
+Prior baseline: 30f975102310f7f417824029be371e69d6c407b5
 
 ## Implemented
-- W044 schema 35 scoped immutable metadata revisions, exact-cue suggestions and refusal, hashtag validation, explicit revision review and eight tests.
-- W043 Linux 3.12 CI 47566186561: 588 discovered, 581 passed, seven skipped; final matrix checked separately.
+- W045 schema 36 reviewed translation revisions, exact offline translation fixtures, language-tag validation, source timing/provenance binding, non-overwriting SRT/VTT and eight tests.
+- W044 Linux 3.12 CI 47566492079: 596 discovered, 589 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Extractive fixtures only, no real model or factual verification. Desktop authoring and draft binding outstanding.
+- Current CI pending. Actual translation model, semantic accuracy, native playback and desktop integration outstanding.
 
 ## Next
-1. Verify schema 35 CI and correct regressions.
-2. W045 offline translation/subtitles.
+1. Verify schema 36 CI and correct regressions.
+2. W046 synthetic analytics foundation.

@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,21 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    to=commands.add_parser("translation-open")
+    ts=commands.add_parser("translation-save")
+    ta=commands.add_parser("translation-approve")
+    te=commands.add_parser("translation-export")
+    for tp in (to,ts,ta,te):
+        tp.add_argument("campaign_id")
+        tp.add_argument("clip_id")
+        tp.add_argument("target_language")
+    ts.add_argument("--revision",type=int,required=True)
+    ts.add_argument("--base-sha256",required=True)
+    for tp in (ta,te):
+        tp.add_argument("--revision",type=int,required=True)
+        tp.add_argument("--sha256",required=True)
+        tp.add_argument("--confirm",action="store_true",required=True)
+    te.add_argument("destination",type=Path)
     mg=commands.add_parser("metadata-suggest")
     mo=commands.add_parser("metadata-open")
     ms=commands.add_parser("metadata-save")
@@ -687,6 +702,20 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "translation-open":
+                result=translation.open_editor(conn,args.campaign_id,args.clip_id,args.target_language)
+            elif args.command == "translation-save":
+                raw=sys.stdin.buffer.read(translation.MAX_INPUT+1)
+                if len(raw)>translation.MAX_INPUT:
+                    raise ValueError("Oversized translation input")
+                result=translation.save(conn,args.campaign_id,args.clip_id,args.target_language,raw.decode("utf-8"),
+                    expected_revision=args.revision,expected_base_sha256=args.base_sha256)
+            elif args.command == "translation-approve":
+                result=translation.approve(conn,args.campaign_id,args.clip_id,args.target_language,
+                    args.revision,args.sha256,confirmed=args.confirm)
+            elif args.command == "translation-export":
+                result=translation.export(conn,args.campaign_id,args.clip_id,args.target_language,
+                    args.revision,args.sha256,args.destination,confirmed=args.confirm)
             elif args.command == "metadata-suggest":
                 result=metadata_editor.suggest(conn,args.campaign_id,args.candidate_id,args.platform)
             elif args.command == "metadata-open":

@@ -128,3 +128,5 @@
 - Added versioned offline export compatibility presets, bounded configurable limits, caption and cover checks, deterministic reports and seven tests.
 
 - Added schema 35 local metadata authoring, exact-cue fixture suggestions, hashtag validation, immutable revisions and explicit review.
+
+- Added schema 36 reviewed translation revisions, exact offline fixtures, preserved timings and non-overwriting SRT/VTT export.
