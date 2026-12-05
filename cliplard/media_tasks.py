@@ -171,25 +171,25 @@ def list_tasks(conn,campaign_id):
 
 def _automatic_dynamic_policy_matches(conn,task_id,data):
     """Fence queued automatic work if a dynamic render policy changes."""
-    current=conn.execute("""SELECT p.profile,p.folder,p.allow_cpu_fallback
+    current=conn.execute("""SELECT p.profile,p.folder,p.allow_cpu_fallback,
+        g.model_sha256,g.interval_ms
         FROM render_runs r JOIN render_policies p ON p.campaign_id=?
+        LEFT JOIN crop_generation_policies g ON g.campaign_id=p.campaign_id AND g.enabled=1
         WHERE r.task_id=?""",(data["campaign_id"],task_id)).fetchone()
     if current is None:
         return True  # Manual tasks and disabled/missing policies use existing gates.
-    profile,folder,fallback=current
+    profile,folder,fallback,model_sha256,interval_ms=current
     if not (get_profile(profile).dynamic or get_profile(data["profile"]).dynamic):
         return True
     if not (profile==data["profile"] and Path(data["destination"]).parent==Path(folder)
             and bool(fallback)==data["allow_cpu_fallback"]):
         return False
-    generation=conn.execute("""SELECT model_sha256,interval_ms FROM crop_generation_policies
-        WHERE campaign_id=? AND enabled=1""",(data["campaign_id"],)).fetchone()
-    if generation and get_profile(profile).dynamic:
+    if model_sha256 is not None and get_profile(profile).dynamic:
         try:
             row=candidate_row(conn,data["campaign_id"],data["candidate"]["id"])
             digest,plan=read_plan(conn,data["campaign_id"],row,data["crop_plan_id"])
             return (digest==data["crop_plan_sha256"] and
-                    generation==(plan["model_sha256"],plan["interval_ms"]))
+                    (model_sha256,interval_ms)==(plan["model_sha256"],plan["interval_ms"]))
         except (ValueError,OSError):
             return False
     return True
@@ -359,7 +359,7 @@ def claim_task(conn,task_id,sample,*,clock=time.time,memory_estimate=None,max_gp
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         row=_get(conn,task_id)
-        data=request(conn,task_id)
+        data=_decode_request(row)
         if row["state"]!="queued" or row["attempts"]>=3:
             raise ValueError("Task not claimable")
         campaign=get_campaign(conn,row["campaign_id"])

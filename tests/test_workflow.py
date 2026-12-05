@@ -852,3 +852,36 @@ class WorkflowTests(unittest.TestCase):
                 execute.assert_called_once()
             self.assertEqual(list_slots(conn),[])
             self.assertFalse(conn.in_transaction)
+
+    def test_dynamic_policy_fence_uses_one_policy_snapshot(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.crop_generation import configure as crop_policy
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import request,_automatic_dynamic_policy_matches
+        with database(self.data) as conn:
+            candidate=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,candidate)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            data=request(conn,task["id"])
+            for enabled,model,expected,query_count in (
+                    (True,"a"*64,True,3),(True,"b"*64,False,3),(False,None,True,1)):
+                crop_policy(conn,self.campaign,enabled=enabled,model_sha256=model)
+                statements=[]
+                before=conn.total_changes
+                conn.set_trace_callback(statements.append)
+                try:
+                    self.assertEqual(_automatic_dynamic_policy_matches(conn,task["id"],data),expected)
+                finally:
+                    conn.set_trace_callback(None)
+                selects=[sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]
+                self.assertEqual(len(selects),query_count)
+                self.assertIn("LEFT JOIN crop_generation_policies",selects[0])
+                # Check that SQLite can explain the actual joined statement.
+                # Planner descriptions and chosen indexes can vary by version.
+                plan=conn.execute("EXPLAIN QUERY PLAN "+selects[0]).fetchall()
+                self.assertTrue(plan)
+                self.assertEqual(conn.total_changes,before)
+                self.assertEqual(list_slots(conn),[])

@@ -476,3 +476,18 @@ class MediaTaskTests(unittest.TestCase):
             self.assertEqual(conn.total_changes,before)
             self.assertEqual(list_slots(conn),[])
             self.assertEqual(conn.execute("SELECT SUM(attempts) FROM media_tasks").fetchone()[0],0)
+
+    def test_atomic_claim_reads_and_validates_task_once(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                slot=claim_task(conn,task["id"],self.sample,clock=lambda:12)
+            finally:
+                conn.set_trace_callback(None)
+            task_reads=[sql for sql in statements if sql.lstrip().startswith("SELECT * FROM media_tasks WHERE id=")]
+            self.assertEqual(len(task_reads),1)
+            self.assertTrue(slot)
+            self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],1)
+            self.assertFalse(conn.in_transaction)
