@@ -3,16 +3,17 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 9a8a3f6c800f524b5d28ca0412385c817d1daef7
+Prior baseline: ac9705983f760bdd927d88c9159457e879ca31cf
 
 ## Implemented
-- Cycle 117: native build configuration source audit, six static regression tests covering aligned versions, strict local frontend build, capability/Cargo inventory, CSP, 33 fixed IPC commands and read-only Python CI. Added native build/release evidence checklist. No lockfiles fabricated, dependency install, native compilation, permission or packaging change. Prior setup CI status recorded; new tests pending.
-- Prior setup CI 47572016969: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress.
+- Cycle 118: three disposable offline integration tests exercising real local discovery, rights gates, queued transcription/render journal, candidate review, simulated account/draft/calendar/attempt and analytics, runtime reporting, database health and snapshot restore. Test-only generated audio/provider and mocked media encoder/probe; separate genuine simulated-transcript rejection and revoked-permission attempt gate. No native inference/encoding, real media, network or publishing evidence; no production changes. CI pending.
+- Build contract CI 47572228604: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): in_progress.
+- Setup diagnostics CI 47572016969 passed all four jobs.
 
 ## Validation
-- Static source inventory checked; six new Python tests pending CI. No native build, lockfile generation or distribution.
+- New integration CI pending. No native inference, real account, real publication or user data.
 
 ## Next
-1. Verify CI; fix regressions.
-2. W054 synthetic offline end-to-end fixture workflow.
-3. Release acceptance evidence consolidation and W055 traceability.
+1. Verify CI; correct integration failures.
+2. W054 release acceptance evidence consolidation.
+3. W055 feature traceability and cleanup.
