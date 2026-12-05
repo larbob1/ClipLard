@@ -124,3 +124,5 @@ D031 (W053, recorded 2026-12-05): desktop accessibility source improvements and 
 D031 update (cycle 114): nine table regions and four form validation explanations improved. Native/frontend build and screen-reader checks remain outstanding, as does focus restoration for inline confirmations. No certification.
 
 D031 update (cycle 115): nonmodal confirmation focus helper integrated in five panels and acceptance checklist expanded. Native/TS compilation, timing and focus restoration verification, remaining folder editor/detail/scan and async paths remain deferred. No accessibility certification.
+
+D032 (W054, recorded 2026-12-05): offline prerequisite inventory and documentation implemented; CI pending. Exact native dependency resolution/lockfiles, reviewed offline caches, native OS toolchains and package/installer smoke remain outstanding under existing native/security gates. No dependency installation or release authorization.

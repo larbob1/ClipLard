@@ -631,6 +631,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W054 — Release preparation
 
+Cycle 116: offline setup-diagnostics CLI with fixed PATH inventory, optional package metadata, Python/SQLite and desktop interpreter configuration state; five regression tests and offline setup/troubleshooting documentation. No subprocesses, installation, database, network or GPU/model execution. Corrected stale README entry-point status; native build and dependency audit still deferred. CI pending.
+
 - [ ] W054.1 — Offline setup and prerequisite diagnostics
 - [ ] W054.2 — Native build checklist and reproducible configuration review
 - [ ] W054.3 — Synthetic end-to-end fixture workflow

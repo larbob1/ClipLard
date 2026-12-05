@@ -1,0 +1,44 @@
+# Offline setup and troubleshooting
+
+ClipLard is a development build, not a release-ready installer. Use a trusted checkout and dedicated Python environment. The Python core requires 3.12+ and has no declared mandatory third-party runtime dependencies.
+
+## Start with a no-install inventory
+
+From the repository root:
+
+```sh
+python -m cliplard setup-diagnostics
+python -m cliplard --help
+```
+
+The inventory reports the current Python/SQLite versions, presence of fixed tool names on PATH, optional package metadata and whether CLIPLARD_PYTHON names an absolute existing file. It does not execute tools, verify their identity, open the database, test GPU/model runtime, contact a service or install packages. Paths and environment contents are not included. Detected does not mean trusted, compatible or operational.
+
+## Offline backend
+
+Use a separately chosen, empty fixture directory for status and tests. Status can initialize or migrate a database, so do not point development commands at your only copy of real data.
+
+```sh
+python -m cliplard --data-dir ./fixture-data status
+python -m unittest discover -s tests -v
+```
+
+For an isolated installed backend, use a trusted Python 3.12+ virtual environment and an audited local wheel/source artifact. Build requirements (setuptools >=68 and wheel/build tooling as needed) must already be available. Installing from reviewed local wheels with pip's --no-index option is offline only when all required artifacts are already present. Do not fetch or install dependencies implicitly. The native bridge requires a non-editable installed backend because it launches Python in isolated mode.
+
+## Desktop and optional native processing
+
+Node.js 22 is the documented development baseline, plus npm, Rust stable, a supported native toolchain and Tauri OS prerequisites. Consult the matching Tauri 2 documentation. The setup inventory does not check Node/Rust versions, system WebView libraries, Windows SDK or compiler components. Native dependency lockfiles, reviewed caches, resolved licenses and audits are required before a reproducible offline desktop build can be claimed. No complete offline native bundle exists yet.
+
+FFmpeg/ffprobe support local probe/render paths; faster-whisper, CTranslate2 and PyAV are optional transcription dependencies, and OpenCV is optional for subject detection. Models must be locally supplied and separately validated. An NVIDIA tool on PATH is not evidence of working CUDA or NVENC. No model download or inference is initiated by the inventory.
+
+## Troubleshooting
+
+| Inventory or symptom | Review |
+|---|---|
+| Python minimum not met | Use a trusted Python 3.12+ interpreter. |
+| Tool not detected | Check installation and the launch environment PATH; do not assume the tool is absent everywhere. |
+| Desktop interpreter not configured/absolute/file detected | Set CLIPLARD_PYTHON to the trusted installed backend's absolute interpreter path in the launch environment; a file alone proves nothing. |
+| Native backend unavailable | Check matching backend version and isolated installation. Browser-only Vite cannot invoke Tauri IPC. |
+| Optional packages not detected | Metadata is absent in this interpreter; optional local AI features remain unavailable until separately verified. |
+| Database compatibility concern | Use database-health for read-only checks and a trusted new backup destination; do not auto-repair. |
+
+No real account connections, publishing authorization, paid services, downloads or user-data modifications are required for this inventory. See SECURITY_BOUNDARIES.md and the desktop accessibility checklist for remaining native release gates.

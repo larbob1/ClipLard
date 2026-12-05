@@ -47,3 +47,5 @@ Analytics provides an offline fixture report for one or two stored campaign IDs 
 Settings includes a read-only database backup/restore preflight using bounded typed stdin IPC. Enter absolute local paths; trust the source before restore preview. No execution token, filesystem write IPC, new permissions or activation. Native picker/build/GUI validation remain deferred. Confirmed execution remains CLI-only.
 
 W053 adds keyboard skip navigation, page-heading focus, visible focus/reflow foundations and queue table semantics. See ACCESSIBILITY_CHECKLIST.md for required native acceptance evidence; frontend build and assistive technology checks remain outstanding.
+
+Before preparing a native environment, run `python -m cliplard setup-diagnostics` from the repository root. It reports detection only, never executes or installs tools. See ../../OFFLINE_SETUP.md. No reproducible native offline build or dependency lockfile validation is claimed.
