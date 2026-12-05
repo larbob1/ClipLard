@@ -11,6 +11,8 @@ from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission
 from .clip_library import record_prepared, mark_export
 from .render_profiles import SOURCE, get_profile
+from .captions import build_cues
+from .caption_styles import encode_ass
 
 MAX_OUTPUT_BYTES = 256 * 1024**2
 DURATION_TOLERANCE = 0.25
@@ -33,6 +35,20 @@ def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
           "-bufsize","16M","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-ar","48000",
           "-ac","2","-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192)
+
+
+def _burn_captions(ffmpeg,base,output,payload):
+    # Constant filename and private working directory avoid filtergraph path
+    # escaping and prevent transcript text from becoming FFmpeg arguments.
+    if base.parent!=output.parent:
+        raise ValueError("Expected common staging directory")
+    (base.parent/"captions.ass").write_bytes(payload)
+    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*_input(base),
+          "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
+          "-vf","ass=filename=captions.ass","-c:v","libx264","-preset","fast","-crf","23",
+          "-maxrate","8M","-bufsize","16M","-pix_fmt","yuv420p","-c:a","copy",
+          "-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
+    _run(args,300,8192,cwd=base.parent)
 
 
 def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
@@ -67,7 +83,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     A durable prepared journal precedes export; ambiguous interruptions are
     retained for manual review rather than silently adopting output files.
     """
-    get_profile(profile)
+    layout=get_profile(profile)
     if conn.in_transaction:
         raise ValueError("Rendering requires idle connection")
     destination=Path(destination).expanduser()
@@ -92,8 +108,21 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
             raise ValueError("Clip exceeds media coverage or lacks audio")
         with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:
             output=Path(tmp)/"clip.mp4"
-            _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"],profile=profile)
-            info=validate_output(ffprobe,output,(row["end_ms"]-row["start_ms"])/1000,profile=profile)
+            expected=(row["end_ms"]-row["start_ms"])/1000
+            caption_digest=None
+            if layout.caption_style is None:
+                _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"],profile=profile)
+            else:
+                base=Path(tmp)/"base.mp4"
+                _render(ffmpeg,snapshot,base,row["start_ms"],row["end_ms"],profile=profile)
+                base_info=validate_output(ffprobe,base,expected,profile=profile)
+                stored=_check_candidate(conn,campaign_id,row,clock=clock)
+                duration=min(row["end_ms"]-row["start_ms"],int(base_info.duration_seconds*1000))
+                cues=build_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration,mode="words")
+                payload=encode_ass(cues,duration_ms=duration,style=layout.caption_style)
+                caption_digest=hashlib.sha256(payload).hexdigest()
+                _burn_captions(ffmpeg,base,output,payload)
+            info=validate_output(ffprobe,output,expected,profile=profile)
             # Decode the selected streams to detect decoder errors beyond metadata.
             _run([_tool(ffmpeg),"-v","error","-nostdin","-xerror",*_input(output),
                   "-map","0:V:0","-map","0:a:0","-f","null","-"],180,8192)
@@ -132,4 +161,4 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                         mark_export(conn,clip_id,"failed")
                 raise
             return {"clip_id":clip_id,"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
-                    "media":info.to_dict(),"profile":profile,"publishing_enabled":False}
+                    "media":info.to_dict(),"profile":profile,"caption_sha256":caption_digest,"publishing_enabled":False}

@@ -26,3 +26,4 @@
 - Added schema v10 persistent rendered clip library, prepared/exported/failed journal, output integrity and eligibility checks, listing and verification CLI, and six regression tests.
 - Added fixed 1080x1920 center-crop and letterbox render profiles, vertical QC, profile provenance and five regression tests including conditional native integration.
 - Added clip-relative segment/word-group SRT captions, safe no-overwrite sidecar export, final eligibility checks and nine regression tests.
+- Added fixed outline/box vertical burned-in caption profiles, bounded ASS encoding, private two-pass rendering and seven regression tests.

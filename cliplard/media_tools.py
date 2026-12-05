@@ -41,11 +41,11 @@ def _input(path):
     return args + ["-i", str(path)]
 
 
-def _run(args, timeout, max_output):
+def _run(args, timeout, max_output, *, cwd=None):
     """Run fixed arguments, with no shell, stdin or raw diagnostic output."""
     try:
         result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, timeout=timeout, check=True)
+                                stderr=subprocess.DEVNULL, timeout=timeout, check=True, cwd=cwd)
     except (subprocess.SubprocessError, OSError) as exc:
         raise ValueError("Media tool failed or timed out") from exc
     if len(result.stdout) > max_output:

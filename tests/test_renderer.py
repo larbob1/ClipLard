@@ -12,7 +12,7 @@ from cliplard.clip_candidates import generate_candidates,review_candidate
 from cliplard.eligibility import record_local_permission,revoke_local_permission
 from cliplard.media_tools import MediaInfo
 from cliplard.renderer import render_candidate,validate_output,_render
-from cliplard.render_profiles import SOURCE,VERTICAL_CROP,VERTICAL_PAD,get_profile
+from cliplard.render_profiles import SOURCE,VERTICAL_CROP,VERTICAL_PAD,get_profile,VERTICAL_CROP_CAPTIONS,VERTICAL_PAD_CAPTIONS
 from cliplard.storage import database,register_candidate
 from cliplard.transcription import Transcript,Segment
 
@@ -288,3 +288,55 @@ class RendererTests(unittest.TestCase):
                                             profile=profile,clock=lambda:14)
                 self.assertEqual((result["media"]["width"],result["media"]["height"]),(1080,1920))
                 self.assertEqual(result["profile"],profile)
+
+    def test_caption_profile_burns_and_persists(self):
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        def burn(tool,base,output,payload):
+            self.assertEqual(base.read_bytes(),b"synthetic output")
+            self.assertIn(b"0:00:00.00,0:00:02.00",payload)
+            self.assertIn(b"Synthetic example.",payload)
+            output.write_bytes(b"captioned output")
+        with self.mocks(),patch("cliplard.renderer.validate_output",return_value=MediaInfo(2,1080,1920,25,True)),patch("cliplard.renderer._burn_captions",side_effect=burn):
+            result=self.render(VERTICAL_CROP_CAPTIONS)
+        self.assertEqual(len(result["caption_sha256"]),64)
+        with database(self.data) as conn:
+            self.assertEqual(list_clips(conn,self.campaign)[0]["profile"],VERTICAL_CROP_CAPTIONS)
+        self.assertEqual(self.output.read_bytes(),b"captioned output")
+
+    def test_burn_failure_no_export(self):
+        self.prepare()
+        with self.mocks(),patch("cliplard.renderer.validate_output",return_value=MediaInfo(2,1080,1920,25,True)),patch("cliplard.renderer._burn_captions",side_effect=ValueError("libass missing")):
+            with self.assertRaises(ValueError):
+                self.render(VERTICAL_PAD_CAPTIONS)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.root.glob(".cliplard-render-*")),[])
+
+    def test_burn_command_uses_constant_relative_filename(self):
+        from cliplard.renderer import _burn_captions
+        with patch("cliplard.renderer._run") as run:
+            _burn_captions(self.tool,self.media,self.output,b"fixture")
+            args=run.call_args.args[0]
+            self.assertEqual(args[args.index("-vf")+1],"ass=filename=captions.ass")
+            self.assertEqual(run.call_args.kwargs["cwd"],self.root)
+            self.assertEqual((self.root/"captions.ass").read_bytes(),b"fixture")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"Native media tools unavailable")
+    def test_native_caption_profiles(self):
+        ffmpeg=Path(shutil.which("ffmpeg")).absolute()
+        ffprobe=Path(shutil.which("ffprobe")).absolute()
+        filters=subprocess.run([str(ffmpeg),"-hide_banner","-filters"],capture_output=True,timeout=10,check=True)
+        if b" ass " not in filters.stdout:
+            self.skipTest("libass filter unavailable")
+        subprocess.run([str(ffmpeg),"-v","error","-y","-f","lavfi","-i","color=c=blue:s=320x180:r=25",
+            "-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-t","4",
+            "-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",str(self.media)],
+            check=True,timeout=30,stdin=subprocess.DEVNULL)
+        self.prepare()
+        for profile in (VERTICAL_CROP_CAPTIONS,VERTICAL_PAD_CAPTIONS):
+            with database(self.data) as conn:
+                output=self.root/(profile+".mp4")
+                result=render_candidate(conn,self.campaign,self.candidate,output,ffmpeg,ffprobe,
+                    profile=profile,clock=lambda:14)
+            self.assertEqual((result["media"]["width"],result["media"]["height"]),(1080,1920))
+            self.assertEqual(len(result["caption_sha256"]),64)

@@ -3,23 +3,22 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 219a6e0b7ca074c65c402e3fe0033f96b4d2db8b
+Prior baseline: ddf070a85e736a839495ac828572a8c6574961a1
 
 ## Implemented
-- Existing local campaign/discovery/queue, eligibility, transcription, candidate review, H.264/AAC render, vertical profiles and persistent clip library.
-- Clip-relative SRT cues using complete segments or grouped actual word timestamps, coverage and overlap validation, plain-text sanitization and bounded UTF-8 output.
-- Explicit captions-export CLI with integrity, permission and review recheck, exclusive no-overwrite export and returned provenance/digest. Nine new tests. No schema change.
+- Existing local discovery, permission, transcription, highlights, clip review, rendering, library and SRT export foundations.
+- Two fixed vertical caption render profiles (crop/outline and pad/box), bounded ASS formatting with neutralized markup, clip-relative word-group cues, controlled wrapping, private two-pass FFmpeg/libass burn-in and output QC. Profile persisted; ASS digest returned, not separately journaled. Seven new tests; no migration.
+- Previous CI 47546005322 passed all four jobs: 140 discovered, 138 passed and two native tests skipped per job.
 
 ## Validation
-- CI 47545705718 passed all four Linux/Windows Python 3.12/3.13 jobs; logs confirm 131 discovered, 129 passed and two native tests skipped per job.
-- New 140-test suite awaits CI. No local execution claimed.
-- SRT only, no burned-in/animated captions, style editor, translation or caption sidecar database journal. Word grouping is not language-aware; partial un-timed segments omitted, long segments not wrapped. Same-filesystem hard links required. Native Python decoder integration, actual model inference and desktop remain unverified.
-- Export reconciliation and source aspect ratio handling remain open.
+- New 147-test suite awaits CI; three conditional native tests. Linux sandbox has FFmpeg/libass installed; full native validation evidence tracked separately.
+- Two-pass encoding incurs extra compute/quality cost; fonts vary by system, visual caption layout not exhaustively verified; overlong captions fail closed. No animation, free-form style editor, subtitle sidecar journal, inference or publishing.
+- Explicit prepared-export reconciliation remains open: must distinguish active exports from interrupted exports before releasing or adopting reserved paths.
 
 ## Next
-1. Verify CI and resolve failures.
-2. Implement explicit prepared-export reconciliation (no deletion or automatic adoption).
-3. Add safe caption styling and burn-in render profile with provenance, plus local native integration evidence.
-4. Continue subject tracking, segmented transcription, semantic highlights, resource controls, external providers, feature registry and desktop validation.
+1. Verify CI and run native synthetic renderer tests where available.
+2. Implement concurrency-safe explicit export reconciliation and caption provenance persistence.
+3. Add subject tracking contracts and NVENC capability detection; improve caption styles and word highlighting.
+4. Continue segmented transcription, semantic scoring, resource controls, external providers, feature registry and desktop validation.
 
-No real media rights granted, downloads, model inference or publishing.
+No actual media permissions granted, downloads, model inference or publishing.
