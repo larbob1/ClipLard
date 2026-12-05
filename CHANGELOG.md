@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Consolidate schedule activity counts and read-only reservation diagnostics.
 - Share the bounded next-campaign rotation lookup between scheduler dispatch and readiness diagnostics.
 - Consolidate campaign progress policy flags and media task count queries.
 - Combine dynamic render policy reads and avoid duplicate task fetch during atomic claims.

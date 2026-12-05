@@ -14,7 +14,7 @@ from .scheduler import status,next_campaign as select_next_campaign
 from .scheduler_config import evaluate,_epoch
 from .resources import Resources,admission
 from .settings import read_settings
-from .media_slots import reservation_counts
+from .media_slots import reservation_diagnostics
 
 
 def preview(conn,campaign_id,*,at_utc=None,clock=time.time,sample=None):
@@ -72,11 +72,7 @@ def preview(conn,campaign_id,*,at_utc=None,clock=time.time,sample=None):
             (now,now,now,now,campaign_id)).fetchone()
         queues.update(zip(("discovery_queued_ready","discovery_queued_delayed",
                            "discovery_running_leased","discovery_running_expired"),discovery))
-        slots,leased=reservation_counts(conn,now)
-        unlinked=count("""SELECT COUNT(*) FROM media_slots s
-            WHERE NOT EXISTS(SELECT 1 FROM media_tasks t WHERE t.slot_id=s.id)
-            AND NOT EXISTS(SELECT 1 FROM crop_generation_tasks t WHERE t.slot_id=s.id)
-            AND NOT EXISTS(SELECT 1 FROM long_transcription_windows w WHERE w.slot_id=s.id)""")
+        slots,leased,unlinked=reservation_diagnostics(conn,now)
         running=slots+leased
         settings=read_settings(conn)
         blockers=[]

@@ -25,6 +25,21 @@ def reservation_counts(conn,now):
         (now,)).fetchone()
 
 
+def reservation_diagnostics(conn,now):
+    """Read-only reservation counts, including slots without a queue link.
+
+    Unlinked does not imply abandoned. Keep this diagnostic separate from
+    the admission hot path, which needs only reservation_counts().
+    """
+    return conn.execute("""SELECT COUNT(*),
+        (SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until>?),
+        COUNT(CASE WHEN NOT EXISTS(SELECT 1 FROM media_tasks t WHERE t.slot_id=s.id)
+            AND NOT EXISTS(SELECT 1 FROM crop_generation_tasks t WHERE t.slot_id=s.id)
+            AND NOT EXISTS(SELECT 1 FROM long_transcription_windows w WHERE w.slot_id=s.id)
+            THEN 1 END)
+        FROM media_slots s""",(now,)).fetchone()
+
+
 def running_count(conn,now):
     slots,leased=reservation_counts(conn,now)
     return slots+leased

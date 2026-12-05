@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 82ad546c7ea8c4c18b097415ead98d0843c9c0d6
+Prior baseline: 3e73c67d6094acf414597e97fd4cd1bbf7b8b24d
 
 ## Implemented
-- Cycle 172: cycle 171 Linux 3.13 CI job 145873800859 ran 830 tests, 821 passed, nine skipped; progress 19->11 and desktop 14->13 SELECT regressions passed. Linux 3.12 passed, Windows pending; cycle 170 all four passed. Local synthetic SQLite 3.46.1 in-memory benchmark (100k sources, 100k jobs, simplified representative tables, source primary-key index and jobs_ready index, seven timed iterations after two warmups): existing scalar counts median 13.473 ms, source conditional aggregate only 14.545 ms, both conditional aggregates 22.842 ms; equal results and EXPLAIN QUERY PLAN showed existing jobs_ready covering index searches. Retained existing dashboard query rather than introduce measured synthetic slowdown; these are not production measurements. Extracted common next_campaign lookup using lazy COALESCE keyset/wraparound scalar subqueries, one SQL statement instead of up to two; dispatch and readiness share identical ordering, existing transaction and eligibility checks unchanged. Added wraparound/readiness/dispatch/no-campaign regression. New CI pending; no schema, index, dependency, permission or live worker changes.
+- Cycle 173: cycle 172 Linux Python 3.13 CI job 145874444454 ran 831 tests, 822 passed, nine skipped; shared next-campaign rotation/readiness regression passed. Linux 3.12 passed, Windows pending at inspection; cycle 171 all four passed. Consolidated configured-schedule active count from four SELECT statements to one scalar-subquery statement preserving each category and strict discovery lease boundary. Added separate reservation_diagnostics aggregate (total slots, active leases, unlinked slots) replacing two readiness statements with one; admission hot path unchanged. Extended mixed-state, cross-campaign and exact lease boundary trace assertions; added empty-slot/global-lease fixture. Configured readiness uses four fewer SELECT statements, not necessarily four fewer underlying scans; wall-time improvement unmeasured. No schema/index, dependency, resource threshold, permissions, recovery, dispatch, worker or native execution changes. New CI pending.
 
 ## Next
-1. Verify cycle 172 CI and correct regressions.
-2. Review remaining repeated readiness reservation counts and schedule evaluation queries; use measured evidence rather than wider scans.
+1. Verify cycle 173 CI and correct regressions.
+2. Review remaining repeated policy reads during queue-only automation stages; preserve fresh sampling and per-stage admission.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.

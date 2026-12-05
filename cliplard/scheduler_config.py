@@ -113,13 +113,16 @@ def _inside(local,windows):
 
 
 def _active(conn,campaign_id,now):
-    count=lambda sql,*args:conn.execute(sql,args).fetchone()[0]
-    return (count("SELECT COUNT(*) FROM media_tasks WHERE campaign_id=? AND state='running'",campaign_id)
-            +count("SELECT COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? AND state='running'",campaign_id)
-            +count("""SELECT COUNT(*) FROM long_transcription_windows w JOIN long_transcription_runs r
-                      ON w.run_id=r.id WHERE r.campaign_id=? AND w.state='running'""",campaign_id)
-            +count("""SELECT COUNT(*) FROM jobs j JOIN campaign_sources s ON j.source_id=s.id
-                      WHERE s.campaign_id=? AND j.state='running' AND j.lease_until>?""",campaign_id,now))
+    # Preserve each category and its lease predicate in a single snapshot.
+    # These are recorded active tasks, not a process-liveness measurement.
+    return conn.execute("""SELECT
+        (SELECT COUNT(*) FROM media_tasks WHERE campaign_id=? AND state='running')
+        + (SELECT COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? AND state='running')
+        + (SELECT COUNT(*) FROM long_transcription_windows w JOIN long_transcription_runs r
+            ON w.run_id=r.id WHERE r.campaign_id=? AND w.state='running')
+        + (SELECT COUNT(*) FROM jobs j JOIN campaign_sources s ON j.source_id=s.id
+            WHERE s.campaign_id=? AND j.state='running' AND j.lease_until>?)""",
+        (campaign_id,campaign_id,campaign_id,campaign_id,now)).fetchone()[0]
 
 
 def evaluate(conn,campaign_id,now):

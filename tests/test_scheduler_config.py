@@ -272,7 +272,8 @@ class ScheduleTests(unittest.TestCase):
 
     def test_readiness_mixed_state_lease_boundaries_and_global_admission(self):
         from cliplard.scheduler_readiness import preview as readiness
-        from cliplard.media_slots import running_count,reservation_counts
+        from cliplard.media_slots import running_count,reservation_counts,reservation_diagnostics
+        from cliplard.scheduler_config import _active
         at=utc(2026,1,5,22)
         with database(self.data) as conn:
             self.save(conn)
@@ -308,6 +309,24 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(reservation_counts(conn,at),(2,2))
             self.assertEqual(running_count(conn,at),4)
             self.assertEqual(running_count(conn,at+1),3)
+            # Verify statement reductions independently of SQLite planner text.
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                self.assertEqual(_active(conn,self.cid,at),2)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),1)
+            self.assertEqual(_active(conn,self.cid,at+1),1)
+            self.assertEqual(_active(conn,self.other,at),1)
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                self.assertEqual(reservation_diagnostics(conn,at),(2,2,1))
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),1)
+            self.assertEqual(reservation_diagnostics(conn,at+1),(2,1,1))
             with patch("cliplard.scheduler.automation_tick",side_effect=AssertionError("no dispatch")):
                 result=readiness(conn,self.cid,at_utc=at)
             q=result["campaign_queue_records"]
@@ -321,5 +340,23 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(result["global_unlinked_media_reservations"],1)
             self.assertEqual(result["global_admission_running_count"],4)
             self.assertFalse(result["launch_authorized"])
+            self.assertEqual(conn.total_changes,before)
+            self.assertFalse(conn.in_transaction)
+
+    def test_reservation_diagnostics_empty_slots_preserve_discovery_leases(self):
+        from cliplard.media_slots import reservation_diagnostics,reservation_counts
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.assertEqual(reservation_diagnostics(conn,at),(0,0,0))
+            conn.execute("INSERT INTO campaign_sources VALUES (?,?,?,?,?,1)",
+                         ("source",self.cid,str(self.data/"fixture"),"[]","[]"))
+            conn.execute("""INSERT INTO jobs
+                (id,source_id,state,priority,created_at,available_at,attempts,max_attempts,lease_token,lease_until)
+                VALUES ('job','source','running',50,?,?,1,3,'fixture',?)""",(at-20,at-10,at+1))
+            conn.commit()
+            before=conn.total_changes
+            self.assertEqual(reservation_diagnostics(conn,at),(0,1,0))
+            self.assertEqual(reservation_diagnostics(conn,at)[:2],reservation_counts(conn,at))
+            self.assertEqual(reservation_diagnostics(conn,at+1),(0,0,0))
             self.assertEqual(conn.total_changes,before)
             self.assertFalse(conn.in_transaction)
