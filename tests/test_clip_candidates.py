@@ -103,6 +103,8 @@ class ClipCandidateTests(unittest.TestCase):
 
     def test_v8_migration_preserves_transcripts(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE transcription_cache")
+            conn.execute("DROP TABLE transcription_cache_stats")
             conn.execute("DROP TABLE campaign_model_preferences")
             conn.execute("DROP TABLE local_models")
             conn.execute("DROP TABLE long_transcription_windows")

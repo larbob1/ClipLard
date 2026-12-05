@@ -21,6 +21,7 @@ from .settings import read_settings
 from .media_tools import _tool
 from .segmented_audio import plan_windows,transcribe_window,merge_windows
 from .transcript_reader import decode_transcript
+from .transcription_cache import cache_key,lookup as cache_lookup,record as cache_record
 
 RUN_FIELDS=("id","campaign_id","path","permission_sha256","provider","model","config_sha256",
             "simulated","device","total_ms","core_ms","context_ms","created_at")
@@ -115,7 +116,7 @@ def _finish(conn,run_id,index,slot,*,payload=None,error=None):
 
 
 def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sha256,device,
-                confirmed=False,clock=time.time):
+                confirmed=False,clock=time.time,runtime_sha256=None):
     if conn.in_transaction or confirmed is not True or type(index) is not int:
         raise ValueError("Explicit window execution required")
     _tool(ffmpeg)
@@ -137,6 +138,18 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         decision=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=device=="cuda")
         if not decision["allowed"]:
             raise ResourceDeferred(decision["reasons"])
+        key=None if runtime_sha256 is None else cache_key(run,windows[index],runtime_sha256)
+        cached=None if key is None else cache_lookup(conn,campaign_id,key,windows[index],now)
+        if cached is not None:
+            size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
+            if size+len(cached.encode("utf-8"))>MAX_RUN_PAYLOAD:
+                raise ValueError("Run payload exceeds limit")
+            _eligible(conn,run,clock)
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=attempts+1,
+                payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",
+                (cached,_hash(cached),run_id,index))
+            conn.commit()
+            return run_status(conn,campaign_id,run_id)
         slot=uuid4().hex
         conn.execute("INSERT INTO media_slots VALUES (?,'transcribe',?)",(slot,now))
         conn.execute("""UPDATE long_transcription_windows SET state='running',attempts=attempts+1,slot_id=?
@@ -163,6 +176,8 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         if payload is not None and size+len(payload.encode("utf-8"))>MAX_RUN_PAYLOAD:
             error="window_failed"
         _finish(conn,run_id,index,slot,payload=payload if error is None else None,error=error)
+        if error is None and key is not None:
+            cache_record(conn,campaign_id,key,run_id,index,max(now,int(clock())))
     return run_status(conn,campaign_id,run_id)
 
 

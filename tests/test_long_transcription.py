@@ -127,12 +127,80 @@ class LongTranscriptionTests(unittest.TestCase):
 
     def test_schema18_upgrade_preserves_existing_records(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE transcription_cache")
+            conn.execute("DROP TABLE transcription_cache_stats")
             conn.execute("DROP TABLE campaign_model_preferences")
             conn.execute("DROP TABLE local_models")
             conn.execute("DROP TABLE long_transcription_windows")
             conn.execute("DROP TABLE long_transcription_runs")
             conn.execute("PRAGMA user_version=18")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],20)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],21)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_transcription_runs").fetchone()[0],0)
+
+
+    def new_run(self,conn,config="a"*64):
+        return create_run(conn,self.cid,self.sid,total_ms=2000,core_ms=1000,context_ms=0,
+            provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256=config,
+            confirmed=True,clock=lambda:12)["id"]
+
+    def test_cache_hit_reuses_completed_window_without_inference(self):
+        from cliplard.transcription_cache import cache_report
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0,runtime_sha256="c"*64)
+            self.rid=self.new_run(conn)
+            with patch("cliplard.long_transcription.transcribe_window") as infer:
+                status=self.work(conn,0,runtime_sha256="c"*64)
+                infer.assert_not_called()
+            self.assertEqual(status["completed_core_ms"],1000)
+            report=cache_report(conn,self.cid,before=100)
+            self.assertEqual((report["entries"],report["hits"],report["misses"],report["stale_entries"],report["deleted"]),(1,1,1,1,0))
+            self.assertEqual(cache_report(conn,self.other)["entries"],0)
+
+    def test_cache_runtime_and_configuration_isolation(self):
+        from cliplard.transcription_cache import cache_report
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript) as infer:
+                self.work(conn,0,runtime_sha256="c"*64)
+                self.rid=self.new_run(conn)
+                self.work(conn,0,runtime_sha256="d"*64)
+                self.rid=self.new_run(conn,config="b"*64)
+                self.work(conn,0,runtime_sha256="c"*64,config_sha256="b"*64)
+                self.assertEqual(infer.call_count,3)
+            report=cache_report(conn,self.cid)
+            self.assertEqual((report["hits"],report["misses"],report["entries"]),(0,3,3))
+
+    def test_cache_revocation_blocks_hit(self):
+        from cliplard.transcription_cache import cache_report
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0,runtime_sha256="c"*64)
+            self.rid=self.new_run(conn)
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.work(conn,0,runtime_sha256="c"*64)
+            self.assertEqual(cache_report(conn,self.cid)["hits"],0)
+
+    def test_cache_corruption_fails_closed(self):
+        from cliplard.transcription_cache import cache_report
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0,runtime_sha256="c"*64)
+            conn.execute("UPDATE long_transcription_windows SET payload_json='{}' WHERE run_id=? AND window_index=0",(self.rid,))
+            conn.commit()
+            self.rid=self.new_run(conn)
+            with self.assertRaises(ValueError):
+                self.work(conn,0,runtime_sha256="c"*64)
+            self.assertEqual(cache_report(conn,self.cid)["hits"],0)
+            self.assertEqual(run_status(conn,self.cid,self.rid)["completed_core_ms"],0)
+
+    def test_default_worker_does_not_cache(self):
+        from cliplard.transcription_cache import cache_report
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0)
+            report=cache_report(conn,self.cid)
+            self.assertEqual((report["entries"],report["hits"],report["misses"]),(0,0,0))

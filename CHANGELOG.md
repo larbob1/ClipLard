@@ -58,3 +58,4 @@
 - W009: bounded segmented audio plans/extraction, source-relative timestamps and conservative overlap handling; nine synthetic tests. Legacy prefix transcript unchanged.
 - W010: schema 19 permission-bound long transcription journal, owned window reservations, explicit retry/recovery and deterministic merge/status; seven tests and migration/backup updates.
 - W011: schema 20 local model fingerprints, validated campaign preferences, package metadata diagnostics and desktop inventory; eight tests and migration/backup updates.
+- W012: schema 21 opt-in permission-bound long-window cache, integrity validation, hit/miss counts and retention preview; five tests. Correct Windows directory-entry identity comparison.

@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -349,6 +349,24 @@ def migrate(conn: sqlite3.Connection) -> None:
                 updated_at INTEGER NOT NULL CHECK(updated_at>=0)
             )""")
             conn.execute("PRAGMA user_version = 20")
+        if version < 21:
+            conn.execute("""CREATE TABLE transcription_cache (
+                cache_key TEXT PRIMARY KEY CHECK(length(cache_key)=64),
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                run_id TEXT NOT NULL,
+                window_index INTEGER NOT NULL,
+                payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
+                created_at INTEGER NOT NULL CHECK(created_at>=0),
+                last_used INTEGER NOT NULL CHECK(last_used>=created_at),
+                FOREIGN KEY(run_id,window_index) REFERENCES long_transcription_windows(run_id,window_index)
+            )""")
+            conn.execute("""CREATE TABLE transcription_cache_stats (
+                campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id),
+                hits INTEGER NOT NULL CHECK(hits>=0),
+                misses INTEGER NOT NULL CHECK(misses>=0)
+            )""")
+            conn.execute("CREATE INDEX transcription_cache_retention ON transcription_cache(campaign_id,last_used)")
+            conn.execute("PRAGMA user_version = 21")
         conn.commit()
     except BaseException:
         conn.rollback()

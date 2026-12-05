@@ -128,7 +128,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W011 — Local model configuration
 
-Cycle 55 adds schema 20 explicit local model inventory, bounded flat-directory content fingerprints, campaign preference validation with fresh byte recheck, optional package metadata detection and read-only desktop Local AI inventory. Eight tests await CI; model registration/preferences remain CLI-only. Actual runtime identity and production long-transcription integration pending D009/D013.
+Cycle 55 adds schema 20 explicit local model inventory, bounded flat-directory content fingerprints, campaign preference validation with fresh byte recheck, optional package metadata detection and read-only desktop Local AI inventory. CI 47556180755 passed Linux but reported four Windows fingerprint errors per job; cycle 56 uses direct path lstat rather than DirEntry.stat to retain file identity checks. Rerun pending; model registration/preferences remain CLI-only. Actual runtime identity and production long-transcription integration pending D009/D013.
 
 - [ ] W011.1 — Typed local model inventory
 - [ ] W011.2 — Model file validation and fingerprinting
@@ -138,6 +138,8 @@ Cycle 55 adds schema 20 explicit local model inventory, bounded flat-directory c
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W012 — Transcription caching
+
+Cycle 56 adds schema 21 opt-in long-window cache references with permission/config/runtime/window identity, integrity checks, transactional hit/miss counts and read-only retention report. Five regression tests await CI. Trusted caller runtime digest required; no automatic production reuse, cache deletion or cross-campaign sharing.
 
 - [ ] W012.1 — Content/model/settings cache identity
 - [ ] W012.2 — Recheck permission before reuse

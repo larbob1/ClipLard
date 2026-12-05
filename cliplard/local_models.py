@@ -52,7 +52,9 @@ def _entries(directory):
             if len(result)>=MAX_FILES or not re.fullmatch(r"[A-Za-z0-9_.-]{1,150}",entry.name):
                 raise ValueError("Unsupported model directory contents")
             path=Path(entry.path)
-            info=entry.stat(follow_symlinks=False)
+            # Windows DirEntry.stat can leave inode/device fields zero.
+            # Use direct lstat for comparison with the open descriptor.
+            info=path.lstat()
             if (entry.is_symlink() or path.is_junction() or not stat.S_ISREG(info.st_mode)
                     or info.st_size<1):
                 raise ValueError("Model assets must be nonempty regular files")

@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: ea000d04c2fac42f94385a62a31b791fb4c6b7b4
+Prior baseline: bbd8de0d67fb0f5471493ba5a7ee4341d3b43807
 
 ## Implemented
-- W011 schema 20 model inventory and campaign preferences, explicit bounded content fingerprints, fresh configuration verification, optional package metadata diagnostics and read-only desktop Local AI inventory. Eight tests.
-- W010 journal CI verified.
+- W012 schema 21 internal opt-in long-window cache with scoped identity and current permission checks, validated payload reference, hit/miss accounting, non-destructive retention CLI. Five tests, migration/backup updates.
+- W011 Windows correction: direct path lstat instead of DirEntry.stat for descriptor identity comparison. Preserve regular-file, size, mtime and content checks.
 
 ## Validation
-- CI 47555847467 passed all four Windows/Linux Python 3.12/3.13 jobs: 342 discovered, 338 passed, four native skips each.
-- Current 350-test suite awaits CI. Native UI/inference remain unverified.
-- Registration requires flat canonical directory, max 64 regular files/16 GiB. Byte fingerprints are not model authenticity, sandboxing or runtime identity. No asset hashing via desktop; CLI may be expensive. Existing processing does not adopt preferences automatically. D009/D013 remain open.
+- CI 47556180755: Linux 346 passed/four skips each; Windows 342 passed/four errors/four skips each. Latest correction awaits CI.
+- Current 355-test suite awaits CI. Native inference and desktop pending.
+- Cache requires trusted caller runtime fingerprint, not verified production runtime. Defaults off, long-window only, no cross-campaign reuse or deletion. Cache report counts stale references, not reclaimable disk bytes.
 
 ## Next
-1. Verify CI, fix regressions.
-2. W012 permission-bound transcription caching identity and retention previews.
-3. Integrate production long-transcription CLI after runtime/config identity prerequisites.
+1. Verify Windows correction and W012 tests.
+2. W013 transcript quality diagnostics, normalization and timing anomaly review.
+3. Continue D013 production integration after runtime verification.
