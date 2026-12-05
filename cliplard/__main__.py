@@ -38,7 +38,7 @@ from .crop_plans import generate_plan,list_plans
 from . import crop_generation
 from .resources import sample_resources,resource_status
 from .automation import tick as automation_tick,progress as automation_progress
-from . import scheduler,scheduler_config
+from . import scheduler,scheduler_config,scheduler_readiness
 from .transcription_workflow import policy as transcription_workflow_policy,configure as transcription_workflow_configure,tick as transcription_workflow_tick,list_runs as transcription_workflow_runs
 from .render_workflow import policy as render_workflow_policy,configure as render_workflow_configure,tick as render_workflow_tick,list_runs as render_workflow_runs
 from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
@@ -82,6 +82,9 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    scheduler_review=commands.add_parser("scheduler-readiness",help="Read-only scheduler and queue policy review")
+    scheduler_review.add_argument("campaign_id")
+    scheduler_review.add_argument("--at-utc",type=int)
     export_review_parser=commands.add_parser("export-quality-review",help="Read-only recorded export lineage and metadata review")
     export_review_parser.add_argument("campaign_id")
     export_review_parser.add_argument("clip_id")
@@ -778,8 +781,11 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness"),**counts)
     try:
+        if args.command == "scheduler-readiness":
+            print(json.dumps(scheduler_readiness.report(args.data_dir,args.campaign_id,at_utc=args.at_utc)))
+            return 0
         if args.command == "export-quality-review":
             print(json.dumps(export_review.report(args.data_dir,args.campaign_id,args.clip_id,verify_bytes=args.verify_bytes)))
             return 0

@@ -58,3 +58,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Export quality and lineage review
 
 `python -m cliplard --data-dir <existing-data-dir> export-quality-review <campaign-id> <clip-id>` summarizes recorded export lineage, approval, permission status, metadata and duplicates. Optional `--verify-bytes` hashes only the selected finalized output within the existing 256 MiB limit. Stored crop/caption payload matches do not establish rendered geometry or subtitle correctness. Decoded QC is not stored by the existing inspector, and timeline/branding export links are not supported. No decoder, source-byte check, task, recovery, publication or migration. Exit 0 indicates a report, not approval or quality certification.
+
+## Scheduler readiness review
+
+`python -m cliplard --data-dir <existing-data-dir> scheduler-readiness <campaign-id>` reviews current durable scheduler ownership, the next rotation candidate, configured schedule restrictions and queue records. Optional `--at-utc` applies a supplied epoch to the current database snapshot, not a historical reconstruction. CPU/GPU admission uses unknown measurements by default. Next rotation candidate is not necessarily eligible. Running records are not proof of live processes; unlinked reservations may be active and expired discovery leases are not recovery authorization. No dispatch, service startup, recovery, migration or resource probing.

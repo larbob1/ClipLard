@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added read-only scheduler readiness and durable ownership diagnostics.
 - Added read-only export quality and lineage review with optional bounded output hash.
 - Added revision-bound caption and branding composition preflight.
 - Added read-only exact timeline revision render preflight and regression coverage.

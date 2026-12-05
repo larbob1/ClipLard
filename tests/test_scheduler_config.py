@@ -162,3 +162,83 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(status(conn)["state"],"ready")
             self.assertFalse(preview(conn,self.cid,at_utc=utc(2026,1,5))["configured"])
+
+    def test_readiness_matches_rotation_and_window_without_dispatch(self):
+        from cliplard.scheduler_readiness import preview as readiness
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.save(conn)
+            self.start(conn)
+            before=conn.total_changes
+            with patch("cliplard.scheduler.automation_tick",side_effect=AssertionError("no dispatch")):
+                result=readiness(conn,self.cid,at_utc=at,sample=self.sample(None))
+                other=readiness(conn,self.other,at_utc=at)
+                outside=readiness(conn,self.cid,at_utc=at-60)
+            self.assertEqual(result["next_campaign_id"],self.cid)
+            self.assertTrue(result["dispatch_policy_matches"])
+            self.assertTrue(result["cpu_admission_advisory"]["allowed"])
+            self.assertFalse(result["launch_authorized"])
+            self.assertIn("not_next_campaign",other["dispatch_blockers"])
+            self.assertIn("outside_window",outside["dispatch_blockers"])
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(status(conn)["cursor"],"")
+            self.assertIsNone(preview(conn,self.cid,at_utc=at)["last_dispatch"])
+
+    def test_readiness_preserves_durable_owner_and_unlinked_reservation(self):
+        from cliplard.scheduler_readiness import preview as readiness
+        with database(self.data) as conn:
+            conn.execute("UPDATE scheduler_state SET state='running',token='private-token',campaign_id=?,cursor=?,revision=1",(self.cid,self.cid))
+            conn.execute("INSERT INTO media_slots VALUES ('private-slot','render',10)")
+            conn.commit()
+            before=conn.total_changes
+            result=readiness(conn,self.cid,at_utc=999999)
+            self.assertEqual(result["global_media_reservations"],1)
+            self.assertEqual(result["global_unlinked_media_reservations"],1)
+            self.assertEqual(result["global_admission_running_count"],1)
+            self.assertTrue(result["supervisor"]["requires_stopped_confirmation"])
+            self.assertIn("worker_limit",result["cpu_admission_advisory"]["reasons"])
+            self.assertIn("supervisor_not_ready",result["dispatch_blockers"])
+            self.assertFalse(result["process_liveness_verified"])
+            self.assertFalse(result["recovery_performed"])
+            self.assertNotIn("private-token",str(result))
+            self.assertNotIn("private-slot",str(result))
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(status(conn)["state"],"running")
+
+    def test_readiness_corrupt_schedule_and_inactive_campaign(self):
+        from cliplard.scheduler_readiness import preview as readiness
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.save(conn)
+            self.start(conn)
+            conn.execute("UPDATE scheduler_campaign_schedules SET payload_json='{}'")
+            set_paused(conn,self.cid,True)
+            conn.commit()
+            result=readiness(conn,self.cid,at_utc=at)
+            self.assertEqual(result["next_campaign_id"],self.other)
+            self.assertIn("schedule_unavailable",result["dispatch_blockers"])
+            self.assertFalse(result["dispatch_policy_matches"])
+            self.assertTrue(result["campaign_paused"])
+            with self.assertRaises(ValueError):
+                readiness(conn,self.cid,at_utc=True)
+            with self.assertRaises(ValueError):
+                readiness(conn,"f"*32,at_utc=at)
+
+    def test_readiness_cli_does_not_initialize_or_mutate(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        missing=self.data/"absent"
+        args=["scheduler-readiness",self.cid,"--at-utc",str(utc(2026,1,5,22))]
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(missing),*args]),1)
+        self.assertFalse(missing.exists())
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(self.data),*args]),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result["supervisor"]["state"],"stopped")
+        self.assertFalse(result["resource_sample_measured"])
+        self.assertFalse(result["dispatch_performed"])
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
