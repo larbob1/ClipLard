@@ -23,8 +23,8 @@ export function ActivityPanel(){
         {["all",...categories].map(c=><option key={c}>{c}</option>)}</select></label>
       <button disabled={busy} onClick={()=>{setBefore(null);setRequest(n=>n+1);}}>Refresh newest</button>
       <button disabled={busy||!data||data.next_before===null} onClick={()=>setBefore(data?.next_before??null)}>Older events</button></div>
-    {busy?<p role="status">Loading activity…</p>:!data?<p role="status">Activity unavailable. Refresh to retry.</p>:data.items.length===0?<p>No matching activity.</p>:
-      <div className="table-wrap"><table><thead><tr><th>Time (local)</th><th>Severity</th><th>Category</th><th>Event</th></tr></thead>
+    {busy?<p role="status">Loading activity…</p>:!data?<p role="status">Activity unavailable. Refresh to retry.</p>:data.items.length===0?<p role="status">No matching activity.</p>:
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Local diagnostic activity (scrollable)"><table><caption>Local diagnostic activity</caption><thead><tr><th scope="col">Time (local)</th><th scope="col">Severity</th><th scope="col">Category</th><th scope="col">Event</th></tr></thead>
         <tbody>{data.items.map(e=><tr key={e.sequence}><td>{new Date(e.timestamp*1000).toLocaleString()}</td><td>{e.severity}</td><td>{e.category}</td><td>{e.event}</td></tr>)}</tbody>
       </table></div>}
     <p>Diagnostic JSON export is available through the local CLI. It never overwrites an existing file.</p>

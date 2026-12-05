@@ -92,7 +92,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
         {libraryStates[view].map(s=><option key={s} value={s}>{s==="recorded"?"Permission recorded":s}</option>)}</select></label>
       <button type="submit" disabled={busy}>Search</button>
     </form>
-    {notice&&<p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     {inspection&&view==="sources"&&<InspectionHistory key={inspection.id} source={inspection} onClose={()=>setInspection(null)}/>}
     {auditCampaign&&view==="sources"&&<SourceAudit key={auditCampaign} campaignId={auditCampaign} onClose={()=>setAuditCampaign(null)}/>}
     {permission&&<PermissionEditor detail={permission} busy={busy||loading} onSave={(action,evidence,expiresAt)=>void savePermission(action,evidence,expiresAt)} onCancel={()=>setPermission(null)}/>}
@@ -106,18 +106,18 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
       <div className="toolbar"><button disabled={!confirmed||busy||loading} onClick={()=>void apply()}>Confirm review</button>
         <button disabled={busy} onClick={()=>setReview(null)}>Back</button></div>
     </div>}
-    {loading?<p>Loading library…</p>:!result?<p>Library unavailable.</p>:<>
+    {loading?<p role="status">Loading library…</p>:!result?<p role="status">Library unavailable.</p>:<>
       <p>{result.total} records · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
       <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>{setLoading(true);setPage(result.page-1);}}>Previous</button>
         <button disabled={busy||result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>{setLoading(true);setPage(result.page+1);}}>Next</button></div>
-      <div className="table-wrap"><table><thead><tr><th>Campaign / File</th><th>State</th><th>Details</th><th>Actions</th></tr></thead>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Local media library records (scrollable)"><table><caption>Local media library records</caption><thead><tr><th scope="col">Campaign / File</th><th scope="col">State</th><th scope="col">Details</th><th scope="col">Actions</th></tr></thead>
         <tbody>{result.items.map(item=><tr key={item.id}><td>{item.campaign_name}<p>{item.filename}</p><details><summary>Record ID</summary><code>{item.id}</code></details></td>
           <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
             {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"approved")}>Review / approve</button>}
               {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"rejected")}>Reject</button>}</>:
               "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection} onClick={()=>void editPermission(item)}>Permission</button><button disabled={busy||!!permission||!!inspection} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setAuditCampaign(item.campaign_id)}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setInspection(item)}>Inspection history</button></>}
           </td></tr>)}</tbody></table></div>
-      {result.items.length===0&&<p>No matching records.</p>}
+      {result.items.length===0&&<p role="status">No matching records.</p>}
     </>}
     <p>{view==="sources"?"Stored permission records are not current file-byte verification. Use Permission to review or update the registered record; Check file verifies current local eligibility.":"No built-in video playback yet. Export verification is point-in-time, not a publishing grant."}</p>
   </section>;

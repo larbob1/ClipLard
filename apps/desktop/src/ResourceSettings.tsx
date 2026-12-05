@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,useId} from "react";
 import {readResources,saveResources,resourceModes,resourceRanges,validResourceSettings,type ResourceSettings,type ResourceSnapshot} from "./backend";
 
 const modes={eco:"Eco — low CPU activity, one worker",balanced:"Balanced — moderate resource limits",
@@ -21,6 +21,7 @@ export function ResourceSettingsPanel(){
   const [notice,setNotice]=useState("");
   const [refresh,setRefresh]=useState(0);
   const lock=useRef(false);
+  const hintId=useId();
   useEffect(()=>{
     let ignore=false;lock.current=true;setBusy(true);
     readResources().then(v=>{if(!ignore){setData(v);setDraft({...v.settings});}},()=>{
@@ -38,15 +39,17 @@ export function ResourceSettingsPanel(){
   }
   return <><section className="panel"><h2>Local processing preferences</h2>
     <p>Changes affect future job admission. Running work is not stopped. GPU memory has a configurable admission floor; GPU telemetry requires separately configured trusted tooling. This page does not infer gaming or idle activity.</p>
-    {notice&&<p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     <div className="toolbar"><button disabled={busy||dirty} onClick={()=>{setNotice("");setBusy(true);setRefresh(n=>n+1);}}>Refresh settings and resources</button>
       {dirty&&<button disabled={busy} onClick={()=>data&&setDraft({...data.settings})}>Discard unsaved changes</button>}</div>
-    {!draft?<p>{busy?"Loading preferences…":"Preferences unavailable."}</p>:<form className="campaign-editor" onSubmit={e=>{e.preventDefault();void save();}}>
+    {!draft?<p role="status">{busy?"Loading preferences…":"Preferences unavailable."}</p>:<form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void save();}}>
       <label>Resource mode<select disabled={busy} value={draft.resource_mode} onChange={e=>setDraft({...draft,resource_mode:e.target.value as ResourceSettings["resource_mode"]})}>
         {resourceModes.map(m=><option key={m} value={m}>{modes[m]}</option>)}</select></label>
       {fields.map(([key,label])=><label key={key}>{label}<input type="number" required step={1} min={resourceRanges[key][0]} max={resourceRanges[key][1]}
+        aria-invalid={!Number.isInteger(draft[key])||draft[key]<resourceRanges[key][0]||draft[key]>resourceRanges[key][1]} aria-describedby={hintId}
         disabled={busy} value={Number.isFinite(draft[key])?draft[key]:""} onChange={e=>setDraft({...draft,[key]:e.target.valueAsNumber})}/></label>)}
       <label className="permission-confirm"><input type="checkbox" checked={draft.pause_while_gaming} disabled={busy} onChange={e=>setDraft({...draft,pause_while_gaming:e.target.checked})}/>Pause new work when gaming is reported</label>
+      <p id={hintId}>{!validResourceSettings(draft)?"Enter whole numbers within the displayed minimum and maximum values.":!dirty?"No unsaved changes.":"Preferences are ready to save."}</p>
       <div className="toolbar"><button type="submit" disabled={busy||!dirty||!validResourceSettings(draft)}>Save preferences</button></div>
     </form>}
   </section><section className="panel"><h2>Current resource snapshot</h2>
@@ -60,6 +63,6 @@ export function ResourceSettingsPanel(){
       <dt>GPU temperature</dt><dd>{data.measurements.gpu_temperature_c===null?"Unknown":data.measurements.gpu_temperature_c.toFixed(1)+" °C"}</dd>
       <dt>Active reservations</dt><dd>{data.running}</dd>
     </dl>{(["cpu","gpu"] as const).map(k=>{const a=k==="cpu"?data.cpu_admission:data.gpu_admission;return <div className="campaign" key={k}><h3>{k.toUpperCase()} — {a.allowed?"Eligible for admission":"Deferred"}</h3>
-      <p>Effective worker limit: {a.worker_limit}</p>{a.reasons.length>0&&<ul>{a.reasons.map(r=><li key={r}>{reasons[r]??"Unknown reason"}</li>)}</ul>}</div>;})}</>:<p>Resource snapshot unavailable.</p>}
+      <p>Effective worker limit: {a.worker_limit}</p>{a.reasons.length>0&&<ul>{a.reasons.map(r=><li key={r}>{reasons[r]??"Unknown reason"}</li>)}</ul>}</div>;})}</>:<p role="status">Resource snapshot unavailable.</p>}
   </section></>;
 }

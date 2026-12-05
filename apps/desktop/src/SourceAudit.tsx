@@ -25,12 +25,12 @@ export function SourceAudit({campaignId,onClose}:{campaignId:string;onClose:()=>
       <button disabled={loading} type="submit">Preview / refresh</button>
       <button type="button" onClick={onClose}>Close</button>
     </form>
-    {loading?<p>Checking registered file metadata…</p>:!data?<p>Preview unavailable or timed out. Try again or use the local CLI.</p>:<>
+    {loading?<p>Checking registered file metadata…</p>:!data?<p role="status">Preview unavailable or timed out. Try again or use the local CLI.</p>:<>
       <p>{data.campaign_name} · {data.total} records · Page {data.page+1} of {Math.max(1,Math.ceil(data.total/25))}</p>
       <p>Current page: {sourceFileStates.map(s=>s.replaceAll("_"," ")+": "+data.counts[s]).join(" · ")}</p>
       <div className="toolbar"><button disabled={data.page===0} onClick={()=>{setLoading(true);setPage(data.page-1);}}>Previous</button>
         <button disabled={data.page>=40000||(data.page+1)*25>=data.total} onClick={()=>{setLoading(true);setPage(data.page+1);}}>Next</button></div>
-      <div className="table-wrap"><table><thead><tr><th>File</th><th>Recorded size</th><th>File metadata</th><th>Recorded duplicate group</th></tr></thead><tbody>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Source metadata audit (scrollable)"><table><caption>Source metadata audit</caption><thead><tr><th scope="col">File</th><th scope="col">Recorded size</th><th scope="col">File metadata</th><th scope="col">Recorded duplicate group</th></tr></thead><tbody>
         {data.items.map(item=><tr key={item.id}><td>{item.filename}</td><td>{(item.size_bytes/1048576).toFixed(2)} MiB</td>
           <td>{item.file_state.replaceAll("_"," ")}</td><td>{item.recorded_duplicate_group?<>{item.recorded_duplicate_group.slice(0,12)} · {item.recorded_group_count} records</>:"—"}</td></tr>)}
       </tbody></table></div>

@@ -120,3 +120,5 @@ D030 update (cycle 111): fixed-query planner diagnostics implemented; CI pending
 D030 update (cycle 112): retention and unlinked-record preview implemented; CI pending. Real-world storage measurement, file reconciliation and any deletion policy remain outside preview scope. Never clear an old reservation based on age or missing queued-task links.
 
 D031 (W053, recorded 2026-12-05): desktop accessibility source improvements and acceptance checklist implemented. Native build, keyboard/screen-reader/forced-colors/reflow testing remain outstanding; no WCAG conformance claim. Continue source form and table semantics independently.
+
+D031 update (cycle 114): nine table regions and four form validation explanations improved. Native/frontend build and screen-reader checks remain outstanding, as does focus restoration for inline confirmations. No certification.

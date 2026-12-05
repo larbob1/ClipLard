@@ -45,18 +45,18 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
         <option value="all">All states</option>{taskStates.map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></label>
       <button type="submit" disabled={busy}>Search</button>
     </form>
-    {notice && <p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     {confirm && <div className="campaign"><h3>{confirm.action==="cancel"?"Cancel queued task?":"Retry transcription?"}</h3>
       <p>{confirm.task.campaign_name} · {confirm.task.id}</p>
       <p>Only the stored queue state changes. This does not stop a running process, delete files, or start a worker.</p>
       <div className="toolbar"><button disabled={busy||loading} onClick={()=>void apply()}>Confirm</button>
         <button onClick={()=>setConfirm(null)}>Back</button></div></div>}
-    {loading?<p role="status">Loading tasks…</p>:!result?<p>Task history unavailable.</p>:<>
+    {loading?<p role="status">Loading tasks…</p>:!result?<p role="status">Task history unavailable.</p>:<>
       <p>{result.total} matching tasks · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
       <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>navigate(result.page-1)}>Previous</button>
         <button disabled={busy||result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>navigate(result.page+1)}>Next</button></div>
-      {result.tasks.length===0?<p>No matching tasks.</p>:<div className="table-wrap"><table>
-        <thead><tr><th>Campaign / Task</th><th>Kind</th><th>State</th><th>Attempts</th><th>Priority</th><th>Created</th><th>Action</th></tr></thead>
+      {result.tasks.length===0?<p role="status">No matching tasks.</p>:<div className="table-wrap" tabIndex={0} role="region" aria-label="Media task history (scrollable)"><table><caption>Media task history</caption>
+        <thead><tr><th scope="col">Campaign / Task</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col">Attempts</th><th scope="col">Priority</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
         <tbody>{result.tasks.map(t=><tr key={t.id}>
           <td>{t.campaign_name}<details><summary>Task ID / result</summary><code>{t.id}</code><p>{t.has_result?"Result recorded":"No result recorded"}</p></details></td>
           <td>{t.kind==="transcribe"?"Transcription":"Rendering"}</td><td>{t.state.replaceAll("_"," ")}</td>

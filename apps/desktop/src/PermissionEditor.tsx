@@ -1,4 +1,4 @@
-import {useState,type FormEvent} from "react";
+import {useState,useId,type FormEvent} from "react";
 import type {PermissionDetail} from "./backend";
 
 export function PermissionEditor({detail,busy,onSave,onCancel}:{
@@ -9,10 +9,13 @@ export function PermissionEditor({detail,busy,onSave,onCancel}:{
   const [expiry,setExpiry]=useState("");
   const [confirmed,setConfirmed]=useState(false);
   const expires=expiry?Math.floor(new Date(expiry).getTime()/1000):null;
+  const hintId=useId();
+  const expiryInvalid=expires!==null&&(!Number.isSafeInteger(expires)||expires<=Date.now()/1000);
+  const evidenceInvalid=!evidence.trim();
   const valid=action==="record"?!detail.globally_revoked&&!!evidence.trim()&&(expires===null||Number.isSafeInteger(expires)&&expires>Date.now()/1000):
     detail.permission_exists&&!detail.revoked;
   function submit(e:FormEvent){e.preventDefault();if(confirmed&&valid&&!busy)onSave(action,evidence,expires);}
-  return <form className="campaign campaign-editor" onSubmit={submit}>
+  return <form className="campaign campaign-editor" aria-busy={busy} onSubmit={submit}>
     <h3>Local processing permission</h3>
     <p className="transcript-excerpt">{detail.path}</p>
     <p>{detail.permission_exists?(detail.revoked?"Record revoked":"Existing permission record"):"No permission record"} · {detail.globally_revoked?"Source globally revoked":"Not globally revoked"}</p>
@@ -21,13 +24,14 @@ export function PermissionEditor({detail,busy,onSave,onCancel}:{
       <option value="record" disabled={detail.globally_revoked}>Record / renew permission</option>
       <option value="revoke" disabled={!detail.permission_exists||detail.revoked}>Revoke record</option></select></label>
     {action==="record"&&<>
-      <label>Documented permission reference (local only)<input required maxLength={2000} value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirmed(false);}} disabled={busy}/></label>
-      <label>Expiration (optional, local time)<input type="datetime-local" value={expiry} onChange={e=>{setExpiry(e.target.value);setConfirmed(false);}} disabled={busy}/></label>
+      <label>Documented permission reference (local only)<input required aria-invalid={evidenceInvalid} aria-describedby={hintId} maxLength={2000} value={evidence} onChange={e=>{setEvidence(e.target.value);setConfirmed(false);}} disabled={busy}/></label>
+      <label>Expiration (optional, local time)<input type="datetime-local" aria-invalid={expiryInvalid} aria-describedby={hintId} value={expiry} onChange={e=>{setExpiry(e.target.value);setConfirmed(false);}} disabled={busy}/></label>
       <p>Record only when you own the necessary rights or have documented permission for this exact file. Discovery alone is not permission. Renewing a record can invalidate older transcript and task provenance.</p>
     </>}
     <label className="permission-confirm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
       {action==="record"?"I reviewed the exact file and documented authorization for local processing.":"I confirm revocation of this campaign's local processing permission."}</label>
     <p>No publication permission is granted. Revocation does not delete files or stop an already running process immediately.</p>
+    <p id={hintId}>{!valid?(action==="record"?(detail.globally_revoked?"This source is globally revoked.":evidenceInvalid?"Enter a documented permission reference.":"Choose a future expiration or leave it blank."):"No active permission record is available to revoke."):!confirmed?"Review and check the confirmation above.":"Permission change is ready for confirmation."}</p>
     <div className="toolbar"><button type="submit" disabled={busy||!confirmed||!valid}>Confirm {action}</button><button type="button" disabled={busy} onClick={onCancel}>Back</button></div>
   </form>;
 }

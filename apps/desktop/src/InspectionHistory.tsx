@@ -34,7 +34,7 @@ export function InspectionHistory({source,onClose}:{source:LibrarySource;onClose
         <button disabled={result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>{setLoading(true);setPage(result.page+1);}}>Next</button>
       </div>
       {result.items.length===0?<p>No recorded inspection runs. New inspections require the authorized local CLI.</p>:
-        <div className="table-wrap"><table><thead><tr><th>Started / finished</th><th>Recorded state</th><th>Duration</th><th>Resolution</th><th>FPS</th><th>Audio</th><th>Diagnostic</th></tr></thead>
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Stored inspection history (scrollable)"><table><caption>Stored inspection history</caption><thead><tr><th scope="col">Started / finished</th><th scope="col">Recorded state</th><th scope="col">Duration</th><th scope="col">Resolution</th><th scope="col">FPS</th><th scope="col">Audio</th><th scope="col">Diagnostic</th></tr></thead>
         <tbody>{result.items.map(r=><tr key={r.id}>
           <td>{when(r.started_at)}<p>{r.finished_at===null?"Not recorded":when(r.finished_at)}</p></td>
           <td>{r.state==="running"?"Running record (not confirmed live)":r.state}</td>

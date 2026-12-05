@@ -46,21 +46,21 @@ export function DiscoveryJobs({refresh,onChanged}:{refresh:number;onChanged:()=>
       <button type="submit" disabled={busy}>Search</button>
       <button type="button" disabled={blocked} onClick={()=>{setLoading(true);setRevision(n=>n+1);}}>Refresh jobs</button>
     </form>
-    {notice&&<p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     {selected&&<div className="campaign"><h3>Cancel this queued job?</h3>
       <p>{selected.campaign_name} · {selected.folder_name}</p>
       <p>Only this queue record is cancelled. Future scheduling may create another job if the source is still enabled and due. No files are deleted.</p>
       <div className="toolbar"><button disabled={blocked} onClick={()=>void cancel()}>Confirm cancellation</button>
         <button disabled={busy} onClick={()=>setSelected(null)}>Back</button></div></div>}
-    {loading?<p>Loading discovery jobs…</p>:!data?<p>Queue unavailable.</p>:<>
+    {loading?<p role="status">Loading discovery jobs…</p>:!data?<p role="status">Queue unavailable.</p>:<>
       <p>{data.total} records · Snapshot {when(data.observed_at)} · Page {data.page+1} of {Math.max(1,Math.ceil(data.total/25))}</p>
       <div className="toolbar"><button disabled={blocked||data.page===0} onClick={()=>{setLoading(true);setPage(data.page-1);}}>Previous</button>
         <button disabled={blocked||data.page>=40000||(data.page+1)*25>=data.total} onClick={()=>{setLoading(true);setPage(data.page+1);}}>Next</button></div>
-      <div className="table-wrap"><table><thead><tr><th>Campaign / folder</th><th>State</th><th>Readiness / lease</th><th>Attempts</th><th>Priority</th><th>Action</th></tr></thead>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Discovery job queue (scrollable)"><table><caption>Discovery job queue</caption><thead><tr><th scope="col">Campaign / folder</th><th scope="col">State</th><th scope="col">Readiness / lease</th><th scope="col">Attempts</th><th scope="col">Priority</th><th scope="col">Action</th></tr></thead>
         <tbody>{data.items.map(job=><tr key={job.id}><td>{job.campaign_name}<p>{job.folder_name}</p><details><summary>Job details</summary><code>{job.id}</code><p>Created {when(job.created_at)}</p><p>Available {when(job.available_at)}</p></details></td>
           <td>{job.state}</td><td>{labels[job.readiness]}{job.lease_until!==null&&<p>Expires {when(job.lease_until)}</p>}</td>
           <td>{job.attempts}/{job.max_attempts}</td><td>{job.priority}</td><td>{job.state==="queued"?<button disabled={blocked||!!selected} onClick={()=>setSelected(job)}>Cancel</button>:"—"}</td>
-        </tr>)}</tbody></table></div>{!data.items.length&&<p>No matching discovery jobs.</p>}
+        </tr>)}</tbody></table></div>{!data.items.length&&<p role="status">No matching discovery jobs.</p>}
     </>}
     <p>Readiness describes stored policy and timing, not resource admission. An active lease is not proof of a live process. Expired leases are recovered by the existing worker or CLI; viewing this page never changes them.</p>
   </section>;
