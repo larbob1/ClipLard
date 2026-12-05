@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f38d7803f6c88b12e942aceeed3ec29f15bd00e1
+Prior baseline: 5d722d8678a20f88b94844a1290208c775595e20
 
 ## Implemented
-- Cycle 104: W050 read-only backup/restore preflight CLI with current-schema validation, existing-destination and sidecar rejection, bounded database size and aggregate-only manifest, lower-bound disk-space check, active-work warning and eight tests. No file creation or restore execution in preview; read-only SQLite may coordinate sidecars for live databases. Native picker, confirmed desktop execution and additional compatibility tests outstanding.
-- W049 combined CI 47569270664: tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): success; tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.12): success.
-- Schema 39 recovery CI 47569088637 passed all four jobs.
+- Cycle 105: confirmation-bound non-overwriting backup/restore CLI, canonical source/destination and metadata/manifest advisory digest, execution recheck, copied manifest validation, stopped scheduler/no active records gate, paused-campaign and trusted-source confirmation for restore, seven regression tests. No activation, no migration, no overwrite. Digest is not full content authentication or hostile-filesystem race protection; native UI still outstanding. CI pending.
+- W050 preflight CI 47569472818: tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success.
 
 ## Validation
-- W050 CI pending. Native desktop unavailable. No changes to production backup/restore execution or schema.
+- Confirmed workflow CI pending. No native testing or actual user backup operation. Legacy CLI execution preserved.
 
 ## Next
-1. Verify CI, correct regressions.
-2. W050 preview-bound execution and safe restore design, then desktop integration.
+1. Verify CI; fix regressions.
+2. W050 desktop read-only preview and native picker/confirmed execution design.
+3. W051 security hardening.

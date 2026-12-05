@@ -71,7 +71,7 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
         raise ValueError("Database references failed validation")
 
 
-def _copy_snapshot(source: Path, destination: Path) -> None:
+def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None) -> None:
     # Never create a missing source database and never replace a destination.
     source = source.expanduser().resolve(strict=True)
     destination = destination.expanduser().absolute()
@@ -89,22 +89,24 @@ def _copy_snapshot(source: Path, destination: Path) -> None:
                 src.backup(dst)
                 dst.execute("PRAGMA journal_mode=DELETE")
                 _validate_snapshot(dst)
+                if validate_copy is not None:
+                    validate_copy(dst)
     except BaseException:
         # Only clean up the new destination that this call reserved.
         destination.unlink(missing_ok=True)
         raise
 
 
-def backup_database(data_dir: Path, destination: Path) -> None:
-    _copy_snapshot(data_dir.expanduser() / DB_NAME, destination)
+def backup_database(data_dir: Path, destination: Path, *, validate_copy=None) -> None:
+    _copy_snapshot(data_dir.expanduser() / DB_NAME, destination, validate_copy=validate_copy)
 
 
-def restore_database(backup_file: Path, new_data_dir: Path) -> None:
+def restore_database(backup_file: Path, new_data_dir: Path, *, validate_copy=None) -> None:
     # Existing application directories are never touched, even if empty.
     new_data_dir = new_data_dir.expanduser()
     new_data_dir.mkdir(mode=0o700)
     try:
-        _copy_snapshot(backup_file, new_data_dir / DB_NAME)
+        _copy_snapshot(backup_file, new_data_dir / DB_NAME, validate_copy=validate_copy)
     except BaseException:
         # Do not recursively delete any contents.
         try:

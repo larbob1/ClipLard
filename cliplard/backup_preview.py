@@ -2,6 +2,8 @@
 from contextlib import closing
 from pathlib import Path
 import sqlite3
+import hashlib
+import json
 import stat
 import shutil
 
@@ -69,24 +71,42 @@ def _manifest(source,*,standalone):
         conn.execute("PRAGMA query_only=ON")
         conn.execute("BEGIN")
         _validate_snapshot(conn)
-        page_count=_count(conn.execute("PRAGMA page_count").fetchone()[0])
-        page_size=_count(conn.execute("PRAGMA page_size").fetchone()[0])
-        logical_bytes=page_count*page_size
-        if not 0<logical_bytes<=MAX_BYTES:
-            raise ValueError("Snapshot exceeds preview limit")
-        counts={name:_count(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0])
-                for name,table in COUNTS.items()}
-        active={"media_slots":_count(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0]),
-                "running_jobs":_count(conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running'").fetchone()[0]),
-                "running_tasks":_count(conn.execute("SELECT COUNT(*) FROM media_tasks WHERE state='running'").fetchone()[0])}
-        scheduler=conn.execute("SELECT state FROM scheduler_state WHERE id=1").fetchone()[0]
-        if scheduler not in ("stopped","ready","running","stopping","interrupted"):
-            raise ValueError("Invalid scheduler state")
-        return {"database_schema":SCHEMA_VERSION,"logical_database_bytes":logical_bytes,
-                "record_counts":counts,"active_records":active,"scheduler_state":scheduler,
-                "database_only":True,"media_files_included":False,
-                "model_files_included":False,"credentials_included":False,
-                "external_file_integrity_checked":False}
+        return manifest_from_connection(conn)
+
+
+def manifest_from_connection(conn):
+    """Aggregate coverage from the caller-owned consistent snapshot."""
+    page_count=_count(conn.execute("PRAGMA page_count").fetchone()[0])
+    page_size=_count(conn.execute("PRAGMA page_size").fetchone()[0])
+    logical_bytes=page_count*page_size
+    if not 0<logical_bytes<=MAX_BYTES:
+        raise ValueError("Snapshot exceeds preview limit")
+    counts={name:_count(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0])
+            for name,table in COUNTS.items()}
+    active={"media_slots":_count(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0]),
+            "running_jobs":_count(conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running'").fetchone()[0]),
+            "running_tasks":_count(conn.execute("SELECT COUNT(*) FROM media_tasks WHERE state='running'").fetchone()[0])}
+    unpaused=_count(conn.execute("SELECT COUNT(*) FROM campaigns WHERE paused=0").fetchone()[0])
+    scheduler=conn.execute("SELECT state FROM scheduler_state WHERE id=1").fetchone()[0]
+    if scheduler not in ("stopped","ready","running","stopping","interrupted"):
+        raise ValueError("Invalid scheduler state")
+    return {"database_schema":SCHEMA_VERSION,"logical_database_bytes":logical_bytes,
+            "record_counts":counts,"active_records":active,"scheduler_state":scheduler,
+            "unpaused_campaigns":unpaused,
+            "database_only":True,"media_files_included":False,
+            "model_files_included":False,"credentials_included":False,
+            "external_file_integrity_checked":False}
+
+
+def _identity(path,*,optional=False,parent=False):
+    try:
+        s=path.stat()
+    except FileNotFoundError:
+        if optional:
+            return None
+        raise
+    # Directory mtime changes when unrelated children are created; bind identity only.
+    return [s.st_dev,s.st_ino] if parent else [s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns]
 
 
 def preview(source,destination,*,mode):
@@ -94,17 +114,28 @@ def preview(source,destination,*,mode):
         raise ValueError("Invalid preview mode")
     parent=_destination(destination,mode)
     manifest=_manifest(source,standalone=mode=="restore")
+    canonical_source=_path(source).resolve(strict=True)
+    canonical_destination=parent/_path(destination).name
+    binding={"mode":mode,"source":str(canonical_source),"destination":str(canonical_destination),
+             "source_identity":_identity(canonical_source),"parent_identity":_identity(parent,parent=True),
+             "source_wal":_identity(Path(str(canonical_source)+"-wal"),optional=True),
+             "source_journal":_identity(Path(str(canonical_source)+"-journal"),optional=True),
+             "manifest":manifest}
+    token=hashlib.sha256(json.dumps(binding,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     free=_count(shutil.disk_usage(parent).free)
     # This is a lower-bound planning check, not a reservation or guarantee.
     sufficient=free>=manifest["logical_database_bytes"]
+    stopped=not any(manifest["active_records"].values()) and manifest["scheduler_state"]=="stopped"
+    eligible=sufficient and stopped and (mode=="backup" or manifest["unpaused_campaigns"]==0)
     return {"schema_version":1,"mode":mode,"preview_only":True,
+            "preview_sha256":token,"execution_eligible":eligible,
+            "binding_is_not_content_authentication":True,
             "destination_exists":False,"destination_parent_exists":True,
             "available_bytes":free,"estimated_minimum_bytes":manifest["logical_database_bytes"],
             "space_check_passed":sufficient,"destination_reserved":False,
             "source_trust_verified":False,"execution_requires_recheck":True,
-            "manifest":manifest,"requires_stopped_worker_review":bool(
-                any(manifest["active_records"].values()) or manifest["scheduler_state"] in
-                ("running","stopping","interrupted")),
+            "manifest":manifest,"requires_stopped_worker_review":not stopped,
+            "requires_paused_campaign_snapshot":mode=="restore" and manifest["unpaused_campaigns"]>0,
             "publishing_enabled":False}
 
 

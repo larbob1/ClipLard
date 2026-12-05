@@ -102,3 +102,5 @@ D027 update (cycle 102): corrected runtime import dependency regression; full CI
 D027 update (cycle 103): combined snapshot report and CLI implemented; CI pending. Real energy measurement, non-overlapping device attribution, unjournaled/direct workers and desktop display remain deferred; no whole-device estimate or guaranteed revenue.
 
 D028 (W050, recorded 2026-12-05): backup/restore preflight CLI implemented; CI pending. Native file picker, preview-bound confirmed desktop execution, recovery activation design, backup trust and native UI compatibility remain outstanding. Preview does not reserve paths or copy media; no owner action required for source implementation.
+
+D028 update (cycle 105): confirmed non-overwriting CLI workflow and copied-manifest check implemented; CI pending. Native picker/IPC, desktop confirmation display, separate activation/recovery review, hostile path race hardening and native testing remain outstanding. Advisory digest is not authenticity proof; use trusted local paths and sources.

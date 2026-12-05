@@ -51,6 +51,7 @@ from . import library_details,caption_editor,audio_analysis,render_quality
 from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
+from .backup_execution import backup_confirmed, restore_confirmed
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -237,6 +238,15 @@ def main(argv=None) -> int:
     rp=commands.add_parser("restore-preview",help="Inspect trusted snapshot without restoring")
     rp.add_argument("backup_file",type=Path)
     rp.add_argument("new_data_dir",type=Path)
+    bc=commands.add_parser("backup-confirmed",help="Create a new database snapshot after matching preflight")
+    bc.add_argument("destination",type=Path)
+    rc=commands.add_parser("restore-confirmed",help="Restore trusted paused snapshot into new directory")
+    rc.add_argument("backup_file",type=Path)
+    rc.add_argument("new_data_dir",type=Path)
+    rc.add_argument("--trust-source",action="store_true",required=True)
+    for cp in (bc,rc):
+        cp.add_argument("--preview-sha256",required=True)
+        cp.add_argument("--confirm",action="store_true",required=True)
     backup = commands.add_parser("backup", help="Create a new local database snapshot")
     backup.add_argument("destination", type=Path)
     restore = commands.add_parser("restore", help="Restore a trusted backup into a new data directory")
@@ -725,13 +735,21 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed"),**counts)
     try:
         if args.command == "backup-preview":
             print(json.dumps(backup_preview(args.data_dir,args.destination)))
             return 0
         if args.command == "restore-preview":
             print(json.dumps(restore_preview(args.backup_file,args.new_data_dir)))
+            return 0
+        if args.command == "backup-confirmed":
+            print(json.dumps(backup_confirmed(args.data_dir,args.destination,preview_sha256=args.preview_sha256,
+                                              confirmed=args.confirm)))
+            return 0
+        if args.command == "restore-confirmed":
+            print(json.dumps(restore_confirmed(args.backup_file,args.new_data_dir,preview_sha256=args.preview_sha256,
+                                               confirmed=args.confirm,trusted_source=args.trust_source)))
             return 0
         if args.command == "backup":
             backup_database(args.data_dir, args.destination)
