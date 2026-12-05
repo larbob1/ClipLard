@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences,cost_reporting,cost_preferences,worker_runtime
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences,cost_reporting,cost_preferences,worker_runtime,campaign_cost
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -93,14 +93,16 @@ def main(argv=None) -> int:
     wr.add_argument("--start-utc",type=int,required=True)
     wr.add_argument("--end-utc",type=int,required=True)
     costs=commands.add_parser("cost-preview",help="Informational inspection energy/cost estimate")
-    costs.add_argument("campaign_id")
-    costs.add_argument("--start-utc",type=int,required=True)
-    costs.add_argument("--end-utc",type=int,required=True)
-    costs.add_argument("--low-watts",type=int)
-    costs.add_argument("--high-watts",type=int)
-    costs.add_argument("--rate-microunits",type=int)
-    costs.add_argument("--currency")
-    costs.add_argument("--use-saved",action="store_true")
+    combined=commands.add_parser("campaign-cost-report",help="Separate inspection cost and queued runtime coverage")
+    for cp in (costs,combined):
+        cp.add_argument("campaign_id")
+        cp.add_argument("--start-utc",type=int,required=True)
+        cp.add_argument("--end-utc",type=int,required=True)
+        cp.add_argument("--low-watts",type=int)
+        cp.add_argument("--high-watts",type=int)
+        cp.add_argument("--rate-microunits",type=int)
+        cp.add_argument("--currency")
+        cp.add_argument("--use-saved",action="store_true")
     commands.add_parser("cost-preferences-status")
     cps=commands.add_parser("cost-preferences-set")
     cpr=commands.add_parser("cost-preferences-reset")
@@ -758,14 +760,17 @@ def main(argv=None) -> int:
                 assumptions=(cost_reporting.Assumptions(args.low_watts,args.high_watts,args.rate_microunits,args.currency)
                              if args.command=="cost-preferences-set" else None)
                 result=cost_preferences.save(conn,assumptions,expected_revision=args.revision,confirmed=args.confirm)
-            elif args.command=="cost-preview":
+            elif args.command in ("cost-preview","campaign-cost-report"):
                 inputs=(args.low_watts,args.high_watts,args.rate_microunits,args.currency)
                 assumptions=None
                 if any(v is not None for v in inputs):
                     if any(v is None for v in inputs):
                         raise ValueError("All cost assumptions must be supplied together")
                     assumptions=cost_reporting.Assumptions(*inputs)
-                if args.use_saved:
+                if args.command=="campaign-cost-report":
+                    result=campaign_cost.report(conn,args.campaign_id,args.start_utc,args.end_utc,
+                                                assumptions=assumptions,use_saved=args.use_saved)
+                elif args.use_saved:
                     if assumptions is not None:
                         raise ValueError("Saved and inline assumptions are mutually exclusive")
                     result=cost_preferences.saved_report(conn,args.campaign_id,args.start_utc,args.end_utc)

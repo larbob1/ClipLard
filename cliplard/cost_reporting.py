@@ -62,35 +62,41 @@ def report(conn,cid,start,end,*,assumptions=None):
         raise ValueError("Invalid cost assumptions")
     with conn:
         conn.execute("BEGIN")
-        get_campaign(conn,cid)
-        rows=conn.execute("""SELECT state,started_at,finished_at FROM inspection_runs
-            WHERE campaign_id=? AND started_at<? AND
-            (finished_at IS NULL OR finished_at>=?)
-            ORDER BY started_at,id LIMIT ?""",(cid,end,start,MAX_ROWS+1)).fetchall()
-        if len(rows)>MAX_ROWS:
-            raise ValueError("Cost report row limit exceeded; narrow interval")
-        counts={"completed":0,"failed":0,"running":0}
-        intervals=[]
-        zero_resolution=0
-        for state,began,finished in rows:
-            began=_epoch(began)
-            if state not in counts or (state=="running")!=(finished is None):
-                raise ValueError("Invalid inspection history")
-            if finished is None:
+        return _report_locked(conn,cid,start,end,assumptions)
+
+
+def _report_locked(conn,cid,start,end,assumptions):
+    if not conn.in_transaction:
+        raise ValueError("Report requires active read transaction")
+    get_campaign(conn,cid)
+    rows=conn.execute("""SELECT state,started_at,finished_at FROM inspection_runs
+        WHERE campaign_id=? AND started_at<? AND
+        (finished_at IS NULL OR finished_at>=?)
+        ORDER BY started_at,id LIMIT ?""",(cid,end,start,MAX_ROWS+1)).fetchall()
+    if len(rows)>MAX_ROWS:
+        raise ValueError("Cost report row limit exceeded; narrow interval")
+    counts={"completed":0,"failed":0,"running":0}
+    intervals=[]
+    zero_resolution=0
+    for state,began,finished in rows:
+        began=_epoch(began)
+        if state not in counts or (state=="running")!=(finished is None):
+            raise ValueError("Invalid inspection history")
+        if finished is None:
+            counts[state]+=1
+            continue
+        finished=_epoch(finished)
+        if finished<began:
+            raise ValueError("Invalid inspection interval")
+        if finished==began:
+            if start<=began<end:
                 counts[state]+=1
-                continue
-            finished=_epoch(finished)
-            if finished<began:
-                raise ValueError("Invalid inspection interval")
-            if finished==began:
-                if start<=began<end:
-                    counts[state]+=1
-                    zero_resolution+=1
-                continue
-            left,right=max(start,began),min(end,finished)
-            if left<right:
-                counts[state]+=1
-                intervals.append((left,right))
+                zero_resolution+=1
+            continue
+        left,right=max(start,began),min(end,finished)
+        if left<right:
+            counts[state]+=1
+            intervals.append((left,right))
     covered=_union_seconds(intervals)
     estimate=None
     if assumptions is not None and intervals:

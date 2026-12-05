@@ -552,6 +552,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W049 — Cost reporting
 
+Cycle 103: combined campaign cost/runtime report using one read snapshot, explicit saved/inline assumptions, separate inspection estimate and queued media attempt coverage, null whole-device total and five focused tests. No migration, no native measurement or attribution. Recovery CI 47569088637 Linux jobs passed at inspection; Windows pending if not yet completed.
+
 Cycle 102: schema 39 CI 47568937720 failed all four environments due to a runtime/publication/timeline/media_tasks import cycle (Linux 3.13: 386 discovered, 51 import errors, six skipped; incomplete discovery). Removed runtime dependencies on publication and scheduler modules, retained equivalent local validation and added two fresh-process import tests covering five import orders and dependency isolation. Recovery CI pending; combined cost report not started.
 
 Cycle 101: schema 39 durable queued media runtime attempts, transactional admission/finish linkage, monotonic millisecond timing, explicit unknown interruption and legacy recovery, bounded campaign admission-cohort report and CLI, backup schema validation, five focused tests plus 26 historical downgrade fixtures updated. CI pending. Task durations are not deduplicated device runtime or measured energy; direct and other workers excluded.

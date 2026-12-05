@@ -98,3 +98,5 @@ D027 update (cycle 100): persistent revision-checked device assumptions and expl
 D027 update (cycle 101): queued transcription/render attempt timing and separate campaign runtime report implemented; CI pending. Native runtime and power validation, direct/other worker coverage, device interval attribution, combined cost estimation and desktop display remain outstanding. No fabricated legacy or interrupted durations.
 
 D027 update (cycle 102): corrected runtime import dependency regression; full CI recovery pending. No additional functional coverage or native measurements.
+
+D027 update (cycle 103): combined snapshot report and CLI implemented; CI pending. Real energy measurement, non-overlapping device attribution, unjournaled/direct workers and desktop display remain deferred; no whole-device estimate or guaranteed revenue.

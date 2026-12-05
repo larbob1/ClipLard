@@ -65,32 +65,38 @@ def report(conn,cid,start_utc,end_utc):
         raise ValueError("Select an interval of up to 31 days")
     with conn:
         conn.execute("BEGIN")
-        get_campaign(conn,cid)
-        rows=conn.execute("""SELECT t.kind,t.attempts,r.attempt,r.state,r.elapsed_ms
-            FROM media_runtime_attempts r JOIN media_tasks t ON t.id=r.task_id
-            WHERE t.campaign_id=? AND r.started_at>=? AND r.started_at<?
-            ORDER BY r.started_at,r.task_id,r.attempt LIMIT ?""",
-            (cid,start_utc,end_utc,MAX_ROWS+1)).fetchall()
-        if len(rows)>MAX_ROWS:
-            raise ValueError("Runtime report row limit exceeded")
-        result={kind:{"attempt_count":0,"known_count":0,"unknown_count":0,
-                      "summed_task_ms":None,"outcomes":{s:0 for s in
-                      ("running","completed","failed","review_required","interrupted")}}
-                for kind in ("transcribe","render")}
-        for kind,attempts,attempt,state,ms in rows:
-            if (kind not in result or type(attempt) is not int or not 1<=attempt<=attempts<=3
-                    or state not in result[kind]["outcomes"]
-                    or (ms is not None and (type(ms) is not int or not 0<=ms<=MAX_MS
-                                            or state in ("running","interrupted")))):
-                raise ValueError("Invalid runtime history")
-            item=result[kind]
-            item["attempt_count"]+=1
-            item["outcomes"][state]+=1
-            if ms is None:
-                item["unknown_count"]+=1
-            else:
-                item["known_count"]+=1
-                item["summed_task_ms"]=(item["summed_task_ms"] or 0)+ms
+        return _report_locked(conn,cid,start_utc,end_utc)
+
+
+def _report_locked(conn,cid,start_utc,end_utc):
+    if not conn.in_transaction:
+        raise ValueError("Report requires active read transaction")
+    get_campaign(conn,cid)
+    rows=conn.execute("""SELECT t.kind,t.attempts,r.attempt,r.state,r.elapsed_ms
+        FROM media_runtime_attempts r JOIN media_tasks t ON t.id=r.task_id
+        WHERE t.campaign_id=? AND r.started_at>=? AND r.started_at<?
+        ORDER BY r.started_at,r.task_id,r.attempt LIMIT ?""",
+        (cid,start_utc,end_utc,MAX_ROWS+1)).fetchall()
+    if len(rows)>MAX_ROWS:
+        raise ValueError("Runtime report row limit exceeded")
+    result={kind:{"attempt_count":0,"known_count":0,"unknown_count":0,
+                  "summed_task_ms":None,"outcomes":{s:0 for s in
+                  ("running","completed","failed","review_required","interrupted")}}
+            for kind in ("transcribe","render")}
+    for kind,attempts,attempt,state,ms in rows:
+        if (kind not in result or type(attempt) is not int or not 1<=attempt<=attempts<=3
+                or state not in result[kind]["outcomes"]
+                or (ms is not None and (type(ms) is not int or not 0<=ms<=MAX_MS
+                                        or state in ("running","interrupted")))):
+            raise ValueError("Invalid runtime history")
+        item=result[kind]
+        item["attempt_count"]+=1
+        item["outcomes"][state]+=1
+        if ms is None:
+            item["unknown_count"]+=1
+        else:
+            item["known_count"]+=1
+            item["summed_task_ms"]=(item["summed_task_ms"] or 0)+ms
     return {"schema_version":1,"campaign_id":cid,"start_utc":start_utc,"end_utc":end_utc,
             "coverage":"journaled_queued_media_attempts_only","selection":"admission_time",
             "by_kind":result,"measured_energy":False,"complete_cost":False,
