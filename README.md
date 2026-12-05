@@ -242,3 +242,7 @@ Internal `semantic_ranking.compare_highlights` compares existing heuristic-selec
 ### Highlight context review
 
 Internal `highlight_context.preview_context` uses the existing permission-gated transcript loader and reports possible incomplete boundaries, context references, speech gaps and opening hook cues with source segment references. Scores are deterministic review aids, not grammatical or engagement guarantees. English lexical cues are disabled for other language tags. Existing highlight selection and render behavior are unchanged; no CLI or desktop review is wired yet.
+
+### Duplicate-aware highlight review
+
+Internal `highlight_diversity.select_diverse` ranks up to 50 same-transcript whole-segment windows by score and timestamps. A validated policy limits selected count, minimum score, overlap as a percentage of the shorter window, and lexical Jaccard similarity. Optional synthetic pair scores are labeled simulated. `preview_diversity` uses the existing permission gate and nonoverlapping suggestions; it does not generate additional overlapping candidates or alter stored clips. Lexical similarity is a topic proxy, not semantic understanding. No CLI or desktop controls yet.

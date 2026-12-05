@@ -65,3 +65,5 @@
 - Added fixture-only semantic ranking comparison with transcript segment evidence, normalized integer weights, stable ordering and deterministic heuristic fallback; six regression tests.
 
 - Added permission-gated internal highlight context review with sentence-boundary signals, opening hook cues, evidence and seven regression tests.
+
+- Fixed W016 test import; added deterministic duplicate-aware highlight selection, configurable thresholds, synthetic pair fixtures and seven regression tests.

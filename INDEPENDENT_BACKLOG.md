@@ -194,6 +194,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W017 — Highlight diversity
 
+Cycle 61 adds deterministic bounded window selection, validated minimum score/overlap/duplicate thresholds, lexical Jaccard similarity, synthetic pair fixtures and permission-gated preview. Seven regression tests; CI pending. Existing selection unchanged; no production semantic inference or UI policy editor.
+
 - [ ] W017.1 — Semantic duplicate adapter fixtures
 - [ ] W017.2 — Overlap and topic diversity rules
 - [ ] W017.3 — Deterministic candidate ranking
