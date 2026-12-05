@@ -3,23 +3,23 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 363baa3a127dc1b59c0d25027fc7bfdcd68f0a6f
+Prior baseline: 0cb66effb9ffcb1b01fc40dc76ed1e597e7bda5c
 
 ## Implemented
-- Existing database, campaigns, discovery, queue, metadata, local eligibility, verified inputs, decoder, transcript storage and optional local Faster-Whisper adapter.
-- Validated stored transcript retrieval with campaign scope, current fingerprint/permission, coverage, provenance and renewed permission checks. Simulated and fixture transcripts blocked from production retrieval.
-- Deterministic highlight candidate scoring using whole-segment boundaries, speech coverage, target length, keywords and ending punctuation. Bounded search and nonoverlap selection. Explicit highlights-preview CLI; no raw transcript output.
-- Nine new synthetic regression tests; no schema change.
+- Existing discovery, campaigns, local eligibility, durable discovery jobs, media tools, transcript storage and optional Faster-Whisper adapter.
+- Deterministic highlight previews; schema v9 persistent clip candidates with transcript/source digests, score and configuration provenance.
+- Exact-window deduplication within a transcript/method, explicit local-render review (pending/approved/rejected), campaign-scoped listing and current eligibility checks before approval or approved candidate retrieval.
+- Seven new synthetic regression tests; backup validation and migration fixtures updated.
 
 ## Validation
-- CI run 47544366024 at 363baa3a127dc1b59c0d25027fc7bfdcd68f0a6f passed all four Linux/Windows Python 3.12/3.13 jobs (96 tests).
-- Current 105-test suite awaits CI; no local execution claimed.
-- Heuristic scoring is not semantic AI or validated virality prediction. Preview only; no persisted clip candidates or rendering. Prefix-only audio coverage, actual model execution (D009), segmented extraction, durable processing and native desktop remain unfinished.
+- CI run 47544607495 at 0cb66effb9ffcb1b01fc40dc76ed1e597e7bda5c passed all four Linux/Windows Python 3.12/3.13 jobs (105 tests).
+- Current 112-test suite awaits CI. No local execution claimed.
+- No actual video rendering, automatic approval, publication or real model inference. Deduplication is within transcript/method only; semantic/cross-transcript duplicate handling remains open. Approval is local rendering review, not publication permission. Hashing under writer lock remains a performance limitation.
 
 ## Next
-1. Verify CI and fix failures.
-2. Persist versioned highlight candidates and add review controls, binding candidates to transcript and fingerprint.
-3. Implement local clip rendering and quality validation against verified snapshots.
-4. Continue segmented audio, semantic local highlight provider, scheduler, feature registry and native validation.
+1. Verify CI and fix regressions.
+2. Implement verified temporary clip rendering and output validation, with no overwrite and no live publishing.
+3. Add native synthetic renderer smoke tests and persistent clip output provenance.
+4. Continue segmented transcription, semantic local highlight analysis, resource controls, external providers, feature registry and native desktop validation.
 
-No real media permissions granted, model downloads, actual inference, live accounts or publishing.
+No real permissions granted, models downloaded, live accounts connected or publishing enabled.

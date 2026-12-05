@@ -43,6 +43,11 @@ def load_for_processing(conn, campaign_id, transcript_id, *, clock=time.time):
     """
     if conn.in_transaction:
         raise ValueError("Transcript retrieval requires an idle connection")
+    return _load_checked(conn, campaign_id, transcript_id, clock=clock)
+
+
+def _load_checked(conn, campaign_id, transcript_id, *, clock):
+    """Internal reader also usable within a caller-owned write transaction."""
     row = conn.execute("""SELECT path,source_sha256,provider,model,simulated,
         audio_ms,created_at,payload_json FROM transcripts WHERE id=? AND campaign_id=?""",
         (transcript_id,campaign_id)).fetchone()

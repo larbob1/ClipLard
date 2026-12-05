@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -134,6 +134,26 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("CREATE INDEX transcripts_candidate ON transcripts(campaign_id,path,created_at)")
             conn.execute("PRAGMA user_version = 8")
+        if version < 9:
+            conn.execute("""CREATE TABLE clip_candidates (
+                id TEXT PRIMARY KEY,
+                transcript_id TEXT NOT NULL REFERENCES transcripts(id),
+                transcript_sha256 TEXT NOT NULL CHECK(length(transcript_sha256)=64),
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256)=64),
+                start_ms INTEGER NOT NULL CHECK(start_ms>=0),
+                end_ms INTEGER NOT NULL CHECK(end_ms>start_ms AND end_ms-start_ms BETWEEN 1000 AND 120000),
+                score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),
+                method TEXT NOT NULL,
+                settings_json TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','approved','rejected')),
+                created_at INTEGER NOT NULL,
+                reviewed_at INTEGER,
+                CHECK((state='pending' AND reviewed_at IS NULL) OR
+                      (state!='pending' AND reviewed_at IS NOT NULL)),
+                UNIQUE(transcript_id,start_ms,end_ms,method)
+            )""")
+            conn.execute("CREATE INDEX clip_candidates_transcript ON clip_candidates(transcript_id,state)")
+            conn.execute("PRAGMA user_version = 9")
         conn.commit()
     except BaseException:
         conn.rollback()

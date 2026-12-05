@@ -84,6 +84,7 @@ class StoreTests(unittest.TestCase):
             data = Path(tmp)
             with database(data) as conn:
                 campaign = create_campaign(conn, "Preserve")
+                conn.execute("DROP TABLE clip_candidates")
                 conn.execute("DROP TABLE transcripts")
                 conn.execute("DROP TABLE local_permissions")
                 conn.execute("DROP TABLE campaign_external_candidates")

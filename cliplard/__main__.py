@@ -21,6 +21,7 @@ from .media_tools import inspect_media
 from .whisper_adapter import WhisperConfig, LocalWhisper
 from .transcript_pipeline import transcribe_local
 from .highlights import preview_highlights
+from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -119,14 +120,23 @@ def main(argv=None) -> int:
     transcribe.add_argument("--cpu-threads", type=int, default=4)
     transcribe.add_argument("--language")
     transcribe.add_argument("--seconds", type=int, default=600)
-    highlights = commands.add_parser("highlights-preview", help="Rank local transcript windows")
-    highlights.add_argument("campaign_id")
-    highlights.add_argument("transcript_id")
-    highlights.add_argument("--min-ms",type=int,default=15000)
-    highlights.add_argument("--max-ms",type=int,default=60000)
-    highlights.add_argument("--target-ms",type=int,default=30000)
-    highlights.add_argument("--keyword",action="append",default=[])
-    highlights.add_argument("--limit",type=int,default=5)
+    for action in ("highlights-preview","candidates-generate"):
+        highlights = commands.add_parser(action)
+        highlights.add_argument("campaign_id")
+        highlights.add_argument("transcript_id")
+        highlights.add_argument("--min-ms",type=int,default=15000)
+        highlights.add_argument("--max-ms",type=int,default=60000)
+        highlights.add_argument("--target-ms",type=int,default=30000)
+        highlights.add_argument("--keyword",action="append",default=[])
+        highlights.add_argument("--limit",type=int,default=5)
+    candidates = commands.add_parser("candidates-list")
+    candidates.add_argument("campaign_id")
+    for action in ("candidates-approve","candidates-reject"):
+        review = commands.add_parser(action)
+        review.add_argument("campaign_id")
+        review.add_argument("candidate_id")
+        if action=="candidates-approve":
+            review.add_argument("--confirm-reviewed",action="store_true",required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -234,6 +244,15 @@ def main(argv=None) -> int:
                 result = preview_highlights(conn,args.campaign_id,args.transcript_id,
                     min_ms=args.min_ms,max_ms=args.max_ms,target_ms=args.target_ms,
                     keywords=tuple(args.keyword),limit=args.limit)
+            elif args.command == "candidates-generate":
+                result = {"candidates":generate_candidates(conn,args.campaign_id,args.transcript_id,
+                    min_ms=args.min_ms,max_ms=args.max_ms,target_ms=args.target_ms,
+                    keywords=tuple(args.keyword),limit=args.limit)}
+            elif args.command == "candidates-list":
+                result = {"candidates":list_candidates(conn,args.campaign_id)}
+            elif args.command in ("candidates-approve","candidates-reject"):
+                result = review_candidate(conn,args.campaign_id,args.candidate_id,
+                    "approved" if args.command=="candidates-approve" else "rejected")
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -256,6 +275,8 @@ def main(argv=None) -> int:
             emit_event("transcription.completed")
         elif args.command == "highlights-preview":
             emit_event("highlights.completed")
+        elif args.command.startswith("candidates-"):
+            emit_event("candidates.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

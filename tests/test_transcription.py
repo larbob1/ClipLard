@@ -9,6 +9,7 @@ import wave
 from cliplard.campaigns import create_campaign,set_paused
 from cliplard.eligibility import record_local_permission,revoke_local_permission
 from cliplard.storage import database,register_candidate
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.transcription import Word,Segment,Transcript,FixtureTranscriber
 from cliplard.transcript_pipeline import transcribe_local
 
@@ -105,9 +106,10 @@ class PipelineTests(unittest.TestCase):
 
     def test_v7_upgrade_preserves_permission(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE clip_candidates")
             conn.execute("DROP TABLE transcripts")
             conn.execute("PRAGMA user_version=7")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],8)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)

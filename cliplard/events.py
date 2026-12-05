@@ -18,6 +18,7 @@ _EVENTS = {
     "media.completed": frozenset(),
     "transcription.completed": frozenset(),
     "highlights.completed": frozenset(),
+    "candidates.completed": frozenset(),
 }
 
 
