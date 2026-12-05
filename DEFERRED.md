@@ -112,3 +112,5 @@ D029 (W051, recorded 2026-12-05): strict desktop JSON and lexical path checks im
 D029 update (cycle 108): diagnostic redaction and current-schema-only logging, security/dependency boundary source review documented. Native IPC enforcement, path-race mitigation, lockfile generation, resolved dependency vulnerability/license audit and native tests remain deferred. No security certification.
 
 D029 update (cycle 109): corrected diagnostic corruption fixture after schema CHECK rejected tampered test row; recovery CI pending. No production constraint change.
+
+D030 (W052, recorded 2026-12-05): migration rollback matrix uses current migration trace historical prefixes; CI pending. Independently archived historical databases and real upgrade smoke remain unavailable; no user database used. No owner action needed for test development.

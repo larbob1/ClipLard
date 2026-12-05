@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added disposable historical-prefix migration and rollback fault-injection matrix without production migration hooks.
 - Added bounded read-only database health diagnostics and corrected a disposable corruption test fixture.
 - Hardened CLI diagnostic redaction and non-migrating activity logging; documented native trust and dependency boundaries.
 - Hardened desktop request JSON and lexical local path validation, moved native campaign payloads to stdin, and added malformed-input regression tests.
