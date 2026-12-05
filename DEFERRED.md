@@ -142,3 +142,5 @@ D006 update (cycle 122): W055 baseline mapping, representative evidence reconcil
 D027 update (cycle 123): optional monotonic sampling failures now record unknown durations without changing task outcome; four regression methods added, CI pending. Native measurement and other-worker coverage remain outstanding; interruption/recovery unchanged.
 
 D030 update (cycle 124): literal-prefix schema inventory correction reproduced in isolated SQLite and regression test added; CI pending. Inventory is names/types only, no repair or migration. Real workload measurements and historical archive validation remain outstanding.
+
+D029/D031/D032 update (cycle 125): source import audit and optional compiler-API checker added; Python static guard CI pending, full TSX parser/typecheck and native runtime execution remain unverified. No dependency installation or permission expansion.

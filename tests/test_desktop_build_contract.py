@@ -110,3 +110,36 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("ubuntu-latest, windows-latest",workflow)
         self.assertIn('"3.12", "3.13"',workflow)
         self.assertNotIn("contents: write",workflow)
+
+    def test_local_typescript_named_import_inventory(self):
+        # Narrow static guard for the flat, direct named-import convention.
+        # The TypeScript compiler parser and actual typecheck remain separate.
+        source=DESKTOP/"src"
+        modules={p.stem:p for p in source.iterdir() if p.suffix in (".ts",".tsx")}
+        self.assertIn("backend",modules)
+        self.assertIn("App",modules)
+        import_pattern=r'import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+["\x27]\./([^"\x27]+)["\x27]'
+        export_pattern=r'\bexport\s+(?:async\s+)?(?:const|function|type|interface|class|enum)\s+(\w+)'
+        checked=0
+        for path in modules.values():
+            text=path.read_text(encoding="utf-8")
+            for names,target in re.findall(import_pattern,text):
+                with self.subTest(source=path.name,target=target):
+                    self.assertIn(target,modules)
+                    if target not in modules:
+                        continue
+                    exports=set(re.findall(export_pattern,modules[target].read_text(encoding="utf-8")))
+                    for item in names.split(","):
+                        name=re.sub(r"^type\s+","",item.strip()).split(" as ")[0]
+                        if name:
+                            self.assertIn(name,exports)
+                            checked+=1
+        self.assertGreater(checked,0)
+
+    def test_source_check_uses_existing_local_compiler(self):
+        frontend=read_json(DESKTOP/"package.json")
+        self.assertEqual(frontend["scripts"]["check:source"],"node scripts/check-source.mjs")
+        script=(DESKTOP/"scripts"/"check-source.mjs").read_text(encoding="utf-8")
+        self.assertIn('import ts from "typescript"',script)
+        self.assertIn("ts.createSourceFile",script)
+        self.assertIn("source.parseDiagnostics",script)

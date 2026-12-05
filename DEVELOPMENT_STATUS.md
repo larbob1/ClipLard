@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 36e0d25ebd67db3fcd53672fa9c7703807065ddb
+Prior baseline: 0ca04ff334bbabc3557bb1c6d5c72807f8213e30
 
 ## Implemented
-- Cycle 124 (F002): reproduced LIKE underscore wildcard defect in a disposable in-memory SQLite database: two valid similarly named user tables excluded by historical predicate, both retained by literal-prefix GLOB. Corrected read-only schema inventory to case-normalized literal sqlite_ prefix exclusion; added regression test covering two tables, a view, genuine SQLite autoindexes, privacy, byte preservation and historical predicate. Inventory checks names/types only, not full definitions. No schema or repair changes. CI pending.
-- F001 CI 47573405480: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress; tests (windows-latest, 3.12): success.
+- Cycle 125 (F003): source audit of recent JSX/form/focus changes and direct named backend imports across desktop panels; 100 backend exports inventoried, no missing backend imports found. Added Python local-module named import guard and offline TypeScript compiler-API syntax/local-import checker using existing dependency; no new dependencies. Sandbox has tsc 5.8.3 but cannot resolve github.com to obtain complete checkout; parser not run against repository, no typecheck/native build claimed. F001 4/4 CI; F002 status recorded below.
+- F002 CI 47573576598: tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.12): success; tests (windows-latest, 3.13): success; tests (ubuntu-latest, 3.13): success.
 
 ## Validation
-- Isolated in-memory SQLite reproduction: old filter returned zero user tables; corrected filter returned both. New repository regression test pending CI. No user database access.
+- Source named-import comparison performed. New two Python static guard tests pending CI; compiler-API checker not executed against checkout. No frontend typecheck or native compilation.
 
 ## Next
-1. Verify F001/F002 CI; correct regressions.
-2. F003 desktop source consistency audit.
-3. F004 inline focus source coverage.
+1. Verify F002/F003 CI; fix regressions.
+2. F004 remaining inline focus and async source paths.

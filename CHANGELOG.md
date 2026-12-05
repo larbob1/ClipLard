@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added offline desktop syntax/import checker and static local-module regression guards.
 - Fixed literal SQLite internal-name filtering in read-only schema diagnostics.
 - Isolated optional worker timing failures from task outcome and durable export recovery.
 - Consolidated acceptance dependencies and prepared a separate independent follow-up backlog.

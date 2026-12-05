@@ -51,3 +51,5 @@ W053 adds keyboard skip navigation, page-heading focus, visible focus/reflow fou
 Before preparing a native environment, run `python -m cliplard setup-diagnostics` from the repository root. It reports detection only, never executes or installs tools. See ../../OFFLINE_SETUP.md. No reproducible native offline build or dependency lockfile validation is claimed.
 
 See ../../NATIVE_BUILD_CHECKLIST.md for source configuration review, static guards and required native/reproducibility evidence. Packaging remains disabled; lockfiles and native execution are outstanding.
+
+After approved dependency installation, run `npm run check:source` to parse the flat TS/TSX source inventory and verify direct named local imports using the installed TypeScript compiler API. This does not install packages, start Vite, typecheck React props or compile Tauri. `npm run build` remains the actual frontend typecheck/build gate.
