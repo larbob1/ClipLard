@@ -122,3 +122,5 @@
 - Added schema 33 offline publication reservations, timezone-aware local-day caps, UTC spacing, duplicate checks and eight tests.
 
 - Added schema 34 durable mock attempt ledger, stable logical idempotency, explicit reconciliation, bounded cooldown and eight tests.
+
+- Added five offline fixture adapter contracts, strict outcome normalization, ledger integration and a non-overwriting local review manifest.

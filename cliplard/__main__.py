@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,18 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    commands.add_parser("mock-adapter-capabilities")
+    mf=commands.add_parser("mock-adapter-reconcile")
+    mf.add_argument("campaign_id")
+    mf.add_argument("draft_id")
+    mf.add_argument("--attempt",type=int,required=True)
+    mf.add_argument("--expected-state",choices=("pending","ambiguous"),required=True)
+    mf.add_argument("--confirm",action="store_true",required=True)
+    mm=commands.add_parser("mock-review-manifest")
+    mm.add_argument("campaign_id")
+    mm.add_argument("draft_id")
+    mm.add_argument("destination",type=Path)
+    mm.add_argument("--confirm",action="store_true",required=True)
     mas=commands.add_parser("mock-attempt-status")
     mab=commands.add_parser("mock-attempt-begin")
     mar=commands.add_parser("mock-attempt-reconcile")
@@ -655,6 +667,17 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "mock-adapter-capabilities":
+                result=offline_adapters.capabilities()
+            elif args.command == "mock-adapter-reconcile":
+                raw=sys.stdin.buffer.read(offline_adapters.MAX_INPUT+1)
+                if len(raw)>offline_adapters.MAX_INPUT:
+                    raise ValueError("Oversized adapter fixture")
+                result=offline_adapters.reconcile_fixture(conn,args.campaign_id,args.draft_id,
+                    attempt=args.attempt,expected_state=args.expected_state,payload=raw.decode("utf-8"),confirmed=args.confirm)
+            elif args.command == "mock-review-manifest":
+                result=offline_adapters.manual_review_manifest(conn,args.campaign_id,args.draft_id,
+                    args.destination,confirmed=args.confirm)
             elif args.command == "mock-attempt-status":
                 result=mock_publication_attempts.status(conn,args.campaign_id,args.draft_id)
             elif args.command == "mock-attempt-begin":

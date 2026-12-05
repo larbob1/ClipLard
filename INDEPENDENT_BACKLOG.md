@@ -458,7 +458,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W041 — Publication reconciliation mocks
 
-Cycle 88: schema 34 durable offline attempt ledger, stable versioned logical idempotency key, explicit due-slot attempt creation and synthetic reconciliation, pending/ambiguous retry fence, terminal accepted/rejected states, bounded cooldown and three attempts, CLI and eight tests. CI pending. No remote outcome lookup, background retry, real API or publication. Desktop reconciliation remains outstanding.
+Cycle 88: schema 34 durable offline attempt ledger, stable versioned logical idempotency key, explicit due-slot attempt creation and synthetic reconciliation, pending/ambiguous retry fence, terminal accepted/rejected states, bounded cooldown and three attempts, CLI and eight tests; Linux 3.12 CI 47565641328 passed (574 discovered, 567 passed, seven skips). No remote outcome lookup, background retry, real API or publication. Desktop reconciliation remains outstanding.
 
 - [ ] W041.1 — Idempotency key design
 - [ ] W041.2 — Mock remote outcome reconciliation
@@ -468,6 +468,8 @@ Cycle 88: schema 34 durable offline attempt ledger, stable versioned logical ide
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W042 — Platform adapter contracts
+
+Cycle 89: five immutable synthetic fixture contracts, bounded exact-field response normalization, stored platform-bound reconciliation, non-overwriting local review manifest and seven regression tests. CI pending. No real API schemas, SDKs, credential handling, upload or platform capability claims. Manual fallback is a local review manifest, not a media export or publication workflow.
 
 - [ ] W042.1 — Offline YouTube adapter fixtures
 - [ ] W042.2 — Offline Instagram/Facebook adapter fixtures
