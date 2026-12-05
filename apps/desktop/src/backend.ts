@@ -220,3 +220,30 @@ export async function verifyLibraryExport(item:LibraryExport):Promise<{integrity
     typeof v.local_processing_eligible!=="boolean"||v.publishing_enabled!==false)throw new Error("Verification unconfirmed");
   return {integrity:v.integrity,local_processing_eligible:v.local_processing_eligible};
 }
+
+export interface PermissionDetail {
+  id:string;campaign_id:string;path:string;size_bytes:number;globally_revoked:boolean;
+  permission_exists:boolean;recorded_at:number|null;expires_at:number|null;revoked:boolean;revision:string;
+  publishing_enabled:false;
+}
+export async function readPermission(item:LibrarySource):Promise<PermissionDetail>{
+  const v=await invoke<unknown>("backend_permission_detail",{campaignId:item.campaign_id,sourceId:item.id});
+  if(!object(v)||v.id!==item.id||v.campaign_id!==item.campaign_id||typeof v.path!=="string"||v.path.length>8192||
+    !count(v.size_bytes)||typeof v.globally_revoked!=="boolean"||typeof v.permission_exists!=="boolean"||
+    typeof v.revoked!=="boolean"||!(v.recorded_at===null||count(v.recorded_at))||!(v.expires_at===null||count(v.expires_at))||
+    typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision)||v.publishing_enabled!==false)throw new Error("Invalid permission detail");
+  return v as unknown as PermissionDetail;
+}
+export async function changePermission(detail:PermissionDetail,action:"record"|"revoke",evidence:string,expiresAt:number|null):Promise<void>{
+  const common={action,campaign_id:detail.campaign_id,source_id:detail.id,revision:detail.revision,confirmed:true};
+  const payload=action==="record"?{...common,evidence,expires_at:expiresAt}:common;
+  const v=await invoke<unknown>("backend_permission_change",{payload});
+  if(!object(v)||v.id!==detail.id||v.action!==action||v.publishing_enabled!==false)throw new Error("Permission change unconfirmed");
+}
+export async function checkPermission(item:LibrarySource):Promise<string>{
+  const v=await invoke<unknown>("backend_permission_check",{campaignId:item.campaign_id,sourceId:item.id});
+  if(!object(v)||v.id!==item.id||typeof v.eligibility!=="string"||
+    !["unknown_candidate","revoked","unverified","expired","unavailable","changed","eligible"].includes(v.eligibility)||
+    v.publishing_enabled!==false)throw new Error("Permission check unconfirmed");
+  return v.eligibility;
+}

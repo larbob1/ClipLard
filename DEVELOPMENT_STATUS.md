@@ -3,19 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 730b543d193a6d5ca63bd289c5f9815c800f01b6
+Prior baseline: 2da0aaefacd4b1a904d6e7b69e059966e12762a7
 
 ## Implemented
-- Bounded desktop local source/permission records, candidate and export listings; search, filtering and pagination. Typed native commands and React library views.
-- Candidate excerpt with current eligibility, review revision guard and explicit source-segment review assertion; existing approval checks retained. Export integrity verification.
-- Six Python tests; no migration.
+- Fixed desktop library test helper shadowing (three errors in prior CI).
+- Desktop source permission detail, explicit record/renew/revoke and current file eligibility check. Campaign-bound opaque source IDs, exact path displayed only on explicit detail, revision guard, bounded stdin evidence, optional expiry. Six new tests. No migration.
 
 ## Validation
-- CI 47551366795 passed all four Windows/Linux Python 3.12/3.13 jobs: 255 discovered, 251 passed, four native skips per job.
-- Current 261-test suite awaits CI. Native Rust/React build and IPC unverified.
-- Source permission labels are historical; excerpts not video playback. Review requires separate source review; no proof of user playback. Large-file hashing may exceed native 10-second bridge deadline. Verification is point-in-time; dynamic crop provenance verification gaps remain. No permission editing, export reconciliation, playback, publishing or continuous workers.
+- CI 47551741831 failed all four environments: 261 discovered, 254 passed, three test errors, four native skips per job. Root cause was test helper name shadowed by string candidate ID; corrected, rerun pending.
+- Current 267-test suite awaits CI. Native Rust/React build and IPC runtime remain unverified.
+- Source lookup limited to first 100,000 per campaign; 2 GiB record/check limit, 10-second native deadline may be insufficient; CLI fallback. Existing permission assertion is not legal certification. No immediate running-worker termination. No folder management, native playback or publishing.
 
 ## Next
-1. Verify CI and address regressions.
-2. Add source permission management with explicit evidence and safe file selection; improve native validation.
-3. Continue segmented transcription, feature registry and continuous scheduling.
+1. Verify CI, fix any remaining regression.
+2. Add local discovery folder management and safe explicit scans.
+3. Continue native build, segmented transcription, feature registry and continuous operation.

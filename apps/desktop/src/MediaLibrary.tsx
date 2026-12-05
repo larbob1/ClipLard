@@ -1,6 +1,9 @@
 import {useEffect,useRef,useState} from "react";
 import {readLibrary,libraryStates,previewCandidate,reviewLibraryCandidate,verifyLibraryExport,
+  readPermission,changePermission,checkPermission,type PermissionDetail,type LibrarySource,
   type LibraryView,type LibraryPage,type LibraryCandidate,type LibraryExport,type LibraryItem} from "./backend";
+
+import {PermissionEditor} from "./PermissionEditor";
 
 function time(ms:number){return (ms/1000).toFixed(2)+" s";}
 export function MediaLibrary({initialView,refresh,onChanged}:{initialView:LibraryView;refresh:number;onChanged:()=>void}){
@@ -16,9 +19,10 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   const [notice,setNotice]=useState("");
   const [review,setReview]=useState<{item:LibraryCandidate;decision:"approved"|"rejected";excerpt:string;truncated:boolean}|null>(null);
   const [confirmed,setConfirmed]=useState(false);
+  const [permission,setPermission]=useState<PermissionDetail|null>(null);
   const lock=useRef(false);
   useEffect(()=>{
-    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);
+    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);
     readLibrary(view,page,state,query).then(v=>{if(!cancelled)setResult(v);},()=>{if(!cancelled)setResult(null);})
       .finally(()=>{if(!cancelled)setLoading(false);});
     return()=>{cancelled=true;};
@@ -47,6 +51,27 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
     catch{setNotice("Verification unavailable or timed out. No file was changed.");}
     finally{lock.current=false;setBusy(false);}
   }
+  async function editPermission(item:LibrarySource){
+    if(lock.current||loading)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{setPermission(await readPermission(item));}
+    catch{setNotice("Source detail unavailable. Refresh or use the local CLI.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function savePermission(action:"record"|"revoke",evidence:string,expiresAt:number|null){
+    if(!permission||lock.current||loading)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{await changePermission(permission,action,evidence,expiresAt);setNotice("Permission record updated. No publication permission granted.");}
+    catch{setNotice("Change not confirmed. Refresh and verify the record before retrying.");}
+    finally{setPermission(null);setLoading(true);setRevision(n=>n+1);onChanged();setBusy(false);lock.current=false;}
+  }
+  async function check(item:LibrarySource){
+    if(lock.current||loading)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{setNotice(item.filename+": "+await checkPermission(item)+" (point-in-time local check)");}
+    catch{setNotice("Source check unavailable or timed out. Use the local CLI for large files.");}
+    finally{lock.current=false;setBusy(false);}
+  }
   function details(item:LibraryItem){
     if("start_ms" in item)return <>{time(item.start_ms)} – {time(item.end_ms)} · score {item.score}/100</>;
     if("duration_seconds" in item)return <>{item.width} × {item.height} · {item.duration_seconds.toFixed(2)} s · {item.profile}</>;
@@ -64,6 +89,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
       <button type="submit" disabled={busy}>Search</button>
     </form>
     {notice&&<p role="status">{notice}</p>}
+    {permission&&<PermissionEditor detail={permission} busy={busy||loading} onSave={(action,evidence,expiresAt)=>void savePermission(action,evidence,expiresAt)} onCancel={()=>setPermission(null)}/>}
     {review&&<div className="campaign">
       <h3>{review.decision==="approved"?"Approve candidate for local rendering?":"Reject candidate?"}</h3>
       <p>{review.item.filename} · {time(review.item.start_ms)} – {time(review.item.end_ms)}</p>
@@ -83,10 +109,10 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
           <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
             {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"approved")}>Review / approve</button>}
               {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"rejected")}>Reject</button>}</>:
-              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:"—"}
+              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission} onClick={()=>void editPermission(item)}>Permission</button><button disabled={busy||!!permission} onClick={()=>void check(item)}>Check file</button></>}
           </td></tr>)}</tbody></table></div>
       {result.items.length===0&&<p>No matching records.</p>}
     </>}
-    <p>{view==="sources"?"Stored permission records are not current file-byte verification. Permission recording and revocation remain CLI-only.":"No built-in video playback yet. Export verification is point-in-time, not a publishing grant."}</p>
+    <p>{view==="sources"?"Stored permission records are not current file-byte verification. Use Permission to review or update the registered record; Check file verifies current local eligibility.":"No built-in video playback yet. Export verification is point-in-time, not a publishing grant."}</p>
   </section>;
 }

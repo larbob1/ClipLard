@@ -37,11 +37,11 @@ class DesktopLibraryTests(unittest.TestCase):
         with database(self.data) as conn:
             self.candidate=generate_candidates(conn,self.campaign,"fixture-production",clock=lambda:12)[0]["id"]
 
-    def candidate(self,conn):
+    def candidate_item(self,conn):
         return library_page(conn,view="candidates")["items"][0]
 
     def approve(self,conn):
-        item=self.candidate(conn)
+        item=self.candidate_item(conn)
         return desktop_review(conn,self.campaign,self.candidate,"approved",item["revision"],
                               confirmed=True,clock=lambda:14)
 
@@ -58,7 +58,7 @@ class DesktopLibraryTests(unittest.TestCase):
 
     def test_preview_and_explicit_review(self):
         with database(self.data) as conn:
-            item=self.candidate(conn)
+            item=self.candidate_item(conn)
             preview=candidate_preview(conn,self.campaign,self.candidate,clock=lambda:13)
             self.assertEqual(preview["excerpt"],"Synthetic example.")
             self.assertEqual(preview["revision"],item["revision"])
@@ -72,7 +72,7 @@ class DesktopLibraryTests(unittest.TestCase):
 
     def test_revocation_blocks_preview_and_approval_not_rejection(self):
         with database(self.data) as conn:
-            item=self.candidate(conn)
+            item=self.candidate_item(conn)
             revoke_local_permission(conn,self.campaign,self.source)
             conn.commit()
             with self.assertRaises(ValueError):

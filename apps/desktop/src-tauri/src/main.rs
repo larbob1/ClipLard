@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{io::Read, path::PathBuf, process::{Command, Stdio}, thread, time::{Duration, Instant}};
+use std::{io::{Read, Write}, path::PathBuf, process::{Command, Stdio}, thread, time::{Duration, Instant}};
 
 // Private launcher: only the typed command handlers below construct arguments.
 // The WebView cannot supply executable paths, generic commands or options.
 fn run_backend(args: &[&str]) -> Result<serde_json::Value, String> {
+    run_backend_input(args, None)
+}
+
+fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json::Value, String> {
     let python = std::env::var_os("CLIPLARD_PYTHON")
         .map(PathBuf::from)
         .ok_or("Configure CLIPLARD_PYTHON with the absolute path to the installed backend interpreter.")?;
@@ -17,13 +21,17 @@ fn run_backend(args: &[&str]) -> Result<serde_json::Value, String> {
     }
     let mut command = Command::new(python);
     command.args(["-I", "-m", "cliplard"]).args(args)
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
     let mut child = command.spawn().map_err(|_| "Could not start the backend.")?;
+    if let Some(data) = input {
+        let mut stdin = child.stdin.take().ok_or("Backend input unavailable.")?;
+        thread::spawn(move || { let _ = stdin.write_all(&data); });
+    }
     // Drain stdout while the process runs to avoid a full-pipe deadlock.
     let stdout = child.stdout.take().ok_or("Backend output unavailable.")?;
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
@@ -164,9 +172,33 @@ async fn backend_library_verify(campaign_id:String,clip_id:String)->Result<serde
         .await.map_err(|_|"Export verification failed.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_permission_detail(campaign_id:String,source_id:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&source_id,64){return Err("Invalid source.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["desktop-permission-detail",&campaign_id,&source_id]))
+        .await.map_err(|_|"Permission detail failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_permission_check(campaign_id:String,source_id:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&source_id,64){return Err("Invalid source.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["desktop-permission-check",&campaign_id,&source_id]))
+        .await.map_err(|_|"Permission check failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_permission_change(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    if !payload.is_object(){return Err("Invalid permission request.".into());}
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid permission request.")?;
+    if bytes.len()>16384{return Err("Permission request too large.".into());}
+    // Evidence is private stdin data, not a process command-line argument.
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-permission-change"],Some(bytes)))
+        .await.map_err(|_|"Permission change failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

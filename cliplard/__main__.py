@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import time
 
 from . import __version__
@@ -45,6 +46,7 @@ from .desktop_status import desktop_status,change_campaign_state
 from .desktop_campaigns import campaign_detail,save_campaign
 from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
+from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -341,6 +343,11 @@ def main(argv=None) -> int:
     verify=commands.add_parser("desktop-library-verify")
     verify.add_argument("campaign_id")
     verify.add_argument("clip_id")
+    for action in ("desktop-permission-detail","desktop-permission-check"):
+        p=commands.add_parser(action)
+        p.add_argument("campaign_id")
+        p.add_argument("source_id")
+    commands.add_parser("desktop-permission-change")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -576,6 +583,12 @@ def main(argv=None) -> int:
                                            confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
+            elif args.command == "desktop-permission-detail":
+                result=source_detail(conn,args.campaign_id,args.source_id)
+            elif args.command == "desktop-permission-check":
+                result=check_source(conn,args.campaign_id,args.source_id)
+            elif args.command == "desktop-permission-change":
+                result=change_permission(conn,sys.stdin.read(MAX_REQUEST_BYTES+1))
             elif args.command == "desktop-library":
                 result=library_page(conn,view=args.view,page=args.page,state=args.state,search=args.search)
             elif args.command == "desktop-library-preview":
@@ -611,7 +624,7 @@ def main(argv=None) -> int:
             emit_event("jobs.completed")
         elif args.command.startswith("metadata-"):
             emit_event("metadata.completed")
-        elif args.command.startswith("permission-"):
+        elif args.command.startswith(("permission-","desktop-permission-")):
             emit_event("permission.completed")
         elif args.command == "media-inspect":
             emit_event("media.completed")

@@ -25,3 +25,5 @@ Campaigns now supports creation, editing and duplication through typed detail/sa
 Processing now includes a paginated task history with campaign name/ID, kind and state filters. Queued cancellation and failed transcription retry require confirmation; attempt checks prevent stale actions. Refresh after ambiguous outcomes. Running tasks and review-required exports remain CLI recovery only. No process termination or automatic retry.
 
 Source videos, Permissions and Clips now expose bounded local library records, candidate transcript excerpts with explicit separate source review confirmation, approval/rejection and export integrity checks. No video player or permission-edit controls yet. Native build and IPC validation pending.
+
+Source/Permissions views now support exact registered-source detail, explicit record/renew/revoke, optional expiry and byte eligibility checks. Evidence is sent through bounded stdin, not arguments or logs. Refresh after uncertain outcomes. No acquisition or publishing; native execution pending.

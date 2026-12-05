@@ -58,3 +58,6 @@ dt { color: #a8aebd; } dd { margin: 0; }
 .transcript-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; background:#101218; padding:12px; border-radius:6px; }
 .table-wrap td p { margin:4px 0; overflow-wrap:anywhere; }
 .table-wrap td button { margin:3px; }
+
+.campaign-editor .permission-confirm { display:flex; align-items:flex-start; gap:8px; }
+.campaign-editor .permission-confirm input { width:auto; margin-top:3px; }
