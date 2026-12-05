@@ -114,3 +114,5 @@ D029 update (cycle 108): diagnostic redaction and current-schema-only logging, s
 D029 update (cycle 109): corrected diagnostic corruption fixture after schema CHECK rejected tampered test row; recovery CI pending. No production constraint change.
 
 D030 (W052, recorded 2026-12-05): migration rollback matrix uses current migration trace historical prefixes; CI pending. Independently archived historical databases and real upgrade smoke remain unavailable; no user database used. No owner action needed for test development.
+
+D030 update (cycle 111): fixed-query planner diagnostics implemented; CI pending. Representative workload statistics and measured index read/write tradeoffs remain unavailable. No speculative index changes or real performance claim.

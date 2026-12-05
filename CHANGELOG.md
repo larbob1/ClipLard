@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added fixed-query read-only database planner diagnostics and five regression tests.
 - Added disposable historical-prefix migration and rollback fault-injection matrix without production migration hooks.
 - Added bounded read-only database health diagnostics and corrected a disposable corruption test fixture.
 - Hardened CLI diagnostic redaction and non-migrating activity logging; documented native trust and dependency boundaries.

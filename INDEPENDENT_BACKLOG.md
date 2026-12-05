@@ -599,6 +599,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W052 — Database maintenance
 
+Cycle 111: read-only fixed-query EXPLAIN QUERY PLAN report for nine discovery/media/inspection/cost/cache/calendar shapes, sanitized scan/search/sort/automatic-index counts and known index names, bounded preparation, five regression tests. No user SQL, query execution, ANALYZE, schema/index changes or benchmark claim. Source review flags campaign task history, discovery ordering, inspection-cost ordering and correlated media policy lookups for measurement. Native representative data and measured index tradeoffs remain outstanding. CI pending.
+
 Cycle 110: test-only migration prefix replay and fault-injection matrix covering versions 0–39, 40 upgrade/idempotence cases, 39 per-step rollback cases and 38 historical final-step rollback cases at current schema, plus real DDL conflict, future schema/caller transaction protection and health inventory drift tests. Six test methods, 117 matrix cases plus focused assertions. Historical prefixes are derived from the current migration trace, not independent archived release databases. No production migration API or schema change; CI pending.
 
 Cycle 109: corrected cycle 108 disposable diagnostic corruption fixture (schema constraint rejected it; Linux 3.13 689 tests, one fixture error, seven skips). Added W052 current-schema read-only database-health command with static inventory, bounded quick/foreign key checks, page/freelist estimates, sanitized incomplete/incompatible results, no initialization/migration/repair, six tests. Health report is not a full structural or external media integrity verification. CI pending.
