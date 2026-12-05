@@ -69,3 +69,5 @@
 - Fixed W016 test import; added deterministic duplicate-aware highlight selection, configurable thresholds, synthetic pair fixtures and seven regression tests.
 
 - Added simulated anonymous speaker/scene timeline, turn coverage diagnostics, speaker-associated crop preview and seven regression tests.
+
+- Added simulated shot-aware crop tracking with label continuity, bounded missing-observation hold, recentering, shot reset and eight regression tests.

@@ -205,7 +205,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W018 — Speaker and scene analysis
 
-Cycle 62: simulated anonymous diarization timeline, validated scene boundaries, union/overlap speech quality metrics, speaker-associated crop fixtures using existing bounded smoothing and conservative hold on missing/ambiguous speaker. Seven tests; CI pending. Actual diarization, audio-to-box association and scene detection deferred D015; scene reset W019.
+Cycle 62: simulated anonymous diarization timeline, validated scene boundaries, union/overlap speech quality metrics, speaker-associated crop fixtures using existing bounded smoothing and conservative hold on missing/ambiguous speaker. Seven tests; CI 47557969401 passed all four jobs. Actual diarization, audio-to-box association and scene detection deferred D015; scene reset W019.
 
 - [ ] W018.1 — Local diarization interface with mock fixtures
 - [ ] W018.2 — Scene boundary representation
@@ -215,6 +215,8 @@ Cycle 62: simulated anonymous diarization timeline, validated scene boundaries, 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W019 — Advanced crop tracking
+
+Cycle 63: internal simulated shot-aware tracking with caller-supplied anonymous labels, validated confidence/speed/hold policy, deterministic acquisition, missing observation hold and gradual recenter, scene reset and shot IDs. Eight tests; CI pending. No actual association or render integration; shot IDs must prevent cross-cut interpolation in any future consumer.
 
 - [ ] W019.1 — Identity continuity abstraction
 - [ ] W019.2 — Missing-observation smoothing

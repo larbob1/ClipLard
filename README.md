@@ -250,3 +250,7 @@ Internal `highlight_diversity.select_diverse` ranks up to 50 same-transcript who
 ### Offline speaker and scene fixtures
 
 Internal `speaker_scene` validates clip-relative anonymous speaker turns and scene boundaries, measures speech union/overlap/silence, and selects a supplied associated box for the sole active speaker. The existing crop planner handles geometry and smoothing; ambiguity or missing observations hold the current crop (center initially). All timelines are simulated; no real diarization, identity recognition, scene detection, audio-to-box association, render integration or scene reset is enabled. See D015 and W019.
+
+### Shot-aware tracking preview
+
+Internal `crop_tracking.preview_tracking` consumes simulated anonymous associated subject observations and ordered scene boundaries. It retains visible labels, holds briefly when missing (default 1500 ms), reacquires or recenters after the hold, and clears tracking/smoothing at the first observation after a shot change. It uses the existing even bounded crop geometry. Shot IDs accompany every point; a future renderer must not interpolate between shots. No production tracking, actual identity association or renderer changes are enabled.
