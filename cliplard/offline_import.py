@@ -3,7 +3,8 @@ from pathlib import Path
 import stat
 
 from .metadata import FixtureMetadataProvider
-from .metadata_parsers import MAX_BYTES, parse_youtube, parse_video_rss
+from .metadata_parsers import MAX_BYTES
+from .provider_contracts import parse_metadata_document
 from .external_store import import_metadata
 
 
@@ -13,11 +14,6 @@ def import_file(conn, campaign_id, kind, path, filters, *, now, feed_id=None, li
         raise ValueError("Expected regular metadata file")
     with path.open("rb") as stream:
         payload = stream.read(MAX_BYTES + 1)
-    if kind == "youtube" and feed_id is None:
-        entries = parse_youtube(payload)
-    elif kind == "rss" and feed_id is not None:
-        entries = parse_video_rss(payload, feed_id)
-    else:
-        raise ValueError("Invalid provider or feed ID")
+    entries = parse_metadata_document(kind,payload,feed_id=feed_id)
     return import_metadata(conn, campaign_id, FixtureMetadataProvider(entries),
                            filters, now=now, limit=limit)

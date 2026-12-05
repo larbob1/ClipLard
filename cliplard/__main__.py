@@ -15,6 +15,7 @@ from .campaign_discovery import (add_source, list_sources, enable_source, due_so
 from .jobs import enqueue_due, list_jobs, claim, execute_claimed, recover_expired, cancel
 from .offline_import import import_file
 from .metadata_workflow import preview_import,apply_import,metadata_page,campaign_retention
+from .provider_contracts import capabilities,PROVIDERS,ProviderError
 from .metadata import MetadataFilter
 from .external_store import list_external, retention_preview
 from .eligibility import (record_local_permission, revoke_local_permission,
@@ -125,7 +126,7 @@ def main(argv=None) -> int:
     cancel_job.add_argument("job_id")
     metadata_import = commands.add_parser("metadata-import", help="Import a local metadata file")
     metadata_import.add_argument("campaign_id")
-    metadata_import.add_argument("provider", choices=("youtube", "rss"))
+    metadata_import.add_argument("provider", choices=PROVIDERS)
     metadata_import.add_argument("file", type=Path)
     metadata_import.add_argument("--feed-id")
     metadata_import.add_argument("--include", action="append", default=[])
@@ -136,7 +137,7 @@ def main(argv=None) -> int:
     for action in ("metadata-preview","metadata-apply"):
         mp=commands.add_parser(action)
         mp.add_argument("campaign_id")
-        mp.add_argument("provider",choices=("youtube","rss"))
+        mp.add_argument("provider",choices=PROVIDERS)
         mp.add_argument("file",type=Path)
         mp.add_argument("--feed-id")
         mp.add_argument("--include",action="append",default=[])
@@ -149,13 +150,14 @@ def main(argv=None) -> int:
     mpage=commands.add_parser("metadata-page")
     mpage.add_argument("campaign_id")
     mpage.add_argument("--page",type=int,default=0)
-    mpage.add_argument("--provider",choices=("all","youtube","rss"),default="all")
+    mpage.add_argument("--provider",choices=("all",*PROVIDERS),default="all")
     mpage.add_argument("--creator",default="")
     mpage.add_argument("--search",default="")
     mr=commands.add_parser("metadata-campaign-retention-preview")
     mr.add_argument("campaign_id")
     mr.add_argument("--before",type=int,required=True)
-    mr.add_argument("--provider",choices=("all","youtube","rss"),default="all")
+    mr.add_argument("--provider",choices=("all",*PROVIDERS),default="all")
+    commands.add_parser("metadata-capabilities")
     metadata_list = commands.add_parser("metadata-list")
     metadata_list.add_argument("campaign_id")
     retention = commands.add_parser("metadata-retention-preview")
@@ -476,6 +478,8 @@ def main(argv=None) -> int:
             elif args.command == "jobs-cancel":
                 cancel(conn, args.job_id)
                 result = {"cancelled": True}
+            elif args.command == "metadata-capabilities":
+                result=capabilities()
             elif args.command in ("metadata-preview","metadata-apply"):
                 filters=MetadataFilter(include=tuple(args.include),exclude=tuple(args.exclude),
                     min_duration=args.min_duration,max_duration=args.max_duration)
@@ -746,6 +750,10 @@ def main(argv=None) -> int:
         emit_event("resources.deferred")
         print(json.dumps({"deferred":True,"reasons":exc.reasons}))
         return 2
+    except ProviderError as exc:
+        emit_event("command.failed")
+        print(json.dumps({"error":exc.code,"publishing_enabled":False}))
+        return 1
     except (OSError, sqlite3.Error, ValueError):
         emit_event("command.failed")
         return 1

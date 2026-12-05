@@ -96,3 +96,31 @@ def parse_video_rss(payload: bytes, feed_id: str) -> tuple[VideoMetadata, ...]:
                                     item.findtext("description") or "",
                                     _podcast_duration(duration)))
     return tuple(result)
+
+
+def _twitch_duration(value):
+    if not isinstance(value,str):
+        return None
+    match=re.fullmatch(r"(?:(\d{1,6})h)?(?:(\d{1,6})m)?(?:(\d{1,6})s)?",value)
+    if match is None or not any(match.groups()):
+        return None
+    h,m,s=(int(n or 0) for n in match.groups())
+    return h*3600+m*60+s
+
+
+def parse_twitch(payload:bytes)->tuple[VideoMetadata,...]:
+    """Parse an offline video-metadata fixture with a data array; no API calls."""
+    document=json.loads(_text(payload))
+    if not isinstance(document,dict) or not isinstance(document.get("data"),list):
+        raise ValueError("Invalid Twitch video document")
+    items=document["data"]
+    if len(items)>MAX_ITEMS:
+        raise ValueError("Too many video resources")
+    result=[]
+    for item in items:
+        if not isinstance(item,dict):
+            raise ValueError("Invalid video resource")
+        result.append(VideoMetadata("twitch",item.get("id"),item.get("user_id"),
+                                    item.get("title"),item.get("description",""),
+                                    _twitch_duration(item.get("duration"))))
+    return tuple(result)

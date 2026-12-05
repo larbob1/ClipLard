@@ -10,11 +10,11 @@ import stat
 from .campaigns import get_campaign
 from .external_store import import_metadata
 from .metadata import MetadataFilter,FixtureMetadataProvider,select_metadata
-from .metadata_parsers import MAX_BYTES,MAX_ITEMS,parse_youtube,parse_video_rss
+from .metadata_parsers import MAX_BYTES,MAX_ITEMS
+from .provider_contracts import PROVIDERS,parse_metadata_document,ProviderError
 
 PAGE_SIZE=25
 MAX_DURATION=10**12
-PROVIDERS=("youtube","rss")
 
 
 def _text(value,limit,*,required=False):
@@ -37,7 +37,9 @@ def _id(value):
 
 
 def _file_identity(info):
-    return info.st_dev,info.st_ino,info.st_mode,info.st_size,info.st_mtime_ns,info.st_ctime_ns
+    # Windows path and descriptor stat may report different mode/creation-time details.
+    # Compare the same stable fields as the content-bound local permission reader.
+    return info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns
 
 
 def _read_file(path):
@@ -50,13 +52,14 @@ def _read_file(path):
     fd=os.open(path,flags)
     with os.fdopen(fd,"rb") as stream:
         opened=os.fstat(stream.fileno())
-        if _file_identity(opened)!=_file_identity(before):
+        if not stat.S_ISREG(opened.st_mode) or _file_identity(opened)!=_file_identity(before):
             raise ValueError("Metadata file changed")
         payload=stream.read(MAX_BYTES+1)
         after=os.fstat(stream.fileno())
-    if (len(payload)>MAX_BYTES or len(payload)!=before.st_size or
+    current=path.lstat()
+    if (not stat.S_ISREG(current.st_mode) or len(payload)>MAX_BYTES or len(payload)!=before.st_size or
             _file_identity(after)!=_file_identity(before) or
-            _file_identity(path.lstat())!=_file_identity(before)):
+            _file_identity(current)!=_file_identity(before)):
         raise ValueError("Metadata file changed or exceeded limit")
     return payload
 
@@ -83,10 +86,7 @@ def _prepare(kind,path,filters,feed_id,limit):
     elif feed_id is not None:
         raise ValueError("Unexpected feed ID")
     payload=_read_file(path)
-    try:
-        entries=parse_youtube(payload) if kind=="youtube" else parse_video_rss(payload,feed_id)
-    except RecursionError as exc:
-        raise ValueError("Metadata nesting exceeds parser limit") from exc
+    entries=parse_metadata_document(kind,payload,feed_id=feed_id)
     for entry in entries:
         _text(entry.source_id,512,required=True)
         _text(entry.creator_id,512,required=True)

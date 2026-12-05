@@ -51,7 +51,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W004 — Discovery metadata imports
 
-Cycle 47 implements CLI preview/apply, bounded request and file validation, scoped metadata pages and retention previews; eight regression tests await CI. Desktop import/list UI remains future work. Existing legacy CLI commands remain compatible.
+Cycle 47 implements CLI preview/apply, bounded validation, scoped pages and retention. CI 47553814075 passed Linux (292 passed, four skips) but Windows had three file-stat comparison errors per job. Cycle 48 corrects the overly strict comparison; rerun pending. Desktop import/list UI remains future work.
 
 - [ ] W004.1 — Bounded import request validation
 - [ ] W004.2 — Offline import dry-run and duplicate summary
@@ -61,6 +61,8 @@ Cycle 47 implements CLI preview/apply, bounded request and file validation, scop
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W005 — Discovery provider contract
+
+Cycle 48: local-only capability matrix, Twitch video fixture parser, expanded RSS fixtures and sanitized provider document errors. Eight tests added; CI pending. No live API validation.
 
 - [ ] W005.1 — Define metadata-only capability matrix
 - [ ] W005.2 — Add offline Twitch fixtures and parser
