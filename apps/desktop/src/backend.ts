@@ -247,3 +247,39 @@ export async function checkPermission(item:LibrarySource):Promise<string>{
     v.publishing_enabled!==false)throw new Error("Permission check unconfirmed");
   return v.eligibility;
 }
+
+export interface DiscoveryFolderSummary {id:string;name:string;enabled:boolean}
+export interface DiscoveryFolderPage {schema_version:1;campaign_id:string;campaign_paused:boolean;page:number;page_size:25;total:number;items:DiscoveryFolderSummary[];publishing_enabled:false}
+export interface DiscoveryFolder {id:string;campaign_id:string;folder:string;include:string[];exclude:string[];enabled:boolean;revision:string;publishing_enabled:false}
+export type DiscoveryFolderSave =
+  | {action:"add";campaign_id:string;folder:string;include:string[];exclude:string[];confirmed:true}
+  | {action:"edit";campaign_id:string;id:string;revision:string;include:string[];exclude:string[];confirmed:true}
+  | {action:"state";campaign_id:string;id:string;revision:string;enabled:boolean;confirmed:true};
+const validId=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{32}$/.test(v);
+const terms=(v:unknown)=>Array.isArray(v)&&v.length<=50&&v.every(x=>typeof x==="string"&&x.length<=200);
+function parseFolder(v:unknown,campaignId:string):DiscoveryFolder{
+  if(!object(v)||!validId(v.id)||v.campaign_id!==campaignId||typeof v.folder!=="string"||v.folder.length>8192||
+     !terms(v.include)||!terms(v.exclude)||typeof v.enabled!=="boolean"||typeof v.revision!=="string"||
+     !/^[0-9a-f]{64}$/.test(v.revision)||v.publishing_enabled!==false)throw new Error("Invalid folder detail");
+  return v as unknown as DiscoveryFolder;
+}
+export async function readDiscoveryFolders(campaignId:string,page:number):Promise<DiscoveryFolderPage>{
+  const v=await invoke<unknown>("backend_discovery_folders",{campaignId,page});
+  if(!object(v)||v.schema_version!==1||v.campaign_id!==campaignId||typeof v.campaign_paused!=="boolean"||
+    !count(v.page)||v.page>40000||v.page_size!==25||!count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
+    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !v.items.every(i=>object(i)&&validId(i.id)&&typeof i.name==="string"&&i.name.length<=510&&typeof i.enabled==="boolean")||
+    new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false)throw new Error("Invalid folder page");
+  return v as unknown as DiscoveryFolderPage;
+}
+export async function readDiscoveryFolder(campaignId:string,sourceId:string):Promise<DiscoveryFolder>{
+  const v=parseFolder(await invoke<unknown>("backend_discovery_detail",{campaignId,sourceId}),campaignId);
+  if(v.id!==sourceId)throw new Error("Unexpected folder");
+  return v;
+}
+export async function saveDiscoveryFolder(payload:DiscoveryFolderSave):Promise<DiscoveryFolder>{
+  const v=parseFolder(await invoke<unknown>("backend_discovery_save",{payload}),payload.campaign_id);
+  if(payload.action==="add"?v.enabled:v.id!==payload.id||(payload.action==="state"&&v.enabled!==payload.enabled))
+    throw new Error("Folder change not confirmed");
+  return v;
+}

@@ -18,6 +18,8 @@ Created 2026-12-05 against b3cf9029c185b6a0d16536ad20ba4e0af20a3d37.
 
 ### W001 — Discovery folder management
 
+Implementation committed in cycle 44; seven backend tests await CI and native desktop validation remains pending. Do not mark complete yet.
+
 - [ ] W001.1 — Scoped paginated source list
 - [ ] W001.2 — Explicit disabled-by-default folder registration
 - [ ] W001.3 — Edit include/exclude keyword rules with revision checks

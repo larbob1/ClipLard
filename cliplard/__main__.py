@@ -47,6 +47,7 @@ from .desktop_campaigns import campaign_detail,save_campaign
 from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
 from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
+from .desktop_discovery import list_folders,folder_detail,save_folder,MAX_INPUT as MAX_FOLDER_INPUT
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -348,6 +349,13 @@ def main(argv=None) -> int:
         p.add_argument("campaign_id")
         p.add_argument("source_id")
     commands.add_parser("desktop-permission-change")
+    folders=commands.add_parser("desktop-discovery-folders")
+    folders.add_argument("campaign_id")
+    folders.add_argument("--page",type=int,default=0)
+    fd=commands.add_parser("desktop-discovery-detail")
+    fd.add_argument("campaign_id")
+    fd.add_argument("source_id")
+    commands.add_parser("desktop-discovery-save")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -583,6 +591,15 @@ def main(argv=None) -> int:
                                            confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
+            elif args.command == "desktop-discovery-folders":
+                result=list_folders(conn,args.campaign_id,page=args.page)
+            elif args.command == "desktop-discovery-detail":
+                result=folder_detail(conn,args.campaign_id,args.source_id)
+            elif args.command == "desktop-discovery-save":
+                raw=sys.stdin.buffer.read(MAX_FOLDER_INPUT+1)
+                if len(raw)>MAX_FOLDER_INPUT:
+                    raise ValueError("Folder request too large")
+                result=save_folder(conn,raw.decode("utf-8"))
             elif args.command == "desktop-permission-detail":
                 result=source_detail(conn,args.campaign_id,args.source_id)
             elif args.command == "desktop-permission-check":
@@ -621,7 +638,7 @@ def main(argv=None) -> int:
             emit_event("status.completed", source_videos=result["source_videos"])
         elif args.command.startswith("campaign-") or args.command.startswith("desktop-campaign-"):
             emit_event("campaign.completed")
-        elif args.command.startswith("source-") or args.command.startswith("discovery-"):
+        elif args.command.startswith("source-") or args.command.startswith(("discovery-","desktop-discovery-")):
             emit_event("source.completed")
         elif args.command.startswith("jobs-"):
             emit_event("jobs.completed")

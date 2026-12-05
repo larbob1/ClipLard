@@ -46,3 +46,4 @@
 - Added desktop media task history, pagination/filtering, confirmed queued cancellation and transcription retry, stale-attempt/duplicate guards and six Python tests.
 - Added desktop source/permission/clip library views, paginated search, checked transcript preview, stale-review protection and export verification with six Python tests.
 - Fixed three desktop library test errors caused by shadowed helper name. Added registered-source permission management, stdin evidence, stale revision checks and six new tests.
+- W001: added desktop campaign-scoped discovery folders, disabled-by-default registration, filter editing and state controls; seven Python regression tests.

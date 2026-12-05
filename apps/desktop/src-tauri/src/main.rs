@@ -196,9 +196,34 @@ async fn backend_permission_change(payload:serde_json::Value)->Result<serde_json
         .await.map_err(|_|"Permission change failed.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_discovery_folders(campaign_id:String,page:u32)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||page>40000{return Err("Invalid folder query.".into());}
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        run_backend(&["desktop-discovery-folders",&campaign_id,"--page",&page])
+    }).await.map_err(|_|"Folder listing failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_discovery_detail(campaign_id:String,source_id:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&source_id,32){return Err("Invalid folder ID.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["desktop-discovery-detail",&campaign_id,&source_id]))
+        .await.map_err(|_|"Folder detail failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_discovery_save(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    if !payload.is_object(){return Err("Invalid folder request.".into());}
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid folder request.")?;
+    if bytes.len()>16384{return Err("Folder request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-discovery-save"],Some(bytes)))
+        .await.map_err(|_|"Folder save failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

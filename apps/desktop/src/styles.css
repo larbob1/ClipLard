@@ -61,3 +61,5 @@ dt { color: #a8aebd; } dd { margin: 0; }
 
 .campaign-editor .permission-confirm { display:flex; align-items:flex-start; gap:8px; }
 .campaign-editor .permission-confirm input { width:auto; margin-top:3px; }
+
+.campaign-editor textarea { width:100%; min-width:0; resize:vertical; background:#101218; border:1px solid #363b49; border-radius:6px; padding:9px; font:inherit; color:#e6e8ef; }
