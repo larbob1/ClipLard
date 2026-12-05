@@ -5,6 +5,8 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+from .migrations import migrate
+
 def default_data_dir() -> Path:
     if sys.platform == "win32":
         return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "ClipLard"
@@ -15,14 +17,8 @@ def database(data_dir: Path):
     data_dir.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(data_dir / "cliplard.sqlite3")
     try:
+        migrate(conn)
         conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("""CREATE TABLE IF NOT EXISTS source_videos (
-            path TEXT PRIMARY KEY,
-            size_bytes INTEGER NOT NULL,
-            mtime_ns INTEGER NOT NULL,
-            rights_status TEXT NOT NULL DEFAULT 'unverified'
-                CHECK (rights_status IN ('unverified','approved','revoked'))
-        )""")
         with conn:
             yield conn
     finally:

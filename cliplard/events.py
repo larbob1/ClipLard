@@ -7,6 +7,7 @@ _EVENTS = {
     "discovery.completed": frozenset({"scanned"}),
     "status.completed": frozenset({"source_videos"}),
     "command.failed": frozenset(),
+    "settings.completed": frozenset(),
 }
 
 

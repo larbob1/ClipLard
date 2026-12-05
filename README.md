@@ -20,3 +20,7 @@ Use `--data-dir PATH` before a subcommand to select an isolated data directory. 
 See [ROADMAP.md](ROADMAP.md), [AGENTS.md](AGENTS.md) and [SECURITY.md](SECURITY.md). Only use permitted media acquisition and documented reuse rights. Live publishing requires explicit account authorization and is disabled by default.
 
 A source license has not been selected yet; public repository visibility alone does not grant an open-source license.
+
+## Resource preferences
+
+Use `python -m cliplard settings-show` to inspect preferences and `python -m cliplard settings-set gpu_busy_percent 55` to change a value. These are stored locally and validated. They do not enforce resource limits yet. Existing databases upgrade transactionally; unsupported newer schemas are refused. Back up existing app data before development upgrades.

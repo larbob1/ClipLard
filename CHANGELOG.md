@@ -7,3 +7,4 @@
 - Added persistent deferred-work and development-status documents.
 - Added versioned source-count dashboard contract, two unit tests and a fixed native status bridge; desktop integration unverified.
 - Added allowlisted JSON diagnostics on stderr, local and mock discovery adapters, preview-only mock publishing contract, and six regression tests.
+- Added transactional database schema version 2, legacy record preservation, typed resource preferences and five regression tests.
