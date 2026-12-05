@@ -74,6 +74,19 @@ def _finish(conn,token,*,interrupted=False):
         return status(conn)
 
 
+def next_campaign(conn,cursor):
+    """Read the same stable keyset rotation for dispatch and diagnostics.
+
+    COALESCE uses the wraparound lookup only if no later active campaign
+    exists. Callers own their read snapshot or writer transaction.
+    """
+    return conn.execute("""SELECT COALESCE(
+        (SELECT id FROM campaigns WHERE paused=0 AND automation_mode!='manual'
+            AND id>? ORDER BY id LIMIT 1),
+        (SELECT id FROM campaigns WHERE paused=0 AND automation_mode!='manual'
+            ORDER BY id LIMIT 1))""",(cursor,)).fetchone()[0]
+
+
 def tick(conn,sample_for,*,clock=time.time):
     """Explicit bounded queue-only tick; no worker execution or background loop."""
     if conn.in_transaction or not callable(sample_for):
@@ -85,14 +98,9 @@ def tick(conn,sample_for,*,clock=time.time):
             return {"outcome":"inactive","scheduler":status(conn),"campaign_id":None,"result":None}
         # Stable keyset rotation. Cursor advances at claim, including when a
         # campaign is deferred; busy campaigns cannot monopolize later ticks.
-        row=conn.execute("""SELECT id FROM campaigns WHERE paused=0 AND automation_mode!='manual'
-                         AND id>? ORDER BY id LIMIT 1""",(cursor,)).fetchone()
-        if row is None:
-            row=conn.execute("""SELECT id FROM campaigns WHERE paused=0 AND automation_mode!='manual'
-                             ORDER BY id LIMIT 1""").fetchone()
-        if row is None:
+        campaign=next_campaign(conn,cursor)
+        if campaign is None:
             return {"outcome":"no_campaign","scheduler":status(conn),"campaign_id":None,"result":None}
-        campaign=row[0]
         now=int(clock())
         try:
             schedule=scheduler_config.evaluate(conn,campaign,now)

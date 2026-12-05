@@ -140,3 +140,35 @@ class SchedulerTests(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(status(conn)["state"],"stopped")
             self.assertEqual(status(conn)["revision"],0)
+
+    def test_shared_next_campaign_lookup_and_readiness_agree_at_wraparound(self):
+        from cliplard.scheduler import next_campaign
+        from cliplard.scheduler_readiness import preview
+        with database(self.data) as conn:
+            self.change(conn,"start")
+            for cursor,expected in (("",self.ids[0]),(self.ids[0],self.ids[1]),
+                                     (self.ids[-1],self.ids[0])):
+                conn.execute("UPDATE scheduler_state SET cursor=? WHERE id=1",(cursor,))
+                conn.commit()
+                statements=[]
+                before=conn.total_changes
+                conn.set_trace_callback(statements.append)
+                try:
+                    self.assertEqual(next_campaign(conn,cursor),expected)
+                finally:
+                    conn.set_trace_callback(None)
+                self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),1)
+                report=preview(conn,self.ids[0],at_utc=20)
+                self.assertEqual(report["next_campaign_id"],expected)
+                self.assertEqual(conn.total_changes,before)
+                self.assertFalse(report["dispatch_performed"])
+                with patch("cliplard.scheduler.automation_tick",return_value={}) as dispatch:
+                    self.assertEqual(tick(conn,self.sample,clock=lambda:20)["campaign_id"],expected)
+                    dispatch.assert_called_once()
+            for cid in self.ids:
+                set_paused(conn,cid,True)
+            conn.commit()
+            self.assertIsNone(next_campaign(conn,""))
+            self.assertIsNone(preview(conn,self.ids[0],at_utc=20)["next_campaign_id"])
+            self.assertEqual(tick(conn,self.sample,clock=lambda:20)["outcome"],"no_campaign")
+            self.assertFalse(conn.in_transaction)

@@ -10,7 +10,7 @@ from .backup import DB_NAME
 from .database_health import MAX_BYTES
 from .migrations import SCHEMA_VERSION
 from .campaigns import get_campaign
-from .scheduler import status
+from .scheduler import status,next_campaign as select_next_campaign
 from .scheduler_config import evaluate,_epoch
 from .resources import Resources,admission
 from .settings import read_settings
@@ -32,12 +32,7 @@ def preview(conn,campaign_id,*,at_utc=None,clock=time.time,sample=None):
         # Match tick's selection order, not a scan for the next allowed campaign.
         next_campaign=None
         if supervisor["state"]=="ready":
-            item=conn.execute("""SELECT id FROM campaigns WHERE paused=0 AND automation_mode!='manual'
-                AND id>? ORDER BY id LIMIT 1""",(supervisor["cursor"],)).fetchone()
-            if item is None:
-                item=conn.execute("""SELECT id FROM campaigns WHERE paused=0 AND automation_mode!='manual'
-                    ORDER BY id LIMIT 1""").fetchone()
-            next_campaign=item[0] if item else None
+            next_campaign=select_next_campaign(conn,supervisor["cursor"])
         try:
             schedule=evaluate(conn,campaign_id,now)
         except (ValueError,OSError):
