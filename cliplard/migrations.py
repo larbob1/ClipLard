@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -85,6 +85,26 @@ def migrate(conn: sqlite3.Connection) -> None:
                 WHERE state IN ('queued','running')""")
             conn.execute("CREATE INDEX jobs_ready ON jobs(state, available_at, priority, created_at)")
             conn.execute("PRAGMA user_version = 5")
+        if version < 6:
+            conn.execute("""CREATE TABLE external_metadata (
+                provider TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                creator_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                duration_seconds INTEGER CHECK(duration_seconds IS NULL OR duration_seconds >= 0),
+                first_seen INTEGER NOT NULL,
+                last_seen INTEGER NOT NULL,
+                PRIMARY KEY(provider, source_id)
+            )""")
+            conn.execute("""CREATE TABLE campaign_external_candidates (
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                provider TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                PRIMARY KEY(campaign_id, provider, source_id),
+                FOREIGN KEY(provider, source_id) REFERENCES external_metadata(provider, source_id)
+            )""")
+            conn.execute("PRAGMA user_version = 6")
         conn.commit()
     except BaseException:
         conn.rollback()

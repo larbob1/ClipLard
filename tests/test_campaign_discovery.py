@@ -86,7 +86,7 @@ class CampaignDiscoveryTests(unittest.TestCase):
     def test_v3_upgrade(self):
         with database(self.data) as conn:
             campaign = create_campaign(conn, "Keep")
-            for table in ("jobs", "campaign_candidates", "discovery_runs", "campaign_sources"):
+            for table in ("campaign_external_candidates", "external_metadata", "jobs", "campaign_candidates", "discovery_runs", "campaign_sources"):
                 conn.execute(f"DROP TABLE {table}")
             conn.execute("PRAGMA user_version=3")
         with database(self.data) as conn:

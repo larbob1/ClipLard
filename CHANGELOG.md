@@ -14,3 +14,4 @@
 - Added schema v5, persistent local discovery jobs, priority claims, lease recovery, retry limits, queued cancellation, worker command and nine regression tests.
 - Added worker lease renewal, bounded metadata batches outside traversal, policy checks between batches, direct/queued scan exclusion and five regression tests.
 - Added dashboard status contract v2 with real local discovery job state counts, desktop source integration, metadata-only provider/filter contracts, and six additional regression tests.
+- Added bounded offline YouTube video-resource and video RSS parsers, schema v6 external metadata storage, campaign associations and seven regression tests.
