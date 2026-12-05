@@ -90,7 +90,7 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
   const blocked=busy||loading||adding||editing||!!detail;
   return <section className="panel">
     <h2>Local discovery folders</h2>
-    {notice&&<p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     {campaigns?<div className="toolbar task-filters">
       <label>Campaign<select value={campaign} disabled={blocked} onChange={e=>{setLoading(true);setPage(0);setCampaign(e.target.value);}}>
         {campaigns.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -111,17 +111,17 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
         <div className="toolbar"><button disabled={busy||loading} onClick={()=>void runScan()}>Confirm scan</button>
           <button disabled={busy} onClick={()=>setConfirmScan(false)}>Back</button></div></div>}
       <h3>Recent scan history</h3>
-      {runs===null?<p>History unavailable.</p>:runs.length===0?<p>No recorded scans.</p>:
-        <div className="table-wrap"><table><thead><tr><th>Started</th><th>Outcome</th><th>Matched</th></tr></thead><tbody>
+      {runs===null?<p role="status">History unavailable.</p>:runs.length===0?<p>No recorded scans.</p>:
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="Recent discovery scan history (scrollable)"><table><caption>Recent discovery scan history</caption><thead><tr><th scope="col">Started</th><th scope="col">Outcome</th><th scope="col">Matched</th></tr></thead><tbody>
           {runs.map(run=><tr key={run.id}><td>{new Date(run.started_at*1000).toLocaleString()}</td><td>{run.outcome}</td><td>{run.matched}</td></tr>)}
         </tbody></table></div>}
     </div>}
-    {loading?<p>Loading folders…</p>:data?<>
+    {loading?<p role="status">Loading folders…</p>:data?<>
       <p>{data.total} registered folders · Campaign {data.campaign_paused?"paused":"resumed"}</p>
       <div className="toolbar"><button disabled={blocked||data.page===0} onClick={()=>{setLoading(true);setPage(data.page-1);}}>Previous</button><button disabled={blocked||data.page>=40000||(data.page+1)*25>=data.total} onClick={()=>{setLoading(true);setPage(data.page+1);}}>Next</button></div>
-      <div className="table-wrap"><table><thead><tr><th>Folder</th><th>State</th><th>Action</th></tr></thead><tbody>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Registered discovery folders (scrollable)"><table><caption>Registered discovery folders</caption><thead><tr><th scope="col">Folder</th><th scope="col">State</th><th scope="col">Action</th></tr></thead><tbody>
         {data.items.map(item=><tr key={item.id}><td>{item.name}</td><td>{item.enabled?"Enabled":"Disabled"}</td><td><button disabled={blocked} onClick={()=>void open(item.id)}>Details</button></td></tr>)}
-      </tbody></table></div>{data.items.length===0&&<p>No registered folders.</p>}
+      </tbody></table></div>{data.items.length===0&&<p role="status">No registered folders.</p>}
     </>:<p>Select a campaign or refresh.</p>}
     <p>Manual scans require an enabled folder, resumed campaign and available resources. History is limited to the latest 100 runs. Refresh the dashboard to update global counts.</p>
   </section>;

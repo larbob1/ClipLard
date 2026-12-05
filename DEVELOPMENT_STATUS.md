@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2951556337019268cdd1d8c272a5c27ec96a55fc
+Prior baseline: 887f2aa0178ce3be23a15d59faab29987a4dd4ce
 
 ## Implemented
-- Cycle 114: explicit column headers, captions and named keyboard-scroll regions across nine tables in eight desktop panels; accessible field descriptions and invalid-state markers in campaign, permission, resource and analytics forms; status announcements for loading/empty/error and persistent action feedback. No backend, permissions or schema changes. Native/TS build, assistive technology, confirmation focus restoration and remaining panel audit outstanding.
-- W052 retention CI 47571196507 passed all four jobs. Cycle 113 frontend-only changes have no workflow run recorded.
+- Cycle 115: shared nonmodal inline focus helper and initiating-control/fallback-heading handling across campaign, media task, discovery job, media review/permission and mock-account confirmations; remaining discovery table captions, workflow policy save guidance and status announcements. No confirmation bypass or backend/schema changes. Source review only; native/TS build and focus timing, folder editor/detail/scan and full async interaction validation remain deferred under D031.
+- W052 backend CI passed all four jobs; recent frontend-only commits have no Python run recorded.
 
 ## Validation
-- Source review only. No new Python tests, native frontend build or interactive validation.
+- Source review only. No native/frontend build or automated keyboard/screen-reader tests.
 
 ## Next
-1. W053 confirmation focus and remaining asynchronous state audit.
-2. W054 offline setup diagnostics and release preparation.
-3. W055 feature traceability.
+1. W054 offline setup/prerequisite diagnostics.
+2. Native build checklist and synthetic end-to-end fixture.
+3. W055 feature traceability and cleanup.

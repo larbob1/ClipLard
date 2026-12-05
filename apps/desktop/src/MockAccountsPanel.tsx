@@ -1,3 +1,4 @@
+import {useInlineFocus} from "./useInlineFocus";
 import {useEffect,useRef,useState} from "react";
 import {readMockAccounts,changeMockAccount,mockPlatforms,type MockPlatform,type MockAccount,type MockAccountChange} from "./backend";
 
@@ -10,6 +11,7 @@ export function MockAccountsPanel(){
   const [notice,setNotice]=useState("");
   const [pending,setPending]=useState<MockAccountChange|null>(null);
   const lock=useRef(false);
+  const reviewFocus=useInlineFocus(pending!==null);
   useEffect(()=>{
     let ignore=false;lock.current=true;setBusy(true);setAccounts(null);
     readMockAccounts().then(v=>{if(!ignore)setAccounts(v.accounts);},()=>{if(!ignore)setNotice("Mock account inventory unavailable.");})
@@ -26,21 +28,21 @@ export function MockAccountsPanel(){
   function choose(a:MockAccount,action:"authorize"|"refresh"|"disconnect"|"revoke"){
     setPending({action,id:a.id,revision:a.revision,confirmed:true});
   }
-  return <section className="panel"><h2>Simulated accounts</h2>
+  return <section className="panel"><h2 ref={reviewFocus.fallback} tabIndex={-1}>Simulated accounts</h2>
     <p>Offline test fixtures only. No real account, login, credentials, platform eligibility verification or live publishing. Authorization states and one-hour expiry are simulated.</p>
-    {notice&&<p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     <div className="toolbar"><label>Platform <select value={platform} disabled={busy||!!pending} onChange={e=>setPlatform(e.target.value as MockPlatform)}>{mockPlatforms.map(p=><option key={p} value={p}>{labels[p]}</option>)}</select></label>
-      <button disabled={busy||!!pending||accounts===null||accounts.length>=100} onClick={()=>setPending({action:"create",platform,confirmed:true})}>Create mock fixture</button>
+      <button disabled={busy||!!pending||accounts===null||accounts.length>=100} onClick={e=>{reviewFocus.remember(e.currentTarget);setPending({action:"create",platform,confirmed:true});}}>Create mock fixture</button>
       <button disabled={busy||!!pending} onClick={()=>{setBusy(true);setRequest(n=>n+1);}}>Refresh state</button></div>
-    {pending&&<div className="campaign"><p>Confirm simulated {pending.action}. No real platform operation will occur.</p><button disabled={busy} onClick={()=>void apply()}>Confirm simulation</button><button disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div>}
-    {busy?<p role="status">Loading…</p>:accounts===null?<p>Inventory unavailable.</p>:accounts.length===0?<p>No mock fixtures created.</p>:
+    {pending&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Simulated account confirmation" className="inline-review-focus"><div className="campaign"><p>Confirm simulated {pending.action}. No real platform operation will occur.</p><button disabled={busy} onClick={()=>void apply()}>Confirm simulation</button><button disabled={busy} onClick={()=>setPending(null)}>Cancel</button></div></div>}
+    {busy?<p role="status">Loading…</p>:accounts===null?<p role="status">Inventory unavailable.</p>:accounts.length===0?<p role="status">No mock fixtures created.</p>:
       accounts.map(a=><article className="campaign" key={a.id}><h3>{labels[a.platform]} · fixture {a.id.slice(0,8)}</h3>
         <p>Simulated health: {a.health.replaceAll("_"," ")} · live publishing disabled</p>
         {a.expires_at!==null&&<p>Simulated expiry: {new Date(a.expires_at*1000).toLocaleString()}</p>}
         <div className="toolbar">
-          {a.state==="disconnected"&&<button disabled={!!pending} onClick={()=>choose(a,"authorize")}>Simulate authorization</button>}
-          {a.state==="authorized"&&<><button disabled={!!pending||a.health==="clock_regressed"} onClick={()=>choose(a,"refresh")}>Simulate refresh</button><button disabled={!!pending} onClick={()=>choose(a,"disconnect")}>Simulate disconnect</button></>}
-          {a.state!=="revoked"&&<button disabled={!!pending} onClick={()=>choose(a,"revoke")}>Revoke fixture</button>}
+          {a.state==="disconnected"&&<button disabled={!!pending} onClick={e=>{reviewFocus.remember(e.currentTarget);choose(a,"authorize");}}>Simulate authorization</button>}
+          {a.state==="authorized"&&<><button disabled={!!pending||a.health==="clock_regressed"} onClick={e=>{reviewFocus.remember(e.currentTarget);choose(a,"refresh");}}>Simulate refresh</button><button disabled={!!pending} onClick={e=>{reviewFocus.remember(e.currentTarget);choose(a,"disconnect");}}>Simulate disconnect</button></>}
+          {a.state!=="revoked"&&<button disabled={!!pending} onClick={e=>{reviewFocus.remember(e.currentTarget);choose(a,"revoke");}}>Revoke fixture</button>}
         </div></article>)}
   </section>;
 }

@@ -1,3 +1,4 @@
+import {useInlineFocus} from "./useInlineFocus";
 import {useEffect,useRef,useState} from "react";
 import {readLibrary,libraryStates,previewCandidate,reviewLibraryCandidate,verifyLibraryExport,
   readPermission,changePermission,checkPermission,type PermissionDetail,type LibrarySource,
@@ -25,6 +26,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   const [auditCampaign,setAuditCampaign]=useState<string|null>(null);
   const [inspection,setInspection]=useState<LibrarySource|null>(null);
   const lock=useRef(false);
+  const reviewFocus=useInlineFocus(review!==null||permission!==null);
   useEffect(()=>{
     let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);setAuditCampaign(null);setInspection(null);
     readLibrary(view,page,state,query).then(v=>{if(!cancelled)setResult(v);},()=>{if(!cancelled)setResult(null);})
@@ -82,7 +84,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
     return <>{(item.size_bytes/1024/1024).toFixed(2)} MiB</>;
   }
   return <section className="panel">
-    <h2>{view==="sources"?"Local source records":view==="candidates"?"Highlight candidates":"Export history"}</h2>
+    <h2 ref={reviewFocus.fallback} tabIndex={-1}>{view==="sources"?"Local source records":view==="candidates"?"Highlight candidates":"Export history"}</h2>
     {initialView!=="sources"&&<div className="toolbar">
       <button disabled={busy||loading||view==="candidates"} onClick={()=>switchView("candidates")}>Candidates</button>
       <button disabled={busy||loading||view==="exports"} onClick={()=>switchView("exports")}>Exports</button></div>}
@@ -95,17 +97,17 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
     <p role="status">{notice}</p>
     {inspection&&view==="sources"&&<InspectionHistory key={inspection.id} source={inspection} onClose={()=>setInspection(null)}/>}
     {auditCampaign&&view==="sources"&&<SourceAudit key={auditCampaign} campaignId={auditCampaign} onClose={()=>setAuditCampaign(null)}/>}
-    {permission&&<PermissionEditor detail={permission} busy={busy||loading} onSave={(action,evidence,expiresAt)=>void savePermission(action,evidence,expiresAt)} onCancel={()=>setPermission(null)}/>}
-    {review&&<div className="campaign">
+    {permission&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Local permission editor" className="inline-review-focus"><PermissionEditor detail={permission} busy={busy||loading} onSave={(action,evidence,expiresAt)=>void savePermission(action,evidence,expiresAt)} onCancel={()=>setPermission(null)}/></div>}
+    {review&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Local candidate review confirmation" className="inline-review-focus"><div className="campaign">
       <h3>{review.decision==="approved"?"Approve candidate for local rendering?":"Reject candidate?"}</h3>
       <p>{review.item.filename} · {time(review.item.start_ms)} – {time(review.item.end_ms)}</p>
       {review.decision==="approved"&&<><p>Transcript excerpt (not a video preview){review.truncated?" — truncated":""}</p>
         <p className="transcript-excerpt">{review.excerpt||"No transcript text."}</p></>}
-      <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
+      <label className="check-label"><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>
         {review.decision==="approved"?" I separately reviewed the actual source segment and approve local rendering only.":" I confirm rejection of this candidate."}</label>
       <div className="toolbar"><button disabled={!confirmed||busy||loading} onClick={()=>void apply()}>Confirm review</button>
         <button disabled={busy} onClick={()=>setReview(null)}>Back</button></div>
-    </div>}
+    </div></div>}
     {loading?<p role="status">Loading library…</p>:!result?<p role="status">Library unavailable.</p>:<>
       <p>{result.total} records · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
       <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>{setLoading(true);setPage(result.page-1);}}>Previous</button>
@@ -113,9 +115,9 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Local media library records (scrollable)"><table><caption>Local media library records</caption><thead><tr><th scope="col">Campaign / File</th><th scope="col">State</th><th scope="col">Details</th><th scope="col">Actions</th></tr></thead>
         <tbody>{result.items.map(item=><tr key={item.id}><td>{item.campaign_name}<p>{item.filename}</p><details><summary>Record ID</summary><code>{item.id}</code></details></td>
           <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
-            {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"approved")}>Review / approve</button>}
-              {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={()=>void startReview(item,"rejected")}>Reject</button>}</>:
-              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection} onClick={()=>void editPermission(item)}>Permission</button><button disabled={busy||!!permission||!!inspection} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setAuditCampaign(item.campaign_id)}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setInspection(item)}>Inspection history</button></>}
+            {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"approved");}}>Review / approve</button>}
+              {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"rejected");}}>Reject</button>}</>:
+              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setAuditCampaign(item.campaign_id)}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setInspection(item)}>Inspection history</button></>}
           </td></tr>)}</tbody></table></div>
       {result.items.length===0&&<p role="status">No matching records.</p>}
     </>}

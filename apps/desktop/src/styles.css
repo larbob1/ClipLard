@@ -103,3 +103,10 @@ button:disabled { cursor:default; }
   #workspace-heading:focus { outline:3px solid Highlight; }
   .nav.active { border:2px solid Highlight; }
 }
+
+.inline-review-focus:focus,.panel h2[tabindex="-1"]:focus { outline:3px solid #c4b5fd; outline-offset:4px; }
+.inline-review-focus { scroll-margin-block:16px; }
+.campaign .check-label { display:flex; align-items:flex-start; gap:8px; }
+@media(forced-colors:active) {
+  .inline-review-focus:focus,.panel h2[tabindex="-1"]:focus { outline-color:Highlight; }
+}

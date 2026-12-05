@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added shared inline confirmation focus handling and remaining discovery table/status improvements.
 - Improved desktop table captions, keyboard scrolling, form validation explanations and status feedback.
 - Added desktop keyboard navigation, visible focus, queue table semantics and responsive layout foundations.
 - Added bounded aggregate-only retention and unlinked-record review without deletion or recovery.

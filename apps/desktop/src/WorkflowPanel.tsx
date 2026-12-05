@@ -35,13 +35,13 @@ export function WorkflowPanel({campaignId,refresh,onChanged}:{campaignId:string;
   }
   return <section className="panel"><h2>Workflow settings</h2>
     <p>These policies affect future local automation only. Saving does not run a worker, resume the campaign, approve media or publish. Preview is read-only.</p>
-    {notice&&<p role="status">{notice}</p>}
+    <p role="status">{notice}</p>
     <div className="toolbar">
       {workflowStages.map(s=><button key={s} disabled={busy||dirty||stage===s} onClick={()=>{setBusy(true);setStage(s);}}>{names[s]}</button>)}
       <button disabled={busy||dirty} onClick={()=>{setBusy(true);setRequest(n=>n+1);}}>Refresh preview</button>
       {dirty&&<button disabled={busy} onClick={()=>{if(data)setDraft({...data.policies[stage].settings});setConfirmed(false);}}>Discard edits</button>}
     </div>
-    {!draft?<p>{busy?"Loading…":"Settings unavailable."}</p>:<form className="campaign-editor" onSubmit={e=>{e.preventDefault();void persist();}}>
+    {!draft?<p role="status">{busy?"Loading…":"Settings unavailable."}</p>:<form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void persist();}}>
       <label className="permission-confirm"><input type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>update({enabled:e.target.checked})}/>Enable {names[stage].toLowerCase()} policy</label>
       {"seconds" in draft&&<>
         <label>Maximum transcription seconds<input type="number" min={1} max={600} required step={1} disabled={busy||!draft.enabled} value={Number.isFinite(draft.seconds)?draft.seconds:""} onChange={e=>update({seconds:e.target.valueAsNumber})}/></label>
@@ -58,6 +58,7 @@ export function WorkflowPanel({campaignId,refresh,onChanged}:{campaignId:string;
         <label className="permission-confirm"><input type="checkbox" checked={draft.allow_cpu_fallback} disabled={busy||!draft.enabled||!chosen?.gpu} onChange={e=>update({allow_cpu_fallback:e.target.checked})}/>Allow compatible CPU encoder fallback</label>
       </>}
       <label className="permission-confirm"><input type="checkbox" checked={confirmed} disabled={busy||!dirty} onChange={e=>setConfirmed(e.target.checked)}/>Confirm future local policy changes{chosen?.dynamic&&draft.enabled?", including existing crop-plan rendering":""}</label>
+      <p>{!validWorkflowPolicy(stage,draft)?"Review the policy ranges and required fields.":!dirty?"No unsaved policy changes.":!confirmed?"Review and check the confirmation above.":"Policy change ready to save."}</p>
       <div className="toolbar"><button type="submit" disabled={busy||!dirty||!confirmed||!validWorkflowPolicy(stage,draft)}>Save policy</button></div>
     </form>}
     {data&&<><h3>Saved workflow preview</h3>

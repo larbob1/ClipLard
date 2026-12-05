@@ -616,6 +616,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W053 — Accessibility and usability
 
+Cycle 115: shared nonmodal inline focus helper and initiating-control/fallback-heading handling across campaign, media task, discovery job, media review/permission and mock-account confirmations; remaining discovery table captions, workflow policy save guidance and status announcements. No confirmation bypass or backend/schema changes. Source review only; native/TS build and focus timing, folder editor/detail/scan and full async interaction validation remain deferred under D031.
+
 Cycle 114: explicit column headers, captions and named keyboard-scroll regions across nine tables in eight desktop panels; accessible field descriptions and invalid-state markers in campaign, permission, resource and analytics forms; status announcements for loading/empty/error and persistent action feedback. No backend, permissions or schema changes. Native/TS build, assistive technology, confirmation focus restoration and remaining panel audit outstanding.
 
 Cycle 113: desktop shell skip link, focus transfer on page navigation, explicit main landmark name, queue table caption/column headers/keyboard scroll region, pagination status, shared focus/forced-colors CSS, responsive reflow and backup preview checkbox/status semantics. Added native accessibility acceptance checklist. No IPC or schema change. Python CI does not validate frontend, no native/TS build or assistive technology test performed. Remaining W053 form/table and asynchronous state review.

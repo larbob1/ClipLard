@@ -1,3 +1,4 @@
+import {useInlineFocus} from "./useInlineFocus";
 import { useEffect, useState, useRef } from "react";
 import { readBackendStatus, jobStates, taskStates, changeCampaignState, readCampaignDetail, saveCampaign, type CampaignSave, type CampaignStatus, type BackendStatus, type TaskCounts } from "./backend";
 
@@ -59,6 +60,7 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [confirmResume, setConfirmResume] = useState<CampaignStatus | null>(null);
   const [editor, setEditor] = useState<EditorSpec | null>(null);
+  const reviewFocus=useInlineFocus(active==="Campaigns"&&(editor!==null||confirmResume!==null));
   const [workflowCampaign,setWorkflowCampaign]=useState<string|null>(null);
   async function openEditor(c:CampaignStatus,action:"edit"|"duplicate") {
     if (mutationLock.current || loading) return;
@@ -174,15 +176,15 @@ export function App() {
               <p>Counts reflect stored states, including leases awaiting recovery.</p>
             </section>
           </> : active === "Campaigns" ? <section className="panel">
-            <h2>Campaign progress</h2>
-            {notice && <p role="status">{notice}</p>}
-            {status && <div className="toolbar"><button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={()=>{setNotice("");setEditor({action:"create"});}}>New campaign</button></div>}
-            {editor && <CampaignEditor spec={editor} busy={changing || loading} onSave={payload=>void persistCampaign(payload)} onCancel={()=>setEditor(null)}/>}
-            {confirmResume && <div className="campaign"><h3>Resume {confirmResume.name}?</h3>
+            <h2 ref={reviewFocus.fallback} tabIndex={-1}>Campaign progress</h2>
+            <p role="status">{notice}</p>
+            {status && <div className="toolbar"><button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={e=>{reviewFocus.remember(e.currentTarget);setNotice("");setEditor({action:"create"});}}>New campaign</button></div>}
+            {editor && <div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Campaign editor" className="inline-review-focus"><CampaignEditor spec={editor} busy={changing || loading} onSave={payload=>void persistCampaign(payload)} onCancel={()=>setEditor(null)}/></div>}
+            {confirmResume && <div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Resume campaign confirmation" className="inline-review-focus"><div className="campaign"><h3>Resume {confirmResume.name}?</h3>
               <p>Enabled local workflows may run on future worker invocations. This does not start a worker or enable publishing.</p>
               <div className="toolbar"><button disabled={loading || changing} onClick={() => void applyState(confirmResume,false)}>Confirm resume</button>
-                <button onClick={() => setConfirmResume(null)}>Cancel</button></div></div>}
-            {!status ? <p>Backend unavailable.</p> : status.campaigns.length === 0 ? <p>No campaigns registered. Select New campaign to get started.</p> : <>
+                <button onClick={() => setConfirmResume(null)}>Cancel</button></div></div></div>}
+            {!status ? <p role="status">{loading?"Loading campaigns…":"Backend unavailable."}</p> : status.campaigns.length === 0 ? <p>No campaigns registered. Select New campaign to get started.</p> : <>
               <p role="status">Showing {status.page * status.page_size + 1}–{status.page * status.page_size + status.campaigns.length} of {status.campaign_count} campaigns.</p>
               <div className="toolbar" role="group" aria-label="Campaign pagination">
                 <button disabled={loading || changing || editor!==null || status.page === 0} onClick={() => goToPage(status.page - 1)}>Previous</button>
@@ -192,11 +194,11 @@ export function App() {
               <div className="campaign-list">{status.campaigns.map(c => <article className="campaign" key={c.id}>
                 <h3>{c.name}</h3>
                 <p>{c.automation_mode.replaceAll("_"," ")} · {c.paused ? "Paused" : "Resumed"}</p>
-                <div className="toolbar"><button disabled={loading || changing || editor!==null || confirmResume !== null} onClick={() => {
-                  if (c.paused) setConfirmResume(c); else void applyState(c,true);
+                <div className="toolbar"><button disabled={loading || changing || editor!==null || confirmResume !== null} onClick={e => {
+                  if (c.paused) {reviewFocus.remember(e.currentTarget);setConfirmResume(c);} else void applyState(c,true);
                 }}>{c.paused ? "Resume campaign" : "Pause campaign"}</button>
-                <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={()=>void openEditor(c,"edit")}>Edit</button>
-                <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={()=>void openEditor(c,"duplicate")}>Duplicate</button><button disabled={loading||changing} onClick={()=>setWorkflowCampaign(workflowCampaign===c.id?null:c.id)}>{workflowCampaign===c.id?"Close workflow settings":"Workflow settings"}</button></div>
+                <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={e=>{reviewFocus.remember(e.currentTarget);void openEditor(c,"edit");}}>Edit</button>
+                <button disabled={loading || changing || editor!==null || confirmResume!==null} onClick={e=>{reviewFocus.remember(e.currentTarget);void openEditor(c,"duplicate");}}>Duplicate</button><button disabled={loading||changing} onClick={()=>setWorkflowCampaign(workflowCampaign===c.id?null:c.id)}>{workflowCampaign===c.id?"Close workflow settings":"Workflow settings"}</button></div>
                 <dl><dt>Discovered</dt><dd>{c.discovered_local}</dd><dt>Transcripts</dt><dd>{c.production_transcripts}</dd>
                   <dt>Awaiting review</dt><dd>{c.candidates.pending}</dd><dt>Approved</dt><dd>{c.candidates.approved}</dd>
                   <dt>Exported clips</dt><dd>{c.exported_clips}</dd></dl>

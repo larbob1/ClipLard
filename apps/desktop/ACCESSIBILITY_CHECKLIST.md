@@ -16,3 +16,8 @@ Source implementation only. Native WebView, keyboard, screen-reader and visual t
 - Continue separate form-error and asynchronous status review; verify modal/inline confirmation focus restoration and all remaining table header associations.
 
 Record failures individually. Source review is not WCAG conformance or an accessibility certification. Do not mark native checks passed on Python CI evidence.
+
+## Inline confirmation focus (cycle 115)
+- Open campaign create/edit/duplicate/resume, media task cancel/retry, discovery job cancellation, local permission/candidate review and simulated account confirmations using keyboard. Focus should move into the named inline region; no modal trap.
+- Cancel/Back should restore focus to the initiating control if still enabled, otherwise to the panel heading. Confirm and refresh paths may remove the initiating row; verify the heading fallback. If the user already moved focus elsewhere, verify the update does not steal it.
+- Check delayed preview completion, switching pages during a request, and React StrictMode. Folder editor/details/scan and remaining async paths still require separate focus review. No test evidence is implied by this checklist.

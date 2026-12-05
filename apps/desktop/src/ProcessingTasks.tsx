@@ -1,3 +1,4 @@
+import {useInlineFocus} from "./useInlineFocus";
 import { useEffect,useRef,useState } from "react";
 import { readTasks,controlTask,taskStates,type TaskFilters,type TaskPage,type TaskRecord } from "./backend";
 
@@ -12,6 +13,7 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
   const [revision,setRevision]=useState(0);
   const [confirm,setConfirm]=useState<{task:TaskRecord;action:"cancel"|"retry"}|null>(null);
   const lock=useRef(false);
+  const reviewFocus=useInlineFocus(confirm!==null);
   useEffect(()=>{
     let cancelled=false;
     setLoading(true);
@@ -36,7 +38,7 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
     }
   }
   return <section className="panel">
-    <h2>Task history</h2>
+    <h2 ref={reviewFocus.fallback} tabIndex={-1}>Task history</h2>
     <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();filter({...filters,search});}}>
       <label>Campaign name or ID<input value={search} maxLength={100} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
       <label>Kind<select value={filters.kind} disabled={busy} onChange={e=>filter({...filters,kind:e.target.value as TaskFilters["kind"]})}>
@@ -46,11 +48,11 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
       <button type="submit" disabled={busy}>Search</button>
     </form>
     <p role="status">{notice}</p>
-    {confirm && <div className="campaign"><h3>{confirm.action==="cancel"?"Cancel queued task?":"Retry transcription?"}</h3>
+    {confirm && <div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Media task confirmation" className="inline-review-focus"><div className="campaign"><h3>{confirm.action==="cancel"?"Cancel queued task?":"Retry transcription?"}</h3>
       <p>{confirm.task.campaign_name} · {confirm.task.id}</p>
       <p>Only the stored queue state changes. This does not stop a running process, delete files, or start a worker.</p>
       <div className="toolbar"><button disabled={busy||loading} onClick={()=>void apply()}>Confirm</button>
-        <button onClick={()=>setConfirm(null)}>Back</button></div></div>}
+        <button disabled={busy} onClick={()=>setConfirm(null)}>Back</button></div></div></div>}
     {loading?<p role="status">Loading tasks…</p>:!result?<p role="status">Task history unavailable.</p>:<>
       <p>{result.total} matching tasks · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
       <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>navigate(result.page-1)}>Previous</button>
@@ -61,8 +63,8 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
           <td>{t.campaign_name}<details><summary>Task ID / result</summary><code>{t.id}</code><p>{t.has_result?"Result recorded":"No result recorded"}</p></details></td>
           <td>{t.kind==="transcribe"?"Transcription":"Rendering"}</td><td>{t.state.replaceAll("_"," ")}</td>
           <td>{t.attempts}/3</td><td>{t.priority}</td><td>{new Date(t.created_at*1000).toLocaleString()}</td>
-          <td>{t.state==="queued"?<button disabled={busy||!!confirm} onClick={()=>setConfirm({task:t,action:"cancel"})}>Cancel</button>:
-            t.state==="failed"&&t.kind==="transcribe"&&t.attempts<3?<button disabled={busy||!!confirm} onClick={()=>setConfirm({task:t,action:"retry"})}>Retry</button>:
+          <td>{t.state==="queued"?<button disabled={busy||!!confirm} onClick={e=>{reviewFocus.remember(e.currentTarget);setConfirm({task:t,action:"cancel"});}}>Cancel</button>:
+            t.state==="failed"&&t.kind==="transcribe"&&t.attempts<3?<button disabled={busy||!!confirm} onClick={e=>{reviewFocus.remember(e.currentTarget);setConfirm({task:t,action:"retry"});}}>Retry</button>:
             t.state==="review_required"?"CLI review required":"—"}</td>
         </tr>)}</tbody></table></div>}
     </>}
