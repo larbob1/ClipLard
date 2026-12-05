@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added desktop keyboard navigation, visible focus, queue table semantics and responsive layout foundations.
 - Added bounded aggregate-only retention and unlinked-record review without deletion or recovery.
 - Added fixed-query read-only database planner diagnostics and five regression tests.
 - Added disposable historical-prefix migration and rollback fault-injection matrix without production migration hooks.

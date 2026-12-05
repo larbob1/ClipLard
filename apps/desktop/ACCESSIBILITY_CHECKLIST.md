@@ -1,0 +1,18 @@
+# Desktop accessibility acceptance — W053
+
+Source implementation only. Native WebView, keyboard, screen-reader and visual testing remain unverified. Run against a disposable local backend and an offline fixture campaign on supported Windows/Linux builds; record OS, WebView, assistive technology, viewport, commit and observed results.
+
+## Navigation and keyboard
+- First Tab reaches a visible Skip to workspace link. Enter focuses the page heading. Subsequent Tab enters workspace controls without traversing every navigation item.
+- Navigate each sidebar button with Tab/Shift+Tab and activate with Enter/Space. The selected button reports current page; newly selected page heading receives focus. Initial launch does not steal focus. No custom global keyboard handlers or keyboard traps.
+- Tab through native inputs, select menus, checkboxes, buttons, summaries, and queue table scroll regions. Focus is visible on the dark background and in Windows forced-colors mode. Tab away from all scroll regions.
+- Confirm repeated queue tables announce their caption and column/row headers. Horizontal scrolling must not hide the entire workspace.
+- Verify backup preview checkbox stays compact, label toggles it, busy and error status is announced, and no write operation is exposed.
+
+## Reflow and state
+- Test 1280×800, native minimum 800×600, increased system font scaling and browser-only narrow 650/375 CSS viewport (not a supported native window size claim).
+- Navigation, toolbar, labels, inputs and long campaign names wrap without whole-page horizontal overflow; tables may scroll within their own regions.
+- Verify dashboard loading, offline backend, empty campaigns and loaded records. Page navigation/pagination announcements should be concise.
+- Continue separate form-error and asynchronous status review; verify modal/inline confirmation focus restoration and all remaining table header associations.
+
+Record failures individually. Source review is not WCAG conformance or an accessibility certification. Do not mark native checks passed on Python CI evidence.

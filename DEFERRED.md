@@ -118,3 +118,5 @@ D030 (W052, recorded 2026-12-05): migration rollback matrix uses current migrati
 D030 update (cycle 111): fixed-query planner diagnostics implemented; CI pending. Representative workload statistics and measured index read/write tradeoffs remain unavailable. No speculative index changes or real performance claim.
 
 D030 update (cycle 112): retention and unlinked-record preview implemented; CI pending. Real-world storage measurement, file reconciliation and any deletion policy remain outside preview scope. Never clear an old reservation based on age or missing queued-task links.
+
+D031 (W053, recorded 2026-12-05): desktop accessibility source improvements and acceptance checklist implemented. Native build, keyboard/screen-reader/forced-colors/reflow testing remain outstanding; no WCAG conformance claim. Continue source form and table semantics independently.

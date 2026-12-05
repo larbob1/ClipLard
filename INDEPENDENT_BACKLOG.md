@@ -616,6 +616,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W053 — Accessibility and usability
 
+Cycle 113: desktop shell skip link, focus transfer on page navigation, explicit main landmark name, queue table caption/column headers/keyboard scroll region, pagination status, shared focus/forced-colors CSS, responsive reflow and backup preview checkbox/status semantics. Added native accessibility acceptance checklist. No IPC or schema change. Python CI does not validate frontend, no native/TS build or assistive technology test performed. Remaining W053 form/table and asynchronous state review.
+
 - [ ] W053.1 — Keyboard navigation and visible focus
 - [ ] W053.2 — Accessible form errors and table headers
 - [ ] W053.3 — Responsive narrow-window layouts

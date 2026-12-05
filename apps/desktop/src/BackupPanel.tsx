@@ -23,18 +23,18 @@ export function BackupPanel(){
   }
   return <section className="panel"><h2>Backup and recovery preview</h2>
     <p>Database records only. Media, exported files, AI model files and credentials are not included. Stop workers before executing a backup or restore.</p>
-    <form className="campaign-editor" onSubmit={e=>{e.preventDefault();void load();}}>
+    <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void load();}}>
       <label>Operation<select value={mode} disabled={busy} onChange={e=>{setMode(e.target.value==="restore"?"restore":"backup");setTrusted(false);setDestination("");clear();}}>
         <option value="backup">Preview backup</option><option value="restore">Preview restoration</option></select></label>
       {mode==="restore"&&<>
         <label>Trusted snapshot absolute path<input value={source} maxLength={4096} disabled={busy} onChange={e=>{setSource(e.target.value);setTrusted(false);clear();}}/></label>
-        <label><input type="checkbox" checked={trusted} disabled={busy} onChange={e=>{setTrusted(e.target.checked);clear();}}/> I trust the source of this local backup.</label>
+        <label className="check-label"><input type="checkbox" checked={trusted} disabled={busy} onChange={e=>{setTrusted(e.target.checked);clear();}}/> I trust the source of this local backup.</label>
       </>}
       <label>{mode==="backup"?"New snapshot file":"New restore directory"} absolute path
         <input value={destination} maxLength={4096} disabled={busy} onChange={e=>{setDestination(e.target.value);clear();}}/></label>
-      <button disabled={busy||!valid}>{busy?"Checking…":"Preview only"}</button>
+      <button type="submit" disabled={busy||!valid}>{busy?"Checking…":"Preview only"}</button>
     </form>
-    {error&&<p role="status">{error}</p>}
+    <p role="status" aria-live="polite">{error|| (busy?"Checking backup preview…":"")}</p>
     {result&&<article className="campaign" aria-live="polite">
       <h3>{result.execution_eligible?"Preflight checks passed":"Preflight checks blocked"}</h3>
       <dl><dt>Database schema</dt><dd>{result.manifest.database_schema}</dd>

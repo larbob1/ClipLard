@@ -35,13 +35,21 @@ const sections = [
 type Section = typeof sections[number][0];
 
 function QueueTable({transcription,render}: {transcription: TaskCounts; render: TaskCounts}) {
-  return <div className="table-wrap"><table><thead><tr><th>State</th><th>Transcription</th><th>Rendering</th></tr></thead>
+  return <div className="table-wrap" tabIndex={0} role="region" aria-label="Scrollable media task counts"><table><caption>Media task counts by state</caption><thead><tr><th scope="col">State</th><th scope="col">Transcription</th><th scope="col">Rendering</th></tr></thead>
     <tbody>{taskStates.map(state => <tr key={state}><th scope="row">{state.replaceAll("_"," ")}</th><td>{transcription[state]}</td><td>{render[state]}</td></tr>)}</tbody>
   </table></div>;
 }
 
 export function App() {
   const [active, setActive] = useState<Section>("Dashboard");
+  const pageHeading = useRef<HTMLHeadingElement>(null);
+  const previousSection = useRef<Section>(active);
+  useEffect(() => {
+    if (previousSection.current !== active) {
+      previousSection.current = active;
+      pageHeading.current?.focus();
+    }
+  }, [active]);
   const [status, setStatus] = useState<BackendStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState(0);
@@ -121,6 +129,7 @@ export function App() {
   const description = sections.find(([name]) => name === active)?.[1];
   return (
     <div className="shell">
+      <a className="skip-link" href="#workspace-heading" onClick={event=>{event.preventDefault();pageHeading.current?.focus();}}>Skip to workspace</a>
       <aside className="sidebar">
         <div className="brand"><span className="mark" aria-hidden="true">CL</span><div>ClipLard<small>LOCAL STUDIO</small></div></div>
         <nav aria-label="Application navigation">
@@ -133,11 +142,11 @@ export function App() {
         </nav>
         <div className="sidebarFooter">v0.1.0 development<br />Local processing only</div>
       </aside>
-      <main className="workspace">
+      <main className="workspace" aria-labelledby="workspace-heading">
         <header className="topbar"><span>Workspace / {active}</span><span className="status" role="status">{loading ? "Checking backend…" : status ? "Backend connected" : "Backend unavailable"}</span></header>
         <div className="content">
           <p className="eyebrow">CLIPLARD / DEVELOPMENT BUILD</p>
-          <h1>{active}</h1><p className="muted">{description}</p>
+          <h1 id="workspace-heading" ref={pageHeading} tabIndex={-1}>{active}</h1><p className="muted">{description}</p>
           {["Dashboard","Campaigns","Processing","Source videos","Clips","Permissions","Discovery","Local AI"].includes(active) && <div className="toolbar">
             <button disabled={loading || changing} onClick={() => { setConfirmResume(null); setEditor(null); setLoading(true); setRequest(n => n + 1); }}>{loading ? "Refreshing…" : "Refresh status"}</button>
             <span className="muted">Stored records · local campaign controls</span>
@@ -174,8 +183,8 @@ export function App() {
               <div className="toolbar"><button disabled={loading || changing} onClick={() => void applyState(confirmResume,false)}>Confirm resume</button>
                 <button onClick={() => setConfirmResume(null)}>Cancel</button></div></div>}
             {!status ? <p>Backend unavailable.</p> : status.campaigns.length === 0 ? <p>No campaigns registered. Select New campaign to get started.</p> : <>
-              <p>Showing {status.page * status.page_size + 1}–{status.page * status.page_size + status.campaigns.length} of {status.campaign_count} campaigns.</p>
-              <div className="toolbar" aria-label="Campaign pagination">
+              <p role="status">Showing {status.page * status.page_size + 1}–{status.page * status.page_size + status.campaigns.length} of {status.campaign_count} campaigns.</p>
+              <div className="toolbar" role="group" aria-label="Campaign pagination">
                 <button disabled={loading || changing || editor!==null || status.page === 0} onClick={() => goToPage(status.page - 1)}>Previous</button>
                 <span>Page {status.page + 1} of {Math.ceil(status.campaign_count / status.page_size)}</span>
                 <button disabled={loading || changing || editor!==null || status.page >= 40000 || (status.page + 1) * status.page_size >= status.campaign_count} onClick={() => goToPage(status.page + 1)}>Next</button>
