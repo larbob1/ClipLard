@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import {validInspectionCoverage,costEstimateMatches} from "./costContract";
 
 export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
 export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
@@ -737,7 +738,7 @@ export async function readCampaignCost(campaignId:string,startUtc:number,endUtc:
      v.assumptions.rate_microunits_per_kwh!==assumptions.rate_microunits_per_kwh||v.assumptions.currency!==assumptions.currency))throw new Error("Scenario changed");
   const i=v.inspection,w=v.queued_workers,e=i.estimate;
   if(i.coverage!=="inspection_runs_only"||i.measured_energy!==false||i.complete_cost!==false||i.publishing_enabled!==false||
-     !counts(i.run_counts,["completed","failed","running"])||!count(i.zero_resolution_runs)||!count(i.known_interval_count)||
+     !validInspectionCoverage(i,endUtc-startUtc)||!count(i.known_interval_count)||
      !count(i.covered_wall_seconds)||i.covered_wall_seconds>endUtc-startUtc||!count(i.summed_wall_seconds)||i.summed_wall_seconds<i.covered_wall_seconds||
      w.coverage!=="journaled_queued_media_attempts_only"||w.selection!=="admission_time"||w.overlap_deduplicated!==false||
      w.measured_energy!==false||w.complete_cost!==false||w.publishing_enabled!==false||!object(w.by_kind)||
@@ -749,7 +750,8 @@ export async function readCampaignCost(campaignId:string,startUtc:number,endUtc:
       e.low_watts!==v.assumptions.low_watts||e.high_watts!==v.assumptions.high_watts||
       e.currency!==v.assumptions.currency||e.rate_microunits_per_kwh!==v.assumptions.rate_microunits_per_kwh||
       !count(e.energy_mwh_low)||!count(e.energy_mwh_high)||e.energy_mwh_low>e.energy_mwh_high||
-      !count(e.cost_microunits_low)||!count(e.cost_microunits_high)||e.cost_microunits_low>e.cost_microunits_high)throw new Error("Invalid cost estimate");
+      !count(e.cost_microunits_low)||!count(e.cost_microunits_high)||e.cost_microunits_low>e.cost_microunits_high||
+      !costEstimateMatches(i.covered_wall_seconds,e.low_watts,e.high_watts,e.rate_microunits_per_kwh,e))throw new Error("Invalid cost estimate");
   }
   return v as unknown as CampaignCostReport;
 }

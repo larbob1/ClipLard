@@ -143,3 +143,12 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn('import ts from "typescript"',script)
         self.assertIn("ts.createSourceFile",script)
         self.assertIn("source.parseDiagnostics",script)
+
+    def test_cost_contract_source_wired(self):
+        frontend=read_json(DESKTOP/"package.json")
+        self.assertEqual(frontend["scripts"]["test:cost-contract"],"node scripts/test-cost-contract.mjs")
+        backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertIn("validInspectionCoverage(i,endUtc-startUtc)",backend)
+        self.assertIn("costEstimateMatches(i.covered_wall_seconds",backend)
+        self.assertTrue((DESKTOP/"src"/"costContract.ts").is_file())
+        self.assertTrue((DESKTOP/"scripts"/"test-cost-contract.mjs").is_file())

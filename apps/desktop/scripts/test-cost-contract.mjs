@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+const source=readFileSync(new URL("../src/costContract.ts",import.meta.url),"utf8");
+const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
+assert.deepEqual(compiled.diagnostics,[]);
+const {validInspectionCoverage,costEstimateMatches}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const coverage={run_counts:{completed:2,failed:1,running:1},known_interval_count:2,zero_resolution_runs:1,covered_wall_seconds:3600,summed_wall_seconds:5400};
+assert.equal(validInspectionCoverage(coverage,3600),true);
+for(const invalid of [{...coverage,known_interval_count:3},{...coverage,covered_wall_seconds:0},{...coverage,summed_wall_seconds:7201},{...coverage,run_counts:{completed:2,failed:1,running:10000}},{...coverage,zero_resolution_runs:null}])assert.equal(validInspectionCoverage(invalid,3600),false);
+assert.equal(validInspectionCoverage({run_counts:{completed:0,failed:0,running:1},known_interval_count:0,zero_resolution_runs:0,covered_wall_seconds:0,summed_wall_seconds:0},3600),true);
+const estimate={energy_mwh_low:100000,energy_mwh_high:200000,cost_microunits_low:15000,cost_microunits_high:30000};
+assert.equal(costEstimateMatches(3600,100,200,150000,estimate),true);
+for(const key of Object.keys(estimate))assert.equal(costEstimateMatches(3600,100,200,150000,{...estimate,[key]:estimate[key]+1}),false);
+assert.equal(costEstimateMatches(1,9,9,200000, {energy_mwh_low:3,energy_mwh_high:3,cost_microunits_low:1,cost_microunits_high:1}),true);
+assert.equal(costEstimateMatches(2678400,5000,5000,100000000,{energy_mwh_low:3720000000,energy_mwh_high:3720000000,cost_microunits_low:372000000000,cost_microunits_high:372000000000}),true);
+assert.equal(costEstimateMatches(0,100,200,150000,estimate),false);
+console.log("Cost contract assertions passed; no native runtime or application build performed.");
