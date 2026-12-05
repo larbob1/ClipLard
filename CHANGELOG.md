@@ -56,3 +56,4 @@
 - W008: schema 18 inspection history, explicit resource-gated synchronous probe jobs and sanitized failure results; seven tests, migration/backup fixture updates and W007 test transaction fix.
 - W008 follow-up: desktop read-only inspection history, typed IPC and three history regression tests; documented long-running probe/recovery blocker.
 - W009: bounded segmented audio plans/extraction, source-relative timestamps and conservative overlap handling; nine synthetic tests. Legacy prefix transcript unchanged.
+- W010: schema 19 permission-bound long transcription journal, owned window reservations, explicit retry/recovery and deterministic merge/status; seven tests and migration/backup updates.

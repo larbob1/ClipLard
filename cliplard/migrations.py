@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -299,6 +299,39 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("CREATE INDEX inspection_runs_source ON inspection_runs(campaign_id,path,started_at,id)")
             conn.execute("PRAGMA user_version = 18")
+        if version < 19:
+            conn.execute("""CREATE TABLE long_transcription_runs (
+                id TEXT PRIMARY KEY,
+                campaign_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                permission_sha256 TEXT NOT NULL CHECK(length(permission_sha256)=64),
+                provider TEXT NOT NULL, model TEXT NOT NULL,
+                config_sha256 TEXT NOT NULL CHECK(length(config_sha256)=64),
+                simulated INTEGER NOT NULL CHECK(simulated IN (0,1)),
+                device TEXT NOT NULL CHECK(device IN ('cpu','cuda')),
+                total_ms INTEGER NOT NULL CHECK(total_ms BETWEEN 1 AND 7200000),
+                core_ms INTEGER NOT NULL, context_ms INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(campaign_id,path) REFERENCES campaign_candidates(campaign_id,path)
+            )""")
+            conn.execute("""CREATE TABLE long_transcription_windows (
+                run_id TEXT NOT NULL REFERENCES long_transcription_runs(id),
+                window_index INTEGER NOT NULL CHECK(window_index BETWEEN 0 AND 255),
+                state TEXT NOT NULL CHECK(state IN ('queued','running','completed','failed')),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 3),
+                slot_id TEXT UNIQUE REFERENCES media_slots(id),
+                error_code TEXT CHECK(error_code IN ('window_failed','source_changed','interrupted')),
+                payload_json TEXT,
+                payload_sha256 TEXT CHECK(length(payload_sha256)=64),
+                PRIMARY KEY(run_id,window_index),
+                CHECK((state='running')=(slot_id IS NOT NULL)),
+                CHECK((state='failed')=(error_code IS NOT NULL)),
+                CHECK((state='completed')=(payload_json IS NOT NULL AND payload_sha256 IS NOT NULL)),
+                CHECK((payload_json IS NULL)=(payload_sha256 IS NULL))
+            )""")
+            conn.execute("""CREATE UNIQUE INDEX long_run_one_active ON long_transcription_windows(run_id)
+                WHERE state='running'""")
+            conn.execute("PRAGMA user_version = 19")
         conn.commit()
     except BaseException:
         conn.rollback()

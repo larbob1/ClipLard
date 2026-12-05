@@ -23,6 +23,7 @@ from .eligibility import (record_local_permission, revoke_local_permission,
 from .media_tools import inspect_media
 from .whisper_adapter import WhisperConfig, LocalWhisper
 from .transcript_pipeline import transcribe_local
+from .long_transcription import run_status as long_run_status
 from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
@@ -431,6 +432,9 @@ def main(argv=None) -> int:
     ih.add_argument("campaign_id")
     ih.add_argument("source_id")
     ih.add_argument("--page",type=int,default=0)
+    ls=commands.add_parser("long-transcription-status")
+    ls.add_argument("campaign_id")
+    ls.add_argument("run_id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -553,7 +557,9 @@ def main(argv=None) -> int:
                 with media_slot(conn,"inspect",sample):
                     result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
                                            args.ffprobe).to_dict()
-            elif args.command == "transcribe-local":
+            elif args.command == "long-transcription-status":
+                result=long_run_status(conn,args.campaign_id,args.run_id)
+            elif args.command in ("transcribe-local","long-transcription-status"):
                 config = WhisperConfig(args.model_dir,args.model_label,args.device,args.compute_type,
                                        args.cpu_threads,args.language)
                 sample=sample_media(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,

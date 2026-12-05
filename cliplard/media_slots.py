@@ -80,6 +80,8 @@ def clear_stopped_slot(conn,slot_id,*,confirmed=False):
         conn.execute("BEGIN IMMEDIATE")
         if conn.execute("SELECT 1 FROM media_tasks WHERE slot_id=?",(slot_id,)).fetchone():
             raise ValueError("Recover the associated media task instead")
+        if conn.execute("SELECT 1 FROM long_transcription_windows WHERE slot_id=?",(slot_id,)).fetchone():
+            raise ValueError("Recover the associated transcription window instead")
         if conn.execute("DELETE FROM media_slots WHERE id=?",(slot_id,)).rowcount!=1:
             raise ValueError("Unknown media slot")
     return {"cleared":True}

@@ -106,7 +106,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W009 — Long transcription design
 
-Cycle 53 adds internal bounded window planning/extraction, source-relative timestamp conversion, deterministic midpoint ownership and overlap conflict accounting; nine synthetic regression tests await CI. Default 300-second cores and 2-second context, maximum two hours. Existing single-window transcript and persistence unchanged. Actual long-video CLI/queue/persistence and native audio alignment remain pending W010/D009.
+Cycle 53 adds internal bounded window planning/extraction, source-relative timestamp conversion, deterministic midpoint ownership and overlap conflict accounting; nine synthetic regression tests passed CI 47555524830 (331 passed, four skips each). Default 300-second cores and 2-second context, maximum two hours. Existing single-window transcript and persistence unchanged. Actual long-video CLI/queue/persistence and native audio alignment remain pending W010/D009.
 
 - [ ] W009.1 — Segmented audio extraction with bounded windows
 - [ ] W009.2 — Absolute timestamp conversion
@@ -116,6 +116,8 @@ Cycle 53 adds internal bounded window planning/extraction, source-relative times
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W010 — Durable transcription segments
+
+Cycle 54 adds schema 19 durable run/window journals, resource-slot-owned one-window worker API, explicit retry and stopped-worker recovery, partial coverage/status CLI and deterministic reconstruction. Seven tests await CI. Production create/work CLI, verified model asset identity and desktop progress integration pending. Long merged representation is not yet consumed by legacy highlights/render pipeline.
 
 - [ ] W010.1 — Segment journal and migration
 - [ ] W010.2 — Per-segment retry and recovery

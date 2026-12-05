@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: df1e906c6541b654d8213693d5003abdafee7aba
+Prior baseline: b4b4cf746ab2e92480e9dc7e913292b6bb95590e
 
 ## Implemented
-- W009 internal segmented audio planner, exact-length bounded window extraction, per-window transcription contract, absolute segment/word timestamps and conservative midpoint/overlap merge with conflict counts. Nine tests, no migration.
-- W008 history regressions verified.
+- W010 internal durable long transcription run/window journal, resource-gated one-window worker, permission-bound payload commit, explicit retry and stopped-worker recovery, deterministic merge and partial status CLI. Schema 19; seven tests and migration/backup updates.
+- W009 synthetic backend tests verified.
 
 ## Validation
-- CI 47555239240 passed all four Windows/Linux Python 3.12/3.13 jobs: 326 discovered, 322 passed, four skips each.
-- Current 335-test suite awaits CI. Native FFmpeg seek/audio timeline and actual local inference remain unverified.
-- Default 300s core + 2s context each side; two-hour/256-window limits. Exact PCM coverage required; real media with discontinuous or short audio can fail. Whole segment midpoint and overlap policy can discard conflicting speech; not lossless. Legacy Transcript/store/highlight APIs unchanged. Internal primitives require verified snapshots, resource reservation and permission checks in future orchestration. No durable long-video worker or CLI yet.
+- CI 47555524830 passed all four Python 3.12/3.13 Linux/Windows jobs: 335 discovered, 331 passed, four native skips each.
+- Current 342-test suite awaits CI.
+- D013: internal trusted caller config digest is not model asset verification. No production create/work CLI, desktop progress, native inference or legacy highlight/render integration. No background worker. Stopped-worker recovery requires real confirmation. Existing native blockers remain.
 
 ## Next
 1. Verify CI, correct regressions.
-2. W010 persistent segment journal, permission-bound task lifecycle and resumable deterministic merge.
-3. Continue independent backlog; retain native validation blockers.
+2. W011 local model inventory, fingerprints and configuration validation.
+3. Continue D013 integration when model identity and lifecycle prerequisites available.

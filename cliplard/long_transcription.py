@@ -1,0 +1,216 @@
+"""Persistent, permission-bound long transcription journal.
+
+Internal worker API: trusted callers supply an immutable configuration digest,
+provider and executable. Model asset fingerprinting is a separate prerequisite
+for a production CLI worker. Simulated results remain explicitly labelled.
+"""
+import hashlib
+import json
+from pathlib import Path
+import re
+import time
+from uuid import uuid4
+
+from .campaigns import get_campaign
+from .desktop_permissions import _resolve
+from .eligibility import local_processing_eligibility
+from .processing_input import _permission,verified_input
+from .media_slots import running_count,ResourceDeferred
+from .resources import admission
+from .settings import read_settings
+from .media_tools import _tool
+from .segmented_audio import plan_windows,transcribe_window,merge_windows
+from .transcript_reader import decode_transcript
+
+RUN_FIELDS=("id","campaign_id","path","permission_sha256","provider","model","config_sha256",
+            "simulated","device","total_ms","core_ms","context_ms","created_at")
+MAX_PAYLOAD=4*1024**2
+MAX_RUN_PAYLOAD=16*1024**2
+
+
+def _encode(value):
+    return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False)
+
+
+def _hash(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _identity(provider,model,simulated,device,config_sha256):
+    if (any(not isinstance(v,str) or not v.strip() or len(v)>200 for v in (provider,model))
+            or type(simulated) is not bool or device not in ("cpu","cuda")
+            or not isinstance(config_sha256,str) or not re.fullmatch(r"[0-9a-f]{64}",config_sha256)
+            or (provider=="fixture" and not simulated)):
+        raise ValueError("Invalid provider configuration")
+    return provider,model,config_sha256,int(simulated),device
+
+
+def _run(conn,campaign_id,run_id):
+    row=conn.execute("SELECT * FROM long_transcription_runs WHERE campaign_id=? AND id=?",
+                     (campaign_id,run_id)).fetchone()
+    if row is None:
+        raise ValueError("Unknown transcription run")
+    return dict(zip(RUN_FIELDS,row))
+
+
+def _plan(run):
+    return plan_windows(run["total_ms"],core_ms=run["core_ms"],context_ms=run["context_ms"])
+
+
+def _eligible(conn,run,clock):
+    cid,path=run["campaign_id"],run["path"]
+    if (get_campaign(conn,cid).paused or _hash(_encode(_permission(conn,cid,path)))!=run["permission_sha256"]
+            or local_processing_eligibility(conn,cid,path,now=int(clock()))!="eligible"):
+        raise ValueError("Permission or source changed")
+
+
+def create_run(conn,campaign_id,source_id,*,total_ms,provider,model,simulated,device,config_sha256,
+               core_ms=300000,context_ms=2000,confirmed=False,clock=time.time):
+    if conn.in_transaction or confirmed is not True:
+        raise ValueError("Explicit run confirmation required")
+    windows=plan_windows(total_ms,core_ms=core_ms,context_ms=context_ms)
+    identity=_identity(provider,model,simulated,device,config_sha256)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        path=_resolve(conn,campaign_id,source_id)
+        permission=_permission(conn,campaign_id,path)
+        if get_campaign(conn,campaign_id).paused or local_processing_eligibility(
+                conn,campaign_id,path,now=int(clock()))!="eligible":
+            raise ValueError("Source not eligible")
+        identifier=uuid4().hex
+        conn.execute("INSERT INTO long_transcription_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (identifier,campaign_id,path,_hash(_encode(permission)),*identity,total_ms,core_ms,context_ms,int(clock())))
+        conn.executemany("INSERT INTO long_transcription_windows(run_id,window_index,state) VALUES (?,?,'queued')",
+                         ((identifier,w.index) for w in windows))
+    return run_status(conn,campaign_id,identifier)
+
+
+def run_status(conn,campaign_id,run_id):
+    if conn.in_transaction:
+        raise ValueError("Status requires idle connection")
+    with conn:
+        conn.execute("BEGIN")
+        run=_run(conn,campaign_id,run_id)
+        windows=_plan(run)
+        rows=conn.execute("""SELECT window_index,state,attempts,error_code FROM long_transcription_windows
+            WHERE run_id=? ORDER BY window_index""",(run_id,)).fetchall()
+        if [r[0] for r in rows]!=list(range(len(windows))):
+            raise ValueError("Window journal mismatch")
+        items=[{"index":i,"state":state,"attempts":attempts,"error_code":error,
+                "core_start_ms":windows[i].core_start_ms,"core_end_ms":windows[i].core_end_ms}
+               for i,state,attempts,error in rows]
+    covered=sum(x["core_end_ms"]-x["core_start_ms"] for x in items if x["state"]=="completed")
+    return {"id":run_id,"campaign_id":campaign_id,"total_ms":run["total_ms"],"completed_core_ms":covered,
+            "complete":all(x["state"]=="completed" for x in items),"simulated":bool(run["simulated"]),
+            "windows":items,"publishing_enabled":False}
+
+
+def _finish(conn,run_id,index,slot,*,payload=None,error=None):
+    state="completed" if error is None else "failed"
+    if conn.execute("""UPDATE long_transcription_windows SET state=?,slot_id=NULL,error_code=?,payload_json=?,payload_sha256=?
+        WHERE run_id=? AND window_index=? AND state='running' AND slot_id=?""",
+        (state,error,payload,_hash(payload) if payload is not None else None,run_id,index,slot)).rowcount!=1:
+        raise ValueError("Window ownership changed")
+    conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
+
+
+def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sha256,device,
+                confirmed=False,clock=time.time):
+    if conn.in_transaction or confirmed is not True or type(index) is not int:
+        raise ValueError("Explicit window execution required")
+    _tool(ffmpeg)
+    identity=_identity(provider.name,provider.model,provider.simulated,device,config_sha256)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        run=_run(conn,campaign_id,run_id)
+        windows=_plan(run)
+        if not 0<=index<len(windows) or identity!=tuple(run[k] for k in ("provider","model","config_sha256","simulated","device")):
+            raise ValueError("Window or provider configuration changed")
+        if conn.execute("SELECT 1 FROM long_transcription_windows WHERE run_id=? AND state='running'",(run_id,)).fetchone():
+            raise ResourceDeferred(("run_active",))
+        row=conn.execute("SELECT state,attempts FROM long_transcription_windows WHERE run_id=? AND window_index=?",
+                         (run_id,index)).fetchone()
+        if row is None or row[0]!="queued" or row[1]>=3:
+            raise ValueError("Window not claimable")
+        _eligible(conn,run,clock)
+        now=int(clock())
+        decision=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=device=="cuda")
+        if not decision["allowed"]:
+            raise ResourceDeferred(decision["reasons"])
+        slot=uuid4().hex
+        conn.execute("INSERT INTO media_slots VALUES (?,'transcribe',?)",(slot,now))
+        conn.execute("""UPDATE long_transcription_windows SET state='running',attempts=attempts+1,slot_id=?
+            WHERE run_id=? AND window_index=?""",(slot,run_id,index))
+    payload=None
+    error=None
+    try:
+        with verified_input(conn,campaign_id,Path(run["path"]),clock=clock) as snapshot:
+            _eligible(conn,run,clock)
+            result=transcribe_window(ffmpeg,snapshot,windows[index],provider)
+            payload=_encode(result.to_dict())
+            if len(payload.encode("utf-8"))>MAX_PAYLOAD:
+                raise ValueError("Window transcript exceeds limit")
+    except (ValueError,OSError,RuntimeError):
+        error="window_failed"
+    # Unexpected termination leaves the reservation for confirmed recovery.
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            _eligible(conn,run,clock)
+        except (ValueError,OSError):
+            error="source_changed"
+        size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
+        if payload is not None and size+len(payload.encode("utf-8"))>MAX_RUN_PAYLOAD:
+            error="window_failed"
+        _finish(conn,run_id,index,slot,payload=payload if error is None else None,error=error)
+    return run_status(conn,campaign_id,run_id)
+
+
+def control_window(conn,campaign_id,run_id,index,action,*,expected_attempts,confirmed=False,clock=time.time):
+    if (conn.in_transaction or confirmed is not True or type(index) is not int or
+            type(expected_attempts) is not int or action not in ("retry","recover_stopped")):
+        raise ValueError("Explicit window control confirmation required")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        run=_run(conn,campaign_id,run_id)
+        row=conn.execute("SELECT state,attempts,slot_id FROM long_transcription_windows WHERE run_id=? AND window_index=?",
+                         (run_id,index)).fetchone()
+        if row is None or row[1]!=expected_attempts:
+            raise ValueError("Window changed")
+        if action=="recover_stopped":
+            if row[0]!="running":
+                raise ValueError("No interrupted reservation")
+            _finish(conn,run_id,index,row[2],error="interrupted")
+        else:
+            if row[0]!="failed" or row[1]>=3:
+                raise ValueError("Window not retryable")
+            _eligible(conn,run,clock)
+            conn.execute("UPDATE long_transcription_windows SET state='queued',error_code=NULL WHERE run_id=? AND window_index=?",
+                         (run_id,index))
+    return run_status(conn,campaign_id,run_id)
+
+
+def merged_run(conn,campaign_id,run_id,*,clock=time.time):
+    """Reconstruct deterministic complete output; not a legacy production transcript."""
+    if conn.in_transaction:
+        raise ValueError("Merge requires idle connection")
+    with conn:
+        conn.execute("BEGIN")
+        run=_run(conn,campaign_id,run_id)
+        _eligible(conn,run,clock)
+        windows=_plan(run)
+        size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
+        if size>MAX_RUN_PAYLOAD:
+            raise ValueError("Run payload exceeds limit")
+        rows=conn.execute("""SELECT window_index,state,payload_json,payload_sha256
+            FROM long_transcription_windows WHERE run_id=? ORDER BY window_index""",(run_id,)).fetchall()
+        if [r[0] for r in rows]!=list(range(len(windows))):
+            raise ValueError("Window journal mismatch")
+        transcripts=[]
+        for _,state,payload,digest in rows:
+            if state!="completed" or not isinstance(payload,str) or _hash(payload)!=digest:
+                raise ValueError("Incomplete or changed window result")
+            transcripts.append(decode_transcript(payload))
+        merged=merge_windows(run["total_ms"],windows,tuple(transcripts))
+    _eligible(conn,run,clock)
+    return {"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,"publishing_enabled":False}
