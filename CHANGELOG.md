@@ -89,3 +89,5 @@
 - Added scoped export detail, candidate lineage, bounded integrity summaries, explicitly confirmed repeat-render queue requests, CLI controls and seven regression tests.
 
 - Added schema 25 caption editing, validated timing/text, immutable revisions, explicit approval, trusted ASS compilation and eight tests.
+
+- Added schema 26 approved caption revision-to-render linkage, export provenance, historical verification and sidecar handling, explicit CLI controls and four regression tests.

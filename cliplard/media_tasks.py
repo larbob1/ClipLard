@@ -98,18 +98,19 @@ def _enqueue_transcribe_locked(conn,campaign_id,path,*,seconds=600,device="cpu",
 
 
 def enqueue_render(conn,campaign_id,candidate_id,destination,*,profile=SOURCE,
-                   crop_plan_id=None,allow_cpu_fallback=False,priority=50,clock=time.time):
+                   crop_plan_id=None,allow_cpu_fallback=False,priority=50,caption_revision=None,caption_revision_sha256=None,clock=time.time):
     if conn.in_transaction or type(allow_cpu_fallback) is not bool:
         raise ValueError("Invalid render task")
     row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         return _enqueue_render_locked(conn,campaign_id,row,destination,profile=profile,
-            crop_plan_id=crop_plan_id,allow_cpu_fallback=allow_cpu_fallback,priority=priority,clock=clock)
+            crop_plan_id=crop_plan_id,allow_cpu_fallback=allow_cpu_fallback,priority=priority,
+            caption_revision=caption_revision,caption_revision_sha256=caption_revision_sha256,clock=clock)
 
 
 def _enqueue_render_locked(conn,campaign_id,row,destination,*,profile=SOURCE,
-                          crop_plan_id=None,allow_cpu_fallback=False,priority=50,clock=time.time):
+                          crop_plan_id=None,allow_cpu_fallback=False,priority=50,caption_revision=None,caption_revision_sha256=None,clock=time.time):
     if not conn.in_transaction:
         raise ValueError("Render enqueue requires writer transaction")
     candidate_id=row["id"]
@@ -137,6 +138,13 @@ def _enqueue_render_locked(conn,campaign_id,row,destination,*,profile=SOURCE,
           "permission_sha256":_permission_digest(permission),"destination":str(destination),
           "profile":profile,"crop_plan_id":crop_plan_id,"crop_plan_sha256":plan_digest,
           "allow_cpu_fallback":allow_cpu_fallback}
+    if (caption_revision is None)!=(caption_revision_sha256 is None):
+        raise ValueError("Exact caption revision required")
+    if caption_revision is not None:
+        from .caption_editor import approved_payload
+        approved_payload(conn,campaign_id,candidate_id,caption_revision,caption_revision_sha256,
+                         style=layout.caption_style,clock=clock)
+        data.update(caption_revision=caption_revision,caption_revision_sha256=caption_revision_sha256)
     # Prevent different active requests from reserving the same destination.
     for (raw,) in conn.execute("""SELECT request_json FROM media_tasks
             WHERE kind='render' AND state IN ('queued','running','review_required')"""):
@@ -235,6 +243,10 @@ def claim_task(conn,task_id,sample,*,clock=time.time):
                                  (row["campaign_id"],)).fetchone()
             if campaign.automation_mode=="manual" or not enabled or not enabled[0]:
                 raise ResourceDeferred(("transcription_workflow_disabled",))
+        if row["kind"]=="render" and "caption_revision" in data:
+            from .caption_editor import approved_payload
+            approved_payload(conn,row["campaign_id"],data["candidate"]["id"],data["caption_revision"],
+                             data["caption_revision_sha256"],style=get_profile(data["profile"]).caption_style,clock=clock)
         gpu=(data["device"]=="cuda" if row["kind"]=="transcribe"
              else get_profile(data["profile"]).encoder=="h264_nvenc")
         now=int(clock())
@@ -296,7 +308,8 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
             result=render_candidate(conn,campaign,row["id"],data["destination"],ffmpeg,ffprobe,
                 profile=data["profile"],crop_plan_id=data["crop_plan_id"],allow_cpu_fallback=data["allow_cpu_fallback"],
                 expected_candidate=row,expected_permission=permission,expected_crop_digest=data["crop_plan_sha256"],
-                journal_callback=bind_journal,clock=clock)
+                journal_callback=bind_journal,clock=clock,
+                **({k:data[k] for k in ("caption_revision","caption_revision_sha256")} if "caption_revision" in data else {}))
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 _finish(conn,task_id,slot,"completed",result["clip_id"])
@@ -372,6 +385,11 @@ def reconcile_task(conn,task_id,decision,*,confirmed=False,clock=time.time):
                     raise ValueError("Queued permission changed")
                 if data["crop_plan_id"] is not None and read_plan(conn,task["campaign_id"],candidate,data["crop_plan_id"])[0]!=data["crop_plan_sha256"]:
                     raise ValueError("Queued crop plan changed")
+                from .clip_library import caption_link,check_caption_link
+                expected=(original["id"],data["caption_revision"],data["caption_revision_sha256"]) if "caption_revision" in data else None
+                if caption_link(conn,linked)!=expected:
+                    raise ValueError("Caption revision linkage mismatch")
+                check_caption_link(conn,task["campaign_id"],linked,historical=True,clock=clock)
                 if _integrity(linked)!="verified":
                     raise ValueError("Export integrity failed")
                 state="completed"

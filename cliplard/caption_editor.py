@@ -150,21 +150,28 @@ def approve(conn,campaign_id,candidate_id,revision,digest,*,confirmed=False,cloc
         return {"revision":revision,"sha256":digest,"approved":True,"publishing_enabled":False}
 
 
+def approved_cues(conn,campaign_id,candidate_id,revision,digest,*,historical=False,clock=time.time):
+    """Read approved cues; historical access is for existing export verification only."""
+    if type(revision) is not int or not _hex(digest):
+        raise ValueError("Invalid caption revision reference")
+    row,base=_base(conn,campaign_id,candidate_id,clock)
+    head=(_head(conn,candidate_id) if not historical else conn.execute(
+        """SELECT revision,payload_json,payload_sha256,created_at,approved_at
+        FROM caption_revisions WHERE candidate_id=? AND revision=?""",(candidate_id,revision)).fetchone())
+    if not head or (head[0],head[2])!=(revision,digest) or head[4] is None or head[4]>int(clock()):
+        raise ValueError("Approved caption revision required")
+    data=_decode(head)
+    if data["base_sha256"]!=base:
+        raise ValueError("Caption provenance changed")
+    duration=row["end_ms"]-row["start_ms"]
+    return validate_cues(data["cues"],duration,data["mode"]),duration
+
+
 def approved_payload(conn,campaign_id,candidate_id,revision,digest,*,style,clock=time.time):
     """Compile only the current explicitly approved revision for trusted rendering.
 
     Caller owns resource admission and must recheck before final export.
     This is a payload contract, not a render invocation.
     """
-    if type(revision) is not int or not _hex(digest):
-        raise ValueError("Invalid caption revision reference")
-    row,base=_base(conn,campaign_id,candidate_id,clock)
-    head=_head(conn,candidate_id)
-    if not head or (head[0],head[2])!=(revision,digest) or head[4] is None or head[4]>int(clock()):
-        raise ValueError("Current approved caption revision required")
-    data=_decode(head)
-    if data["base_sha256"]!=base:
-        raise ValueError("Caption provenance changed")
-    duration=row["end_ms"]-row["start_ms"]
-    cues=validate_cues(data["cues"],duration,data["mode"])
+    cues,duration=approved_cues(conn,campaign_id,candidate_id,revision,digest,clock=clock)
     return encode_ass(cues,duration_ms=duration,style=style)

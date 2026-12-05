@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 31f70308d4d47265acc4cb90d08dbf0fa17c104e
+Prior baseline: 18032346ae0093102c77ef0073371d4d38dc9b01
 
 ## Implemented
-- W026 partial: schema 25 caption revisions, word/segment initialization, bounded timing/text edits, stale-save checks, explicit approval and trusted ASS compilation. Eight tests; migration/backup validation updated.
-- W025 CI 47560284213 passed all four jobs; Linux Python 3.12: 454 discovered, 449 passed, five skipped.
+- W026 schema 26 explicit approved caption revision rendering, queue pinning, final provenance checks, export linkage, historical verification and sidecar, CLI controls and four regression tests; migration fixtures updated.
+- W026 schema 25 CI 47560543009 passed all four jobs; Linux Python 3.12: 462 discovered, 457 passed, five skips.
 
 ## Validation
-- Current CI pending. Caption payload compilation only, no actual rendering or automatic draft consumption. D019 tracks explicit render task/export provenance integration, desktop controls and native validation.
+- Current CI pending. Mock render fixtures only. Desktop editing and native caption rendering remain D019. No automatic application of drafts.
 
 ## Next
-1. Verify schema 25 CI and correct regressions.
-2. Continue W026 explicit approved-caption render linkage before W027 animated captions.
+1. Verify schema 26 CI and correct regressions.
+2. W027 animated captions.

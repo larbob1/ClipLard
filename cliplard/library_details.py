@@ -6,7 +6,7 @@ Re-rendering uses the original candidate, never an existing output or draft.
 from pathlib import Path
 import time
 
-from .clip_library import _row as export_row, verify_clip
+from .clip_library import _row as export_row, verify_clip, caption_link
 from .clip_candidates import _row as candidate_row
 from .campaigns import get_campaign
 from .crop_plans import _digest,_payload,_hex,read_plan
@@ -51,6 +51,7 @@ def detail(conn,campaign_id,clip_id,*,clock=time.time):
                     ("id","state","start_ms","end_ms","score","reviewed_at","transcript_id")},
                 "source":{"filename":Path(transcript[1]).name[:255],"transcript_id":transcript[0],
                           "provider":transcript[2],"model":transcript[3],"audio_ms":transcript[4]},
+                "caption_revision":caption_link(conn,export),
                 "integrity":"not_checked","rerender_revision":revision,"publishing_enabled":False}
 
 
@@ -90,7 +91,8 @@ def integrity_summary(conn,campaign_id,clip_ids,*,clock=time.time):
 
 
 def queue_rerender(conn,campaign_id,clip_id,destination,*,expected_revision,confirmed=False,
-                   profile=None,crop_plan_id=None,allow_cpu_fallback=False,clock=time.time):
+                   profile=None,crop_plan_id=None,allow_cpu_fallback=False,caption_revision=None,
+                   caption_revision_sha256=None,clock=time.time):
     if (conn.in_transaction or confirmed is not True or not _hex(expected_revision)
             or type(allow_cpu_fallback) is not bool):
         raise ValueError("Explicit re-render confirmation and revision required")
@@ -122,7 +124,11 @@ def queue_rerender(conn,campaign_id,clip_id,destination,*,expected_revision,conf
             crop_plan_id=match[0]
             if read_plan(conn,campaign_id,row,crop_plan_id)[0]!=export["crop_plan_sha256"]:
                 raise ValueError("Original crop plan changed")
+        linked=caption_link(conn,export)
+        if linked is not None and caption_revision is None:
+            raise ValueError("Explicit current approved caption revision required for repeat render")
         task=_enqueue_render_locked(conn,campaign_id,row,destination,profile=profile,
-                     crop_plan_id=crop_plan_id,allow_cpu_fallback=allow_cpu_fallback,clock=clock)
+                     crop_plan_id=crop_plan_id,allow_cpu_fallback=allow_cpu_fallback,
+                     caption_revision=caption_revision,caption_revision_sha256=caption_revision_sha256,clock=clock)
         return {"task":task,"source_export_id":clip_id,"candidate_id":row["id"],
                 "publishing_enabled":False}

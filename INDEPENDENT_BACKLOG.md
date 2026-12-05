@@ -293,7 +293,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W026 — Caption editor
 
-Cycle 72 (partial): schema 25 caption revisions, actual word/segment initialization, bounded manual cue edits, timestamp overlap prevention, explicit revision approval, stale-save checks and approved ASS payload compilation. Eight tests; CI pending. Render task and export provenance integration remain D019.
+Cycle 72 (partial): schema 25 caption revisions, actual word/segment initialization, bounded manual cue edits, timestamp overlap prevention, explicit revision approval, stale-save checks and approved ASS payload compilation. Eight tests; CI 47560543009 passed all four jobs. Cycle 73 adds schema 26 caption export linkage, exact approved revision queue/direct rendering and final checks, historical verification/sidecar and CLI controls; four tests, CI pending. Desktop and native validation remain D019.
 
 - [ ] W026.1 — Word and segment cue editing model
 - [ ] W026.2 — Timestamp overlap validation

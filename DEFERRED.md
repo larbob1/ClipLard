@@ -42,3 +42,5 @@ D017 (W023, recorded 2026-12-05): Timeline edit state and append-only revision A
 D018 (W024): process-local thumbnail contract/cache implemented; CI pending. Full-motion preview and safe desktop IPC/asset transport, native decoder smoke and UI integration remain outstanding. No HTTP server or unrestricted local file URL exposed. Cache expiry is lazy; no persistent image files. Continue W025 independent library work.
 
 D019 (W026): caption revision editor and approved ASS payload contract implemented; CI pending. Explicit caption revision linkage to render task and export journal, final export revalidation, desktop controls and native render validation remain outstanding. No automatic application of drafts or approval grants. Continue independent work; no owner action needed.
+
+D019 update (cycle 73): schema 25 CI passed all four jobs. Schema 26 adds explicit approved revision queue/direct/repeat render selection, journal linkage, final rechecks, historical integrity/sidecars and CLI controls; CI pending. Desktop caption editing and native end-to-end validation remain outstanding. No automatic draft consumption.

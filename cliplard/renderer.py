@@ -141,7 +141,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
     return info
 
 
-def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,expected_candidate=None,expected_permission=None,expected_crop_digest=None,journal_callback=None,clock=time.time):
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,expected_candidate=None,expected_permission=None,expected_crop_digest=None,journal_callback=None,caption_revision=None,caption_revision_sha256=None,clock=time.time):
     """Render one reviewed candidate from verified bytes and export atomically.
 
     Uses a private staging directory on the destination filesystem and an
@@ -163,6 +163,14 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
         raise ValueError("Queued candidate changed")
     if layout.dynamic!=(crop_plan_id is not None):
         raise ValueError("Dynamic profile requires a crop plan; other profiles do not accept one")
+    if (caption_revision is None)!=(caption_revision_sha256 is None) or (
+            caption_revision is not None and layout.caption_style is None):
+        raise ValueError("Edited captions require a caption profile and exact revision")
+    edited_payload=None
+    if caption_revision is not None:
+        from .caption_editor import approved_payload
+        edited_payload=approved_payload(conn,campaign_id,candidate_id,caption_revision,
+                                        caption_revision_sha256,style=layout.caption_style,clock=clock)
     crop_digest=plan=None
     if crop_plan_id is not None:
         crop_digest,plan=read_plan(conn,campaign_id,row,crop_plan_id)
@@ -211,8 +219,17 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 base_info=validate_output(ffprobe,base,expected,profile=profile)
                 stored=_check_candidate(conn,campaign_id,row,clock=clock)
                 duration=min(row["end_ms"]-row["start_ms"],int(base_info.duration_seconds*1000))
-                cues=build_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration,mode="words")
-                payload=encode_ass(cues,duration_ms=duration,style=layout.caption_style)
+                if edited_payload is not None:
+                    from .caption_editor import approved_cues
+                    cues,_=approved_cues(conn,campaign_id,candidate_id,caption_revision,
+                                         caption_revision_sha256,clock=clock)
+                    # Reject shortening that would silently discard approved cues.
+                    payload=encode_ass(cues,duration_ms=duration,style=layout.caption_style)
+                    if payload!=edited_payload:
+                        raise ValueError("Approved caption payload changed")
+                else:
+                    cues=build_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration,mode="words")
+                    payload=encode_ass(cues,duration_ms=duration,style=layout.caption_style)
                 caption_digest=hashlib.sha256(payload).hexdigest()
                 _burn_captions(ffmpeg,base,output,payload,encoder=layout.encoder)
             info=validate_output(ffprobe,output,expected,profile=profile)
@@ -230,6 +247,9 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 _check_candidate(conn,campaign_id,row,clock=clock)
                 if plan is not None and read_plan(conn,campaign_id,row,crop_plan_id)!=(crop_digest,plan):
                     raise ValueError("Crop plan changed during rendering")
+                if edited_payload is not None and approved_payload(conn,campaign_id,candidate_id,
+                        caption_revision,caption_revision_sha256,style=layout.caption_style,clock=clock)!=edited_payload:
+                    raise ValueError("Caption revision changed during rendering")
 
             token=uuid4().hex
             with conn:
@@ -237,6 +257,9 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 recheck()
                 clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()),
                                         profile=profile,caption_sha256=caption_digest,token=token,crop_plan_sha256=crop_digest)
+                if edited_payload is not None:
+                    conn.execute("INSERT INTO export_caption_revisions VALUES (?,?,?,?)",
+                                 (clip_id,candidate_id,caption_revision,caption_revision_sha256))
                 if journal_callback is not None:
                     journal_callback(conn,clip_id)
             # A crash between journal commit and final commit leaves a prepared

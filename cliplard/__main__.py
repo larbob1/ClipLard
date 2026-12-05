@@ -45,7 +45,7 @@ from .media_slots import media_slot,sample_media,running_count,list_slots,clear_
 from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
-from . import library_details
+from . import library_details,caption_editor
 from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
@@ -222,6 +222,8 @@ def main(argv=None) -> int:
     render.add_argument("--profile",choices=tuple(PROFILES),default=SOURCE)
     render.add_argument("--allow-cpu-fallback",action="store_true")
     render.add_argument("--crop-plan-id")
+    render.add_argument("--caption-revision",type=int)
+    render.add_argument("--caption-revision-sha256")
     hardware = commands.add_parser("hardware-check",help="Inspect trusted local FFmpeg encoders")
     hardware.add_argument("--ffmpeg",type=Path,required=True)
     hardware.add_argument("--test-gpu",action="store_true")
@@ -249,7 +251,26 @@ def main(argv=None) -> int:
     rerender.add_argument("--confirm",action="store_true",required=True)
     rerender.add_argument("--profile",choices=tuple(PROFILES))
     rerender.add_argument("--crop-plan-id")
+    rerender.add_argument("--caption-revision",type=int)
+    rerender.add_argument("--caption-revision-sha256")
     rerender.add_argument("--allow-cpu-fallback",action="store_true")
+    editor=commands.add_parser("caption-editor-open")
+    editor.add_argument("campaign_id")
+    editor.add_argument("candidate_id")
+    editor.add_argument("--mode",choices=("segments","words"),default="segments")
+    cs=commands.add_parser("caption-editor-save")
+    cs.add_argument("campaign_id")
+    cs.add_argument("candidate_id")
+    cs.add_argument("--mode",choices=("segments","words"),required=True)
+    cs.add_argument("--revision",type=int,required=True)
+    cs.add_argument("--base-sha256",required=True)
+    cs.add_argument("--cues-json",required=True)
+    ca=commands.add_parser("caption-editor-approve")
+    ca.add_argument("campaign_id")
+    ca.add_argument("candidate_id")
+    ca.add_argument("--revision",type=int,required=True)
+    ca.add_argument("--sha256",required=True)
+    ca.add_argument("--confirm",action="store_true",required=True)
     captions = commands.add_parser("captions-export",help="Export local SRT for a verified rendered clip")
     captions.add_argument("campaign_id")
     captions.add_argument("clip_id")
@@ -321,6 +342,8 @@ def main(argv=None) -> int:
     rq.add_argument("destination",type=Path)
     rq.add_argument("--profile",choices=tuple(PROFILES),default=SOURCE)
     rq.add_argument("--crop-plan-id")
+    rq.add_argument("--caption-revision",type=int)
+    rq.add_argument("--caption-revision-sha256")
     rq.add_argument("--allow-cpu-fallback",action="store_true")
     rq.add_argument("--priority",type=int,default=50)
     tl=commands.add_parser("media-tasks-list")
@@ -687,7 +710,8 @@ def main(argv=None) -> int:
                 with media_slot(conn,"render",sample,requires_gpu=get_profile(args.profile).encoder=="h264_nvenc"):
                     result = render_candidate(conn,args.campaign_id,args.candidate_id,
                         args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
-                        allow_cpu_fallback=args.allow_cpu_fallback,crop_plan_id=args.crop_plan_id)
+                        allow_cpu_fallback=args.allow_cpu_fallback,crop_plan_id=args.crop_plan_id,
+                        caption_revision=args.caption_revision,caption_revision_sha256=args.caption_revision_sha256)
             elif args.command == "crop-preview":
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
                 with media_slot(conn,"inspect",sample):
@@ -722,7 +746,8 @@ def main(argv=None) -> int:
             elif args.command == "media-enqueue-render":
                 result=enqueue_render(conn,args.campaign_id,args.candidate_id,args.destination,
                     profile=args.profile,crop_plan_id=args.crop_plan_id,
-                    allow_cpu_fallback=args.allow_cpu_fallback,priority=args.priority)
+                    allow_cpu_fallback=args.allow_cpu_fallback,priority=args.priority,
+                    caption_revision=args.caption_revision,caption_revision_sha256=args.caption_revision_sha256)
             elif args.command == "media-tasks-list":
                 result={"tasks":list_tasks(conn,args.campaign_id)}
             elif args.command == "media-task-control":
@@ -819,10 +844,21 @@ def main(argv=None) -> int:
             elif args.command == "clips-rerender":
                 result=library_details.queue_rerender(conn,args.campaign_id,args.clip_id,args.destination,
                     expected_revision=args.revision,confirmed=args.confirm,profile=args.profile,
-                    crop_plan_id=args.crop_plan_id,allow_cpu_fallback=args.allow_cpu_fallback)
+                    crop_plan_id=args.crop_plan_id,allow_cpu_fallback=args.allow_cpu_fallback,
+                    caption_revision=args.caption_revision,caption_revision_sha256=args.caption_revision_sha256)
             elif args.command == "clips-reconcile":
                 result = reconcile_export(conn,args.campaign_id,args.clip_id,args.decision,
                                            confirmed=args.confirm_no_active_render)
+            elif args.command == "caption-editor-open":
+                result=caption_editor.open_editor(conn,args.campaign_id,args.candidate_id,mode=args.mode)
+            elif args.command == "caption-editor-save":
+                if len(args.cues_json.encode("utf-8"))>caption_editor.MAX_PAYLOAD:
+                    raise ValueError("Oversized caption input")
+                result=caption_editor.save(conn,args.campaign_id,args.candidate_id,json.loads(args.cues_json),
+                    mode=args.mode,expected_revision=args.revision,expected_base_sha256=args.base_sha256)
+            elif args.command == "caption-editor-approve":
+                result=caption_editor.approve(conn,args.campaign_id,args.candidate_id,args.revision,
+                    args.sha256,confirmed=args.confirm)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
             elif args.command == "desktop-discovery-jobs":

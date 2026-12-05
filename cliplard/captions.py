@@ -134,7 +134,14 @@ def export_srt(conn,campaign_id,clip_id,destination,*,mode="segments",clock=time
         raise ValueError("Clip review or provenance changed")
     start=candidate["start_ms"]
     duration=min(candidate["end_ms"]-start,int(clip["duration_seconds"]*1000))
-    cues=build_cues(stored.transcript,start,start+duration,mode=mode)
+    from .clip_library import caption_link,check_caption_link
+    linked=caption_link(conn,clip)
+    if linked is not None:
+        from .caption_editor import approved_cues
+        check_caption_link(conn,campaign_id,clip,historical=True,clock=clock)
+        cues,_=approved_cues(conn,campaign_id,candidate["id"],linked[1],linked[2],historical=True,clock=clock)
+    else:
+        cues=build_cues(stored.transcript,start,start+duration,mode=mode)
     payload=encode_srt(cues,duration_ms=duration)
     digest=hashlib.sha256(payload).hexdigest()
     with tempfile.TemporaryDirectory(prefix=".cliplard-captions-",dir=destination.parent) as tmp:
@@ -147,6 +154,9 @@ def export_srt(conn,campaign_id,clip_id,destination,*,mode="segments",clock=time
                 _integrity(clip)!="verified" or
                 _check_candidate(conn,campaign_id,candidate,clock=clock)!=stored):
                 raise ValueError("Clip or permission changed during caption export")
+            if caption_link(conn,clip)!=linked:
+                raise ValueError("Caption link changed")
+            check_caption_link(conn,campaign_id,clip,historical=True,clock=clock)
             os.link(stage,destination)
     return {"clip_id":clip_id,"candidate_id":candidate["id"],
             "transcript_sha256":clip["transcript_sha256"],"clip_sha256":clip["output_sha256"],

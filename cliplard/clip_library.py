@@ -136,6 +136,32 @@ def _check_crop_provenance(conn,campaign_id,row,candidate):
         verify_plan_digest(conn,campaign_id,candidate,digest)
 
 
+def caption_link(conn,row):
+    linked=conn.execute("""SELECT candidate_id,revision,revision_sha256 FROM export_caption_revisions
+        WHERE clip_id=?""",(row["id"],)).fetchone()
+    if linked is not None and linked[0]!=row["candidate_id"]:
+        raise ValueError("Caption export scope changed")
+    return linked
+
+
+def check_caption_link(conn,campaign_id,row,*,historical,clock):
+    linked=caption_link(conn,row)
+    if linked is None:
+        return
+    from .caption_editor import approved_cues
+    from .caption_styles import encode_ass
+    candidate_id,revision,digest=linked
+    cues,duration=approved_cues(conn,campaign_id,candidate_id,revision,digest,
+                                historical=historical,clock=clock)
+    if hashlib.sha256(encode_ass(cues,duration_ms=duration,
+            style=get_profile(row["profile"]).caption_style)).hexdigest()!=row["caption_sha256"]:
+        raise ValueError("Caption export digest changed")
+    approved=conn.execute("SELECT approved_at FROM caption_revisions WHERE candidate_id=? AND revision=?",
+                          (candidate_id,revision)).fetchone()[0]
+    if approved>row["created_at"]:
+        raise ValueError("Caption approval postdates export")
+
+
 def verify_clip(conn,campaign_id,clip_id,*,clock=time.time):
     """Verify file bytes separately from current local processing eligibility.
 
@@ -151,6 +177,7 @@ def verify_clip(conn,campaign_id,clip_id,*,clock=time.time):
         try:
             candidate=load_approved_candidate(conn,campaign_id,row["candidate_id"],clock=clock)
             _check_crop_provenance(conn,campaign_id,row,candidate)
+            check_caption_link(conn,campaign_id,row,historical=True,clock=clock)
             eligible=all(candidate[key]==row[key] for key in
                          ("source_sha256","transcript_sha256","reviewed_at"))
         except (ValueError,OSError):
@@ -189,6 +216,7 @@ def reconcile_export(conn,campaign_id,clip_id,decision,*,confirmed=False,clock=t
                 raise ValueError("Review provenance changed")
             _check_candidate(conn,campaign_id,candidate,clock=clock)
             _check_crop_provenance(conn,campaign_id,row,candidate)
+            check_caption_link(conn,campaign_id,row,historical=False,clock=clock)
             state="exported"
         else:
             # Never release a reservation over a present or unreadable file.

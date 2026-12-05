@@ -138,8 +138,96 @@ class CaptionEditorTests(unittest.TestCase):
 
     def test_schema24_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE export_caption_revisions")
             conn.execute("DROP TABLE caption_revisions")
             conn.execute("PRAGMA user_version=24")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],25)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],26)
             self.assertEqual(self.open(conn)["revision"],0)
+
+    def approved_fixture(self,conn):
+        rev=self.save(conn,self.open(conn),[{"start_ms":0,"end_ms":3000,"text":"Corrected caption."}])
+        self.approve(conn,rev)
+        return rev
+
+    def queue(self,conn,rev,profile="vertical-crop-outline-h264-aac-v1"):
+        from cliplard.media_tasks import enqueue_render
+        return enqueue_render(conn,self.cid,self.candidate,self.source.parent/"out.mp4",
+            profile=profile,caption_revision=rev["revision"],caption_revision_sha256=rev["sha256"],clock=self.clock)
+
+    def test_caption_queue_pins_and_rejects_unapproved_or_incompatible(self):
+        from cliplard.media_tasks import request,claim_task
+        from cliplard.resources import Resources,GIB
+        with database(self.data) as conn:
+            rev=self.save(conn,self.open(conn))
+            with self.assertRaises(ValueError):
+                self.queue(conn,rev)
+            self.approve(conn,rev)
+            with self.assertRaises(ValueError):
+                self.queue(conn,rev,profile="source-h264-aac-v1")
+            task=self.queue(conn,rev)
+            self.assertEqual(self.queue(conn,rev),task)
+            self.assertEqual(request(conn,task["id"])["caption_revision_sha256"],rev["sha256"])
+            self.save(conn,self.open(conn))
+            with self.assertRaises(ValueError):
+                claim_task(conn,task["id"],Resources(30*GIB,8*GIB,10),clock=self.clock)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+
+    def render_fixture(self,conn,rev,*,during_burn=None):
+        from unittest.mock import patch
+        from cliplard.renderer import render_candidate
+        from cliplard.media_tools import MediaInfo
+        tool=self.source.parent/"tool.exe"
+        tool.touch()
+        def base(tool,snapshot,output,start,end,**kwargs):
+            output.write_bytes(b"base")
+        def burn(tool,base,output,payload,**kwargs):
+            self.assertIn(b"Corrected caption.",payload)
+            if during_burn:
+                during_burn()
+            output.write_bytes(b"captioned")
+        with patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)), \
+             patch("cliplard.renderer.validate_output",return_value=MediaInfo(4,1080,1920,25,True)), \
+             patch("cliplard.renderer._render",side_effect=base), \
+             patch("cliplard.renderer._burn_captions",side_effect=burn), \
+             patch("cliplard.renderer._run",return_value=b""):
+            return render_candidate(conn,self.cid,self.candidate,self.source.parent/"out.mp4",tool,tool,
+                profile="vertical-crop-outline-h264-aac-v1",caption_revision=rev["revision"],
+                caption_revision_sha256=rev["sha256"],clock=self.clock)
+
+    def test_render_binds_revision_and_sidecar_uses_historical_cues(self):
+        from cliplard.clip_library import verify_clip
+        from cliplard.captions import export_srt
+        with database(self.data) as conn:
+            rev=self.approved_fixture(conn)
+            result=self.render_fixture(conn,rev)
+            clip=result["clip_id"]
+            self.assertEqual(conn.execute("SELECT candidate_id,revision,revision_sha256 FROM export_caption_revisions WHERE clip_id=?",(clip,)).fetchone(),
+                             (self.candidate,rev["revision"],rev["sha256"]))
+            self.save(conn,self.open(conn))
+            self.assertTrue(verify_clip(conn,self.cid,clip,clock=self.clock)["local_processing_eligible"])
+            path=self.source.parent/"captions.srt"
+            export_srt(conn,self.cid,clip,path,clock=self.clock)
+            self.assertIn(b"Corrected caption.",path.read_bytes())
+            conn.execute("UPDATE caption_revisions SET payload_json='{}' WHERE revision=1")
+            conn.commit()
+            self.assertFalse(verify_clip(conn,self.cid,clip,clock=self.clock)["local_processing_eligible"])
+
+    def test_edit_during_burn_blocks_export(self):
+        with database(self.data) as conn:
+            rev=self.approved_fixture(conn)
+            def change():
+                with database(self.data) as other:
+                    self.save(other,self.open(other))
+            with self.assertRaises(ValueError):
+                self.render_fixture(conn,rev,during_burn=change)
+            self.assertFalse((self.source.parent/"out.mp4").exists())
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
+
+    def test_schema25_upgrade(self):
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE export_caption_revisions")
+            conn.execute("PRAGMA user_version=25")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],26)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM export_caption_revisions").fetchone()[0],0)

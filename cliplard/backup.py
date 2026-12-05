@@ -51,6 +51,7 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
     conn.execute("SELECT campaign_id,enabled,model_sha256,interval_ms,cursor FROM crop_generation_policies LIMIT 0")
     conn.execute("SELECT candidate_id,revision,payload_json,payload_sha256,created_at FROM timeline_revisions LIMIT 0")
     conn.execute("SELECT candidate_id,revision,payload_json,payload_sha256,created_at,approved_at FROM caption_revisions LIMIT 0")
+    conn.execute("SELECT clip_id,candidate_id,revision,revision_sha256 FROM export_caption_revisions LIMIT 0")
     if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database references failed validation")
 
