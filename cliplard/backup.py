@@ -1,0 +1,63 @@
+"""Consistent local SQLite snapshots; restore only into a new data directory."""
+from contextlib import closing
+import os
+from pathlib import Path
+import sqlite3
+
+from .migrations import SCHEMA_VERSION
+from .settings import read_settings
+
+DB_NAME = "cliplard.sqlite3"
+
+
+def _validate_snapshot(conn: sqlite3.Connection) -> None:
+    conn.execute("PRAGMA trusted_schema = OFF")
+    if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        raise ValueError("Backup requires the current ClipLard schema")
+    if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+        raise ValueError("Database integrity check failed")
+    conn.execute("SELECT path, size_bytes, mtime_ns, rights_status FROM source_videos LIMIT 0")
+    read_settings(conn)
+
+
+def _copy_snapshot(source: Path, destination: Path) -> None:
+    # Never create a missing source database and never replace a destination.
+    source = source.expanduser().resolve(strict=True)
+    destination = destination.expanduser().absolute()
+    if not source.is_file():
+        raise ValueError("Source must be a database file")
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(str(destination) + suffix)
+        if sidecar.exists() or sidecar.is_symlink():
+            raise FileExistsError("Destination has SQLite sidecars")
+    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(fd)
+    try:
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as src:
+            with closing(sqlite3.connect(destination)) as dst:
+                src.backup(dst)
+                dst.execute("PRAGMA journal_mode=DELETE")
+                _validate_snapshot(dst)
+    except BaseException:
+        # Only clean up the new destination that this call reserved.
+        destination.unlink(missing_ok=True)
+        raise
+
+
+def backup_database(data_dir: Path, destination: Path) -> None:
+    _copy_snapshot(data_dir.expanduser() / DB_NAME, destination)
+
+
+def restore_database(backup_file: Path, new_data_dir: Path) -> None:
+    # Existing application directories are never touched, even if empty.
+    new_data_dir = new_data_dir.expanduser()
+    new_data_dir.mkdir(mode=0o700)
+    try:
+        _copy_snapshot(backup_file, new_data_dir / DB_NAME)
+    except BaseException:
+        # Do not recursively delete any contents.
+        try:
+            new_data_dir.rmdir()
+        except OSError:
+            pass
+        raise

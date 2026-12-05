@@ -6,7 +6,7 @@ All items remain open unless resolution evidence is recorded. Continue independe
 |---|---|---|---|---|---|
 | D001 | 0.1.0 | Project license not selected | Owner selects or approves license | Medium | Pending approval |
 | D002 | 0.1.0 | Desktop native build and smoke testing | Rust, system WebView dependencies, installed JS dependencies; validate Linux and Windows | High | Pending environment |
-| D003 | 0.1.0 | Python 3.12 and Windows regression validation | Compatible CI or local test environment | High | Pending environment |
+| D003 | 0.1.0 | Python 3.12 and Windows regression validation | Compatible CI or local test environment | High | Resolved for baseline 2406d05: all four Python CI jobs passed (run 47541418554) |
 | D004 | 0.1.0 | Dependency lockfiles and native icons | Dependency resolution and native packaging toolchain | High | Pending environment |
 | D005 | 1.0.0 | Live account publishing validation | Eligible accounts, official API approvals, explicit owner authorization; mocks first | High | Pending external access |
 | D006 | 0.1.0 | Full 379-entry feature traceability | Import original feature inventory, consolidate without losing scope | High | Pending source inventory |

@@ -6,6 +6,7 @@ import sqlite3
 
 from . import __version__
 from .events import emit_event
+from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .settings import DEFAULTS, read_settings, write_setting
@@ -23,8 +24,23 @@ def main(argv=None) -> int:
     setting = commands.add_parser("settings-set", help="Save a resource preference as JSON")
     setting.add_argument("key", choices=sorted(DEFAULTS))
     setting.add_argument("value")
+    backup = commands.add_parser("backup", help="Create a new local database snapshot")
+    backup.add_argument("destination", type=Path)
+    restore = commands.add_parser("restore", help="Restore a trusted backup into a new data directory")
+    restore.add_argument("backup_file", type=Path)
+    restore.add_argument("new_data_dir", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "backup":
+            backup_database(args.data_dir, args.destination)
+            emit_event("backup.completed")
+            print(json.dumps({"backup_created": True}))
+            return 0
+        if args.command == "restore":
+            restore_database(args.backup_file, args.new_data_dir)
+            emit_event("restore.completed")
+            print(json.dumps({"restored_to_new_directory": True}))
+            return 0
         with database(args.data_dir.expanduser()) as conn:
             if args.command == "discover":
                 scanned = 0

@@ -24,3 +24,7 @@ A source license has not been selected yet; public repository visibility alone d
 ## Resource preferences
 
 Use `python -m cliplard settings-show` to inspect preferences and `python -m cliplard settings-set gpu_busy_percent 55` to change a value. These are stored locally and validated. They do not enforce resource limits yet. Existing databases upgrade transactionally; unsupported newer schemas are refused. Back up existing app data before development upgrades.
+
+## Backup and recovery
+
+Create a consistent snapshot of the current database with `python -m cliplard backup /path/to/new-backup.sqlite3`. The destination must not already exist. Restore only a trusted ClipLard backup using `python -m cliplard restore /path/to/backup.sqlite3 /path/to/new-data-directory`. The restore directory must not exist; the original database is untouched. Inspect the restored data using `python -m cliplard --data-dir /path/to/new-data-directory status`. Keep backups private: they include source paths and settings, not video files or credentials. Review reuse permissions again before any future processing or publishing. Current-schema backups only; automatic scheduled backups, in-place recovery and older-schema restore are not yet supported. An interrupted operation may leave a partial destination; do not use it as a backup.

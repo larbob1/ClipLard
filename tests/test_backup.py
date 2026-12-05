@@ -1,0 +1,72 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+
+from cliplard.__main__ import main
+from cliplard.backup import backup_database, restore_database
+from cliplard.settings import read_settings, write_setting
+from cliplard.storage import database
+
+
+class BackupTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.data = self.root / "original"
+        self.snapshot = self.root / "backup.sqlite3"
+        with database(self.data) as conn:
+            conn.execute("INSERT INTO source_videos VALUES ('fixture.mp4', 3, 4, 'unverified')")
+            write_setting(conn, "gpu_busy_percent", 55)
+
+    def test_backup_restore_preserves_data(self):
+        backup_database(self.data, self.snapshot)
+        with database(self.data) as conn:
+            write_setting(conn, "gpu_busy_percent", 80)
+        target = self.root / "restored"
+        restore_database(self.snapshot, target)
+        with database(target) as conn:
+            self.assertEqual(read_settings(conn)["gpu_busy_percent"], 55)
+            self.assertEqual(conn.execute("SELECT * FROM source_videos").fetchone(),
+                             ("fixture.mp4", 3, 4, "unverified"))
+        with database(self.data) as conn:
+            self.assertEqual(read_settings(conn)["gpu_busy_percent"], 80)
+
+    def test_backup_never_overwrites(self):
+        self.snapshot.write_bytes(b"keep me")
+        with self.assertRaises(FileExistsError):
+            backup_database(self.data, self.snapshot)
+        self.assertEqual(self.snapshot.read_bytes(), b"keep me")
+
+    def test_restore_never_overwrites_existing_directory(self):
+        backup_database(self.data, self.snapshot)
+        with self.assertRaises(FileExistsError):
+            restore_database(self.snapshot, self.data)
+        with database(self.data) as conn:
+            self.assertEqual(read_settings(conn)["gpu_busy_percent"], 55)
+
+    def test_corrupt_snapshot_rejected(self):
+        self.snapshot.write_bytes(b"not a database")
+        target = self.root / "restored"
+        with self.assertRaises((sqlite3.Error, ValueError)):
+            restore_database(self.snapshot, target)
+        self.assertFalse(target.exists())
+
+    def test_missing_source_not_created(self):
+        missing = self.root / "missing"
+        with self.assertRaises(FileNotFoundError):
+            backup_database(missing, self.snapshot)
+        self.assertFalse(missing.exists())
+        self.assertFalse(self.snapshot.exists())
+
+    def test_cli_roundtrip(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--data-dir", str(self.data), "backup", str(self.snapshot)]), 0)
+            self.assertTrue(json.loads(out.getvalue())["backup_created"])
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["restore", str(self.snapshot), str(self.root / "restored")]), 0)
+            self.assertTrue(json.loads(out.getvalue())["restored_to_new_directory"])

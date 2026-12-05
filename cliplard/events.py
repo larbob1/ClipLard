@@ -8,6 +8,8 @@ _EVENTS = {
     "status.completed": frozenset({"source_videos"}),
     "command.failed": frozenset(),
     "settings.completed": frozenset(),
+    "backup.completed": frozenset(),
+    "restore.completed": frozenset(),
 }
 
 
