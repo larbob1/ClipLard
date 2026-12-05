@@ -3,23 +3,23 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 76222b668fd1ab265debef1e7090bca6f9b4ae0c
+Prior baseline: 4b8a333f4ee202b02d0d0c1c40bd0bb5f17d3e20
 
 ## Implemented
-- Existing campaign/discovery/queue, metadata, local eligibility, verified inputs, decoder, optional local transcription and reviewed clip candidate foundations.
-- First explicit approved-candidate renderer with fixed H.264/AAC MP4 profile, bounds, duration/codec validation and full selected-stream decode check; permission recheck before exclusive hard-link export. No overwrite or publishing.
-- Eight renderer tests including conditional native synthetic test; no schema change.
+- Existing local campaign/discovery/queue, metadata, eligibility, verified input, transcript, highlight, candidate review and CPU MP4 renderer foundations.
+- Schema v10 rendered clip records, provenance, media metadata, file fingerprint and durable export journal. Prepared records precede exclusive link; successful exports are finalized, known collisions or pre-link failures marked failed. Ambiguous interruptions remain prepared.
+- Campaign-scoped clip listing and file integrity verification separate from current local processing eligibility. Six additional tests; updated backup/migration validation.
 
 ## Validation
-- CI 47544880146 passed all four Linux/Windows Python 3.12/3.13 jobs (112 tests).
-- New 120-test suite awaits CI; native synthetic test can skip if tools absent.
-- Native command-level smoke in Linux container FFmpeg 7.1.5: synthetic 4-second 320x180/25 FPS video, start 1 s, duration 2 s; output H.264/yuv420p and AAC, 2.000 s, 36,923 bytes. Not a full Python integration test.
-- No persistent rendered output records, vertical reframing, subtitles, NVENC or actual model inference. Exported files cannot be revoked automatically. Hard-link-capable destination required; no decoder sandbox. Output duration tolerance 250 ms, not frame-accuracy guarantee.
+- CI 47545139517 at 4b8a333f4ee202b02d0d0c1c40bd0bb5f17d3e20 passed all four Linux/Windows Python 3.12/3.13 jobs. Individual job logs show 120 tests discovered, 119 passed, one native renderer test skipped on every job (tools unavailable).
+- Current suite 126 tests awaits CI; conditional native test may skip. No local execution claimed this cycle.
+- Prepared exports need explicit reconciliation; reserved paths are not automatically released. Prior untracked exports are not imported. Backups do not include video bytes. Filesystem/database commit cannot be made a single atomic transaction; journal exposes ambiguity rather than guessing.
+- Vertical profiles, captions, NVENC, actual inference, desktop validation and external live integrations remain open.
 
 ## Next
-1. Verify CI, including whether native synthetic test ran, and resolve regressions.
-2. Persist rendered clip provenance and QC status; add library listing and output integrity checks.
-3. Implement vertical framing profiles and caption generation.
-4. Continue segmented transcription, semantic highlights, resource control, external providers, feature registry and native desktop validation.
+1. Verify CI including native skip status and resolve regressions.
+2. Add fixed vertical center-crop and letterbox profiles (1080x1920) with profile-specific QC and provenance.
+3. Add caption generation and explicit export reconciliation controls.
+4. Continue segmented transcription, semantic highlights, resource monitoring, external providers, feature registry and native desktop gates.
 
-No real media rights granted, model downloads, live accounts or publishing.
+No real permissions granted, media downloaded, accounts connected or publishing enabled.

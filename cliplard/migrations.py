@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -154,6 +154,27 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("CREATE INDEX clip_candidates_transcript ON clip_candidates(transcript_id,state)")
             conn.execute("PRAGMA user_version = 9")
+        if version < 10:
+            conn.execute("""CREATE TABLE rendered_clips (
+                id TEXT PRIMARY KEY,
+                candidate_id TEXT NOT NULL REFERENCES clip_candidates(id),
+                path TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256)=64),
+                transcript_sha256 TEXT NOT NULL CHECK(length(transcript_sha256)=64),
+                reviewed_at INTEGER NOT NULL,
+                output_sha256 TEXT NOT NULL CHECK(length(output_sha256)=64),
+                size_bytes INTEGER NOT NULL CHECK(size_bytes>0),
+                duration_seconds REAL NOT NULL CHECK(duration_seconds>0),
+                width INTEGER NOT NULL CHECK(width>0),
+                height INTEGER NOT NULL CHECK(height>0),
+                profile TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('prepared','exported','failed'))
+            )""")
+            conn.execute("""CREATE UNIQUE INDEX rendered_clips_reserved_path ON rendered_clips(path)
+                WHERE state IN ('prepared','exported')""")
+            conn.execute("CREATE INDEX rendered_clips_candidate ON rendered_clips(candidate_id,created_at)")
+            conn.execute("PRAGMA user_version = 10")
         conn.commit()
     except BaseException:
         conn.rollback()

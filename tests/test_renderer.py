@@ -149,3 +149,83 @@ class RendererTests(unittest.TestCase):
         self.assertAlmostEqual(result["media"]["duration_seconds"],2,delta=.25)
         self.assertTrue(result["media"]["has_audio"])
         self.assertEqual(result["sha256"],hashlib.sha256(self.output.read_bytes()).hexdigest())
+
+    def test_library_persistence_and_integrity(self):
+        from cliplard.clip_library import list_clips,verify_clip
+        self.prepare()
+        with self.mocks():
+            result=self.render()
+        with database(self.data) as conn:
+            rows=list_clips(conn,self.campaign)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]["id"],result["clip_id"])
+            self.assertEqual(rows[0]["state"],"exported")
+            verified=verify_clip(conn,self.campaign,result["clip_id"],clock=lambda:15)
+            self.assertEqual(verified["integrity"],"verified")
+            self.assertTrue(verified["local_processing_eligible"])
+        self.output.write_bytes(b"modified output!")
+        with database(self.data) as conn:
+            self.assertEqual(verify_clip(conn,self.campaign,result["clip_id"],clock=lambda:15)["integrity"],"changed")
+        self.output.unlink()
+        with database(self.data) as conn:
+            self.assertEqual(verify_clip(conn,self.campaign,result["clip_id"],clock=lambda:15)["integrity"],"missing")
+
+    def test_library_revocation_does_not_delete_file(self):
+        from cliplard.clip_library import verify_clip
+        self.prepare()
+        with self.mocks():
+            result=self.render()
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.campaign,self.media)
+        with database(self.data) as conn:
+            checked=verify_clip(conn,self.campaign,result["clip_id"],clock=lambda:15)
+            self.assertEqual(checked["integrity"],"verified")
+            self.assertFalse(checked["local_processing_eligible"])
+            self.assertTrue(self.output.exists())
+
+    def test_export_collision_journal_is_failed(self):
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        def collide(*args):
+            self.synthetic_render(*args)
+            self.output.write_bytes(b"existing")
+        with self.mocks(),patch("cliplard.renderer._render",side_effect=collide),self.assertRaises(FileExistsError):
+            self.render()
+        with database(self.data) as conn:
+            self.assertEqual(list_clips(conn,self.campaign)[0]["state"],"failed")
+        self.assertEqual(self.output.read_bytes(),b"existing")
+
+    def test_interrupted_finalization_stays_prepared(self):
+        from cliplard.clip_library import list_clips,verify_clip
+        self.prepare()
+        with self.mocks(),patch("cliplard.renderer.mark_export",side_effect=RuntimeError("synthetic interruption")),self.assertRaises(RuntimeError):
+            self.render()
+        self.assertTrue(self.output.exists())
+        with database(self.data) as conn:
+            row=list_clips(conn,self.campaign)[0]
+            self.assertEqual(row["state"],"prepared")
+            checked=verify_clip(conn,self.campaign,row["id"],clock=lambda:15)
+            self.assertEqual(checked["integrity"],"verified")
+            self.assertFalse(checked["local_processing_eligible"])
+
+    def test_library_campaign_scope(self):
+        from cliplard.clip_library import list_clips,verify_clip
+        self.prepare()
+        with self.mocks():
+            result=self.render()
+        with database(self.data) as conn:
+            other=create_campaign(conn,"Other").id
+        with database(self.data) as conn:
+            self.assertEqual(list_clips(conn,other),[])
+            with self.assertRaises(ValueError):
+                verify_clip(conn,other,result["clip_id"],clock=lambda:15)
+
+    def test_v9_upgrade(self):
+        self.prepare()
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE rendered_clips")
+            conn.execute("PRAGMA user_version=9")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],10)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)

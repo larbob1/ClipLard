@@ -9,6 +9,7 @@ import time
 from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission
+from .clip_library import record_prepared, mark_export
 
 MAX_OUTPUT_BYTES = 256 * 1024**2
 DURATION_TOLERANCE = 0.25
@@ -57,7 +58,8 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
 
     Uses a private staging directory on the destination filesystem and an
     exclusive hard-link operation. Filesystems without hard links fail closed.
-    No database output record yet; exported files are user-managed.
+    A durable prepared journal precedes export; ambiguous interruptions are
+    retained for manual review rather than silently adopting output files.
     """
     if conn.in_transaction:
         raise ValueError("Rendering requires idle connection")
@@ -92,12 +94,35 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
             size=output.stat().st_size
             # Serialize the final policy check with database writers. No source
             # or destination is overwritten; permission changes block export.
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
+            def recheck():
                 if (_row(conn,campaign_id,candidate_id)!=row or
                         _permission(conn,campaign_id,path)!=permission):
                     raise ValueError("Candidate or permission changed during render")
                 _check_candidate(conn,campaign_id,row,clock=clock)
-                os.link(output,destination)
-            return {"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
+
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                recheck()
+                clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()))
+            # A crash between journal commit and final commit leaves a prepared
+            # record. Never retry or adopt that path automatically.
+            link_attempted=False
+            linked=False
+            try:
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    recheck()
+                    link_attempted=True
+                    os.link(output,destination)
+                    linked=True
+                    mark_export(conn,clip_id,"exported")
+            except Exception as exc:
+                # A policy failure before link, or an explicit EEXIST collision,
+                # is known not to have exported our file. Other link/commit
+                # failures stay prepared for manual reconciliation.
+                if not link_attempted or (not linked and isinstance(exc,FileExistsError)):
+                    with conn:
+                        mark_export(conn,clip_id,"failed")
+                raise
+            return {"clip_id":clip_id,"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
                     "media":info.to_dict(),"publishing_enabled":False}

@@ -23,6 +23,7 @@ from .transcript_pipeline import transcribe_local
 from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
+from .clip_library import list_clips, verify_clip
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -144,6 +145,12 @@ def main(argv=None) -> int:
     render.add_argument("destination",type=Path)
     render.add_argument("--ffmpeg",type=Path,required=True)
     render.add_argument("--ffprobe",type=Path,required=True)
+    library = commands.add_parser("clips-list",help="List local rendering history")
+    library.add_argument("campaign_id")
+    library.add_argument("--limit",type=int,default=100)
+    verify = commands.add_parser("clips-verify",help="Check exported file and current local eligibility")
+    verify.add_argument("campaign_id")
+    verify.add_argument("clip_id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -263,6 +270,10 @@ def main(argv=None) -> int:
             elif args.command == "clip-render":
                 result = render_candidate(conn,args.campaign_id,args.candidate_id,
                     args.destination,args.ffmpeg,args.ffprobe)
+            elif args.command == "clips-list":
+                result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
+            elif args.command == "clips-verify":
+                result = verify_clip(conn,args.campaign_id,args.clip_id)
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -289,6 +300,8 @@ def main(argv=None) -> int:
             emit_event("candidates.completed")
         elif args.command == "clip-render":
             emit_event("render.completed")
+        elif args.command.startswith("clips-"):
+            emit_event("library.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

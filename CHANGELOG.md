@@ -23,3 +23,4 @@
 - Added validated transcript retrieval, production provenance and current permission checks, deterministic highlight preview CLI, and nine regression tests.
 - Added schema v9, persistent fingerprint-bound clip candidates, explicit review commands, exact-window deduplication and seven regression tests.
 - Added approved-candidate H.264/AAC MP4 rendering, codec/duration/decoding validation, exclusive output export, and eight renderer tests including conditional native synthetic smoke.
+- Added schema v10 persistent rendered clip library, prepared/exported/failed journal, output integrity and eligibility checks, listing and verification CLI, and six regression tests.

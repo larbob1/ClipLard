@@ -8,6 +8,7 @@ from cliplard.clip_candidates import (generate_candidates,list_candidates,review
                                       load_approved_candidate)
 from cliplard.eligibility import record_local_permission,revoke_local_permission
 from cliplard.storage import database,register_candidate
+from cliplard.migrations import SCHEMA_VERSION
 from cliplard.transcription import Transcript,Segment
 
 
@@ -102,9 +103,10 @@ class ClipCandidateTests(unittest.TestCase):
 
     def test_v8_migration_preserves_transcripts(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE rendered_clips")
             conn.execute("DROP TABLE clip_candidates")
             conn.execute("PRAGMA user_version=8")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],9)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],2)
             self.assertEqual(list_candidates(conn,self.campaign),[])
