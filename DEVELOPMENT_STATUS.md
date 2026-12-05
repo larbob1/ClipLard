@@ -18,10 +18,10 @@ Milestone: foundation; issue #1. Independent 0.2.0 storage work started.
 - Full Python suite passed 16/16 on Linux / Python 3.13.5, command: python -m unittest discover -s tests -v. Source hashes verified against the implementation tree before committing.
 - Native frontend, Rust, desktop GUI, Windows and Python 3.12 validation outstanding.
 - Resource preferences are stored, not enforced. Backup/restore, desktop settings UI and persistent log storage are not implemented.
-- CI configuration is a separate task; do not report results until a completed run is observed.
+- CI workflow configured on Linux/Windows × Python 3.12/3.13 at 2406d05637baa7b95dda8947838d5914332986cf. No completed CI results verified yet.
 
 ## Next tasks
-1. Add safe cross-platform Python CI and record observed runs.
+1. Inspect cross-platform Python CI outcomes; fix failures and record observed results.
 2. Implement SQLite backup/restore and settings tests; preserve outstanding foundation gates.
 3. Add campaign models, independent configuration and discovery schedule.
 4. Resolve native desktop toolchain and lockfiles; complete feature registry.
