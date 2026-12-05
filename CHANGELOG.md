@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Corrected release gate inventory test to recognize titled gate rows.
 - Added traceability drift guards and follow-up evidence checkpoint.
 - Added read-only database maintenance diagnostics to desktop Settings.
 - Added desktop campaign cost and runtime review with read-only IPC.

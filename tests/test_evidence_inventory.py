@@ -49,7 +49,7 @@ class EvidenceInventoryTests(unittest.TestCase):
 
     def test_release_boundaries_preserved(self):
         release=read("RELEASE_ACCEPTANCE.md")
-        self.assertEqual(Counter(re.findall(r"^\| (G\d{2}) \|",release,re.M)),Counter(GATES))
+        self.assertEqual(Counter(re.findall(r"^\| (G\d{2}) [^|\n]+ \|",release,re.M)),Counter(GATES))
         # Guard the explicit development-only decision, not future eligibility.
         self.assertIn("**Decision: NOT RELEASE READY.**",release)
         self.assertIn("original 379-entry",release)
