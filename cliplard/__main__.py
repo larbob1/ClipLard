@@ -28,6 +28,7 @@ from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
+from .automation import tick as automation_tick,progress as automation_progress
 from .transcription_workflow import policy as transcription_workflow_policy,configure as transcription_workflow_configure,tick as transcription_workflow_tick,list_runs as transcription_workflow_runs
 from .render_workflow import policy as render_workflow_policy,configure as render_workflow_configure,tick as render_workflow_tick,list_runs as render_workflow_runs
 from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
@@ -286,6 +287,20 @@ def main(argv=None) -> int:
     tt.add_argument("campaign_id")
     tt.add_argument("--gaming",action="store_true",default=None)
     tt.add_argument("--idle-confirmed",action="store_true",default=None)
+    ap=commands.add_parser("automation-progress")
+    ap.add_argument("campaign_id")
+    at=commands.add_parser("automation-tick")
+    at.add_argument("campaign_id")
+    at.add_argument("--work",choices=("transcribe","render"))
+    at.add_argument("--device",choices=("cpu","cuda"),default="cpu")
+    at.add_argument("--ffmpeg",type=Path)
+    at.add_argument("--ffprobe",type=Path)
+    at.add_argument("--model-dir",type=Path)
+    at.add_argument("--model-label")
+    at.add_argument("--compute-type")
+    at.add_argument("--nvidia-smi",type=Path)
+    at.add_argument("--gaming",action="store_true",default=None)
+    at.add_argument("--idle-confirmed",action="store_true",default=None)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -454,6 +469,20 @@ def main(argv=None) -> int:
                     sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
                                         nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
                     result=execute_task(conn,task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+            elif args.command == "automation-progress":
+                result=automation_progress(conn,args.campaign_id)
+            elif args.command == "automation-tick":
+                provider=None
+                if args.work=="transcribe":
+                    if args.model_dir is None or args.model_label is None:
+                        raise ValueError("Local model configuration required")
+                    provider=LocalWhisper(WhisperConfig(args.model_dir,args.model_label,args.device,
+                        args.compute_type or ("int8" if args.device=="cpu" else "float16")))
+                def sample_for(destination):
+                    return sample_media(args.data_dir.expanduser(),destination=destination,
+                        nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
+                result=automation_tick(conn,args.campaign_id,sample_for,work=args.work,device=args.device,
+                    ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
             elif args.command == "transcription-workflow-policy":
                 result=transcription_workflow_policy(conn,args.campaign_id)
             elif args.command == "transcription-workflow-configure":
@@ -539,7 +568,7 @@ def main(argv=None) -> int:
             emit_event("hardware.completed")
         elif args.command.startswith(("media-enqueue-","media-task")) or args.command in ("media-work-task","media-work-next"):
             emit_event("media_tasks.completed")
-        elif args.command.startswith(("workflow-","render-workflow-","transcription-workflow-")):
+        elif args.command.startswith(("workflow-","render-workflow-","transcription-workflow-","automation-")):
             emit_event("workflow.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")

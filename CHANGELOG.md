@@ -39,3 +39,4 @@
 - Added schema v15 per-campaign opt-in highlight policy, resource-aware one-shot transcription-to-highlight workflow, atomic completion records and seven regression tests.
 - Added schema v16 approved-candidate rendering workflow, fixed layout/output policy, rotating candidate scan and atomic task linkage; six regression tests.
 - Added schema v17 permission-bound automatic transcription scheduling, persistent run linkage and highlight scan fairness; seven regression tests.
+- Added unified bounded local automation tick, optional automatic-only worker dispatch, aggregate campaign progress and five regression tests.

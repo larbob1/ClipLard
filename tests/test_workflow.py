@@ -311,3 +311,99 @@ class WorkflowTests(unittest.TestCase):
         with database(self.data) as conn:
             second=self.run_tick(conn)
             self.assertEqual(second["run"]["task_id"],good)
+
+
+    def test_unified_tick_manual_and_paused_no_work(self):
+        from cliplard.automation import tick as advance
+        with database(self.data) as conn:
+            sample=lambda dest: self.fail("Inactive campaign sampled resources")
+            result=advance(conn,self.campaign,sample,clock=lambda:14)
+            self.assertTrue(all(s["state"]=="inactive" for s in result["stages"].values()))
+            self.assertEqual(result["progress"]["discovered_local"],1)
+            self.enable(conn)
+            set_paused(conn,self.campaign,True)
+            conn.commit()
+            result=advance(conn,self.campaign,sample,clock=lambda:14)
+            self.assertTrue(result["progress"]["paused"])
+            self.assertTrue(all(s["state"]=="inactive" for s in result["stages"].values()))
+
+    def test_unified_progress_and_manual_review_boundary(self):
+        from cliplard.automation import tick as advance,progress
+        from cliplard.render_workflow import configure
+        from cliplard.clip_candidates import review_candidate
+        with database(self.data) as conn:
+            self.enable(conn)
+            self.completed(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            seen=[]
+            def sample(dest):
+                seen.append(dest)
+                return self.good
+            result=advance(conn,self.campaign,sample,clock=lambda:14)
+            self.assertEqual(result["stages"]["highlights"]["state"],"advanced")
+            self.assertEqual(result["stages"]["render"]["state"],"no_progress")
+            self.assertEqual(result["progress"]["candidates"]["pending"],1)
+            self.assertEqual(result["progress"]["media_tasks"]["render"]["queued"],0)
+            candidate=result["stages"]["highlights"]["result"]["candidate_ids"][0]
+            review_candidate(conn,self.campaign,candidate,"approved",clock=lambda:15)
+            conn.commit()
+            next_result=advance(conn,self.campaign,sample,clock=lambda:16)
+            self.assertEqual(next_result["stages"]["render"]["state"],"advanced")
+            self.assertEqual(next_result["progress"]["media_tasks"]["render"]["queued"],1)
+            self.assertIn(self.source.parent/"preview.mp4",seen)
+            self.assertEqual(progress(conn,self.campaign,clock=lambda:16),next_result["progress"])
+            self.assertFalse(conn.in_transaction)
+            self.assertNotIn(str(self.source),json.dumps(next_result["progress"]))
+
+    def test_unified_worker_only_automatic_and_one_task(self):
+        from types import SimpleNamespace
+        from cliplard.automation import tick as advance
+        from cliplard.transcription_workflow import configure
+        from cliplard.media_tasks import enqueue_transcribe
+        with database(self.data) as conn:
+            self.enable(conn)
+            other=self.source.parent/"manual.mp4"
+            other.write_bytes(b"manual")
+            register_candidate(conn,other)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.campaign,str(other)))
+            record_local_permission(conn,self.campaign,other,"Reviewed",now=10)
+            conn.commit()
+            manual=enqueue_transcribe(conn,self.campaign,other,priority=100,clock=lambda:11)
+            configure(conn,self.campaign,enabled=True)
+            provider=SimpleNamespace(simulated=False,config=SimpleNamespace(device="cpu"))
+            with patch("cliplard.automation.execute_task",return_value={"state":"completed","result_id":"test"}) as execute:
+                result=advance(conn,self.campaign,lambda dest:self.good,work="transcribe",
+                               ffmpeg=self.source,provider=provider,clock=lambda:14)
+            auto=result["stages"]["transcription"]["result"]["id"]
+            self.assertNotEqual(auto,manual["id"])
+            self.assertEqual(execute.call_count,1)
+            self.assertEqual(execute.call_args.args[1],auto)
+            self.assertEqual(result["worker"]["state"],"completed")
+
+    def test_unified_resource_deferral_and_configuration_prevalidation(self):
+        from cliplard.automation import tick as advance
+        from cliplard.transcription_workflow import configure
+        with database(self.data) as conn:
+            self.enable(conn)
+            configure(conn,self.campaign,enabled=True)
+            with self.assertRaises(ValueError):
+                advance(conn,self.campaign,lambda dest:self.good,work="render",clock=lambda:14)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks").fetchone()[0],0)
+            result=advance(conn,self.campaign,lambda dest:Resources(),clock=lambda:14)
+            self.assertEqual(result["stages"]["transcription"]["state"],"deferred")
+            self.assertEqual(result["progress"]["media_tasks"]["transcribe"]["queued"],0)
+
+    def test_progress_campaign_isolation(self):
+        from cliplard.automation import progress
+        with database(self.data) as conn:
+            self.enable(conn)
+            self.completed(conn)
+            self.run_tick(conn)
+            other=create_campaign(conn,"Separate").id
+            conn.commit()
+            report=progress(conn,other,clock=lambda:14)
+            self.assertEqual(report["discovered_local"],0)
+            self.assertEqual(report["production_transcripts"],0)
+            self.assertEqual(report["candidates"]["pending"],0)
+            self.assertEqual(report["highlight_runs"],0)
+            self.assertTrue(report["paused"])

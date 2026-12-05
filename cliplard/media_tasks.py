@@ -153,22 +153,24 @@ def list_tasks(conn,campaign_id):
         (campaign_id,))]
 
 
-def next_task(conn,*,kind,device=None,campaign_id=None):
+def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
     """Select one queued task in priority order; claim rechecks atomically."""
-    if kind not in ("transcribe","render") or device not in (None,"cpu","cuda"):
+    if kind not in ("transcribe","render") or device not in (None,"cpu","cuda") or type(automatic_only) is not bool:
         raise ValueError("Invalid scheduler selection")
     if campaign_id is not None:
         get_campaign(conn,campaign_id)
     rows=conn.execute("""SELECT t.id FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
         WHERE t.state='queued' AND t.attempts<3 AND t.kind=? AND c.paused=0
         AND (? IS NULL OR t.campaign_id=?)
+        AND (?=0 OR EXISTS (SELECT 1 FROM transcription_runs tr WHERE tr.task_id=t.id)
+                 OR EXISTS (SELECT 1 FROM render_runs rr WHERE rr.task_id=t.id))
         AND NOT EXISTS (SELECT 1 FROM render_runs rr LEFT JOIN render_policies rp
             ON rp.campaign_id=t.campaign_id WHERE rr.task_id=t.id
             AND (COALESCE(rp.enabled,0)=0 OR c.automation_mode='manual'))
         AND NOT EXISTS (SELECT 1 FROM transcription_runs tr LEFT JOIN transcription_policies tp
             ON tp.campaign_id=t.campaign_id WHERE tr.task_id=t.id
             AND (COALESCE(tp.enabled,0)=0 OR c.automation_mode='manual'))
-        ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id))
+        ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id,int(automatic_only)))
     for (identifier,) in rows:
         data=request(conn,identifier)
         if kind=="transcribe" and device is not None and data["device"]!=device:
