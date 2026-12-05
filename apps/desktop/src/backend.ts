@@ -813,3 +813,93 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
   }
   return v as unknown as MaintenanceReview;
 }
+
+
+export type ScheduleReviewMode="scheduler"|"calendar";
+type AdmissionReview={allowed:boolean;reasons:string[];worker_limit:number};
+type SchedulerReview={campaign_id:string;at_utc:number;campaign_paused:boolean;automation_mode:string;
+  supervisor:{state:string;requires_stopped_confirmation:boolean};next_campaign_id:string|null;
+  schedule:{configured:boolean|null;allowed:boolean;reasons:string[];local_time:string|null;active_tasks:number|null;last_dispatch:number|null};
+  dispatch_policy_matches:boolean;dispatch_blockers:string[];campaign_queue_records:Record<string,number>;
+  global_media_reservations:number;global_unlinked_media_reservations:number;global_admission_running_count:number;
+  cpu_admission_advisory:AdmissionReview;gpu_admission_advisory:AdmissionReview};
+type CalendarItem={draft_id:null;scheduled_at:null;state:"invalid_record"}|{draft_id:string;scheduled_at:number;local_time:string;timezone:string;platform:string;account_health:string;state:string;attempt_count:number;last_attempt_state:string|null;retry_at:number|null;recorded_blockers:string[];requires_reconciliation:boolean};
+type CalendarReview={campaign_id:string;as_of:number;campaign_paused:boolean;daily_post_limit:number;counts:Record<string,number>;
+  total:number;page:number;page_size:25;items:CalendarItem[];recorded_days:number;days_exceeding_current_limit:number;
+  daily_recorded_counts:{local_date:string;reservations:number;exceeds_current_limit:boolean}[]};
+export type ScheduleReview={mode:"scheduler";report:SchedulerReview}|{mode:"calendar";report:CalendarReview};
+const scheduleStates=["future","due_unstarted","reconciliation_required","cooldown","retry_window_open","retry_exhausted","accepted_fixture","rejected_fixture","clock_regressed","invalid_record"];
+const queueKeys=["media_queued","media_running","media_review_required","crop_queued","crop_running","long_windows_queued","long_windows_running","inspection_running_records","discovery_queued_ready","discovery_queued_delayed","discovery_running_leased","discovery_running_expired"];
+const epochValue=(v:unknown):v is number=>count(v)&&v<=4102444800;
+const epochOrNull=(v:unknown)=>v===null||epochValue(v);
+const safeCodes=(v:unknown,allowed:readonly string[]):v is string[]=>Array.isArray(v)&&v.length<=allowed.length&&v.every(x=>typeof x==="string"&&allowed.includes(x))&&new Set(v).size===v.length;
+const scheduleReasons=["campaign_inactive","outside_window","clock_regressed","pacing","campaign_concurrency","schedule_unavailable"];
+const resourceReasons=["worker_limit","gaming","idle_not_confirmed","disk_unknown","disk_low","ram_unknown","ram_low","cpu_unknown","cpu_busy","gpu_unknown","gpu_busy","vram_unknown","vram_low","temperature_unknown","temperature_high"];
+const shortLocal=(v:unknown):v is string=>typeof v==="string"&&v.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}(?::\d{2})?)$/.test(v);
+function validAdmissionReview(v:unknown):boolean{
+  return object(v)&&safeCodes(v.reasons,resourceReasons)&&v.allowed===(v.reasons.length===0)&&count(v.worker_limit)&&v.worker_limit>0;
+}
+function exactCounts(v:unknown,keys:readonly string[]):v is Record<string,number>{
+  return object(v)&&Object.keys(v).length===keys.length&&keys.every(k=>count(v[k]));
+}
+export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:string,page:number):Promise<ScheduleReview>{
+  if(!validId(campaignId)||!count(page)||page>=40||!(mode==="calendar"||mode==="scheduler"&&page===0))throw new Error("Invalid schedule review selection");
+  const v=await invoke<unknown>("backend_schedule_review",{payload:{mode,campaign_id:campaignId,page}});
+  if(!object(v)||v.schema_version!==1||v.mode!==mode||v.read_only!==true||v.dispatch_performed!==false||v.publishing_enabled!==false||!object(v.report))throw new Error("Invalid review response");
+  const r=v.report;
+  if(r.schema_version!==1||r.campaign_id!==campaignId||r.read_only!==true||r.dispatch_performed!==false||r.publishing_enabled!==false||typeof r.campaign_paused!=="boolean")throw new Error("Invalid review scope");
+  if(mode==="scheduler"){
+    const s=r.supervisor,p=r.schedule;
+    if(!epochValue(r.at_utc)||!["manual","semi_automatic","autonomous"].includes(String(r.automation_mode))||
+      !object(s)||!["stopped","ready","running","stopping","interrupted"].includes(String(s.state))||
+      s.requires_stopped_confirmation!==["running","stopping","interrupted"].includes(String(s.state))||
+      s.background_service!==false||s.publishing_enabled!==false||!count(s.revision)||
+      !(s.cursor===""||validId(s.cursor))||!(s.active_campaign_id===null||validId(s.active_campaign_id))||
+      !(r.next_campaign_id===null||validId(r.next_campaign_id))||(s.state!=="ready"&&r.next_campaign_id!==null)||
+      !object(p)||!(p.configured===null||typeof p.configured==="boolean")||!safeCodes(p.reasons,scheduleReasons)||
+      p.allowed!==(p.reasons.length===0)||!epochOrNull(p.last_dispatch)||!(p.active_tasks===null||count(p.active_tasks))||
+      !(p.local_time===null||shortLocal(p.local_time))||!safeCodes(r.dispatch_blockers,["supervisor_not_ready","not_next_campaign",...scheduleReasons])||
+      r.dispatch_policy_matches!==(r.dispatch_blockers.length===0)||!exactCounts(r.campaign_queue_records,queueKeys)||
+      !count(r.global_media_reservations)||!count(r.global_unlinked_media_reservations)||r.global_unlinked_media_reservations>r.global_media_reservations||
+      !count(r.global_admission_running_count)||!validAdmissionReview(r.cpu_admission_advisory)||!validAdmissionReview(r.gpu_admission_advisory)||
+      r.queue_counts_additive!==false||r.resource_sample_measured!==false||r.process_liveness_verified!==false||r.recovery_performed!==false||
+      r.worker_started!==false||r.launch_authorized!==false)throw new Error("Invalid scheduler report");
+    const expected=[...(s.state!=="ready"?["supervisor_not_ready"]:r.next_campaign_id!==campaignId?["not_next_campaign"]:[]),...p.reasons];
+    if(expected.join("|")!==r.dispatch_blockers.join("|"))throw new Error("Inconsistent scheduler blockers");
+  }else{
+    if(!epochValue(r.as_of)||!count(r.daily_post_limit)||r.daily_post_limit<1||r.daily_post_limit>20||
+      !count(r.total)||r.total>1000||!count(r.page)||r.page!==Math.min(page,Math.max(0,Math.floor((r.total-1)/25)))||r.page_size!==25||
+      !exactCounts(r.counts,scheduleStates)||Object.values(r.counts).reduce((n,x)=>n+x,0)!==r.total||
+      !Array.isArray(r.items)||r.items.length!==Math.max(0,Math.min(25,r.total-r.page*25))||
+      !count(r.recorded_days)||r.recorded_days>r.total||!count(r.days_exceeding_current_limit)||r.days_exceeding_current_limit>r.recorded_days||
+      !Array.isArray(r.daily_recorded_counts)||r.daily_recorded_counts.length>25||r.daily_summary_scope!=="visible_page_dates"||
+      r.daily_counts_exclude_invalid_records!==true||r.local_source_and_export_checked!==false||r.retry_authorized!==false||r.live_account_verified!==false||
+      r.simulated!==true||r.reconciliation_performed!==false||r.platform_contacted!==false||r.published!==false)throw new Error("Invalid calendar report");
+    const ids=new Set<string>(),dates=new Set<string>();
+    for(const item of r.items){
+      if(!object(item)||typeof item.state!=="string"||!scheduleStates.includes(item.state)||item.published!==false)throw new Error("Invalid calendar row");
+      if(item.state==="invalid_record"){
+        if(item.draft_id!==null||item.scheduled_at!==null)throw new Error("Invalid malformed record");
+        continue;
+      }
+      if(!validId(item.draft_id)||ids.has(item.draft_id)||!epochValue(item.scheduled_at)||!shortLocal(item.local_time)||
+        typeof item.timezone!=="string"||item.timezone.length>128||!/^[A-Za-z0-9_+/-]+$/.test(item.timezone)||
+        !["youtube","instagram","facebook","tiktok","snapchat"].includes(String(item.platform))||
+        !["mock_ready","expired","disconnected","revoked","clock_regressed"].includes(String(item.account_health))||
+        !count(item.attempt_count)||item.attempt_count>3||
+        !(item.last_attempt_state===null||["pending","ambiguous","accepted","rejected","rate_limited","not_found"].includes(String(item.last_attempt_state)))||
+        (item.attempt_count===0)!==(item.last_attempt_state===null)||!epochOrNull(item.retry_at)||
+        !safeCodes(item.recorded_blockers,["campaign_paused","mock_account_not_ready"])||
+        item.requires_reconciliation!==["pending","ambiguous"].includes(String(item.last_attempt_state)))throw new Error("Invalid calendar row");
+      ids.add(item.draft_id);dates.add(item.local_time.slice(0,10));
+    }
+    const seen=new Set<string>();
+    for(const d of r.daily_recorded_counts){
+      if(!object(d)||typeof d.local_date!=="string"||!dates.has(d.local_date)||seen.has(d.local_date)||
+        !count(d.reservations)||d.reservations<1||d.reservations>r.total||d.exceeds_current_limit!==(d.reservations>r.daily_post_limit))throw new Error("Invalid daily summary");
+      seen.add(d.local_date);
+    }
+    if(seen.size!==dates.size)throw new Error("Missing daily summary");
+  }
+  return v as unknown as ScheduleReview;
+}

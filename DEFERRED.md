@@ -176,3 +176,5 @@ D032 update (cycle 140): complete checkout remains unavailable in sandbox due Gi
 D031/D032 update (cycle 141): isolated review contract strict typecheck and 20 synthetic behavior assertions passed; native IPC/UI and full application compilation remain outstanding. No new permissions or mutation paths.
 
 D029/D032 update (cycle 142): static fixed route/cap inventory and new read-only preview regression coverage implemented. Legacy desktop reads retain initialization/activity behavior; native timeout/process-tree, concurrent invocations and origin enforcement require native validation. CI pending.
+
+D025/D005/D031 update (cycle 143): desktop scheduler/calendar read-only source and fixed IPC implemented. Native UI, actual resources/process liveness, continuous service and live integration remain outstanding. CI pending.

@@ -265,3 +265,35 @@ class AttemptTests(unittest.TestCase):
             self.assertEqual(main(["--data-dir",str(self.data),*args]),0)
         self.assertEqual(json.loads(out.getvalue())["counts"]["due_unstarted"],1)
         self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_desktop_schedule_review_read_only_modes(self):
+        from cliplard.desktop_schedule import report
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+            self.start(conn,did)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        selection={"campaign_id":self.cid,"mode":"calendar","page":0}
+        result=report(self.data,json.dumps(selection),clock=lambda:600)
+        self.assertTrue(result["read_only"])
+        self.assertFalse(result["dispatch_performed"])
+        self.assertEqual(result["report"]["counts"]["reconciliation_required"],1)
+        self.assertEqual(result["report"]["daily_summary_scope"],"visible_page_dates")
+        self.assertEqual(result["report"]["recorded_days"],1)
+        self.assertEqual(len(result["report"]["daily_recorded_counts"]),1)
+        self.assertFalse(result["report"]["published"])
+        self.assertNotIn("idempotency_key",json.dumps(result))
+        scheduler=report(self.data,json.dumps({**selection,"mode":"scheduler"}),clock=lambda:600)
+        self.assertFalse(scheduler["report"]["launch_authorized"])
+        self.assertEqual(path.read_bytes(),before)
+
+    def test_desktop_schedule_review_invalid_and_missing(self):
+        from cliplard.desktop_schedule import report
+        missing=self.root/"absent"
+        selection={"campaign_id":self.cid,"mode":"calendar","page":0}
+        for changes in ({"page":True},{"page":40},{"mode":"scheduler","page":1},{"mode":"retry"},{"campaign_id":"bad"}):
+            with self.assertRaises(ValueError):
+                report(missing,json.dumps({**selection,**changes}))
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(selection))
+        self.assertFalse(missing.exists())
