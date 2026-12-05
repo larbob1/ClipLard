@@ -43,6 +43,7 @@ function QueueTable({transcription,render}: {transcription: TaskCounts; render: 
 
 export function App() {
   const [active, setActive] = useState<Section>("Dashboard");
+  const navigationScope=useRef(0);
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const previousSection = useRef<Section>(active);
   useEffect(() => {
@@ -67,10 +68,12 @@ export function App() {
     mutationLock.current=true;
     setChanging(true);
     setNotice("");
+    const scope=navigationScope.current;
     try {
-      setEditor({action,detail:await readCampaignDetail(c.id)});
+      const detail=await readCampaignDetail(c.id);
+      if(scope===navigationScope.current)setEditor({action,detail});
     } catch {
-      setNotice("Campaign details unavailable. Refresh and try again.");
+      if(scope===navigationScope.current)setNotice("Campaign details unavailable. Refresh and try again.");
     } finally {
       setChanging(false);
       mutationLock.current=false;
@@ -137,7 +140,7 @@ export function App() {
         <nav aria-label="Application navigation">
           {sections.map(([name]) => (
             <button key={name} className={active === name ? "nav active" : "nav"}
-              aria-current={active === name ? "page" : undefined} onClick={() => setActive(name)}>
+              aria-current={active === name ? "page" : undefined} onClick={() => {if(name!==active){navigationScope.current++;setEditor(null);setConfirmResume(null);setWorkflowCampaign(null);setActive(name);}}}>
               {name}
             </button>
           ))}

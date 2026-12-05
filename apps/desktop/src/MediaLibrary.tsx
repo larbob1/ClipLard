@@ -1,5 +1,5 @@
 import {useInlineFocus} from "./useInlineFocus";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {readLibrary,libraryStates,previewCandidate,reviewLibraryCandidate,verifyLibraryExport,
   readPermission,changePermission,checkPermission,type PermissionDetail,type LibrarySource,
   type LibraryView,type LibraryPage,type LibraryCandidate,type LibraryExport,type LibraryItem} from "./backend";
@@ -26,7 +26,9 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   const [auditCampaign,setAuditCampaign]=useState<string|null>(null);
   const [inspection,setInspection]=useState<LibrarySource|null>(null);
   const lock=useRef(false);
-  const reviewFocus=useInlineFocus(review!==null||permission!==null);
+  const reviewFocus=useInlineFocus(review!==null||permission!==null||auditCampaign!==null||inspection!==null);
+  const scope=useRef(0);
+  useLayoutEffect(()=>{scope.current++;return()=>{scope.current++;};},[view,page,state,query,revision,refresh]);
   useEffect(()=>{
     let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);setAuditCampaign(null);setInspection(null);
     readLibrary(view,page,state,query).then(v=>{if(!cancelled)setResult(v);},()=>{if(!cancelled)setResult(null);})
@@ -37,10 +39,11 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   async function startReview(item:LibraryCandidate,decision:"approved"|"rejected"){
     if(lock.current||loading)return;
     lock.current=true;setBusy(true);setNotice("");setConfirmed(false);
+    const requestScope=scope.current;
     try{
       const preview=decision==="approved"?await previewCandidate(item):{excerpt:"",truncated:false};
-      setReview({item,decision,...preview});
-    }catch{setNotice("Preview unavailable or candidate no longer eligible. Refresh before reviewing.");}
+      if(requestScope===scope.current)setReview({item,decision,...preview});
+    }catch{if(requestScope===scope.current)setNotice("Preview unavailable or candidate no longer eligible. Refresh before reviewing.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function apply(){
@@ -60,8 +63,9 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   async function editPermission(item:LibrarySource){
     if(lock.current||loading)return;
     lock.current=true;setBusy(true);setNotice("");
-    try{setPermission(await readPermission(item));}
-    catch{setNotice("Source detail unavailable. Refresh or use the local CLI.");}
+    const requestScope=scope.current;
+    try{const detail=await readPermission(item);if(requestScope===scope.current)setPermission(detail);}
+    catch{if(requestScope===scope.current)setNotice("Source detail unavailable. Refresh or use the local CLI.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function savePermission(action:"record"|"revoke",evidence:string,expiresAt:number|null){
@@ -95,8 +99,8 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
       <button type="submit" disabled={busy}>Search</button>
     </form>
     <p role="status">{notice}</p>
-    {inspection&&view==="sources"&&<InspectionHistory key={inspection.id} source={inspection} onClose={()=>setInspection(null)}/>}
-    {auditCampaign&&view==="sources"&&<SourceAudit key={auditCampaign} campaignId={auditCampaign} onClose={()=>setAuditCampaign(null)}/>}
+    {inspection&&view==="sources"&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Inspection history" className="inline-review-focus"><InspectionHistory key={inspection.id} source={inspection} onClose={()=>setInspection(null)}/></div>}
+    {auditCampaign&&view==="sources"&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Campaign source audit" className="inline-review-focus"><SourceAudit key={auditCampaign} campaignId={auditCampaign} onClose={()=>setAuditCampaign(null)}/></div>}
     {permission&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Local permission editor" className="inline-review-focus"><PermissionEditor detail={permission} busy={busy||loading} onSave={(action,evidence,expiresAt)=>void savePermission(action,evidence,expiresAt)} onCancel={()=>setPermission(null)}/></div>}
     {review&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Local candidate review confirmation" className="inline-review-focus"><div className="campaign">
       <h3>{review.decision==="approved"?"Approve candidate for local rendering?":"Reject candidate?"}</h3>
@@ -117,7 +121,7 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
           <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
             {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"approved");}}>Review / approve</button>}
               {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"rejected");}}>Reject</button>}</>:
-              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setAuditCampaign(item.campaign_id)}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={()=>setInspection(item)}>Inspection history</button></>}
+              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setAuditCampaign(item.campaign_id);}}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setInspection(item);}}>Inspection history</button></>}
           </td></tr>)}</tbody></table></div>
       {result.items.length===0&&<p role="status">No matching records.</p>}
     </>}

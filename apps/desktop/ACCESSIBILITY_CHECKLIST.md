@@ -21,3 +21,10 @@ Record failures individually. Source review is not WCAG conformance or an access
 - Open campaign create/edit/duplicate/resume, media task cancel/retry, discovery job cancellation, local permission/candidate review and simulated account confirmations using keyboard. Focus should move into the named inline region; no modal trap.
 - Cancel/Back should restore focus to the initiating control if still enabled, otherwise to the panel heading. Confirm and refresh paths may remove the initiating row; verify the heading fallback. If the user already moved focus elsewhere, verify the update does not steal it.
 - Check delayed preview completion, switching pages during a request, and React StrictMode. Folder editor/details/scan and remaining async paths still require separate focus review. No test evidence is implied by this checklist.
+
+## Follow-up focus paths (cycle 126)
+- Open folder registration and details by keyboard. Cancel registration/close details should return to the initiating row or panel heading. Editing disabled-folder filters opens a nested region; Back returns to folder details without applying changes.
+- Open scan confirmation, cancel and confirm; confirm remains visible and busy during the request, then returns focus to the scan trigger or history heading. Verify no competing mutation controls while confirmation is open. Native enable/disable confirmation remains unchanged.
+- Simulate delayed folder history/preview and refresh while pending; stale campaign/page responses must not reopen an old editor. Switch away from Campaigns during a delayed detail request and return; no stale editor should open.
+- Open source audit and inspection history, then close; return focus to the initiating row or panel heading. Review actions must be mutually exclusive. Check refresh during delayed candidate/permission previews and focus moved elsewhere.
+- Test StrictMode, actual keyboard and WebView behavior on Windows/Linux; all checks remain unexecuted.
