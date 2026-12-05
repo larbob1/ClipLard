@@ -52,6 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
+from .desktop_validation import read_bounded_json
 from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost,desktop_maintenance
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -799,16 +800,12 @@ def main(argv=None) -> int:
         activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review"),**counts)
     try:
         if args.command == "desktop-maintenance-review":
-            raw=sys.stdin.buffer.read(desktop_maintenance.MAX_INPUT+1)
-            if len(raw)>desktop_maintenance.MAX_INPUT:
-                raise ValueError("Oversized maintenance review request")
-            print(json.dumps(desktop_maintenance.report(args.data_dir,raw.decode("utf-8"))))
+            raw=read_bounded_json(sys.stdin.buffer,desktop_maintenance.MAX_INPUT)
+            print(json.dumps(desktop_maintenance.report(args.data_dir,raw)))
             return 0
         if args.command == "desktop-cost-report":
-            raw=sys.stdin.buffer.read(desktop_cost.MAX_INPUT+1)
-            if len(raw)>desktop_cost.MAX_INPUT:
-                raise ValueError("Oversized cost report request")
-            print(json.dumps(desktop_cost.report(args.data_dir,raw.decode("utf-8"))))
+            raw=read_bounded_json(sys.stdin.buffer,desktop_cost.MAX_INPUT)
+            print(json.dumps(desktop_cost.report(args.data_dir,raw)))
             return 0
         if args.command == "mock-calendar-review":
             print(json.dumps(calendar_review.report(args.data_dir,args.campaign_id,page=args.page,at_utc=args.at_utc)))
@@ -855,10 +852,8 @@ def main(argv=None) -> int:
             print(json.dumps(result))
             return 0 if result["status"]=="checks_passed" else 1
         if args.command == "desktop-backup-preview":
-            raw=sys.stdin.buffer.read(desktop_backup.MAX_INPUT+1)
-            if len(raw)>desktop_backup.MAX_INPUT:
-                raise ValueError("Oversized backup preview request")
-            print(json.dumps(desktop_backup.request(args.data_dir,raw.decode("utf-8"))))
+            raw=read_bounded_json(sys.stdin.buffer,desktop_backup.MAX_INPUT)
+            print(json.dumps(desktop_backup.request(args.data_dir,raw)))
             return 0
         if args.command == "backup-preview":
             print(json.dumps(backup_preview(args.data_dir,args.destination)))

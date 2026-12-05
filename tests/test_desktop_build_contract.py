@@ -161,3 +161,31 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("!validDiagnosticState(r,mode)",backend)
         self.assertTrue((DESKTOP/"src"/"reviewContract.ts").is_file())
         self.assertTrue((DESKTOP/"scripts"/"test-review-contract.mjs").is_file())
+
+    def test_fixed_native_command_routing_and_json_caps(self):
+        # Static inventory, not a native security test.
+        rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
+        cli=(ROOT/"cliplard"/"__main__.py").read_text(encoding="utf-8")
+        expected={"backend_status":"desktop-status","backend_campaign_state":"desktop-campaign-state","backend_campaign_detail":"desktop-campaign-detail","backend_campaign_save":"desktop-campaign-save","backend_tasks":"desktop-tasks","backend_task_control":"desktop-task-control","backend_library":"desktop-library","backend_library_preview":"desktop-library-preview","backend_library_review":"desktop-library-review","backend_library_verify":"desktop-library-verify","backend_permission_detail":"desktop-permission-detail","backend_permission_check":"desktop-permission-check","backend_permission_change":"desktop-permission-change","backend_discovery_folders":"desktop-discovery-folders","backend_discovery_detail":"desktop-discovery-detail","backend_discovery_save":"desktop-discovery-save","backend_discovery_history":"desktop-discovery-history","backend_discovery_scan":"desktop-discovery-scan","backend_discovery_jobs":"desktop-discovery-jobs","backend_discovery_cancel":"desktop-discovery-cancel","backend_source_audit":"desktop-library-audit","backend_inspection_history":"media-inspection-history","backend_models_list":"models-list","backend_resources":"desktop-resources","backend_resources_save":"desktop-resources-save","backend_workflows":"desktop-workflows","backend_workflow_save":"desktop-workflow-save","backend_activity":"activity-list","backend_mock_accounts":"mock-accounts","backend_mock_account_change":"mock-account-change","backend_mock_draft_preview":"mock-draft-preview","backend_analytics":"synthetic-dashboard","backend_cost_report":"desktop-cost-report","backend_maintenance_review":"desktop-maintenance-review","backend_backup_preview":"desktop-backup-preview"}
+        limits={"backend_campaign_save":8192,"backend_permission_change":16384,"backend_discovery_save":16384,"backend_resources_save":4096,"backend_workflow_save":8192,"backend_mock_account_change":2048,"backend_cost_report":2048,"backend_maintenance_review":512,"backend_backup_preview":16384}
+        actual={}
+        for block in rust.split("#[tauri::command]")[1:]:
+            handler=re.search(r"async fn (\w+)",block).group(1)
+            direct=re.findall(r'run_backend(?:_input)?\(&\["([^"]+)"',block)
+            indirect=re.findall(r'vec!\["([^"]+)"',block)
+            commands=direct+indirect
+            self.assertEqual(len(commands),1,handler)
+            actual[handler]=commands[0]
+            if commands[0] in ("desktop-permission-detail","desktop-permission-check"):
+                self.assertIn('for action in ("desktop-permission-detail","desktop-permission-check"):',cli)
+            else:
+                self.assertIn('add_parser("'+commands[0]+'"',cli)
+            cap=re.findall(r"bytes\.len\(\)\s*>\s*(\d+)",block)
+            self.assertEqual(cap,[str(limits[handler])] if handler in limits else [],handler)
+        self.assertEqual(actual,expected)
+        self.assertEqual(set(actual),EXPECTED_HANDLERS)
+        self.assertIn("stdout.take(65537)",rust)
+        self.assertIn("Duration::from_secs(10)",rust)
+        self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_maintenance.MAX_INPUT)",cli)
+        self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_cost.MAX_INPUT)",cli)
+        self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_backup.MAX_INPUT)",cli)

@@ -83,3 +83,16 @@ def lexical_path(value,*,windows):
 def local_path(value):
     lexical_path(value,windows=os.name=="nt")
     return Path(value)
+
+
+def read_bounded_json(stream,limit):
+    """Read one bounded UTF-8 request; callers still validate exact fields."""
+    if type(limit) is not int or not 1<=limit<=16384:
+        raise ValueError("Invalid desktop request limit")
+    raw=stream.read(limit+1)
+    if not isinstance(raw,bytes) or len(raw)>limit:
+        raise ValueError("Oversized or invalid desktop request")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeError as exc:
+        raise ValueError("Invalid desktop request encoding") from exc

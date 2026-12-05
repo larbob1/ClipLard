@@ -3,15 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 1359c1ece8a731735e0d5502320b051d43f53cab
+Prior baseline: 05d1cdbc642af1742713c910136bd5c141a6ce63
 
 ## Implemented
-- Cycle 141 (N002): strengthened frontend permission record/expiry/revocation and campaign status count consistency, maintenance missing/incompatible/partial/complete status consistency, health-check sequence, issue totals and logical/freelist size bounds. Existing structural validators retained. Isolated reviewContract.ts strict typecheck passed with TypeScript 5.8.3; Node v22.16.0 ran 20 behavior assertions plus compiler diagnostics assertion. Local tested blobs a34cdb36b3bf83255bfbe6e63d40cb15f40e957d and 75c7dded5d1d998f9ea42bd80759b81a4487550a. No actual DB, IPC or native runtime accessed. Static wiring test added; CI pending. N002 focused implementation now covers cost, permission and maintenance; full frontend validation remains blocked (N001/D032).
-- Cost-contract CI 47577459124: tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): success; tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.12): success.
+- Cycle 142 (N003): audited 35 registered desktop handlers and nine fixed bounded JSON routes; added exact command mapping/cap static guard and shared bounded UTF-8 reader for cost, maintenance and backup previews. Three fixture regression methods cover stream limits, sanitized invalid requests without database initialization or activity writes, and missing/incompatible diagnostic delivery. Legacy desktop reads still use migrating storage and can persist activity; no blanket read-only guarantee. No new IPC handlers, plugin permissions, DB schema or native runtime changes. N002 CI 47577745550 all four passed; new Python CI pending. N003 source/fixture scope implemented; native process-tree/timeout enforcement outstanding.
 
 ## Next
-1. Verify CI and committed helper/script blob identities.
-2. N003 fixed IPC audit and diagnostic error handling.
-3. N004 desktop scheduler and calendar. N001 remains blocked.
+1. Verify new CI and correct regressions.
+2. N004 desktop scheduler/calendar read-only integration.
+3. N005 desktop timeline/composition/export previews. N001 remains blocked.
 
 NOT RELEASE READY.

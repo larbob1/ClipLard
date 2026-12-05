@@ -174,3 +174,5 @@ D006/D032 update (cycle 138): original work-package/checklist identifiers and tr
 D032 update (cycle 140): complete checkout remains unavailable in sandbox due GitHub DNS failure. Isolated cost contract strict typecheck and fixture assertions executed with local compiler, not full frontend compilation. N001 deferred; no dependency installation.
 
 D031/D032 update (cycle 141): isolated review contract strict typecheck and 20 synthetic behavior assertions passed; native IPC/UI and full application compilation remain outstanding. No new permissions or mutation paths.
+
+D029/D032 update (cycle 142): static fixed route/cap inventory and new read-only preview regression coverage implemented. Legacy desktop reads retain initialization/activity behavior; native timeout/process-tree, concurrent invocations and origin enforcement require native validation. CI pending.
