@@ -1,0 +1,516 @@
+# Independent development backlog
+
+Created 2026-12-05 against b3cf9029c185b6a0d16536ad20ba4e0af20a3d37.
+
+55 work packages, 220 planned checklist items. This is a forward work queue, not an audited reconstruction of the original 379-feature list or a count of unique unfinished product features. Some items improve existing partial implementations; inspect live code and merge overlaps before implementing. D006 remains open until the original inventory is reconciled.
+
+## Execution rules
+
+- Start at W001 (discovery folder management was not committed when this queue was prepared). Inspect current main, AGENTS.md, DEVELOPMENT_STATUS.md, DEFERRED.md, open issues and latest CI before choosing work. Correct regressions first.
+- Select the next dependency-ready package; group compatible small changes, but keep commits reviewable. If one item is blocked, record why and move to the next independent item. Do not wait for the owner when other work exists.
+- Use local synthetic media, offline fixtures, mocked providers and existing tools. No actual external account connections, uploads, downloads of models/dependencies/media, purchases, permission grants, destructive operations, secret handling on behalf of the owner, or access to the owner's computer without separate authorization. No bypass of platform or age eligibility requirements.
+- Live posting remains disabled. Mock platform contracts and local draft/schedule/reconciliation infrastructure may be developed without live credentials or accounts. Avoid making current platform capability claims without verifying official documentation.
+- Preserve current data, APIs and approval gates; no force pushes or deletion. Use isolated topic branches for broad/high-risk changes. Update tests, docs, status and issue #1. CI pass counts must be observed, not inferred.
+- A checklist item is complete only with appropriate evidence. If native/hardware/third-party verification is unavailable, keep it pending or mark implementation separately; advance independent work instead. Keep the deferred register current.
+- This file is not a background execution mechanism: each development invocation must perform actual work and report a checkpoint. No promise of unattended execution.
+
+## Packages
+
+### W001 — Discovery folder management
+
+- [ ] W001.1 — Scoped paginated source list
+- [ ] W001.2 — Explicit disabled-by-default folder registration
+- [ ] W001.3 — Edit include/exclude keyword rules with revision checks
+- [ ] W001.4 — Enable/disable source controls with validation
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W002 — Bounded discovery scans
+
+- [ ] W002.1 — Resource-aware explicit scan admission
+- [ ] W002.2 — Bounded entry and time budgets
+- [ ] W002.3 — Atomic scan result and failure history
+- [ ] W002.4 — Desktop scan confirmation and history display
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W003 — Discovery queue UI
+
+- [ ] W003.1 — Paginated discovery job history
+- [ ] W003.2 — Campaign and state filters
+- [ ] W003.3 — Queued cancellation with stale-state guards
+- [ ] W003.4 — Show lease/recovery status without tokens
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W004 — Discovery metadata imports
+
+- [ ] W004.1 — Bounded import request validation
+- [ ] W004.2 — Offline import dry-run and duplicate summary
+- [ ] W004.3 — Campaign metadata listing and source filters
+- [ ] W004.4 — Stale metadata retention preview
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W005 — Discovery provider contract
+
+- [ ] W005.1 — Define metadata-only capability matrix
+- [ ] W005.2 — Add offline Twitch fixtures and parser
+- [ ] W005.3 — Add offline podcast video fixture coverage
+- [ ] W005.4 — Add normalized provider error categories
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W006 — Source library quality
+
+- [ ] W006.1 — Scoped source pagination and stable sorting
+- [ ] W006.2 — Duplicate content candidate grouping
+- [ ] W006.3 — Missing/changed-file indicators
+- [ ] W006.4 — Non-destructive rescan and refresh preview
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W007 — Permission lifecycle
+
+- [ ] W007.1 — Structured local evidence reference options
+- [ ] W007.2 — Expiration warning counts
+- [ ] W007.3 — Revocation impact summary
+- [ ] W007.4 — Attribution metadata and local export manifest
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W008 — Media inspection UI
+
+- [ ] W008.1 — Stored probe metadata model
+- [ ] W008.2 — Explicit authorized probe job
+- [ ] W008.3 — Display duration dimensions and audio availability
+- [ ] W008.4 — Probe failure diagnostics without paths in logs
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W009 — Long transcription design
+
+- [ ] W009.1 — Segmented audio extraction with bounded windows
+- [ ] W009.2 — Absolute timestamp conversion
+- [ ] W009.3 — Overlap de-duplication rules
+- [ ] W009.4 — Synthetic boundary regression tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W010 — Durable transcription segments
+
+- [ ] W010.1 — Segment journal and migration
+- [ ] W010.2 — Per-segment retry and recovery
+- [ ] W010.3 — Deterministic merged transcript construction
+- [ ] W010.4 — Partial coverage and failure display
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W011 — Local model configuration
+
+- [ ] W011.1 — Typed local model inventory
+- [ ] W011.2 — Model file validation and fingerprinting
+- [ ] W011.3 — Campaign model preference validation
+- [ ] W011.4 — Offline model status and missing dependency UI
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W012 — Transcription caching
+
+- [ ] W012.1 — Content/model/settings cache identity
+- [ ] W012.2 — Recheck permission before reuse
+- [ ] W012.3 — Cache hit and miss accounting
+- [ ] W012.4 — Retention preview without deleting media
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W013 — Transcription quality
+
+- [ ] W013.1 — Timestamp and coverage diagnostics
+- [ ] W013.2 — Language confidence metadata contract
+- [ ] W013.3 — Text normalization fixtures
+- [ ] W013.4 — Word timing anomaly review indicators
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W014 — Local LLM adapter
+
+- [ ] W014.1 — Define local-only inference interface
+- [ ] W014.2 — Ollama loopback configuration validation
+- [ ] W014.3 — Mock bounded structured response parser
+- [ ] W014.4 — Timeout and malformed-output regression tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W015 — Semantic highlight scoring
+
+- [ ] W015.1 — Grounded evidence schema
+- [ ] W015.2 — Score normalization and transparent weights
+- [ ] W015.3 — Compare semantic and heuristic rankings
+- [ ] W015.4 — Local fixture evaluation with deterministic fallback
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W016 — Highlight context quality
+
+- [ ] W016.1 — Incomplete sentence detector
+- [ ] W016.2 — Standalone context boundary rules
+- [ ] W016.3 — Hook candidate scorer
+- [ ] W016.4 — Explanations with transcript evidence references
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W017 — Highlight diversity
+
+- [ ] W017.1 — Semantic duplicate adapter fixtures
+- [ ] W017.2 — Overlap and topic diversity rules
+- [ ] W017.3 — Deterministic candidate ranking
+- [ ] W017.4 — User-adjustable scoring policy validation
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W018 — Speaker and scene analysis
+
+- [ ] W018.1 — Local diarization interface with mock fixtures
+- [ ] W018.2 — Scene boundary representation
+- [ ] W018.3 — Speaker turn quality checks
+- [ ] W018.4 — Multi-speaker crop planning fixtures
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W019 — Advanced crop tracking
+
+- [ ] W019.1 — Identity continuity abstraction
+- [ ] W019.2 — Missing-observation smoothing
+- [ ] W019.3 — Shot-change reset rules
+- [ ] W019.4 — Synthetic moving-subject regression tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W020 — Dynamic crop safety
+
+- [ ] W020.1 — Verify stored crop-plan provenance in exports
+- [ ] W020.2 — Handle stale crop-plan listing safely
+- [ ] W020.3 — Add orientation/SAR rejection fixtures
+- [ ] W020.4 — Timeline boundary and interpolation tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W021 — Automatic crop planning
+
+- [ ] W021.1 — Opt-in campaign crop policy
+- [ ] W021.2 — Persistent plan-generation tasks
+- [ ] W021.3 — Approved plan-to-render linkage
+- [ ] W021.4 — CPU fallback when explicit policy permits
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W022 — Layout options
+
+- [ ] W022.1 — Safe split-screen layout graph
+- [ ] W022.2 — Blurred background layout
+- [ ] W022.3 — Podcast interview layout fixtures
+- [ ] W022.4 — Profile-specific quality rules
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W023 — Timeline editor foundation
+
+- [ ] W023.1 — Non-destructive edit decision schema
+- [ ] W023.2 — Validated manual trim controls
+- [ ] W023.3 — Crop keyframe editor state
+- [ ] W023.4 — Edit revision and stale-save protection
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W024 — Preview and thumbnails
+
+- [ ] W024.1 — Bounded local preview contract
+- [ ] W024.2 — Synthetic thumbnail generation fixtures
+- [ ] W024.3 — Safe media URL/access design
+- [ ] W024.4 — Thumbnail cache integrity and expiry preview
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W025 — Clip library improvements
+
+- [ ] W025.1 — Clip metadata detail view
+- [ ] W025.2 — Manual re-render request validation
+- [ ] W025.3 — Candidate and export lineage navigation
+- [ ] W025.4 — Local export integrity summary
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W026 — Caption editor
+
+- [ ] W026.1 — Word and segment cue editing model
+- [ ] W026.2 — Timestamp overlap validation
+- [ ] W026.3 — Caption revision and persistence
+- [ ] W026.4 — Re-render with approved caption revision
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W027 — Animated captions
+
+- [ ] W027.1 — Bounded word emphasis styles
+- [ ] W027.2 — ASS animation syntax from trusted templates
+- [ ] W027.3 — Safe-zone layout rules
+- [ ] W027.4 — Synthetic native caption fixture tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W028 — Branding and templates
+
+- [ ] W028.1 — Versioned branding template schema
+- [ ] W028.2 — Validated local logo reference model
+- [ ] W028.3 — Color/font preset controls
+- [ ] W028.4 — Trusted template render fixtures
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W029 — Audio processing
+
+- [ ] W029.1 — Loudness normalization profile
+- [ ] W029.2 — Silence analysis and safe trimming rules
+- [ ] W029.3 — Audio peak/clip quality checks
+- [ ] W029.4 — Synthetic A/V timing tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W030 — Render robustness
+
+- [ ] W030.1 — Bound subprocess output capture
+- [ ] W030.2 — Cancellation and child lifecycle design
+- [ ] W030.3 — Disk-space preflight and output limits
+- [ ] W030.4 — Native synthetic render regression coverage
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W031 — Render quality control
+
+- [ ] W031.1 — Black-frame detection fixtures
+- [ ] W031.2 — Duration and dimension checks by profile
+- [ ] W031.3 — Audio-stream and decode quality summaries
+- [ ] W031.4 — Duplicate export fingerprint diagnostics
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W032 — Resource settings UI
+
+- [ ] W032.1 — Expose validated resource modes
+- [ ] W032.2 — RAM/disk/GPU preference controls
+- [ ] W032.3 — Explain admission deferral reasons
+- [ ] W032.4 — Settings persistence and refresh tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W033 — Hardware scheduling
+
+- [ ] W033.1 — Explicit model memory estimate contract
+- [ ] W033.2 — GPU/CPU admission edge cases
+- [ ] W033.3 — Resource sampling robustness
+- [ ] W033.4 — Mock thermal and idle signal interfaces
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W034 — Continuous scheduler foundation
+
+- [ ] W034.1 — Bounded supervisor tick interface
+- [ ] W034.2 — Per-campaign fair dispatch
+- [ ] W034.3 — Stop-request and shutdown state machine
+- [ ] W034.4 — Mock restart and interruption tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W035 — Scheduler configuration
+
+- [ ] W035.1 — Local schedule timezone validation
+- [ ] W035.2 — Allowed processing window rules
+- [ ] W035.3 — Campaign pacing and concurrency limits
+- [ ] W035.4 — Deterministic schedule preview
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W036 — Workflow settings desktop
+
+- [ ] W036.1 — Transcription policy editor
+- [ ] W036.2 — Highlight policy editor
+- [ ] W036.3 — Render policy editor
+- [ ] W036.4 — Unified progress and manual tick preview
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W037 — Persistent activity diagnostics
+
+- [ ] W037.1 — Bounded redacted event storage design
+- [ ] W037.2 — Event severity and category filtering
+- [ ] W037.3 — Recent activity desktop view
+- [ ] W037.4 — Non-destructive diagnostic export
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W038 — Account capability groundwork
+
+- [ ] W038.1 — Offline account capability schema
+- [ ] W038.2 — Mock account health states
+- [ ] W038.3 — Mock token expiry and refresh transitions
+- [ ] W038.4 — Redacted account management UI
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W039 — Publishing draft infrastructure
+
+- [ ] W039.1 — Persistent draft schema with publishing disabled
+- [ ] W039.2 — Rights and export provenance checks
+- [ ] W039.3 — Platform metadata field validation
+- [ ] W039.4 — Explicit dry-run preview UI
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W040 — Publication scheduling mocks
+
+- [ ] W040.1 — Timezone-aware publication slot calculation
+- [ ] W040.2 — Campaign daily caps and minimum spacing
+- [ ] W040.3 — Duplicate slot prevention
+- [ ] W040.4 — Restart-safe simulated scheduler tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W041 — Publication reconciliation mocks
+
+- [ ] W041.1 — Idempotency key design
+- [ ] W041.2 — Mock remote outcome reconciliation
+- [ ] W041.3 — Ambiguous result review states
+- [ ] W041.4 — Bounded retry and rate-limit fixtures
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W042 — Platform adapter contracts
+
+- [ ] W042.1 — Offline YouTube adapter fixtures
+- [ ] W042.2 — Offline Instagram/Facebook adapter fixtures
+- [ ] W042.3 — Offline TikTok/Snapchat adapter fixtures
+- [ ] W042.4 — Manual export capability fallback
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W043 — Platform export presets
+
+- [ ] W043.1 — Versioned configurable aspect/duration presets
+- [ ] W043.2 — Metadata and caption length checks
+- [ ] W043.3 — Cover image requirement validation
+- [ ] W043.4 — Dry-run per-platform compatibility report
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W044 — Metadata authoring
+
+- [ ] W044.1 — Grounded title/description draft schema
+- [ ] W044.2 — Hashtag candidate validation
+- [ ] W044.3 — Local metadata editing and revision tracking
+- [ ] W044.4 — Mock model grounding and refusal fixtures
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W045 — Translation and subtitles
+
+- [ ] W045.1 — Offline translation adapter contract
+- [ ] W045.2 — Language metadata validation
+- [ ] W045.3 — SRT/VTT export support
+- [ ] W045.4 — Translation provenance and review workflow
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W046 — Analytics foundation
+
+- [ ] W046.1 — Normalized synthetic metric schema
+- [ ] W046.2 — Idempotent fixture import
+- [ ] W046.3 — Campaign and clip aggregate queries
+- [ ] W046.4 — Missing-data and timestamp validation
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W047 — Analytics dashboard
+
+- [ ] W047.1 — Time-series local metric views
+- [ ] W047.2 — Campaign comparison filters
+- [ ] W047.3 — Watch-time and retention mock summaries
+- [ ] W047.4 — CSV export with formula-injection protection
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W048 — Bounded learning
+
+- [ ] W048.1 — Minimum sample requirements
+- [ ] W048.2 — Transparent weighting adjustment proposals
+- [ ] W048.3 — Offline holdout evaluation fixtures
+- [ ] W048.4 — Manual apply/reset with revision checks
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W049 — Cost reporting
+
+- [ ] W049.1 — Local runtime and energy estimate schema
+- [ ] W049.2 — Configurable rate assumptions
+- [ ] W049.3 — Per-campaign informational cost summaries
+- [ ] W049.4 — Uncertainty and no-guaranteed-revenue labels
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W050 — Backup and recovery UI
+
+- [ ] W050.1 — Backup preview and destination validation
+- [ ] W050.2 — Non-overwriting restore workflow design
+- [ ] W050.3 — Database/media manifest distinction
+- [ ] W050.4 — Backup compatibility regression tests
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W051 — Security hardening
+
+- [ ] W051.1 — Strict desktop IPC contract audit
+- [ ] W051.2 — Path and Unicode validation fuzz fixtures
+- [ ] W051.3 — Secret redaction tests
+- [ ] W051.4 — Dependency and permissions documentation
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W052 — Database maintenance
+
+- [ ] W052.1 — Read-only integrity diagnostics
+- [ ] W052.2 — Migration rollback fixture matrix
+- [ ] W052.3 — Index/query plan review
+- [ ] W052.4 — Non-destructive retention and orphan previews
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W053 — Accessibility and usability
+
+- [ ] W053.1 — Keyboard navigation and visible focus
+- [ ] W053.2 — Accessible form errors and table headers
+- [ ] W053.3 — Responsive narrow-window layouts
+- [ ] W053.4 — Empty/error/loading state consistency
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W054 — Release preparation
+
+- [ ] W054.1 — Offline setup and prerequisite diagnostics
+- [ ] W054.2 — Native build checklist and reproducible configuration review
+- [ ] W054.3 — Synthetic end-to-end fixture workflow
+- [ ] W054.4 — Release acceptance evidence checklist
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+### W055 — Feature traceability and cleanup
+
+- [ ] W055.1 — Map backlog packages to roadmap milestones
+- [ ] W055.2 — Record implemented versus validated statuses
+- [ ] W055.3 — Consolidate duplicate backlog items without losing scope
+- [ ] W055.4 — Document deferred dependencies and next independent work
+
+Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
+
+## Owner/external dependencies — defer, do not block independent work
+
+Project license choice (D001), native toolchain and smoke tests (D002/D004/D007), live eligible accounts/API permissions and explicit live posting authorization (D005/D008), actual local inference/model/runtime validation (D009/D011), reference hardware NVENC benchmarking (D010). D003 baseline resolved; D006 original inventory reconciliation remains open. Use official account eligibility and platform rules. No new authorization is granted by this backlog.

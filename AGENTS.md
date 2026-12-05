@@ -11,3 +11,7 @@ Continue the existing repository and roadmap. Work in small reviewable changes; 
 - Preserve queues and reconcile remote results before retries to prevent duplicate posts.
 - Document migrations and test Windows/Linux compatibility.
 - Keep UI, orchestration, media processing and provider adapters separate.
+
+## Independent development queue
+
+Read `INDEPENDENT_BACKLOG.md` on continuation. Select the next dependency-ready item, correct regressions first, and move past approval/environment blockers while recording them in `DEFERRED.md`. The queue is planning scope, not expanded authorization. Record evidence for each completed item and avoid duplicating already implemented work.
