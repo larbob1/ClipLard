@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { readBackendStatus, jobStates, taskStates, type BackendStatus, type TaskCounts } from "./backend";
+import { useEffect, useState, useRef } from "react";
+import { readBackendStatus, jobStates, taskStates, changeCampaignState, type CampaignStatus, type BackendStatus, type TaskCounts } from "./backend";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -31,15 +31,43 @@ export function App() {
   const [status, setStatus] = useState<BackendStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState(0);
+  const [page, setPage] = useState(0);
+  const [changing, setChanging] = useState(false);
+  const mutationLock = useRef(false);
+  const [notice, setNotice] = useState("");
+  const [confirmResume, setConfirmResume] = useState<CampaignStatus | null>(null);
+  async function applyState(c: CampaignStatus, paused: boolean) {
+    if (mutationLock.current || loading) return;
+    mutationLock.current = true;
+    setChanging(true);
+    setConfirmResume(null);
+    setNotice("");
+    try {
+      await changeCampaignState(c, paused);
+      setNotice(paused ? "Campaign paused. Existing running work may finish." : "Campaign resumed. Enabled stages may run on a future worker invocation.");
+    } catch {
+      setNotice("The change could not be confirmed. Check the refreshed campaign state before retrying.");
+    } finally {
+      setLoading(true);
+      setRequest(n => n + 1);
+      setChanging(false);
+      mutationLock.current = false;
+    }
+  }
+  function goToPage(next: number) {
+    setConfirmResume(null);
+    setLoading(true);
+    setPage(next);
+  }
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    readBackendStatus().then(
+    readBackendStatus(page).then(
       value => { if (!cancelled) setStatus(value); },
       () => { if (!cancelled) setStatus(null); },
     ).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [request]);
+  }, [request, page]);
   const description = sections.find(([name]) => name === active)?.[1];
   return (
     <div className="shell">
@@ -61,8 +89,8 @@ export function App() {
           <p className="eyebrow">CLIPLARD / DEVELOPMENT BUILD</p>
           <h1>{active}</h1><p className="muted">{description}</p>
           {["Dashboard","Campaigns","Processing"].includes(active) && <div className="toolbar">
-            <button disabled={loading} onClick={() => setRequest(n => n + 1)}>{loading ? "Refreshing…" : "Refresh status"}</button>
-            <span className="muted">Stored records · read-only</span>
+            <button disabled={loading || changing} onClick={() => { setConfirmResume(null); setLoading(true); setRequest(n => n + 1); }}>{loading ? "Refreshing…" : "Refresh status"}</button>
+            <span className="muted">Stored records · local campaign controls</span>
           </div>}
           {active === "Dashboard" ? <>
             <section className="metrics" aria-label="System overview">
@@ -88,11 +116,24 @@ export function App() {
             </section>
           </> : active === "Campaigns" ? <section className="panel">
             <h2>Campaign progress</h2>
+            {notice && <p role="status">{notice}</p>}
+            {confirmResume && <div className="campaign"><h3>Resume {confirmResume.name}?</h3>
+              <p>Enabled local workflows may run on future worker invocations. This does not start a worker or enable publishing.</p>
+              <div className="toolbar"><button disabled={loading || changing} onClick={() => void applyState(confirmResume,false)}>Confirm resume</button>
+                <button onClick={() => setConfirmResume(null)}>Cancel</button></div></div>}
             {!status ? <p>Backend unavailable.</p> : status.campaigns.length === 0 ? <p>No campaigns registered. Create one using the local CLI.</p> : <>
-              <p>Showing {status.campaigns.length} of {status.campaign_count} campaigns.</p>
+              <p>Showing {status.page * status.page_size + 1}–{status.page * status.page_size + status.campaigns.length} of {status.campaign_count} campaigns.</p>
+              <div className="toolbar" aria-label="Campaign pagination">
+                <button disabled={loading || changing || status.page === 0} onClick={() => goToPage(status.page - 1)}>Previous</button>
+                <span>Page {status.page + 1} of {Math.ceil(status.campaign_count / status.page_size)}</span>
+                <button disabled={loading || changing || status.page >= 40000 || (status.page + 1) * status.page_size >= status.campaign_count} onClick={() => goToPage(status.page + 1)}>Next</button>
+              </div>
               <div className="campaign-list">{status.campaigns.map(c => <article className="campaign" key={c.id}>
                 <h3>{c.name}</h3>
                 <p>{c.automation_mode.replaceAll("_"," ")} · {c.paused ? "Paused" : "Resumed"}</p>
+                <div className="toolbar"><button disabled={loading || changing || confirmResume !== null} onClick={() => {
+                  if (c.paused) setConfirmResume(c); else void applyState(c,true);
+                }}>{c.paused ? "Resume campaign" : "Pause campaign"}</button></div>
                 <dl><dt>Discovered</dt><dd>{c.discovered_local}</dd><dt>Transcripts</dt><dd>{c.production_transcripts}</dd>
                   <dt>Awaiting review</dt><dd>{c.candidates.pending}</dd><dt>Approved</dt><dd>{c.candidates.approved}</dd>
                   <dt>Exported clips</dt><dd>{c.exported_clips}</dd></dl>

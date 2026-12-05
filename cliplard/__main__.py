@@ -41,7 +41,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
-from .desktop_status import desktop_status
+from .desktop_status import desktop_status,change_campaign_state
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -51,7 +51,12 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="Show local metadata counts")
-    commands.add_parser("desktop-status", help="Read aggregate desktop dashboard snapshot")
+    desktop=commands.add_parser("desktop-status", help="Read aggregate desktop dashboard snapshot")
+    desktop.add_argument("--page",type=int,default=0)
+    dc=commands.add_parser("desktop-campaign-state")
+    dc.add_argument("id")
+    dc.add_argument("state",choices=("paused","resumed"))
+    dc.add_argument("expected_mode",choices=MODES)
     discover = commands.add_parser("discover", help="Register local video candidates")
     discover.add_argument("folder", type=Path)
     commands.add_parser("settings-show", help="Show resource preferences")
@@ -539,14 +544,16 @@ def main(argv=None) -> int:
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
             elif args.command == "desktop-status":
-                result = desktop_status(conn)
+                result = desktop_status(conn,page=args.page)
+            elif args.command == "desktop-campaign-state":
+                result=change_campaign_state(conn,args.id,paused=args.state=="paused",expected_mode=args.expected_mode)
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
             emit_event("discovery.completed", scanned=scanned)
         elif args.command in ("status","desktop-status"):
             emit_event("status.completed", source_videos=result["source_videos"])
-        elif args.command.startswith("campaign-"):
+        elif args.command.startswith("campaign-") or args.command=="desktop-campaign-state":
             emit_event("campaign.completed")
         elif args.command.startswith("source-") or args.command.startswith("discovery-"):
             emit_event("source.completed")

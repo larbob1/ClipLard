@@ -24,7 +24,9 @@ export interface CampaignStatus {
 }
 
 export interface BackendStatus {
-  schema_version: 1;
+  schema_version: 2;
+  page: number;
+  page_size: 25;
   version: string;
   source_videos: number;
   permission_records: number;
@@ -60,12 +62,13 @@ function campaign(value: unknown): boolean {
 }
 
 export function parseBackendStatus(value: unknown): BackendStatus {
-  if (!object(value) || value.schema_version !== 1 || typeof value.version !== "string" ||
+  if (!object(value) || value.schema_version !== 2 || !count(value.page) || value.page > 40000 || value.page_size !== 25 || typeof value.version !== "string" ||
       !count(value.source_videos) || !count(value.permission_records) || !count(value.production_transcripts) ||
       !count(value.campaign_count) || !counts(value.discovery_jobs, jobStates) ||
       !counts(value.candidates, candidateStates) || !media(value.media_tasks) || !counts(value.clips, clipStates) ||
       !Array.isArray(value.campaigns) || value.campaigns.length > 25 ||
-      value.campaigns.length !== Math.min(value.campaign_count, 25) || !value.campaigns.every(campaign) ||
+      value.page > Math.max(0, Math.floor((value.campaign_count - 1) / 25)) ||
+      value.campaigns.length !== Math.max(0, Math.min(value.campaign_count - value.page * 25, 25)) || !value.campaigns.every(campaign) ||
       new Set(value.campaigns.map(c => c.id)).size !== value.campaigns.length ||
       value.publishing_enabled !== false) {
     throw new Error("Incompatible desktop status");
@@ -73,6 +76,15 @@ export function parseBackendStatus(value: unknown): BackendStatus {
   return value as unknown as BackendStatus;
 }
 
-export async function readBackendStatus(): Promise<BackendStatus> {
-  return parseBackendStatus(await invoke<unknown>("backend_status"));
+export async function readBackendStatus(page = 0): Promise<BackendStatus> {
+  return parseBackendStatus(await invoke<unknown>("backend_status", {page}));
+}
+
+export async function changeCampaignState(c: CampaignStatus, paused: boolean): Promise<void> {
+  const result = await invoke<unknown>("backend_campaign_state", {
+    campaignId: c.id, paused, expectedMode: c.automation_mode,
+  });
+  if (!object(result) || result.id !== c.id || result.paused !== paused || result.publishing_enabled !== false) {
+    throw new Error("Campaign state response could not be verified");
+  }
 }

@@ -2,9 +2,9 @@
 
 use std::{io::Read, path::PathBuf, process::{Command, Stdio}, thread, time::{Duration, Instant}};
 
-// Only a fixed status request is exposed to the WebView. The interpreter is
-// configured by the trusted launching environment, never by a frontend argument.
-fn read_backend_status() -> Result<serde_json::Value, String> {
+// Private launcher: only the typed command handlers below construct arguments.
+// The WebView cannot supply executable paths, generic commands or options.
+fn run_backend(args: &[&str]) -> Result<serde_json::Value, String> {
     let python = std::env::var_os("CLIPLARD_PYTHON")
         .map(PathBuf::from)
         .ok_or("Configure CLIPLARD_PYTHON with the absolute path to the installed backend interpreter.")?;
@@ -16,7 +16,7 @@ fn read_backend_status() -> Result<serde_json::Value, String> {
         return Err("Backend interpreter must be a Windows executable.".into());
     }
     let mut command = Command::new(python);
-    command.args(["-I", "-m", "cliplard", "desktop-status"])
+    command.args(["-I", "-m", "cliplard"]).args(args)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -55,14 +55,29 @@ fn read_backend_status() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-async fn backend_status() -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(read_backend_status)
-        .await.map_err(|_| "Backend status task failed.".to_string())?
+async fn backend_status(page: u32) -> Result<serde_json::Value, String> {
+    if page > 40000 { return Err("Invalid page.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let page = page.to_string();
+        run_backend(&["desktop-status", "--page", &page])
+    }).await.map_err(|_| "Backend status task failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_campaign_state(campaign_id: String, paused: bool, expected_mode: String) -> Result<serde_json::Value, String> {
+    if campaign_id.len() != 32 || !campaign_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) ||
+        !matches!(expected_mode.as_str(), "manual" | "semi_automatic" | "autonomous") {
+        return Err("Invalid campaign state request.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = if paused { "paused" } else { "resumed" };
+        run_backend(&["desktop-campaign-state", &campaign_id, state, &expected_mode])
+    }).await.map_err(|_| "Campaign state task failed.".to_string())?
 }
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

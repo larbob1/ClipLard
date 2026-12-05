@@ -3,19 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0f0645bdff54b563a9a2e5d638f4eefa2522bfae
+Prior baseline: 8299231a1cffff3f45b0b4d2b2d9132c1372b247
 
 ## Implemented
-- Separate versioned desktop status command, consistent aggregate snapshot with bounded campaign summaries, real discovery/media/candidate/export counts.
-- Read-only Tauri bridge updated with concurrent bounded stdout drain; React contract validation and database-backed Dashboard, Campaigns and Processing views.
-- Four Python regression tests, no schema change. Legacy CLI status preserved.
+- Desktop status v2 pagination, 25-item pages and global counts; typed native campaign pause/resume bridge, explicit resume confirmation and stale-mode rejection.
+- UI refresh after confirmed or uncertain changes, per-campaign controls, four Python regression tests. No migration.
 
 ## Validation
-- CI 47550124099 passed all four Linux/Windows Python 3.12/3.13 jobs: 235 discovered, 231 passed, four native skips per job.
-- Current 239-test suite awaits CI. Native desktop and frontend dependency build not executed; local Rust toolchain unavailable.
-- First 25 campaigns only, totals global; historical counts not integrity/rights certification. Manual refresh, read-only, no live controls or continuous service. No publishing.
+- CI 47550531501 passed all four Windows/Linux Python 3.12/3.13 jobs: 239 discovered, 235 passed, four native skips per job.
+- Current 243-test suite awaits CI. Native Rust/React build and IPC execution not verified.
+- Pause/resume changes local campaign state only; running jobs may finish. Resume does not start workers or publish. No generic shell access, campaign creation/editing or individual task controls in desktop. Offset pagination may shift under concurrent edits.
 
 ## Next
-1. Verify CI and address regressions.
-2. Add bounded campaign pagination/detail and safe desktop controls; validate native bridge when build environment available.
-3. Continue segmented transcription, feature registry, continuous local scheduling and native validation.
+1. Verify CI and resolve regressions.
+2. Add campaign creation/editing and detailed task/library views with narrow typed commands.
+3. Continue segmented transcription, native build validation, feature registry and continuous local operation.

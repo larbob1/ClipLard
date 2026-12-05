@@ -22,7 +22,9 @@ class DesktopStatusTests(unittest.TestCase):
     def test_empty_and_legacy_contract(self):
         with database(self.data) as conn:
             status=desktop_status(conn,clock=lambda:20)
-            self.assertEqual(status["schema_version"],1)
+            self.assertEqual(status["schema_version"],2)
+            self.assertEqual(status["page"],0)
+            self.assertEqual(status["page_size"],25)
             self.assertEqual(status["campaigns"],[])
             self.assertEqual(status["clips"]["exported"],0)
             self.assertFalse(status["publishing_enabled"])
@@ -70,3 +72,66 @@ class DesktopStatusTests(unittest.TestCase):
             create_campaign(conn,"Uncommitted")
             with self.assertRaises(ValueError):
                 desktop_status(conn)
+
+
+    def test_pagination_and_out_of_range_clamping(self):
+        with database(self.data) as conn:
+            for i in range(30):
+                create_campaign(conn,f"Campaign {i:02d}")
+            conn.commit()
+            first=desktop_status(conn,page=0)
+            second=desktop_status(conn,page=1)
+            self.assertEqual(len(second["campaigns"]),5)
+            self.assertEqual(second["campaign_count"],30)
+            self.assertEqual(second,desktop_status(conn,page=999))
+            self.assertFalse({c["id"] for c in first["campaigns"]}&{c["id"] for c in second["campaigns"]})
+            for invalid in (-1,True,40001,"1"):
+                with self.assertRaises(ValueError):
+                    desktop_status(conn,page=invalid)
+
+    def test_explicit_campaign_state_preserves_other_settings(self):
+        from cliplard.desktop_status import change_campaign_state
+        from cliplard.campaigns import get_campaign,update_campaign
+        with database(self.data) as conn:
+            first=create_campaign(conn,"First").id
+            other=create_campaign(conn,"Second").id
+            update_campaign(conn,first,automation_mode="semi_automatic")
+            conn.commit()
+            configure(conn,first,enabled=True)
+            self.assertFalse(change_campaign_state(conn,first,paused=False,expected_mode="semi_automatic")["paused"])
+            self.assertTrue(get_campaign(conn,other).paused)
+            self.assertTrue(change_campaign_state(conn,first,paused=True,expected_mode="manual")["paused"])
+            report=desktop_status(conn)
+            self.assertTrue(report["campaigns"][0]["stage_enabled"]["transcription"])
+            self.assertEqual(report["campaigns"][0]["automation_mode"],"semi_automatic")
+            self.assertFalse(report["publishing_enabled"])
+
+    def test_resume_rejects_changed_mode_and_invalid_id(self):
+        from cliplard.desktop_status import change_campaign_state
+        from cliplard.campaigns import get_campaign,update_campaign
+        with database(self.data) as conn:
+            identifier=create_campaign(conn,"Example").id
+            update_campaign(conn,identifier,automation_mode="autonomous")
+            conn.commit()
+            with self.assertRaises(ValueError):
+                change_campaign_state(conn,identifier,paused=False,expected_mode="manual")
+            self.assertTrue(get_campaign(conn,identifier).paused)
+            for invalid in ("--help","a"*31,"A"*32,"0"*32):
+                with self.assertRaises(ValueError):
+                    change_campaign_state(conn,invalid,paused=False,expected_mode="autonomous")
+            self.assertFalse(conn.in_transaction)
+
+    def test_cli_desktop_page_and_state(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        with database(self.data) as conn:
+            identifier=create_campaign(conn,"CLI").id
+        def call(*args):
+            output=StringIO()
+            with redirect_stdout(output),redirect_stderr(StringIO()):
+                code=main(["--data-dir",str(self.data),*args])
+            self.assertEqual(code,0)
+            return json.loads(output.getvalue())
+        self.assertFalse(call("desktop-campaign-state",identifier,"resumed","manual")["paused"])
+        self.assertFalse(call("desktop-status","--page","1")["campaigns"][0]["paused"])

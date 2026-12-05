@@ -156,3 +156,7 @@ Explicitly enqueue eligible local transcription (`media-enqueue-transcribe CAMPA
 ### Desktop aggregate dashboard
 
 `desktop-status` provides a versioned bounded snapshot of global and campaign-level task counts, candidate review states, dated permission records and export journals, with the first 25 campaigns by name. The desktop uses a fixed read-only Tauri command with a 64 KiB output cap and concurrent stdout drain. Counts are historical database records, not file integrity checks. Dashboard, Campaigns and Processing display the snapshot with refresh; other pages remain placeholders. Original `status` v2 remains unchanged. Native build and bridge validation pending.
+
+### Desktop campaign controls
+
+Desktop status contract v2 supports 25-item pages, with global totals unchanged. `desktop-campaign-state ID paused|resumed EXPECTED_MODE` changes only the local pause state, rejecting stale resume mode under a writer transaction. The Tauri bridge exposes only typed status and campaign-state handlers, no generic shell access. The UI confirms resume and refreshes after either success or uncertain failure. Running work may finish; no workers are started and publishing remains disabled. Legacy status v2 is unchanged. Native build unverified.

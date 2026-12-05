@@ -41,3 +41,4 @@
 - Added schema v17 permission-bound automatic transcription scheduling, persistent run linkage and highlight scan fairness; seven regression tests.
 - Added unified bounded local automation tick, optional automatic-only worker dispatch, aggregate campaign progress and five regression tests.
 - Added read-only desktop status snapshot, bounded campaign summaries, dashboard/campaign/processing UI integration, concurrent bridge stdout drain and four backend tests.
+- Added bounded campaign pagination, explicit desktop pause/resume controls, stale-mode protection and four Python tests.
