@@ -17,6 +17,7 @@ from .metadata import MetadataFilter
 from .external_store import list_external, retention_preview
 from .eligibility import (record_local_permission, revoke_local_permission,
                           local_processing_eligibility)
+from .media_tools import inspect_media
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -100,6 +101,10 @@ def main(argv=None) -> int:
         command = commands.add_parser(action)
         command.add_argument("campaign_id")
         command.add_argument("path", type=Path)
+    inspect = commands.add_parser("media-inspect", help="Inspect eligible local media using a trusted FFprobe executable")
+    inspect.add_argument("campaign_id")
+    inspect.add_argument("path", type=Path)
+    inspect.add_argument("--ffprobe", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -195,6 +200,9 @@ def main(argv=None) -> int:
             elif args.command == "permission-revoke":
                 revoke_local_permission(conn,args.campaign_id,args.path.expanduser().absolute())
                 result = {"revoked": True}
+            elif args.command == "media-inspect":
+                result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
+                                       args.ffprobe).to_dict()
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -211,6 +219,8 @@ def main(argv=None) -> int:
             emit_event("metadata.completed")
         elif args.command.startswith("permission-"):
             emit_event("permission.completed")
+        elif args.command == "media-inspect":
+            emit_event("media.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

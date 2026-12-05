@@ -15,6 +15,7 @@ _EVENTS = {
     "jobs.completed": frozenset(),
     "metadata.completed": frozenset(),
     "permission.completed": frozenset(),
+    "media.completed": frozenset(),
 }
 
 
