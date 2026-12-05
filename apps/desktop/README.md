@@ -43,3 +43,5 @@ Accounts displays offline mock fixtures with explicit simulated authorization, e
 Publishing exposes an explicit offline preview for a stored campaign/draft ID. Draft creation is CLI-only; the preview never publishes or establishes publication permission. Native testing remains outstanding.
 
 Analytics provides an offline fixture report for one or two stored campaign IDs and up to 31 UTC days, with coverage and common-scale daily views. CSV export is CLI-only. Native compilation and interaction testing remain outstanding.
+
+Settings includes a read-only database backup/restore preflight using bounded typed stdin IPC. Enter absolute local paths; trust the source before restore preview. No execution token, filesystem write IPC, new permissions or activation. Native picker/build/GUI validation remain deferred. Confirmed execution remains CLI-only.

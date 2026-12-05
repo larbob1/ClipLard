@@ -52,6 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
+from . import desktop_backup
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -233,6 +234,7 @@ def main(argv=None) -> int:
     setting = commands.add_parser("settings-set", help="Save a resource preference as JSON")
     setting.add_argument("key", choices=sorted(DEFAULTS))
     setting.add_argument("value")
+    commands.add_parser("desktop-backup-preview")
     bp=commands.add_parser("backup-preview",help="Inspect database-only snapshot coverage and destination")
     bp.add_argument("destination",type=Path)
     rp=commands.add_parser("restore-preview",help="Inspect trusted snapshot without restoring")
@@ -735,8 +737,14 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview"),**counts)
     try:
+        if args.command == "desktop-backup-preview":
+            raw=sys.stdin.buffer.read(desktop_backup.MAX_INPUT+1)
+            if len(raw)>desktop_backup.MAX_INPUT:
+                raise ValueError("Oversized backup preview request")
+            print(json.dumps(desktop_backup.request(args.data_dir,raw.decode("utf-8"))))
+            return 0
         if args.command == "backup-preview":
             print(json.dumps(backup_preview(args.data_dir,args.destination)))
             return 0

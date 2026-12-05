@@ -13,6 +13,7 @@ import { ActivityPanel } from "./ActivityPanel";
 import { MockAccountsPanel } from "./MockAccountsPanel";
 import { MockDraftPanel } from "./MockDraftPanel";
 import { AnalyticsPanel } from "./AnalyticsPanel";
+import { BackupPanel } from "./BackupPanel";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -199,7 +200,7 @@ export function App() {
             <h2>Media processing queue</h2>
             {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
             <p>Running records can include interrupted workers awaiting recovery.</p>
-          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Analytics" ? <AnalyticsPanel/> : active==="Publishing" ? <MockDraftPanel/> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <ResourceSettingsPanel/> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Analytics" ? <AnalyticsPanel/> : active==="Publishing" ? <MockDraftPanel/> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><ResourceSettingsPanel/><BackupPanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>

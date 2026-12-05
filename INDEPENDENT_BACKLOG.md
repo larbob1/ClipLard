@@ -571,6 +571,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W050 — Backup and recovery UI
 
+Cycle 106: read-only Settings backup/restore preview panel, strict typed Rust/TS bridge and bounded stdin backend request, explicit trusted-source acknowledgement for restore preview, aggregate coverage/space/worker blockers and four Python tests. No execution token, write IPC or new plugin permissions. Native file picker and native validation deferred; absolute path entry rejects obvious UNC/device/control/traversal paths but local mounts and hostile path races are not fully resolved. CI pending.
+
 Cycle 105: confirmation-bound non-overwriting backup/restore CLI, canonical source/destination and metadata/manifest advisory digest, execution recheck, copied manifest validation, stopped scheduler/no active records gate, paused-campaign and trusted-source confirmation for restore, seven regression tests. No activation, no migration, no overwrite. Digest is not full content authentication or hostile-filesystem race protection; native UI still outstanding. CI pending.
 
 Cycle 104: W050 read-only backup/restore preflight CLI with current-schema validation, existing-destination and sidecar rejection, bounded database size and aggregate-only manifest, lower-bound disk-space check, active-work warning and eight tests. No file creation or restore execution in preview; read-only SQLite may coordinate sidecars for live databases. Native picker, confirmed desktop execution and additional compatibility tests outstanding.

@@ -642,3 +642,40 @@ export async function readAnalytics(campaignId:string,compare:string|null,startD
       v.campaigns.length!==ids.length||!v.campaigns.every((c,i)=>analyticsCampaign(c,ids[i],startDay,endDay)))throw new Error("Invalid analytics response");
   return v as unknown as AnalyticsDashboard;
 }
+
+const backupRecordKeys=["campaigns","source_records","transcript_records","clip_records","model_records","permission_records"] as const;
+const backupActiveKeys=["media_slots","running_jobs","running_tasks"] as const;
+export type BackupPreviewRequest={mode:"backup"|"restore";destination:string;source:string|null;trusted_source:boolean};
+export type BackupPreview={mode:"backup"|"restore";execution_eligible:boolean;available_bytes:number;
+  estimated_minimum_bytes:number;space_check_passed:boolean;requires_stopped_worker_review:boolean;
+  requires_paused_campaign_snapshot:boolean;manifest:{database_schema:number;logical_database_bytes:number;
+  record_counts:Record<typeof backupRecordKeys[number],number>;active_records:Record<typeof backupActiveKeys[number],number>;
+  scheduler_state:string;unpaused_campaigns:number}};
+export function parseBackupPreview(v:unknown,mode:BackupPreviewRequest["mode"]):BackupPreview{
+  if(!object(v)||v.schema_version!==1||v.mode!==mode||v.preview_only!==true||v.destination_exists!==false||
+    v.destination_parent_exists!==true||v.destination_reserved!==false||v.source_trust_verified!==false||
+    v.binding_is_not_content_authentication!==true||v.execution_requires_recheck!==true||v.publishing_enabled!==false||
+    "preview_sha256" in v||!count(v.available_bytes)||!count(v.estimated_minimum_bytes)||v.estimated_minimum_bytes===0||
+    v.space_check_passed!==(v.available_bytes>=v.estimated_minimum_bytes)||!object(v.manifest))throw new Error("Invalid backup preview");
+  const m=v.manifest;
+  if(!count(m.database_schema)||m.database_schema===0||m.logical_database_bytes!==v.estimated_minimum_bytes||
+    !object(m.record_counts)||!object(m.active_records)||!count(m.unpaused_campaigns)||
+    !["stopped","ready","running","stopping","interrupted"].includes(String(m.scheduler_state))||
+    m.database_only!==true||m.media_files_included!==false||m.model_files_included!==false||
+    m.credentials_included!==false||m.external_file_integrity_checked!==false)throw new Error("Invalid backup manifest");
+  const records=m.record_counts,active=m.active_records;
+  if(!backupRecordKeys.every(k=>count(records[k]))||!backupActiveKeys.every(k=>count(active[k]))||
+    Object.keys(records).length!==backupRecordKeys.length||Object.keys(active).length!==backupActiveKeys.length||
+    m.unpaused_campaigns>Number(records.campaigns))throw new Error("Invalid backup counts");
+  const stopped=m.scheduler_state==="stopped"&&backupActiveKeys.every(k=>active[k]===0);
+  const paused=mode==="restore"&&m.unpaused_campaigns>0;
+  if(v.requires_stopped_worker_review!==!stopped||v.requires_paused_campaign_snapshot!==paused||
+    v.execution_eligible!==(stopped&&!paused&&v.space_check_passed))throw new Error("Inconsistent backup preview");
+  return v as unknown as BackupPreview;
+}
+export async function readBackupPreview(payload:BackupPreviewRequest):Promise<BackupPreview>{
+  const valid=(p:unknown)=>typeof p==="string"&&p.length>0&&p.length<=4096&&!/[\u0000-\u001f\u007f]/.test(p);
+  if(!valid(payload.destination)||!(payload.mode==="backup"&&payload.source===null&&payload.trusted_source===false||
+    payload.mode==="restore"&&valid(payload.source)&&payload.trusted_source===true))throw new Error("Invalid backup selection");
+  return parseBackupPreview(await invoke<unknown>("backend_backup_preview",{payload}),payload.mode);
+}

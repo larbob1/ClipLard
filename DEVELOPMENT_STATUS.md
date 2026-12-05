@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5d722d8678a20f88b94844a1290208c775595e20
+Prior baseline: ef8611006dceaea226a756ca17197e63dc77e8f2
 
 ## Implemented
-- Cycle 105: confirmation-bound non-overwriting backup/restore CLI, canonical source/destination and metadata/manifest advisory digest, execution recheck, copied manifest validation, stopped scheduler/no active records gate, paused-campaign and trusted-source confirmation for restore, seven regression tests. No activation, no migration, no overwrite. Digest is not full content authentication or hostile-filesystem race protection; native UI still outstanding. CI pending.
-- W050 preflight CI 47569472818: tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success.
+- Cycle 106: read-only Settings backup/restore preview panel, strict typed Rust/TS bridge and bounded stdin backend request, explicit trusted-source acknowledgement for restore preview, aggregate coverage/space/worker blockers and four Python tests. No execution token, write IPC or new plugin permissions. Native file picker and native validation deferred; absolute path entry rejects obvious UNC/device/control/traversal paths but local mounts and hostile path races are not fully resolved. CI pending.
+- Confirmed backup CI 47569718073: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success.
 
 ## Validation
-- Confirmed workflow CI pending. No native testing or actual user backup operation. Legacy CLI execution preserved.
+- New Python CI pending. Native frontend/Rust build and GUI smoke unavailable; no actual user backup or restore.
 
 ## Next
-1. Verify CI; fix regressions.
-2. W050 desktop read-only preview and native picker/confirmed execution design.
-3. W051 security hardening.
+1. Verify CI and fix regressions.
+2. W051 strict IPC contract and path/security audit; remaining W050 native controls tracked in D028.
