@@ -73,3 +73,5 @@ This is a **representative test-module evidence index**, not a claim of complete
 Next: group overlapping requirements by dependency and produce a prioritized independent follow-up queue. Do not collapse distinct acceptance gates or discard scope.
 
 Cycle 122: acceptance overlap and independent follow-up planning documented in ACCEPTANCE_GROUPS.md and FOLLOW_UP_BACKLOG.md. No new runtime validation or per-feature acceptance claim.
+
+The later [FOLLOW_UP_EVIDENCE.md](FOLLOW_UP_EVIDENCE.md) records separately scoped follow-up evidence from baseline f9413e2; historical module observations above remain specific to their original job.

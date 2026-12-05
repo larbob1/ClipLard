@@ -79,3 +79,5 @@ Next: compare actual checklist requirements with source/test anchors and the lat
 See [WORK_PACKAGE_EVIDENCE.md](WORK_PACKAGE_EVIDENCE.md) for the reconciled package-level test anchors and evidence boundaries. Historical notes remain unchanged.
 
 See [ACCEPTANCE_GROUPS.md](ACCEPTANCE_GROUPS.md) for the consolidated acceptance groups and [FOLLOW_UP_BACKLOG.md](FOLLOW_UP_BACKLOG.md) for separately identified independent follow-ups. Original checklist scope is preserved.
+
+Cycle 138: all 55 source rows and relative anchors verified against the live repository tree; 220 original checklist IDs preserved. See [FOLLOW_UP_EVIDENCE.md](FOLLOW_UP_EVIDENCE.md) for the later follow-up checkpoint. D006 remains open.

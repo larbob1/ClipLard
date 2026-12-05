@@ -3,15 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3bdf2560c1b3b5ba17c5af00b39f080a03c2ba86
+Reviewed baseline: f9413e2f92201e560c99746549f6620cf4759495
 
 ## Implemented
-- Cycle 137 (F014): Settings maintenance panel connects existing bounded read-only health, fixed EXPLAIN query plans and retention reports through one fixed IPC and strict stdin bridge. Diagnostic incomplete/missing/issues states are delivered without implying successful checks; typed frontend validation, separate views, review-only warnings. Three Python tests plus static IPC inventory. No SQL input, repair, migration, deletion, index changes or recovery; no plugin permissions. Native compilation/UI and real workload measurement remain outstanding. CI pending.
-- F013 CI 47576444634: tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success; tests (ubuntu-latest, 3.13): success.
+- Cycle 138 (F015): audited 220 original checklist IDs, 55 traceability rows, 55 evidence rows, 15 follow-up IDs and all relative anchors in both W indexes against the repository tree. Added representative follow-up evidence ledger, five static drift tests, updated release checkpoint and six next independent tasks. Latest Linux 3.13 log 768 tests, 761 passed, seven native skips. F015 CI pending; native validation and original 379-entry inventory still unavailable.
+- F014 CI 47576731350: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success.
 
 ## Validation
-- Three Python tests and static IPC inventory pending CI. No native build or frontend typecheck.
+- 13 named follow-up tests observed passing in the latest Linux 3.13 log. F004 UI source only. Five new static drift tests pending CI. No native compile, actual model or media runtime validation. NOT RELEASE READY.
 
 ## Next
-1. Verify F013/F014 CI; resolve regressions.
-2. F015 evidence and backlog consistency.
+1. Verify F014/F015 CI and correct regressions.
+2. N001 complete-source offline TypeScript syntax/import validation.
+3. Continue [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md) within existing authorization boundaries.

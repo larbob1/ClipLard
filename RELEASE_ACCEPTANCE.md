@@ -40,7 +40,7 @@ Status vocabulary: **validated** = linked evidence within named scope; **partial
 | G02 Offline workflow integration | Validated in offline fixture matrix scope | Three named integration tests; matrix completed; repeat on candidate commit. |
 | G03 Data integrity and recovery | Partial | Migration-prefix rollback matrix, read-only maintenance diagnostics and fixture restore; historical archived upgrade and real-world recovery smoke still D030/D028. |
 | G04 Desktop frontend compilation | Not run | Strict TypeScript configuration and source checks do not compile TSX. Require typecheck and production frontend build; D002/D031/D032. |
-| G05 Native runtime on both OSes | Blocked | Tauri build, all 33 typed IPC interactions, interpreter compatibility, process lifecycle and native smoke; D002/D007/D022/D029/D032. |
+| G05 Native runtime on both OSes | Blocked | Tauri build, all 35 fixed IPC interactions, interpreter compatibility, process lifecycle and native smoke; D002/D007/D022/D029/D032. |
 | G06 Dependency and distribution provenance | Blocked | Exact resolved npm/Cargo/Python build dependencies, lockfiles, license inventory, vulnerability audit, toolchains, reproducibility; D004/D029/D032. |
 | G07 Local model runtime and AI quality | Blocked | Trusted local assets, actual CPU/CUDA transcription, long-window alignment, optional semantic and tracking quality; D009/D011/D013–D016. |
 | G08 Media rendering and quality | Partial | Fixture tests exist; native skipped tests, real output timing/captions/compositing and QC need validation; D010/D019–D023. |
@@ -48,7 +48,7 @@ Status vocabulary: **validated** = linked evidence within named scope; **partial
 | G10 Desktop interaction and accessibility | Partial | Source improvements/checklist; native keyboard, screen reader, layout, focus and state smoke; D031. |
 | G11 Rights and authorization boundaries | Partial | Offline rights/provenance and revocation tests; real provider licensing/acquisition and authorized scope verification; D005/D008. |
 | G12 Live platform integrations | Blocked | Official platform eligibility, API approvals, account authorization and real integration validation not established. Mock publishing only; D005/D008. |
-| G13 Feature inventory reconciliation | Blocked | W001–W055 work package inventory exists; original 379-entry list missing, D006. W055 mapping still pending. |
+| G13 Feature inventory reconciliation | Blocked | W001–W055 work package inventory exists; original 379-entry list missing, D006. W055 work-package mapping exists; original inventory remains missing. |
 | G14 Packaging/license/release approval | Blocked | License choice, installer icons/configuration, signing decision, native install/uninstall/upgrade, artifact digests and explicit release approval; D001/D004/D032. |
 
 ## Release decision process
@@ -59,3 +59,7 @@ Status vocabulary: **validated** = linked evidence within named scope; **partial
 4. Keep live publishing disabled and preserve permission and recovery safeguards. No credentials, real source records or private filesystem paths in release evidence.
 
 Related documents: [native build checklist](NATIVE_BUILD_CHECKLIST.md), [offline setup](OFFLINE_SETUP.md), [security boundaries](SECURITY_BOUNDARIES.md), [accessibility checklist](apps/desktop/ACCESSIBILITY_CHECKLIST.md), [deferred register](DEFERRED.md), [independent backlog](INDEPENDENT_BACKLOG.md).
+
+## Later regression checkpoint (cycle 138)
+
+Baseline `f9413e2f92201e560c99746549f6620cf4759495`, [run 47576731350](https://github.com/larbob1/ClipLard/actions/runs/47576731350). tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success. Linux 3.13 job 145851642408: 768 tests, 761 passed, seven native-media skips. This supplements rather than replaces the historical evidence above. F015's new drift guards have not yet run in CI. See [FOLLOW_UP_EVIDENCE.md](FOLLOW_UP_EVIDENCE.md) for observed test anchors and [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md) for independent work. **NOT RELEASE READY**; no gate waived.

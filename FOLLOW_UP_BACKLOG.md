@@ -70,3 +70,8 @@ F012 CI 47576133675: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest,
 
 Cycle 137 (F014): Settings maintenance panel connects existing bounded read-only health, fixed EXPLAIN query plans and retention reports through one fixed IPC and strict stdin bridge. Diagnostic incomplete/missing/issues states are delivered without implying successful checks; typed frontend validation, separate views, review-only warnings. Three Python tests plus static IPC inventory. No SQL input, repair, migration, deletion, index changes or recovery; no plugin permissions. Native compilation/UI and real workload measurement remain outstanding. CI pending.
 F013 CI 47576444634: tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success; tests (ubuntu-latest, 3.13): success.
+
+Cycle 138 (F015): audited 220 original checklist IDs, 55 traceability rows, 55 evidence rows, 15 follow-up IDs and all relative anchors in both W indexes against the repository tree. Added representative follow-up evidence ledger, five static drift tests, updated release checkpoint and six next independent tasks. Latest Linux 3.13 log 768 tests, 761 passed, seven native skips. F015 CI pending; native validation and original 379-entry inventory still unavailable.
+F014 CI 47576731350: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success.
+
+See [FOLLOW_UP_EVIDENCE.md](FOLLOW_UP_EVIDENCE.md) and [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md). Implementation of all 15 packages is not full acceptance.

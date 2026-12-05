@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added traceability drift guards and follow-up evidence checkpoint.
 - Added read-only database maintenance diagnostics to desktop Settings.
 - Added desktop campaign cost and runtime review with read-only IPC.
 - Added read-only mock calendar and attempt state review.

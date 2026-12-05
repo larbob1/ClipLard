@@ -41,3 +41,5 @@ These are overlap clusters, not equivalent requirements. References are examples
 A shared test may provide evidence to multiple requirements only when its observed assertions support each one. Preserve separate backend, fixture, native, provider and release scope. A pass at one layer never closes another. If work changes an interface, re-run affected tests; no test suppression to get a green matrix. For detailed package evidence see [WORK_PACKAGE_EVIDENCE.md](WORK_PACKAGE_EVIDENCE.md); for external gates see [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md). D006 remains open until the original 379-entry inventory is provided.
 
 The next independent implementation queue is [FOLLOW_UP_BACKLOG.md](FOLLOW_UP_BACKLOG.md). It is a new planning queue, separate from the original 55-package baseline and not a reconstruction of the missing 379 entries.
+
+After F001–F015, see [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md) for independent implementation tasks. No original grouping or acceptance boundary changed.
