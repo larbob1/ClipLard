@@ -195,32 +195,40 @@ def _automatic_dynamic_policy_matches(conn,task_id,data):
     return True
 
 
-def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
-    """Bounded selection result; a limit hit is not proof of more work."""
+_SELECTION_WINDOW=200
+_MAX_SELECTION_WINDOWS=4
 
-    if kind not in ("transcribe","render") or device not in (None,"cpu","cuda") or type(automatic_only) is not bool:
-        raise ValueError("Invalid scheduler selection")
-    if campaign_id is not None:
-        get_campaign(conn,campaign_id)
+
+def _reject_request_hint(condition):
+    """Wrap internal negative SQL predicates in the same guarded scope check.
+
+    Only fixed developer-authored fragments may be passed here. All hint
+    values remain bound parameters. A rejected hint is not authorization.
+    """
+    return """ AND CASE WHEN typeof(t.request_json)='text'
+        AND length(t.request_json)<=32768 AND json_valid(t.request_json)
+        THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
+            AND json_extract(t.request_json,'$.kind')=t.kind
+            AND ("""+condition+""") THEN 0 ELSE 1 END ELSE 1 END=1"""
+
+
+def _selection_routing(kind,device):
+    """Build conservative negative routing predicates and bound parameters."""
     # Route known opposite-device requests out of the bounded candidate
     # window. JSON is an untrusted routing hint, not authorization or a
     # digest check. Malformed/unknown hints remain in the validation window.
     routing=""
-    params=[kind,campaign_id,campaign_id,int(automatic_only)]
+    params=[]
     if device is not None:
         field="device" if kind=="transcribe" else "profile"
         opposite=("cuda" if device=="cpu" else "cpu",) if kind=="transcribe" else tuple(
             name for name,profile in PROFILES.items()
             if (profile.encoder=="h264_nvenc")!=(device=="cuda"))
         marks=",".join("?" for _ in opposite)
-        routing=f""" AND CASE WHEN typeof(t.request_json)='text'
-            AND length(t.request_json)<=32768 AND json_valid(t.request_json)
-            THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
-                AND json_extract(t.request_json,'$.kind')=t.kind
-                AND (SELECT COUNT(*) FROM json_each(t.request_json)
+        routing=_reject_request_hint(f"""(SELECT COUNT(*) FROM json_each(t.request_json)
                      WHERE key IN ('campaign_id','kind',?))=3
                 AND json_extract(t.request_json,?) IN ({marks})
-                THEN 0 ELSE 1 END ELSE 1 END=1"""
+                """)
         params.extend((field,"$."+field,*opposite))
     if kind=="render":
         # A recognized profile mismatch involving a dynamic layout can never
@@ -228,11 +236,7 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         # hint before LIMIT, not folder equivalence or crop-plan validity.
         # Duplicate JSON keys can have different SQLite/Python semantics;
         # leave ambiguous, malformed and unknown hints for normal validation.
-        routing+=""" AND CASE WHEN typeof(t.request_json)='text'
-            AND length(t.request_json)<=32768 AND json_valid(t.request_json)
-            THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
-                AND json_extract(t.request_json,'$.kind')=t.kind
-                AND (SELECT COUNT(*) FROM json_each(t.request_json)
+        routing+=_reject_request_hint("""(SELECT COUNT(*) FROM json_each(t.request_json)
                      WHERE key IN ('campaign_id','kind','profile'))=3
                 AND json_extract(t.request_json,'$.profile') IN (SELECT value FROM json_each(?))
                 AND EXISTS (SELECT 1 FROM render_runs rr JOIN render_policies rp
@@ -241,7 +245,7 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
                     AND rp.profile!=json_extract(t.request_json,'$.profile')
                     AND (rp.profile IN (SELECT value FROM json_each(?))
                       OR json_extract(t.request_json,'$.profile') IN (SELECT value FROM json_each(?))))
-                THEN 0 ELSE 1 END ELSE 1 END=1"""
+                """)
         known=_encode(list(PROFILES))
         dynamic=_encode([name for name,profile in PROFILES.items() if profile.dynamic])
         params.extend((known,known,dynamic,dynamic))
@@ -249,11 +253,7 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         # different recorded digest cannot pass the existing Python fence.
         # Known, unambiguous model/interval mismatches also cannot pass.
         # This is a negative routing hint only, never proof of plan integrity.
-        routing+=""" AND CASE WHEN typeof(t.request_json)='text'
-            AND length(t.request_json)<=32768 AND json_valid(t.request_json)
-            THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
-                AND json_extract(t.request_json,'$.kind')=t.kind
-                AND (SELECT COUNT(*) FROM json_each(t.request_json)
+        routing+=_reject_request_hint("""(SELECT COUNT(*) FROM json_each(t.request_json)
                     WHERE key IN ('campaign_id','kind','profile','candidate',
                                   'crop_plan_id','crop_plan_sha256'))=6
                 AND json_type(t.request_json,'$.candidate')='object'
@@ -288,8 +288,27 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
                                 AND (current.model_sha256!=json_extract(p.payload_json,'$.model_sha256')
                                   OR current.interval_ms!=json_extract(p.payload_json,'$.interval_ms')))
                             THEN 0 ELSE 1 END ELSE 1 END=1)
-                THEN 0 ELSE 1 END ELSE 1 END=1"""
+                """)
         params.append(dynamic)
+    return routing,params
+
+
+def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False,scan_windows=1):
+    """Select in priority order within an explicit finite candidate budget.
+
+    The default remains 200 candidates. An explicit caller can examine up
+    to four consecutive windows in the same ordered cursor, without saving
+    a cursor that could skip newly eligible higher-priority tasks.
+    """
+    if (kind not in ("transcribe","render") or device not in (None,"cpu","cuda")
+            or type(automatic_only) is not bool or type(scan_windows) is not int
+            or not 1<=scan_windows<=_MAX_SELECTION_WINDOWS):
+        raise ValueError("Invalid scheduler selection")
+    if campaign_id is not None:
+        get_campaign(conn,campaign_id)
+    routing,hint_params=_selection_routing(kind,device)
+    budget=_SELECTION_WINDOW*scan_windows
+    params=[kind,campaign_id,campaign_id,int(automatic_only),*hint_params,budget]
     # Decode selected rows directly; claim reloads and validates current state.
     rows=conn.execute("""SELECT t.id,t.campaign_id,t.kind,t.request_json,t.request_sha256
         FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
@@ -303,7 +322,7 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         AND NOT EXISTS (SELECT 1 FROM transcription_runs tr LEFT JOIN transcription_policies tp
             ON tp.campaign_id=t.campaign_id WHERE tr.task_id=t.id
             AND (COALESCE(tp.enabled,0)=0 OR c.automation_mode='manual'))
-        """+routing+" ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200",params)
+        """+routing+" ORDER BY t.priority DESC,t.created_at,t.id LIMIT ?",params)
     examined=0
     for identifier,cid,task_kind,raw,digest in rows:
         examined+=1
@@ -325,7 +344,7 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
             if device is not None and (profile.encoder=="h264_nvenc")!=(device=="cuda"):
                 continue
         return {"task_id":identifier,"examined":examined,"limit_reached":False}
-    return {"task_id":None,"examined":examined,"limit_reached":examined==200}
+    return {"task_id":None,"examined":examined,"limit_reached":examined==budget}
 
 
 def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):

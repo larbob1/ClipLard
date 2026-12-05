@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Centralize guarded selection predicates and support explicit finite ordered candidate continuation.
 - Prefilter known stale crop model and sampling-interval hints while retaining full plan validation.
 - Prefilter provably mismatched crop-plan reference hints for automatic dynamic rendering.
 - Preserve ambiguous device hints for validation and reject unknown devices before worker reservation.

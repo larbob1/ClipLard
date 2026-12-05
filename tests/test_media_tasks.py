@@ -435,3 +435,44 @@ class MediaTaskTests(unittest.TestCase):
                 self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
                 self.assertEqual(conn.total_changes,before)
                 self.assertFalse(conn.in_transaction)
+
+    def test_explicit_bounded_continuation_retains_order_and_read_only_state(self):
+        from cliplard.media_tasks import select_task,next_task,_encode,_digest
+        from cliplard.render_profiles import SOURCE
+        with database(self.data) as conn:
+            for i in range(405):
+                identifier=f"window-{i:03d}"
+                raw=_encode({"campaign_id":self.campaign,"kind":"render",
+                             "profile":SOURCE,"fixture":i})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,'render',?,?,'queued',50,10)""",
+                    (identifier,self.campaign,raw,_digest(raw)))
+            conn.commit()
+            before=conn.total_changes
+            options={"kind":"render","device":"cpu"}
+            def gate(connection,identifier,data):
+                return identifier in ("window-205","window-404")
+            with patch("cliplard.media_tasks._automatic_dynamic_policy_matches",side_effect=gate) as check:
+                self.assertIsNone(next_task(conn,**options))
+                self.assertEqual(check.call_count,200)
+                check.reset_mock()
+                self.assertEqual(select_task(conn,**options,scan_windows=2),
+                                 {"task_id":"window-205","examined":206,"limit_reached":False})
+                self.assertEqual(check.call_count,206)
+                self.assertEqual([call.args[1] for call in check.call_args_list],
+                                 [f"window-{i:03d}" for i in range(206)])
+            with patch("cliplard.media_tasks._automatic_dynamic_policy_matches",return_value=False) as check:
+                self.assertEqual(select_task(conn,**options,scan_windows=2),
+                                 {"task_id":None,"examined":400,"limit_reached":True})
+                self.assertEqual(check.call_count,400)
+                check.reset_mock()
+                self.assertEqual(select_task(conn,**options,scan_windows=4),
+                                 {"task_id":None,"examined":405,"limit_reached":False})
+                self.assertEqual(check.call_count,405)
+            for bad in (0,5,True,1.5,"2",None):
+                with self.assertRaises(ValueError):
+                    select_task(conn,**options,scan_windows=bad)
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
+            self.assertEqual(conn.execute("SELECT SUM(attempts) FROM media_tasks").fetchone()[0],0)

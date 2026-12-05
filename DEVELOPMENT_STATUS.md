@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 9678e1594147f9bd7ebc8daee790dc361a996b75
+Prior baseline: 4e93c361aa5be7bdd2e1c0127bb3fb0c82d9d8bf
 
 ## Implemented
-- Cycle 167: cycle 166 Linux Python 3.13 CI job 145871211606 ran 823 tests, 814 passed, nine skipped; both missing-reference and payload-integrity regressions passed. Linux 3.12 passed; Windows pending at inspection; cycle 165 matrix all four passed. Extended negative crop-plan routing hint to known bounded JSON model/interval mismatches under enabled generation policy. Ambiguous, unknown, malformed and matching hints continue to full Python validation; selected requests and direct claims retain all checks. Extended 205-record fixture to stale scoped plans with matching stored digests and added duplicate/malformed payload regression. No filesystem path SQL comparisons; folder-only, damaged-payload and other policy-only blockers can remain. No measured latency claim; new CI pending; no schema, permissions, dependencies or worker execution changes.
+- Cycle 168: cycle 167 Linux Python 3.13 CI job 145871724939 ran 824 tests, 815 passed, nine skipped; expanded stale-crop and ambiguous payload regressions passed. Linux 3.12 passed, Windows pending; cycle 166 three jobs passed, fourth pending at inspection. Extracted internal SQL routing builder and shared guarded negative predicate wrapper, preserving bound parameters and full Python/atomic claim validation. Added opt-in select_task scan_windows (1..4, 200..800 candidates) with one ordered cursor and no persisted cursor or queue mutation; default next_task/automation remain 200. Added synthetic 405-record regression for ordered continuation, early stop, cap, invalid budgets and read-only behavior. New CI pending; explicit option not wired into normal dispatch, so default same-device folder/damaged-payload starvation still possible. SQL may scan more rows; no wall-time claim, schema/dependency/permission/native changes.
 
 ## Next
-1. Verify cycle 167 CI and correct regressions.
-2. Review conservative cross-platform policy checking and simplify duplicated selection predicates; consider bounded continuation for remaining blocked windows.
+1. Verify cycle 168 CI and correct regressions.
+2. Review bounded continuation integration and synthetic workload costs; retain explicit worker policy and resource limits.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.
