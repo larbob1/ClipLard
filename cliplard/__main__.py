@@ -321,6 +321,7 @@ def main(argv=None) -> int:
     rc.add_argument("--folder",type=Path)
     rc.add_argument("--profile",choices=tuple(PROFILES),default="vertical-crop-outline-h264-aac-v1")
     rc.add_argument("--allow-cpu-fallback",action="store_true")
+    rc.add_argument("--use-existing-crop-plan",action="store_true")
     rr=commands.add_parser("render-workflow-runs")
     rr.add_argument("campaign_id")
     rw=commands.add_parser("render-workflow-tick")
@@ -704,7 +705,8 @@ def main(argv=None) -> int:
                 result=render_workflow_policy(conn,args.campaign_id)
             elif args.command == "render-workflow-configure":
                 result=render_workflow_configure(conn,args.campaign_id,enabled=args.state=="enabled",
-                    folder=args.folder,profile=args.profile,allow_cpu_fallback=args.allow_cpu_fallback)
+                    folder=args.folder,profile=args.profile,allow_cpu_fallback=args.allow_cpu_fallback,
+                    use_existing_crop_plan=args.use_existing_crop_plan)
             elif args.command == "render-workflow-runs":
                 result={"runs":render_workflow_runs(conn,args.campaign_id)}
             elif args.command == "render-workflow-tick":

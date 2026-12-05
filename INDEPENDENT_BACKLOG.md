@@ -227,7 +227,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W020 — Dynamic crop safety
 
-Cycle 64: fixed unreachable crop-plan list CLI, opt-in invalid/stale row reporting, revalidated exact crop digest at export journal creation, library verification and adoption, hardened orientation metadata checks and timeline regressions. Four new tests; CI pending. Native interpolation validation remains conditional on installed media tools.
+Cycle 64: fixed unreachable crop-plan list CLI, opt-in invalid/stale row reporting, revalidated exact crop digest at export journal creation, library verification and adoption, hardened orientation metadata checks and timeline regressions. Four new tests; CI 47558401487 passed all four jobs. Native interpolation validation remains conditional on installed media tools.
 
 - [ ] W020.1 — Verify stored crop-plan provenance in exports
 - [ ] W020.2 — Handle stale crop-plan listing safely
@@ -237,6 +237,8 @@ Cycle 64: fixed unreachable crop-plan list CLI, opt-in invalid/stale row reporti
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W021 — Automatic crop planning
+
+Cycle 65 (partial): opt-in existing-plan dynamic render policy, strict latest-plan validation, pinned plan ID/digest, explicit compatible CPU fallback and queued dynamic policy fencing. Four tests; CI pending. Persistent crop-generation task and worker remain open (D016); no automatic plan creation or new approval grants.
 
 - [ ] W021.1 — Opt-in campaign crop policy
 - [ ] W021.2 — Persistent plan-generation tasks

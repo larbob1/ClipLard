@@ -258,3 +258,7 @@ Internal `crop_tracking.preview_tracking` consumes simulated anonymous associate
 ### Crop-plan integrity and listing
 
 `crop-plans-list CAMPAIGN_ID CANDIDATE_ID --include-invalid` reports invalid/stale entries by ID and status without exposing their payload. Default listing remains strict and current candidate eligibility is required. Dynamic export preparation, library eligibility checks and explicit recovery adoption revalidate the linked stored crop plan digest; file integrity is reported independently. Invalid orientation metadata fails closed. Native rendering still requires installed FFmpeg/FFprobe and verification.
+
+### Automatic rendering using existing crop plans
+
+Explicitly enable a dynamic render profile with `render-workflow-configure CAMPAIGN_ID enabled --folder ABSOLUTE_FOLDER --profile vertical-subject-h264-aac-v1 --use-existing-crop-plan`. The scheduler requires an approved eligible candidate and its latest persisted valid crop plan, pins the plan ID/digest, and blocks missing or invalid plans without substituting a fixed layout. This opt-in authorizes use of existing plans, not automated generation. Queued dynamic automatic tasks are fenced when profile, folder or CPU fallback changes. An NVENC profile may explicitly opt into compatible CPU encoder fallback. A persistent crop-generation worker is still outstanding (D016).

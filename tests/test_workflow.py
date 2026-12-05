@@ -221,6 +221,94 @@ class WorkflowTests(unittest.TestCase):
                 configure(conn,self.campaign,enabled=True,folder=self.source.parent,profile=DYNAMIC)
 
 
+    def stored_crop_fixture(self,conn,identifier,*,created=16,plan_id="crop-plan"):
+        from cliplard.clip_candidates import _row
+        from cliplard.crop_plans import _payload,_digest
+        row=_row(conn,self.campaign,identifier)
+        plan={"candidate_id":identifier,"source_sha256":row["source_sha256"],
+              "transcript_sha256":row["transcript_sha256"],"reviewed_at":row["reviewed_at"],
+              "method":"cascade-crop-preview-v1","model_sha256":"a"*64,
+              "interval_ms":2000,"source_width":1920,"source_height":1080,
+              "duration_ms":4000,"sample_count":2,"samples_with_subject":2,
+              "points":[{"time_ms":t,"x":662,"y":12,"width":594,"height":1056}
+                        for t in (0,2000)]}
+        payload=_payload(plan)
+        digest=_digest(payload)
+        conn.execute("INSERT INTO crop_plans VALUES (?,?,?,?,?)",
+                     (plan_id,identifier,digest,payload,created))
+        conn.commit()
+        return digest
+
+    def test_dynamic_opt_in_waits_for_plan_then_pins_digest(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import request
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            blocked=schedule(conn,self.campaign,self.good,clock=lambda:16)
+            self.assertIsNone(blocked["task"])
+            self.assertEqual(blocked["blocked"],1)
+            digest=self.stored_crop_fixture(conn,identifier)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            data=request(conn,task["id"])
+            self.assertEqual((data["crop_plan_id"],data["crop_plan_sha256"]),
+                             ("crop-plan",digest))
+            self.assertEqual(data["profile"],DYNAMIC)
+            self.assertFalse(data["allow_cpu_fallback"])
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:18)["task"])
+
+    def test_dynamic_invalid_plan_blocks_without_fixed_fallback(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,identifier)
+            conn.execute("UPDATE crop_plans SET payload_json='{}'")
+            conn.commit()
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            result=schedule(conn,self.campaign,self.good,clock=lambda:17)
+            self.assertIsNone(result["task"])
+            self.assertEqual(result["blocked"],1)
+
+    def test_dynamic_policy_change_fences_queued_work(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import next_task,claim_task
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,identifier)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            self.assertIsNone(next_task(conn,kind="render"))
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,task["id"],self.good,clock=lambda:18)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            self.assertEqual(next_task(conn,kind="render"),task["id"])
+
+    def test_dynamic_cpu_fallback_requires_explicit_compatible_policy(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import request
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,identifier)
+            for options in ({"profile":DYNAMIC,"use_existing_crop_plan":True,"allow_cpu_fallback":True},
+                            {"use_existing_crop_plan":True}):
+                with self.assertRaises(ValueError):
+                    configure(conn,self.campaign,enabled=True,folder=self.source.parent,**options)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile="vertical-subject-nvenc-aac-v1",use_existing_crop_plan=True,
+                      allow_cpu_fallback=True)
+            data=request(conn,schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]["id"])
+            self.assertTrue(data["allow_cpu_fallback"])
+            self.assertEqual(data["crop_plan_id"],"crop-plan")
+
     def test_transcription_workflow_opt_in_and_dedup(self):
         from cliplard.transcription_workflow import configure,tick as schedule,list_runs
         from cliplard.media_tasks import request

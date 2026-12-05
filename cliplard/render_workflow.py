@@ -5,6 +5,7 @@ import time
 
 from .campaigns import get_campaign
 from .clip_candidates import _row,_check_candidate
+from .crop_plans import read_plan
 from .media_tasks import _enqueue_render_locked
 from .media_slots import media_slot,ResourceDeferred
 from .render_profiles import VERTICAL_CROP_CAPTIONS,get_profile
@@ -18,12 +19,15 @@ def policy(conn,campaign_id):
     return {"enabled":bool(enabled),"folder":folder,"profile":profile,"allow_cpu_fallback":bool(fallback)}
 
 
-def configure(conn,campaign_id,*,enabled,folder=None,profile=VERTICAL_CROP_CAPTIONS,allow_cpu_fallback=False):
-    if conn.in_transaction or type(enabled) is not bool or type(allow_cpu_fallback) is not bool:
+def configure(conn,campaign_id,*,enabled,folder=None,profile=VERTICAL_CROP_CAPTIONS,
+              allow_cpu_fallback=False,use_existing_crop_plan=False):
+    if conn.in_transaction or any(type(v) is not bool for v in
+                                  (enabled,allow_cpu_fallback,use_existing_crop_plan)):
         raise ValueError("Invalid render workflow policy")
     layout=get_profile(profile)
-    if layout.dynamic or (allow_cpu_fallback and layout.encoder!="h264_nvenc"):
-        raise ValueError("Automatic rendering requires a fixed layout")
+    if (layout.dynamic!=use_existing_crop_plan or
+            (allow_cpu_fallback and layout.encoder!="h264_nvenc")):
+        raise ValueError("Dynamic rendering requires explicit existing-plan opt-in")
     if enabled:
         if folder is None:
             raise ValueError("Explicit output folder required")
@@ -102,8 +106,19 @@ def tick(conn,campaign_id,sample,*,clock=time.time):
                             AND json_extract(request_json,'$.candidate.id')=?""",(candidate_id,)).fetchone():
                         raise ValueError("Existing render task")
                     destination=folder/(candidate_id+".mp4")
+                    plan_id=None
+                    if get_profile(configured["profile"]).dynamic:
+                        # Do not quietly fall back to an older or fixed crop
+                        # when the most recent persisted plan is invalid.
+                        latest=conn.execute("""SELECT id FROM crop_plans WHERE candidate_id=?
+                            ORDER BY created_at DESC,id DESC LIMIT 1""",(candidate_id,)).fetchone()
+                        if latest is None:
+                            raise ValueError("Current persisted crop plan required")
+                        plan_id=latest[0]
+                        read_plan(conn,campaign_id,row,plan_id)
                     task=_enqueue_render_locked(conn,campaign_id,row,destination,
-                        profile=configured["profile"],allow_cpu_fallback=configured["allow_cpu_fallback"],
+                        profile=configured["profile"],crop_plan_id=plan_id,
+                        allow_cpu_fallback=configured["allow_cpu_fallback"],
                         priority=50,clock=clock)
                     conn.execute("INSERT INTO render_runs VALUES (?,?,?)",(candidate_id,task["id"],int(clock())))
                 except (ValueError,OSError):

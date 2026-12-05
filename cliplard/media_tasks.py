@@ -153,6 +153,21 @@ def list_tasks(conn,campaign_id):
         (campaign_id,))]
 
 
+def _automatic_dynamic_policy_matches(conn,task_id,data):
+    """Fence queued automatic work if a dynamic render policy changes."""
+    current=conn.execute("""SELECT p.profile,p.folder,p.allow_cpu_fallback
+        FROM render_runs r JOIN render_policies p ON p.campaign_id=?
+        WHERE r.task_id=?""",(data["campaign_id"],task_id)).fetchone()
+    if current is None:
+        return True  # Manual tasks and disabled/missing policies use existing gates.
+    profile,folder,fallback=current
+    if not (get_profile(profile).dynamic or get_profile(data["profile"]).dynamic):
+        return True
+    return (profile==data["profile"] and
+            Path(data["destination"]).parent==Path(folder) and
+            bool(fallback)==data["allow_cpu_fallback"])
+
+
 def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
     """Select one queued task in priority order; claim rechecks atomically."""
     if kind not in ("transcribe","render") or device not in (None,"cpu","cuda") or type(automatic_only) is not bool:
@@ -174,6 +189,8 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
     for (identifier,) in rows:
         data=request(conn,identifier)
         if kind=="transcribe" and device is not None and data["device"]!=device:
+            continue
+        if kind=="render" and not _automatic_dynamic_policy_matches(conn,identifier,data):
             continue
         if kind=="render" and device is not None:
             gpu=get_profile(data["profile"]).encoder=="h264_nvenc"
@@ -200,6 +217,8 @@ def claim_task(conn,task_id,sample,*,clock=time.time):
                                  (row["campaign_id"],)).fetchone()
             if campaign.automation_mode=="manual" or not enabled or not enabled[0]:
                 raise ResourceDeferred(("render_workflow_disabled",))
+            if not _automatic_dynamic_policy_matches(conn,task_id,data):
+                raise ResourceDeferred(("render_policy_changed",))
         if conn.execute("SELECT 1 FROM transcription_runs WHERE task_id=?",(task_id,)).fetchone():
             enabled=conn.execute("SELECT enabled FROM transcription_policies WHERE campaign_id=?",
                                  (row["campaign_id"],)).fetchone()

@@ -73,3 +73,5 @@
 - Added simulated shot-aware crop tracking with label continuity, bounded missing-observation hold, recentering, shot reset and eight regression tests.
 
 - Fixed crop-plan list dispatch; added opt-in invalid-plan reporting, linked crop provenance rechecks for export/library/recovery, orientation guards and four regression tests.
+
+- Added opt-in dynamic automatic rendering from existing verified crop plans, pinned provenance, policy fencing and four tests. Automatic plan-generation jobs remain pending.

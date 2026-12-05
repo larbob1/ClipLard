@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bcab66666223988e2e50eba8744989b2c5507e63
+Prior baseline: f401132db0ddda0ae24a5164eff088d252115a66
 
 ## Implemented
-- W020 fixed crop-plans-list dispatch, added opt-in invalid/stale listing, exact stored-plan provenance checks at journal creation, verification and adoption, malformed orientation guards and four regression tests. No schema changes.
-- W019 CI 47558164686 passed all four jobs; Linux Python 3.12: 407 discovered, 403 passed, four skips.
+- W021 partial: opt-in dynamic rendering using latest persisted valid crop plan, ID/digest pinning, explicit encoder fallback, dynamic policy fencing and four regression tests. No migration.
+- W020 CI 47558401487 passed all four jobs; Linux Python 3.12: 411 discovered, 407 passed, four skips.
 
 ## Validation
-- W020 CI pending. Native FFmpeg interpolation and hardware validation remain outstanding. Existing dynamic rendering filter unchanged. Strict candidate eligibility still required to list plans; invalid rows never become usable.
+- Current CI pending. Automatic crop generation, durable generation worker, and recovery remain open (D016); no live detector inference or native renderer testing. Fixed-layout defaults preserved.
 
 ## Next
 1. Verify CI and correct regressions.
-2. W021 automatic crop planning.
-3. Continue independent backlog.
+2. Continue W021 persistent generation task design/implementation, or W022 independent layout work if blocked.
