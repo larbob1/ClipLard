@@ -72,3 +72,5 @@ D005/D007 update (cycle 85): offline simulated account lifecycle and source-leve
 D005/D007 update (cycle 86): immutable offline draft backend and source-level read-only desktop preview implemented; CI pending. Desktop draft creation/selection, native validation, real publication permissions and official live platform integration remain outstanding. No upload or network access.
 
 D005/D007 update (cycle 87): persistent offline publication calendar and explicit CLI reservation implemented; CI pending. Desktop calendar, revisioned schedule policy changes, cancellation/reschedule and later mock outcome reconciliation remain outstanding. No live publication or background dispatch.
+
+D005/D007 update (cycle 88): durable offline publication attempt/reconciliation state machine implemented; CI pending. Real remote idempotency/reconciliation guarantees, live APIs, actual publication authorization, desktop reconciliation and native validation remain outstanding. All outcomes are synthetic; no automatic retry.

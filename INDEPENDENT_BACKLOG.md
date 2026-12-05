@@ -447,7 +447,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W040 — Publication scheduling mocks
 
-Cycle 87: schema 33 persistent offline calendar reservations, UTC slots with validated IANA timezone display, local-day campaign caps, symmetric UTC spacing and duplicate draft/campaign/account-slot checks, explicit CLI and restart-safe read-only calendar; eight tests. CI pending. First reservation pins campaign timezone/spacing; no automatic execution, deletion, rescheduling or live publication. GUI calendar and configurable policy lifecycle remain outstanding.
+Cycle 87: schema 33 persistent offline calendar reservations, UTC slots with validated IANA timezone display, local-day campaign caps, symmetric UTC spacing and duplicate draft/campaign/account-slot checks, explicit CLI and restart-safe read-only calendar; eight tests; Linux 3.12 CI 47565351127 passed (566 discovered, 559 passed, seven skips). First reservation pins campaign timezone/spacing; no automatic execution, deletion, rescheduling or live publication. GUI calendar and configurable policy lifecycle remain outstanding.
 
 - [ ] W040.1 — Timezone-aware publication slot calculation
 - [ ] W040.2 — Campaign daily caps and minimum spacing
@@ -457,6 +457,8 @@ Cycle 87: schema 33 persistent offline calendar reservations, UTC slots with val
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W041 — Publication reconciliation mocks
+
+Cycle 88: schema 34 durable offline attempt ledger, stable versioned logical idempotency key, explicit due-slot attempt creation and synthetic reconciliation, pending/ambiguous retry fence, terminal accepted/rejected states, bounded cooldown and three attempts, CLI and eight tests. CI pending. No remote outcome lookup, background retry, real API or publication. Desktop reconciliation remains outstanding.
 
 - [ ] W041.1 — Idempotency key design
 - [ ] W041.2 — Mock remote outcome reconciliation

@@ -138,6 +138,7 @@ class CaptionEditorTests(unittest.TestCase):
 
     def test_schema24_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
@@ -149,7 +150,7 @@ class CaptionEditorTests(unittest.TestCase):
             conn.execute("DROP TABLE caption_revisions")
             conn.execute("PRAGMA user_version=24")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],34)
             self.assertEqual(self.open(conn)["revision"],0)
 
     def approved_fixture(self,conn):
@@ -233,6 +234,7 @@ class CaptionEditorTests(unittest.TestCase):
 
     def test_schema25_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
@@ -243,5 +245,5 @@ class CaptionEditorTests(unittest.TestCase):
             conn.execute("DROP TABLE export_caption_revisions")
             conn.execute("PRAGMA user_version=25")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],34)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM export_caption_revisions").fetchone()[0],0)

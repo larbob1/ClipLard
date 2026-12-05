@@ -158,8 +158,9 @@ class PublicationScheduleTests(unittest.TestCase):
 
     def test_schema32_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("PRAGMA user_version=32")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],34)
             self.assertEqual(calendar(conn,self.cid)["items"],[])

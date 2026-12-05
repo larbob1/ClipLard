@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -507,6 +507,19 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("CREATE INDEX mock_slots_campaign_time ON mock_publication_slots(campaign_id,scheduled_at)")
             conn.execute("PRAGMA user_version = 33")
+        if version < 34:
+            conn.execute("""CREATE TABLE mock_publication_attempts (
+                draft_id TEXT NOT NULL REFERENCES mock_publication_slots(draft_id),
+                attempt INTEGER NOT NULL CHECK(attempt BETWEEN 1 AND 3),
+                idempotency_key TEXT NOT NULL CHECK(length(idempotency_key)=64),
+                state TEXT NOT NULL CHECK(state IN ('pending','ambiguous','accepted','not_found','rate_limited','rejected')),
+                started_at INTEGER NOT NULL CHECK(started_at BETWEEN 0 AND 4102444800),
+                updated_at INTEGER NOT NULL CHECK(updated_at BETWEEN started_at AND 4102444800),
+                retry_at INTEGER CHECK(retry_at>updated_at AND retry_at<=4102444800),
+                CHECK((state IN ('not_found','rate_limited'))=(retry_at IS NOT NULL)),
+                PRIMARY KEY(draft_id,attempt)
+            )""")
+            conn.execute("PRAGMA user_version = 34")
         conn.commit()
     except BaseException:
         conn.rollback()

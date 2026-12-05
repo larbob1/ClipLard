@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,19 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    mas=commands.add_parser("mock-attempt-status")
+    mab=commands.add_parser("mock-attempt-begin")
+    mar=commands.add_parser("mock-attempt-reconcile")
+    for mp in (mas,mab,mar):
+        mp.add_argument("campaign_id")
+        mp.add_argument("draft_id")
+    mab.add_argument("--expected-attempt",type=int,required=True)
+    mab.add_argument("--confirm",action="store_true",required=True)
+    mar.add_argument("--attempt",type=int,required=True)
+    mar.add_argument("--expected-state",choices=("pending","ambiguous"),required=True)
+    mar.add_argument("--outcome",choices=mock_publication_attempts.OUTCOMES,required=True)
+    mar.add_argument("--cooldown-seconds",type=int)
+    mar.add_argument("--confirm",action="store_true",required=True)
     commands.add_parser("mock-slot-reserve")
     mc=commands.add_parser("mock-calendar")
     mc.add_argument("campaign_id")
@@ -642,6 +655,15 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "mock-attempt-status":
+                result=mock_publication_attempts.status(conn,args.campaign_id,args.draft_id)
+            elif args.command == "mock-attempt-begin":
+                result=mock_publication_attempts.begin(conn,args.campaign_id,args.draft_id,
+                    expected_attempt=args.expected_attempt,confirmed=args.confirm)
+            elif args.command == "mock-attempt-reconcile":
+                result=mock_publication_attempts.reconcile(conn,args.campaign_id,args.draft_id,
+                    attempt=args.attempt,expected_state=args.expected_state,outcome=args.outcome,
+                    cooldown_seconds=args.cooldown_seconds,confirmed=args.confirm)
             elif args.command == "mock-slot-reserve":
                 raw=sys.stdin.buffer.read(mock_publication_schedule.MAX_INPUT+1)
                 if len(raw)>mock_publication_schedule.MAX_INPUT:

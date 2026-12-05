@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 43004f8f3ac39bac5c9e9c9faaa9aac05a5d5ab3
+Prior baseline: 6d585a82245ae62abeb6b1f1cd5d85933addabdd
 
 ## Implemented
-- W040 schema 33 offline publication slots, IANA calendar display, local-day caps, UTC spacing and duplicate reservations, explicit CLI and eight tests.
-- W039 Linux 3.12 CI 47565034142: 558 discovered, 551 passed, seven skipped; final matrix checked separately.
+- W041 schema 34 durable offline attempt ledger, stable logical idempotency keys, explicit synthetic reconciliation, ambiguous-state fences, bounded retries and cooldowns, CLI and eight tests.
+- W040 Linux 3.12 CI 47565351127: 566 discovered, 559 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Desktop calendar, revisioned scheduling policy, cancellation/reschedule and actual mock outcome execution remain outstanding. No live upload or background publication.
+- Current CI pending. All observations are synthetic; no real remote results, live publication, automatic retry or native desktop reconciliation.
 
 ## Next
-1. Verify schema 33 CI and correct regressions.
-2. W041 mock publication reconciliation.
+1. Verify schema 34 CI and correct regressions.
+2. W042 offline platform adapter contracts.

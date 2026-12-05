@@ -138,9 +138,10 @@ class DraftTests(unittest.TestCase):
 
     def test_schema31_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("PRAGMA user_version=31")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],34)
             self.assertEqual(list_drafts(conn,self.cid)["items"],[])

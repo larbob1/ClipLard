@@ -120,3 +120,5 @@
 - Added schema 32 offline publication drafts, provenance and duplicate checks, fixture metadata validation, CLI and desktop preview, eight tests.
 
 - Added schema 33 offline publication reservations, timezone-aware local-day caps, UTC spacing, duplicate checks and eight tests.
+
+- Added schema 34 durable mock attempt ledger, stable logical idempotency, explicit reconciliation, bounded cooldown and eight tests.
