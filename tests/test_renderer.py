@@ -12,13 +12,14 @@ from cliplard.clip_candidates import generate_candidates,review_candidate
 from cliplard.eligibility import record_local_permission,revoke_local_permission
 from cliplard.media_tools import MediaInfo
 from cliplard.renderer import render_candidate,validate_output,_render
+from cliplard.render_profiles import SOURCE,VERTICAL_CROP,VERTICAL_PAD,get_profile
 from cliplard.storage import database,register_candidate
 from cliplard.transcription import Transcript,Segment
 
 
-def probe_payload(duration="2.0",codec="h264"):
+def probe_payload(duration="2.0",codec="h264",width=320,height=180,sar="1:1"):
     return json.dumps({"format":{"duration":duration},"streams":[
-        {"codec_type":"video","codec_name":codec,"width":320,"height":180,
+        {"codec_type":"video","codec_name":codec,"width":width,"height":height,"sample_aspect_ratio":sar,
          "pix_fmt":"yuv420p","avg_frame_rate":"25/1"},
         {"codec_type":"audio","codec_name":"aac"}]}).encode()
 
@@ -55,11 +56,11 @@ class RendererTests(unittest.TestCase):
             with database(self.data) as conn:
                 review_candidate(conn,self.campaign,self.candidate,"approved",clock=lambda:13)
 
-    def render(self):
+    def render(self,profile=SOURCE):
         with database(self.data) as conn:
-            return render_candidate(conn,self.campaign,self.candidate,self.output,self.tool,self.tool,clock=lambda:14)
+            return render_candidate(conn,self.campaign,self.candidate,self.output,self.tool,self.tool,profile=profile,clock=lambda:14)
 
-    def synthetic_render(self,tool,snapshot,output,start,end):
+    def synthetic_render(self,tool,snapshot,output,start,end,*,profile=SOURCE):
         self.assertNotEqual(snapshot,self.media)
         self.assertEqual(snapshot.read_bytes(),self.media.read_bytes())
         self.assertEqual((start,end),(1000,3000))
@@ -92,8 +93,8 @@ class RendererTests(unittest.TestCase):
 
     def test_revocation_during_render(self):
         self.prepare()
-        def revoke(*args):
-            self.synthetic_render(*args)
+        def revoke(*args,**kwargs):
+            self.synthetic_render(*args,**kwargs)
             with database(self.data) as other:
                 revoke_local_permission(other,self.campaign,self.media)
         with self.mocks(),patch("cliplard.renderer._render",side_effect=revoke),self.assertRaises(ValueError):
@@ -103,8 +104,8 @@ class RendererTests(unittest.TestCase):
 
     def test_destination_race_does_not_overwrite(self):
         self.prepare()
-        def collide(*args):
-            self.synthetic_render(*args)
+        def collide(*args,**kwargs):
+            self.synthetic_render(*args,**kwargs)
             self.output.write_bytes(b"existing")
         with self.mocks(),patch("cliplard.renderer._render",side_effect=collide),self.assertRaises(FileExistsError):
             self.render()
@@ -186,8 +187,8 @@ class RendererTests(unittest.TestCase):
     def test_export_collision_journal_is_failed(self):
         from cliplard.clip_library import list_clips
         self.prepare()
-        def collide(*args):
-            self.synthetic_render(*args)
+        def collide(*args,**kwargs):
+            self.synthetic_render(*args,**kwargs)
             self.output.write_bytes(b"existing")
         with self.mocks(),patch("cliplard.renderer._render",side_effect=collide),self.assertRaises(FileExistsError):
             self.render()
@@ -229,3 +230,61 @@ class RendererTests(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],10)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
+
+    def test_vertical_fixed_filters(self):
+        for profile,expected in ((VERTICAL_CROP,"crop="),(VERTICAL_PAD,"pad=1080:1920")):
+            with self.subTest(profile=profile),patch("cliplard.renderer._run") as run:
+                _render(self.tool,self.media,self.output,1000,3000,profile=profile)
+                args=run.call_args.args[0]
+                self.assertEqual(args[args.index("-vf")+1],get_profile(profile).filtergraph)
+                self.assertIn(expected,get_profile(profile).filtergraph)
+        with self.assertRaises(ValueError):
+            get_profile("arbitrary-filter")
+
+    def test_vertical_metadata_validation(self):
+        self.output.write_bytes(b"fixture")
+        for profile in (VERTICAL_CROP,VERTICAL_PAD):
+            for width,height,sar in ((1920,1080,"1:1"),(1080,1920,"2:1")):
+                with patch("cliplard.renderer._run",return_value=probe_payload(width=width,height=height,sar=sar)):
+                    with self.assertRaises(ValueError):
+                        validate_output(self.tool,self.output,2,profile=profile)
+            with patch("cliplard.renderer._run",return_value=probe_payload(width=1080,height=1920)):
+                result=validate_output(self.tool,self.output,2,profile=profile)
+                self.assertEqual((result.width,result.height),(1080,1920))
+
+    def test_vertical_profile_persisted(self):
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        with self.mocks(),patch("cliplard.renderer.validate_output",return_value=MediaInfo(2,1080,1920,25,True)):
+            result=self.render(VERTICAL_PAD)
+        self.assertEqual(result["profile"],VERTICAL_PAD)
+        with database(self.data) as conn:
+            row=list_clips(conn,self.campaign)[0]
+            self.assertEqual(row["profile"],VERTICAL_PAD)
+            self.assertEqual((row["width"],row["height"]),(1080,1920))
+
+    def test_invalid_profile_never_invokes_tools(self):
+        self.prepare()
+        with patch("cliplard.renderer._run") as run:
+            with self.assertRaises(ValueError):
+                self.render("unknown")
+            run.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"Native media tools unavailable")
+    def test_native_vertical_profiles(self):
+        ffmpeg=Path(shutil.which("ffmpeg")).absolute()
+        ffprobe=Path(shutil.which("ffprobe")).absolute()
+        subprocess.run([str(ffmpeg),"-v","error","-y","-f","lavfi","-i","testsrc2=size=320x180:rate=25",
+            "-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-t","4",
+            "-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",str(self.media)],
+            check=True,timeout=30,stdin=subprocess.DEVNULL)
+        self.prepare()
+        for profile in (VERTICAL_CROP,VERTICAL_PAD):
+            with self.subTest(profile=profile):
+                output=self.root/(profile+".mp4")
+                with database(self.data) as conn:
+                    result=render_candidate(conn,self.campaign,self.candidate,output,ffmpeg,ffprobe,
+                                            profile=profile,clock=lambda:14)
+                self.assertEqual((result["media"]["width"],result["media"]["height"]),(1080,1920))
+                self.assertEqual(result["profile"],profile)

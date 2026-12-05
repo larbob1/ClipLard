@@ -9,18 +9,23 @@ from uuid import uuid4
 from .campaigns import get_campaign
 from .clip_candidates import load_approved_candidate
 
-PROFILE = "source-h264-aac-v1"
+from .render_profiles import SOURCE, get_profile
+
+PROFILE = SOURCE
 _COLUMNS = ("id","candidate_id","path","source_sha256","transcript_sha256",
             "reviewed_at","output_sha256","size_bytes","duration_seconds","width",
             "height","profile","created_at","state")
 
 
-def record_prepared(conn, candidate, path, digest, size, info, *, now):
+def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=SOURCE):
+    layout=get_profile(profile)
+    if layout.dimensions is not None and (info.width,info.height)!=layout.dimensions:
+        raise ValueError("Output dimensions do not match profile")
     identifier=uuid4().hex
     conn.execute("""INSERT INTO rendered_clips VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'prepared')""",
                  (identifier,candidate["id"],str(path),candidate["source_sha256"],
                   candidate["transcript_sha256"],candidate["reviewed_at"],digest,size,
-                  info.duration_seconds,info.width,info.height,PROFILE,now))
+                  info.duration_seconds,info.width,info.height,profile,now))
     return identifier
 
 

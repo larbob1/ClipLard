@@ -3,23 +3,23 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4b8a333f4ee202b02d0d0c1c40bd0bb5f17d3e20
+Prior baseline: 181150964f7e898fb16bdcf63caad58d1a7fbd91
 
 ## Implemented
-- Existing local campaign/discovery/queue, metadata, eligibility, verified input, transcript, highlight, candidate review and CPU MP4 renderer foundations.
-- Schema v10 rendered clip records, provenance, media metadata, file fingerprint and durable export journal. Prepared records precede exclusive link; successful exports are finalized, known collisions or pre-link failures marked failed. Ambiguous interruptions remain prepared.
-- Campaign-scoped clip listing and file integrity verification separate from current local processing eligibility. Six additional tests; updated backup/migration validation.
+- Existing local discovery, eligibility, transcription, highlights, review, H.264/AAC render and durable clip library foundations.
+- Fixed versioned source/vertical crop/vertical pad profiles; CLI selection, exact 1080x1920 square-pixel output validation and render journal provenance. No schema change.
+- Five additional tests including conditional native vertical integration.
 
 ## Validation
-- CI 47545139517 at 4b8a333f4ee202b02d0d0c1c40bd0bb5f17d3e20 passed all four Linux/Windows Python 3.12/3.13 jobs. Individual job logs show 120 tests discovered, 119 passed, one native renderer test skipped on every job (tools unavailable).
-- Current suite 126 tests awaits CI; conditional native test may skip. No local execution claimed this cycle.
-- Prepared exports need explicit reconciliation; reserved paths are not automatically released. Prior untracked exports are not imported. Backups do not include video bytes. Filesystem/database commit cannot be made a single atomic transaction; journal exposes ambiguity rather than guessing.
-- Vertical profiles, captions, NVENC, actual inference, desktop validation and external live integrations remain open.
+- CI 47545439053 passed all four Linux/Windows Python 3.12/3.13 jobs; individual logs show 126 discovered, 125 passed and one native test skipped per job.
+- New 131-test suite awaits CI (two conditional native tests).
+- Linux FFmpeg 7.1.5 command-level smoke on a generated 320x180/25 FPS two-second video: one-second crop and pad outputs were both 1080x1920, SAR 1:1, H.264/yuv420p + AAC, duration 1.000 s and decoded without error. Crop 137924 bytes; pad 163355 bytes. Not a full Python integration test.
+- Crop is fixed center, not subject tracking; layouts assume square coded input pixels. Tiny or extreme dimensions may fail. No captions, NVENC, full-duration inference, native desktop or publishing. Export reconciliation remains outstanding.
 
 ## Next
-1. Verify CI including native skip status and resolve regressions.
-2. Add fixed vertical center-crop and letterbox profiles (1080x1920) with profile-specific QC and provenance.
-3. Add caption generation and explicit export reconciliation controls.
-4. Continue segmented transcription, semantic highlights, resource monitoring, external providers, feature registry and native desktop gates.
+1. Verify CI and native skip status.
+2. Add timestamped clip-relative SRT captions and safe export with provenance.
+3. Add explicit prepared-export reconciliation, subject tracking contracts and GPU profile research.
+4. Continue segmented transcription, semantic highlights, scheduler/resource control, external providers, feature registry and desktop validation.
 
-No real permissions granted, media downloaded, accounts connected or publishing enabled.
+No real rights grants, downloads, model inference or publishing.

@@ -10,10 +10,10 @@ from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission
 from .clip_library import record_prepared, mark_export
+from .render_profiles import SOURCE, get_profile
 
 MAX_OUTPUT_BYTES = 256 * 1024**2
 DURATION_TOLERANCE = 0.25
-SCALE = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1"
 
 
 def _hash(path):
@@ -21,24 +21,26 @@ def _hash(path):
         return hashlib.file_digest(stream,"sha256").hexdigest()
 
 
-def _render(ffmpeg,snapshot,output,start_ms,end_ms):
+def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
+    layout=get_profile(profile)
     if any(type(n) is not int for n in (start_ms,end_ms)) or not (
             0<=start_ms<end_ms and 1000<=end_ms-start_ms<=120000):
         raise ValueError("Invalid clip range")
     args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*_input(snapshot),
           "-ss",f"{start_ms/1000:.3f}","-t",f"{(end_ms-start_ms)/1000:.3f}",
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
-          "-vf",SCALE,"-c:v","libx264","-preset","fast","-crf","23","-maxrate","8M",
+          "-vf",layout.filtergraph,"-c:v","libx264","-preset","fast","-crf","23","-maxrate","8M",
           "-bufsize","16M","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-ar","48000",
           "-ac","2","-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192)
 
 
-def validate_output(ffprobe,output,expected_seconds):
+def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
+    layout=get_profile(profile)
     if output.is_symlink() or not output.is_file() or not 0<output.stat().st_size<MAX_OUTPUT_BYTES:
         raise ValueError("Invalid output file size")
     payload=_run([_tool(ffprobe),"-v","error",*_input(output),
-        "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate:stream_disposition=attached_pic",
+        "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,sample_aspect_ratio,avg_frame_rate:stream_disposition=attached_pic",
         "-of","json"],30,1024**2)
     info=parse_probe(payload)
     streams=json.loads(payload)["streams"]
@@ -50,10 +52,14 @@ def validate_output(ffprobe,output,expected_seconds):
         not info.has_audio or info.width%2 or info.height%2 or max(info.width,info.height)>1920 or
         abs(info.duration_seconds-expected_seconds)>DURATION_TOLERANCE):
         raise ValueError("Rendered clip failed metadata validation")
+    if layout.dimensions is not None:
+        video=next(s for s in streams if s["codec_type"]=="video")
+        if (info.width,info.height)!=layout.dimensions or video.get("sample_aspect_ratio")!="1:1":
+            raise ValueError("Rendered clip does not match vertical profile")
     return info
 
 
-def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,clock=time.time):
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,clock=time.time):
     """Render one reviewed candidate from verified bytes and export atomically.
 
     Uses a private staging directory on the destination filesystem and an
@@ -61,6 +67,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     A durable prepared journal precedes export; ambiguous interruptions are
     retained for manual review rather than silently adopting output files.
     """
+    get_profile(profile)
     if conn.in_transaction:
         raise ValueError("Rendering requires idle connection")
     destination=Path(destination).expanduser()
@@ -85,8 +92,8 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
             raise ValueError("Clip exceeds media coverage or lacks audio")
         with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:
             output=Path(tmp)/"clip.mp4"
-            _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"])
-            info=validate_output(ffprobe,output,(row["end_ms"]-row["start_ms"])/1000)
+            _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"],profile=profile)
+            info=validate_output(ffprobe,output,(row["end_ms"]-row["start_ms"])/1000,profile=profile)
             # Decode the selected streams to detect decoder errors beyond metadata.
             _run([_tool(ffmpeg),"-v","error","-nostdin","-xerror",*_input(output),
                   "-map","0:V:0","-map","0:a:0","-f","null","-"],180,8192)
@@ -103,7 +110,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 recheck()
-                clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()))
+                clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()),profile=profile)
             # A crash between journal commit and final commit leaves a prepared
             # record. Never retry or adopt that path automatically.
             link_attempted=False
@@ -125,4 +132,4 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                         mark_export(conn,clip_id,"failed")
                 raise
             return {"clip_id":clip_id,"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
-                    "media":info.to_dict(),"publishing_enabled":False}
+                    "media":info.to_dict(),"profile":profile,"publishing_enabled":False}

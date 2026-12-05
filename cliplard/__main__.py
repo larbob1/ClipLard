@@ -23,6 +23,7 @@ from .transcript_pipeline import transcribe_local
 from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
+from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
@@ -145,6 +146,7 @@ def main(argv=None) -> int:
     render.add_argument("destination",type=Path)
     render.add_argument("--ffmpeg",type=Path,required=True)
     render.add_argument("--ffprobe",type=Path,required=True)
+    render.add_argument("--profile",choices=tuple(PROFILES),default=SOURCE)
     library = commands.add_parser("clips-list",help="List local rendering history")
     library.add_argument("campaign_id")
     library.add_argument("--limit",type=int,default=100)
@@ -269,7 +271,7 @@ def main(argv=None) -> int:
                     "approved" if args.command=="candidates-approve" else "rejected")
             elif args.command == "clip-render":
                 result = render_candidate(conn,args.campaign_id,args.candidate_id,
-                    args.destination,args.ffmpeg,args.ffprobe)
+                    args.destination,args.ffmpeg,args.ffprobe,profile=args.profile)
             elif args.command == "clips-list":
                 result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
             elif args.command == "clips-verify":
