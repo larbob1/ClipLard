@@ -20,3 +20,5 @@ D008 (0.5.0): provider-specific retention/refresh and live API validation remain
 D009 (0.8.0): actual Faster-Whisper CPU/CUDA inference and dependency compatibility require an installed trusted package, complete local model assets and suitable runtime. No model downloads or dependency installation attempted. Mock adapter tests and explicit CLI implemented; continue independent processing tasks.
 
 D010 (0.14.0): real NVENC rendering, driver/runtime compatibility and CPU/GPU benchmark on target hardware require local installed compatible FFmpeg and NVIDIA runtime. Mock tests and synthetic preflight implemented; no driver installs or hardware benchmark claimed.
+
+D011 (0.11.0): actual OpenCV cascade inference and subject-tracking quality validation require trusted installed dependencies and a local cascade asset, plus eligible test media. Mock tests only; no model or package downloads.

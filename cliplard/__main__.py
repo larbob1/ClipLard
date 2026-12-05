@@ -24,6 +24,8 @@ from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
 from .hardware import hardware_status
+from .subject_detector import LocalCascade
+from .subject_pipeline import preview_crop
 from .resources import sample_resources,resource_status
 from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
 from .render_profiles import get_profile
@@ -178,7 +180,14 @@ def main(argv=None) -> int:
     recovery.add_argument("clip_id")
     recovery.add_argument("decision",choices=("adopt","abandon"))
     recovery.add_argument("--confirm-no-active-render",action="store_true",required=True)
-    for command in (inspect,transcribe,render):
+    crop = commands.add_parser("crop-preview",help="Preview subject-aware crop from an approved candidate")
+    crop.add_argument("campaign_id")
+    crop.add_argument("candidate_id")
+    crop.add_argument("--ffmpeg",type=Path,required=True)
+    crop.add_argument("--ffprobe",type=Path,required=True)
+    crop.add_argument("--cascade",type=Path,required=True)
+    crop.add_argument("--interval-ms",type=int,default=2000)
+    for command in (inspect,transcribe,render,crop):
         command.add_argument("--nvidia-smi",type=Path)
         command.add_argument("--gaming",action="store_true",default=None)
         command.add_argument("--idle-confirmed",action="store_true",default=None)
@@ -315,6 +324,11 @@ def main(argv=None) -> int:
                     result = render_candidate(conn,args.campaign_id,args.candidate_id,
                         args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
                         allow_cpu_fallback=args.allow_cpu_fallback)
+            elif args.command == "crop-preview":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                with media_slot(conn,"inspect",sample):
+                    result=preview_crop(conn,args.campaign_id,args.candidate_id,args.ffmpeg,args.ffprobe,
+                                        LocalCascade(args.cascade),interval_ms=args.interval_ms)
             elif args.command == "media-slots-list":
                 result={"slots":list_slots(conn)}
             elif args.command == "media-slots-clear":
@@ -353,6 +367,8 @@ def main(argv=None) -> int:
             emit_event("permission.completed")
         elif args.command == "media-inspect":
             emit_event("media.completed")
+        elif args.command == "crop-preview":
+            emit_event("crop.completed")
         elif args.command == "transcribe-local":
             emit_event("transcription.completed")
         elif args.command == "highlights-preview":
