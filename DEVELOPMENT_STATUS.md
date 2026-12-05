@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 9f1e235402390e0cf6f0edea2dee7213a776d423
+Prior baseline: 015705e7d745372131eac2c55ef1ae73de2ff745
 
 ## Implemented
-- W034 schema 28 explicit queue-only supervisor, durable state and revision-controlled transitions, keyset campaign rotation, exclusive ownership, boundary stop and interrupted recovery, CLI and eight tests; migration and backup fixtures updated.
-- W033 Linux 3.12 CI 47562632852: 512 discovered, 505 passed, seven skipped; final matrix checked separately.
+- W035 schema 29 opt-in campaign schedules, validated timezone and overnight windows, durable UTC pacing, observed active task concurrency gate, deterministic preview, CLI and eight tests.
+- W034 CI 47562929523 passed all four jobs; Linux Python 3.12: 520 discovered, 513 passed, seven skipped.
 
 ## Validation
-- Current CI pending. Background loop, worker dispatch and native lifecycle remain D025. Supervisor stop is a dispatch boundary, not a process kill. Recovery requires confirmed stopped supervisor and does not clear downstream reservations.
+- Current CI pending. Native IANA timezone availability, desktop scheduling, actual worker dispatch and hard per-campaign quotas remain D025. No automatic package install; manual work unaffected.
 
 ## Next
-1. Verify schema 28 CI and correct regressions.
-2. W035 scheduler configuration.
+1. Verify schema 29 CI and correct regressions.
+2. W036 workflow settings desktop.

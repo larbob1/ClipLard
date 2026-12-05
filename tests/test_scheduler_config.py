@@ -1,0 +1,153 @@
+from datetime import datetime,timezone
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
+
+from cliplard.campaigns import create_campaign,update_campaign,set_paused
+from cliplard.scheduler import status,control,tick
+from cliplard.scheduler_config import configure,preview
+from cliplard.resources import Resources,GIB
+from cliplard.storage import database
+
+
+def utc(year,month,day,hour=0,minute=0):
+    return int(datetime(year,month,day,hour,minute,tzinfo=timezone.utc).timestamp())
+
+
+class ScheduleTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data=Path(tmp.name).resolve()
+        self.sample=lambda destination:Resources(30*GIB,8*GIB,10)
+        with database(self.data) as conn:
+            self.ids=[]
+            for name in ("One","Two"):
+                cid=create_campaign(conn,name).id
+                update_campaign(conn,cid,automation_mode="semi_automatic")
+                set_paused(conn,cid,False)
+                self.ids.append(cid)
+            self.ids.sort()
+        self.cid,self.other=self.ids
+        self.config={"timezone":"UTC","windows":[{"days":[0],"start_minute":1320,"end_minute":360}],
+                     "min_interval_seconds":300,"max_active_tasks":1}
+
+    def save(self,conn,**changes):
+        return configure(conn,self.cid,{**self.config,**changes},expected_revision=0,confirmed=True)
+
+    def start(self,conn):
+        return control(conn,"start",expected_revision=status(conn)["revision"],confirmed=True)
+
+    def test_default_unconfigured_and_overnight_boundaries(self):
+        with database(self.data) as conn:
+            self.assertTrue(preview(conn,self.cid,at_utc=utc(2026,1,5,12))["allowed"])
+            self.save(conn)
+            for at,allowed in ((utc(2026,1,5,21,59),False),(utc(2026,1,5,22),True),
+                               (utc(2026,1,6,0),True),(utc(2026,1,6,5,59),True),
+                               (utc(2026,1,6,6),False),(utc(2026,1,6,22),False)):
+                with self.subTest(at=at):
+                    result=preview(conn,self.cid,at_utc=at)
+                    self.assertEqual(result["allowed"],allowed)
+                    self.assertEqual(result["reasons"],[] if allowed else ["outside_window"])
+            self.assertTrue(preview(conn,self.other,at_utc=utc(2026,1,5,12))["allowed"])
+
+    def test_daytime_full_day_and_week_wrap(self):
+        with database(self.data) as conn:
+            self.save(conn,windows=[{"days":[6],"start_minute":1380,"end_minute":60},
+                                    {"days":[2],"start_minute":0,"end_minute":1440}])
+            for at,allowed in ((utc(2026,1,4,23),True),(utc(2026,1,5,0,59),True),
+                               (utc(2026,1,5,1),False),(utc(2026,1,7,23,59),True),
+                               (utc(2026,1,8,0),False)):
+                self.assertEqual(preview(conn,self.cid,at_utc=at)["allowed"],allowed)
+
+    def test_dst_repeated_wall_time(self):
+        try:
+            ZoneInfo("America/New_York")
+        except ZoneInfoNotFoundError:
+            self.skipTest("Local IANA zone data unavailable")
+        with database(self.data) as conn:
+            self.save(conn,timezone="America/New_York",windows=[{"days":[6],"start_minute":60,"end_minute":120}])
+            first=preview(conn,self.cid,at_utc=utc(2026,11,1,5,30))
+            second=preview(conn,self.cid,at_utc=utc(2026,11,1,6,30))
+            self.assertTrue(first["allowed"])
+            self.assertTrue(second["allowed"])
+            self.assertTrue(first["local_time"].endswith("-04:00"))
+            self.assertTrue(second["local_time"].endswith("-05:00"))
+            self.assertFalse(preview(conn,self.cid,at_utc=utc(2026,11,1,7))["allowed"])
+
+    def test_validation_and_revision_conflicts(self):
+        with database(self.data) as conn:
+            for changes in ({"timezone":"../bad"},{"timezone":"Not/A_Zone"},{"max_active_tasks":True},
+                            {"min_interval_seconds":-1},{"windows":[{"days":[0,0],"start_minute":60,"end_minute":120}]},
+                            {"windows":[{"days":[True],"start_minute":60,"end_minute":60}]}):
+                with self.subTest(changes=changes),self.assertRaises(ValueError):
+                    self.save(conn,**changes)
+            self.save(conn)
+            with self.assertRaises(ValueError):
+                self.save(conn)
+            with self.assertRaises(ValueError):
+                configure(conn,self.cid,self.config,expected_revision=1)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,at_utc=True)
+            self.assertEqual(preview(conn,self.cid,at_utc=utc(2026,1,5,22))["revision"],1)
+
+    def test_pacing_persisted_and_rotation_past_deferred_campaign(self):
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.save(conn)
+            self.start(conn)
+            with patch("cliplard.scheduler.automation_tick",return_value={}) as run:
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at)["campaign_id"],self.cid)
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at)["campaign_id"],self.other)
+                self.assertEqual(run.call_count,2)
+        with database(self.data) as conn:
+            with patch("cliplard.scheduler.automation_tick",return_value={}) as run:
+                result=tick(conn,self.sample,clock=lambda:at+299)
+                self.assertEqual(result["outcome"],"schedule_deferred")
+                self.assertEqual(result["schedule_reasons"],["pacing"])
+                run.assert_not_called()
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at+300)["campaign_id"],self.other)
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at+300)["campaign_id"],self.cid)
+            self.assertEqual(preview(conn,self.cid,at_utc=at+299)["reasons"],["clock_regressed"])
+            self.assertEqual(preview(conn,self.cid,at_utc=at+600)["last_dispatch"],at+300)
+
+    def test_concurrency_and_active_supervisor_edit_gate(self):
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.save(conn)
+            self.start(conn)
+            with patch("cliplard.scheduler_config._active",return_value=1):
+                self.assertEqual(preview(conn,self.cid,at_utc=at)["reasons"],["campaign_concurrency"])
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at)["outcome"],"schedule_deferred")
+            def dispatch(*args,**kwargs):
+                with database(self.data) as other:
+                    with self.assertRaises(ValueError):
+                        configure(other,self.cid,self.config,expected_revision=1,confirmed=True)
+                return {}
+            with patch("cliplard.scheduler.automation_tick",side_effect=dispatch):
+                tick(conn,self.sample,clock=lambda:at)
+
+    def test_corrupt_schedule_fails_closed_without_blocking_other_campaign(self):
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.save(conn)
+            conn.execute("UPDATE scheduler_campaign_schedules SET payload_json='{}'")
+            conn.commit()
+            self.start(conn)
+            with patch("cliplard.scheduler.automation_tick",return_value={}) as run:
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at)["schedule_reasons"],["schedule_unavailable"])
+                run.assert_not_called()
+                self.assertEqual(tick(conn,self.sample,clock=lambda:at)["campaign_id"],self.other)
+                run.assert_called_once()
+
+    def test_schema28_upgrade_preserves_scheduler_and_defaults(self):
+        with database(self.data) as conn:
+            self.start(conn)
+            conn.execute("DROP TABLE scheduler_campaign_schedules")
+            conn.execute("PRAGMA user_version=28")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],29)
+            self.assertEqual(status(conn)["state"],"ready")
+            self.assertFalse(preview(conn,self.cid,at_utc=utc(2026,1,5))["configured"])

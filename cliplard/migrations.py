@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -449,6 +449,15 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("INSERT INTO scheduler_state VALUES (1,'stopped','',NULL,NULL,0)")
             conn.execute("PRAGMA user_version = 28")
+        if version < 29:
+            conn.execute("""CREATE TABLE scheduler_campaign_schedules (
+                campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id),
+                revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 1000000),
+                payload_json TEXT NOT NULL,
+                payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
+                last_dispatch INTEGER CHECK(last_dispatch>=0)
+            )""")
+            conn.execute("PRAGMA user_version = 29")
         conn.commit()
     except BaseException:
         conn.rollback()

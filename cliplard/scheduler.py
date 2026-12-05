@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from .automation import tick as automation_tick
+from . import scheduler_config
 
 
 def _row(conn):
@@ -92,6 +93,16 @@ def tick(conn,sample_for,*,clock=time.time):
         if row is None:
             return {"outcome":"no_campaign","scheduler":status(conn),"campaign_id":None,"result":None}
         campaign=row[0]
+        now=int(clock())
+        try:
+            schedule=scheduler_config.evaluate(conn,campaign,now)
+        except (ValueError,OSError):
+            schedule={"allowed":False,"reasons":["schedule_unavailable"]}
+        if not schedule["allowed"]:
+            conn.execute("UPDATE scheduler_state SET cursor=?,revision=revision+1 WHERE id=1",(campaign,))
+            return {"outcome":"schedule_deferred","scheduler":status(conn),"campaign_id":campaign,
+                    "result":None,"schedule_reasons":schedule["reasons"]}
+        scheduler_config.record_dispatch(conn,campaign,now,schedule["revision"])
         token=uuid4().hex
         conn.execute("""UPDATE scheduler_state SET state='running',cursor=?,token=?,campaign_id=?,
                         revision=revision+1 WHERE id=1""",(campaign,token,campaign))

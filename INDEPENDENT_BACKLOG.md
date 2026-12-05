@@ -381,7 +381,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W034 — Continuous scheduler foundation
 
-Cycle 81: schema 28 durable stopped-by-default supervisor state, explicit revision-checked start/stop/recover, one-campaign keyset rotation, exclusive tick ownership, boundary stop and interrupted ownership recovery, queue-only CLI and eight regression tests. CI pending. Persistent background loop, worker execution, service lifecycle and desktop integration remain D025.
+Cycle 81: schema 28 durable stopped-by-default supervisor state, explicit revision-checked start/stop/recover, one-campaign keyset rotation, exclusive tick ownership, boundary stop and interrupted ownership recovery, queue-only CLI and eight regression tests; CI 47562929523 passed all four jobs (520 discovered, 513 passed, seven skips Linux 3.12). Persistent background loop, worker execution, service lifecycle and desktop integration remain D025.
 
 - [ ] W034.1 — Bounded supervisor tick interface
 - [ ] W034.2 — Per-campaign fair dispatch
@@ -391,6 +391,8 @@ Cycle 81: schema 28 durable stopped-by-default supervisor state, explicit revisi
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W035 — Scheduler configuration
+
+Cycle 82: schema 29 opt-in revision-checked campaign processing windows, IANA timezone validation, weekday/overnight rules, UTC dispatch pacing, observed campaign task concurrency check, deterministic preview and scheduler dispatch gates; eight tests, CI pending. Windows IANA zone data must be installed separately if unavailable; no automatic dependency downloads. Standalone manual work and actual worker launch are not governed by this queue-only supervisor.
 
 - [ ] W035.1 — Local schedule timezone validation
 - [ ] W035.2 — Allowed processing window rules

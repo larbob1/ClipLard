@@ -154,6 +154,7 @@ class TimelineTests(unittest.TestCase):
 
     def test_schema23_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE scheduler_campaign_schedules")
             conn.execute("DROP TABLE scheduler_state")
             conn.execute("DROP TABLE branding_templates")
             conn.execute("DROP TABLE export_caption_revisions")
@@ -161,5 +162,5 @@ class TimelineTests(unittest.TestCase):
             conn.execute("DROP TABLE timeline_revisions")
             conn.execute("PRAGMA user_version=23")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],28)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],29)
             self.assertEqual(self.open(conn)["revision"],0)

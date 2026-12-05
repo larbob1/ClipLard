@@ -37,7 +37,7 @@ from .crop_plans import generate_plan,list_plans
 from . import crop_generation
 from .resources import sample_resources,resource_status
 from .automation import tick as automation_tick,progress as automation_progress
-from . import scheduler
+from . import scheduler,scheduler_config
 from .transcription_workflow import policy as transcription_workflow_policy,configure as transcription_workflow_configure,tick as transcription_workflow_tick,list_runs as transcription_workflow_runs
 from .render_workflow import policy as render_workflow_policy,configure as render_workflow_configure,tick as render_workflow_tick,list_runs as render_workflow_runs
 from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
@@ -439,6 +439,14 @@ def main(argv=None) -> int:
     tt.add_argument("campaign_id")
     tt.add_argument("--gaming",action="store_true",default=None)
     tt.add_argument("--idle-confirmed",action="store_true",default=None)
+    sp=commands.add_parser("scheduler-schedule-preview")
+    sp.add_argument("campaign_id")
+    sp.add_argument("--at-utc",type=int)
+    ss=commands.add_parser("scheduler-schedule-configure")
+    ss.add_argument("campaign_id")
+    ss.add_argument("--revision",type=int,required=True)
+    ss.add_argument("--config-json",required=True)
+    ss.add_argument("--confirm",action="store_true",required=True)
     commands.add_parser("scheduler-status")
     sc=commands.add_parser("scheduler-control")
     sc.add_argument("action",choices=("start","stop","recover"))
@@ -818,6 +826,13 @@ def main(argv=None) -> int:
                     sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
                                         nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
                     result=execute_task(conn,task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+            elif args.command == "scheduler-schedule-preview":
+                result=scheduler_config.preview(conn,args.campaign_id,at_utc=args.at_utc)
+            elif args.command == "scheduler-schedule-configure":
+                if len(args.config_json.encode("utf-8"))>scheduler_config.MAX_INPUT:
+                    raise ValueError("Oversized schedule input")
+                result=scheduler_config.configure(conn,args.campaign_id,json.loads(args.config_json),
+                    expected_revision=args.revision,confirmed=args.confirm)
             elif args.command == "scheduler-status":
                 result=scheduler.status(conn)
             elif args.command == "scheduler-control":
