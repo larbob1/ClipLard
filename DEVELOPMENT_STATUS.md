@@ -13,7 +13,7 @@ Prior baseline: 2861ddfc5eb7b12b1acb0657a070b783e13edb3c
 
 ## Validation
 - Prior CI 47543600858 passed all four Linux/Windows Python 3.12/3.13 jobs (74 tests).
-- Current 82-test suite awaits CI; native tool integration not yet verified.
+- Current 82-test suite awaits CI; native Python integration not yet verified. Executed matching FFprobe and FFmpeg argument sequences directly on synthetic 2-second MP4 using Linux FFmpeg 7.1.5: 160x90, 25 FPS, 2.0 seconds, audio stream present; one-second PCM extraction emitted 32000 bytes. This is a command-level smoke check, not an end-to-end Python or Windows integration test.
 - Decoder restrictions are not OS sandboxing. Output length is checked after capture; resource isolation and full-length segmented audio processing remain open. No model download or real publishing.
 
 ## Next
