@@ -219,3 +219,95 @@ class WorkflowTests(unittest.TestCase):
                 configure(conn,self.campaign,enabled=True)
             with self.assertRaises(ValueError):
                 configure(conn,self.campaign,enabled=True,folder=self.source.parent,profile=DYNAMIC)
+
+
+    def test_transcription_workflow_opt_in_and_dedup(self):
+        from cliplard.transcription_workflow import configure,tick as schedule,list_runs
+        from cliplard.media_tasks import request
+        with database(self.data) as conn:
+            self.enable(conn)
+            with self.assertRaises(ResourceDeferred):
+                schedule(conn,self.campaign,self.good,clock=lambda:14)
+            configure(conn,self.campaign,enabled=True,seconds=90)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:14)["task"]
+            self.assertEqual(task["state"],"queued")
+            self.assertEqual(request(conn,task["id"])["seconds"],90)
+        with database(self.data) as conn:
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:15)["task"])
+            self.assertEqual(list_runs(conn,self.campaign)[0]["task_id"],task["id"])
+
+    def test_unverified_and_revoked_discovery_not_scheduled(self):
+        from cliplard.transcription_workflow import configure,tick as schedule
+        with database(self.data) as conn:
+            self.enable(conn)
+            other=self.source.parent/"unknown.mp4"
+            other.write_bytes(b"unknown")
+            register_candidate(conn,other)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.campaign,str(other)))
+            revoke_local_permission(conn,self.campaign,self.source)
+            conn.commit()
+            configure(conn,self.campaign,enabled=True)
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:14)["task"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks").fetchone()[0],0)
+
+    def test_transcription_workflow_respects_manual_queue(self):
+        from cliplard.transcription_workflow import configure,tick as schedule
+        with database(self.data) as conn:
+            self.enable(conn)
+            enqueue_transcribe(conn,self.campaign,self.source,seconds=30,clock=lambda:11)
+            configure(conn,self.campaign,enabled=True)
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:14)["task"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks").fetchone()[0],1)
+
+    def test_transcription_disabled_blocks_automatic_claim(self):
+        from cliplard.transcription_workflow import configure,tick as schedule
+        from cliplard.media_tasks import claim_task,next_task
+        with database(self.data) as conn:
+            self.enable(conn)
+            configure(conn,self.campaign,enabled=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:14)["task"]
+            configure(conn,self.campaign,enabled=False)
+            self.assertIsNone(next_task(conn,kind="transcribe"))
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,task["id"],self.good,clock=lambda:15)
+            configure(conn,self.campaign,enabled=True)
+            self.assertEqual(next_task(conn,kind="transcribe"),task["id"])
+
+    def test_transcription_renewed_permission_allows_new_task_after_cancel(self):
+        from cliplard.transcription_workflow import configure,tick as schedule
+        from cliplard.media_tasks import change_task
+        with database(self.data) as conn:
+            self.enable(conn)
+            configure(conn,self.campaign,enabled=True)
+            first=schedule(conn,self.campaign,self.good,clock=lambda:14)["task"]
+            change_task(conn,first["id"],"cancel")
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:15)["task"])
+            record_local_permission(conn,self.campaign,self.source,"Reviewed again",now=16)
+            conn.commit()
+            second=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            self.assertNotEqual(first["id"],second["id"])
+
+    def test_changed_source_cannot_enter_automatic_queue(self):
+        from cliplard.transcription_workflow import configure,tick as schedule
+        with database(self.data) as conn:
+            self.enable(conn)
+            configure(conn,self.campaign,enabled=True)
+            self.source.write_bytes(b"changed media")
+            self.assertIsNone(schedule(conn,self.campaign,self.good,clock=lambda:14)["task"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks").fetchone()[0],0)
+
+    def test_highlight_scan_rotates_past_twenty_blocked_items(self):
+        with database(self.data) as conn:
+            self.enable(conn)
+            for i in range(20):
+                task=self.completed(conn,simulated=1,seconds=i+1,identifier="bad-"+str(i))
+                conn.execute("UPDATE media_tasks SET priority=100 WHERE id=?",(task,))
+                conn.commit()
+            good=self.completed(conn,seconds=120,identifier="valid-later")
+            first=self.run_tick(conn)
+            self.assertEqual(first["blocked"],20)
+            self.assertIsNone(first["run"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM highlight_deferrals").fetchone()[0],20)
+        with database(self.data) as conn:
+            second=self.run_tick(conn)
+            self.assertEqual(second["run"]["task_id"],good)

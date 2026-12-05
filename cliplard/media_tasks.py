@@ -81,13 +81,20 @@ def enqueue_transcribe(conn,campaign_id,path,*,seconds=600,device="cpu",priority
     path=Path(path).expanduser().resolve(strict=True)
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        if get_campaign(conn,campaign_id).paused or local_processing_eligibility(
-                conn,campaign_id,path,now=int(clock()))!="eligible":
-            raise ValueError("Source not eligible")
-        permission=_permission(conn,campaign_id,path)
-        return _insert(conn,{"kind":"transcribe","campaign_id":campaign_id,"path":str(path),
-            "permission_sha256":_permission_digest(permission),"seconds":seconds,"device":device},
-            priority,int(clock()))
+        return _enqueue_transcribe_locked(conn,campaign_id,path,seconds=seconds,device=device,
+                                          priority=priority,clock=clock)
+
+
+def _enqueue_transcribe_locked(conn,campaign_id,path,*,seconds=600,device="cpu",priority=50,clock=time.time):
+    if not conn.in_transaction or type(seconds) is not int or not 1<=seconds<=600 or device not in ("cpu","cuda"):
+        raise ValueError("Invalid transcription request")
+    if get_campaign(conn,campaign_id).paused or local_processing_eligibility(
+            conn,campaign_id,path,now=int(clock()))!="eligible":
+        raise ValueError("Source not eligible")
+    permission=_permission(conn,campaign_id,path)
+    return _insert(conn,{"kind":"transcribe","campaign_id":campaign_id,"path":str(path),
+        "permission_sha256":_permission_digest(permission),"seconds":seconds,"device":device},
+        priority,int(clock()))
 
 
 def enqueue_render(conn,campaign_id,candidate_id,destination,*,profile=SOURCE,
@@ -158,6 +165,9 @@ def next_task(conn,*,kind,device=None,campaign_id=None):
         AND NOT EXISTS (SELECT 1 FROM render_runs rr LEFT JOIN render_policies rp
             ON rp.campaign_id=t.campaign_id WHERE rr.task_id=t.id
             AND (COALESCE(rp.enabled,0)=0 OR c.automation_mode='manual'))
+        AND NOT EXISTS (SELECT 1 FROM transcription_runs tr LEFT JOIN transcription_policies tp
+            ON tp.campaign_id=t.campaign_id WHERE tr.task_id=t.id
+            AND (COALESCE(tp.enabled,0)=0 OR c.automation_mode='manual'))
         ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id))
     for (identifier,) in rows:
         data=request(conn,identifier)
@@ -188,6 +198,11 @@ def claim_task(conn,task_id,sample,*,clock=time.time):
                                  (row["campaign_id"],)).fetchone()
             if campaign.automation_mode=="manual" or not enabled or not enabled[0]:
                 raise ResourceDeferred(("render_workflow_disabled",))
+        if conn.execute("SELECT 1 FROM transcription_runs WHERE task_id=?",(task_id,)).fetchone():
+            enabled=conn.execute("SELECT enabled FROM transcription_policies WHERE campaign_id=?",
+                                 (row["campaign_id"],)).fetchone()
+            if campaign.automation_mode=="manual" or not enabled or not enabled[0]:
+                raise ResourceDeferred(("transcription_workflow_disabled",))
         gpu=(data["device"]=="cuda" if row["kind"]=="transcribe"
              else get_profile(data["profile"]).encoder=="h264_nvenc")
         now=int(clock())

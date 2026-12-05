@@ -28,6 +28,7 @@ from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
+from .transcription_workflow import policy as transcription_workflow_policy,configure as transcription_workflow_configure,tick as transcription_workflow_tick,list_runs as transcription_workflow_runs
 from .render_workflow import policy as render_workflow_policy,configure as render_workflow_configure,tick as render_workflow_tick,list_runs as render_workflow_runs
 from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
 from .media_tasks import enqueue_transcribe,enqueue_render,list_tasks,request as task_request,execute_task,change_task,next_task,reconcile_task
@@ -272,6 +273,19 @@ def main(argv=None) -> int:
     rw.add_argument("campaign_id")
     rw.add_argument("--gaming",action="store_true",default=None)
     rw.add_argument("--idle-confirmed",action="store_true",default=None)
+    tp=commands.add_parser("transcription-workflow-policy")
+    tp.add_argument("campaign_id")
+    tc=commands.add_parser("transcription-workflow-configure")
+    tc.add_argument("campaign_id")
+    tc.add_argument("state",choices=("enabled","disabled"))
+    tc.add_argument("--seconds",type=int,default=600)
+    tc.add_argument("--device",choices=("cpu","cuda"),default="cpu")
+    tr=commands.add_parser("transcription-workflow-runs")
+    tr.add_argument("campaign_id")
+    tt=commands.add_parser("transcription-workflow-tick")
+    tt.add_argument("campaign_id")
+    tt.add_argument("--gaming",action="store_true",default=None)
+    tt.add_argument("--idle-confirmed",action="store_true",default=None)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -440,6 +454,16 @@ def main(argv=None) -> int:
                     sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
                                         nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
                     result=execute_task(conn,task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+            elif args.command == "transcription-workflow-policy":
+                result=transcription_workflow_policy(conn,args.campaign_id)
+            elif args.command == "transcription-workflow-configure":
+                result=transcription_workflow_configure(conn,args.campaign_id,enabled=args.state=="enabled",
+                    seconds=args.seconds,device=args.device)
+            elif args.command == "transcription-workflow-runs":
+                result={"runs":transcription_workflow_runs(conn,args.campaign_id)}
+            elif args.command == "transcription-workflow-tick":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=transcription_workflow_tick(conn,args.campaign_id,sample)
             elif args.command == "render-workflow-policy":
                 result=render_workflow_policy(conn,args.campaign_id)
             elif args.command == "render-workflow-configure":
@@ -515,7 +539,7 @@ def main(argv=None) -> int:
             emit_event("hardware.completed")
         elif args.command.startswith(("media-enqueue-","media-task")) or args.command in ("media-work-task","media-work-next"):
             emit_event("media_tasks.completed")
-        elif args.command.startswith(("workflow-","render-workflow-")):
+        elif args.command.startswith(("workflow-","render-workflow-","transcription-workflow-")):
             emit_event("workflow.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")

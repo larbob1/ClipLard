@@ -79,11 +79,11 @@ def tick(conn,campaign_id,sample,*,clock=time.time):
     if conn.in_transaction:
         raise ValueError("Workflow requires idle connection")
     configured=_active(conn,campaign_id)
-    pending=[row[0] for row in conn.execute("""SELECT t.id FROM media_tasks t
+    pending=[row[0] for row in conn.execute("""SELECT t.id FROM media_tasks t LEFT JOIN highlight_deferrals d ON d.task_id=t.id
         WHERE t.campaign_id=? AND t.kind='transcribe' AND t.state='completed'
         AND t.result_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM highlight_runs h WHERE h.transcript_id=t.result_id OR h.task_id=t.id)
-        ORDER BY t.priority DESC,t.created_at,t.id LIMIT 20""",(campaign_id,))]
+        ORDER BY COALESCE(d.visits,0),t.priority DESC,t.created_at,t.id LIMIT 20""",(campaign_id,))]
     blocked=0
     if not pending:
         return {"run":None,"blocked":0,"examined":0}
@@ -116,5 +116,10 @@ def tick(conn,campaign_id,sample,*,clock=time.time):
             except _AlreadyDone:
                 continue
             except (ValueError,OSError):
+                # Candidate changes rolled back; record a separate scheduling visit.
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute("""INSERT INTO highlight_deferrals VALUES (?,1)
+                        ON CONFLICT(task_id) DO UPDATE SET visits=MIN(visits+1,2147483647)""",(task_id,))
                 blocked+=1
     return {"run":None,"blocked":blocked,"examined":len(pending)}

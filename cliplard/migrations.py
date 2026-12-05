@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -253,6 +253,28 @@ def migrate(conn: sqlite3.Connection) -> None:
                 created_at INTEGER NOT NULL
             )""")
             conn.execute("PRAGMA user_version = 16")
+        if version < 17:
+            conn.execute("""CREATE TABLE transcription_policies (
+                campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id),
+                enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+                seconds INTEGER NOT NULL CHECK(seconds BETWEEN 1 AND 600),
+                device TEXT NOT NULL CHECK(device IN ('cpu','cuda')),
+                cursor TEXT NOT NULL DEFAULT ''
+            )""")
+            conn.execute("""CREATE TABLE transcription_runs (
+                campaign_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                permission_sha256 TEXT NOT NULL CHECK(length(permission_sha256)=64),
+                task_id TEXT NOT NULL UNIQUE REFERENCES media_tasks(id),
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY(campaign_id,path,permission_sha256),
+                FOREIGN KEY(campaign_id,path) REFERENCES campaign_candidates(campaign_id,path)
+            )""")
+            conn.execute("""CREATE TABLE highlight_deferrals (
+                task_id TEXT PRIMARY KEY REFERENCES media_tasks(id),
+                visits INTEGER NOT NULL CHECK(visits>=1)
+            )""")
+            conn.execute("PRAGMA user_version = 17")
         conn.commit()
     except BaseException:
         conn.rollback()
