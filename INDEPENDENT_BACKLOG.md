@@ -172,7 +172,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W015 — Semantic highlight scoring
 
-Cycle 59: internal fixture-only ranking comparison of existing nonoverlapping suggestions, segment-index/time evidence, validated integer weights, stable ties, and whole-batch heuristic fallback. Six new tests; CI pending. No production inference or persistence; D014 remains open.
+Cycle 59: internal fixture-only ranking comparison of existing nonoverlapping suggestions, segment-index/time evidence, validated integer weights, stable ties, and whole-batch heuristic fallback. Six new tests; CI 47557350670 passed all four jobs. No production inference or persistence; D014 remains open.
 
 - [ ] W015.1 — Grounded evidence schema
 - [ ] W015.2 — Score normalization and transparent weights
@@ -182,6 +182,8 @@ Cycle 59: internal fixture-only ranking comparison of existing nonoverlapping su
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W016 — Highlight context quality
+
+Cycle 60 adds deterministic context diagnostics, possible sentence-boundary and missing-context signals, opening hook cues and exact transcript segment evidence; internal permission-gated preview, seven regression tests. Existing selection unchanged; CI pending. Linguistic accuracy and engagement prediction are not verified.
 
 - [ ] W016.1 — Incomplete sentence detector
 - [ ] W016.2 — Standalone context boundary rules

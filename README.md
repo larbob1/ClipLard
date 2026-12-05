@@ -238,3 +238,7 @@ Internal `cliplard.local_llm` provides a typed candidate scoring interface, offl
 ### Offline semantic ranking comparison
 
 Internal `semantic_ranking.compare_highlights` compares existing heuristic-selected windows against simulated fixture scores. Integer weights must total 100 (default heuristic 60, semantic 40); ties preserve heuristic order. Evidence references exact transcript segment indexes and timestamps, not unverified model explanations. Missing or invalid fixtures and oversized excerpts trigger whole-batch heuristic fallback. No CLI, actual inference, persistence or publication is enabled; this does not change candidate generation or permissions. Native inference remains deferred (D014).
+
+### Highlight context review
+
+Internal `highlight_context.preview_context` uses the existing permission-gated transcript loader and reports possible incomplete boundaries, context references, speech gaps and opening hook cues with source segment references. Scores are deterministic review aids, not grammatical or engagement guarantees. English lexical cues are disabled for other language tags. Existing highlight selection and render behavior are unchanged; no CLI or desktop review is wired yet.

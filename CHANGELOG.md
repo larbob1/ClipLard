@@ -63,3 +63,5 @@
 - W014: typed local scoring interface, fixture parser and fixed literal-loopback Ollama adapter with bounded structured results and sanitized errors; nine mocked tests.
 
 - Added fixture-only semantic ranking comparison with transcript segment evidence, normalized integer weights, stable ordering and deterministic heuristic fallback; six regression tests.
+
+- Added permission-gated internal highlight context review with sentence-boundary signals, opening hook cues, evidence and seven regression tests.
