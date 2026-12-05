@@ -78,3 +78,5 @@ D005/D007 update (cycle 88): durable offline publication attempt/reconciliation 
 D005/D007 update (cycle 89): offline platform fixture adapters and CLI local review manifest implemented; CI pending. Official API contracts, real remote observations and eligibility, actual publication, desktop adapter controls and native testing remain outstanding. Manual fallback is review-only; no upload instructions or media copy.
 
 D005/D007 update (cycle 90): versioned per-report offline export compatibility presets implemented; CI pending. Persistent preset editor, desktop compatibility UI, native media verification, actual platform requirements and live authorization remain outstanding. Cover inspection is explicit and uses existing narrow local PNG validation. No upload.
+
+D005/D007 update (cycle 91): local metadata revisions and extractive fixture suggestions implemented; CI pending. Real local model metadata generation, semantic factual verification, automatic hashtag suggestions, desktop authoring and binding approved revisions to immutable publication drafts remain outstanding. No publication rights granted.

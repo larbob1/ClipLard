@@ -95,6 +95,7 @@ class ActivityTests(unittest.TestCase):
 
     def test_schema29_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE metadata_revisions")
             conn.execute("DROP TABLE mock_publication_attempts")
             conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
@@ -102,5 +103,5 @@ class ActivityTests(unittest.TestCase):
             conn.execute("DROP TABLE activity_events")
             conn.execute("PRAGMA user_version=29")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],34)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],35)
             self.assertEqual(page(conn)["items"],[])

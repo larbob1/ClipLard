@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,19 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    mg=commands.add_parser("metadata-suggest")
+    mo=commands.add_parser("metadata-open")
+    ms=commands.add_parser("metadata-save")
+    ma=commands.add_parser("metadata-approve")
+    for mp in (mg,mo,ms,ma):
+        mp.add_argument("campaign_id")
+        mp.add_argument("candidate_id")
+        mp.add_argument("platform",choices=mock_accounts.PLATFORMS)
+    ms.add_argument("--revision",type=int,required=True)
+    ms.add_argument("--base-sha256",required=True)
+    ma.add_argument("--revision",type=int,required=True)
+    ma.add_argument("--sha256",required=True)
+    ma.add_argument("--confirm",action="store_true",required=True)
     commands.add_parser("mock-export-presets")
     ep=commands.add_parser("mock-export-compatibility")
     ep.add_argument("campaign_id")
@@ -674,6 +687,19 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "metadata-suggest":
+                result=metadata_editor.suggest(conn,args.campaign_id,args.candidate_id,args.platform)
+            elif args.command == "metadata-open":
+                result=metadata_editor.open_editor(conn,args.campaign_id,args.candidate_id,args.platform)
+            elif args.command == "metadata-save":
+                raw=sys.stdin.buffer.read(metadata_editor.MAX_INPUT+1)
+                if len(raw)>metadata_editor.MAX_INPUT:
+                    raise ValueError("Oversized metadata edit")
+                result=metadata_editor.save(conn,args.campaign_id,args.candidate_id,args.platform,
+                    raw.decode("utf-8"),expected_revision=args.revision,expected_base_sha256=args.base_sha256)
+            elif args.command == "metadata-approve":
+                result=metadata_editor.approve(conn,args.campaign_id,args.candidate_id,args.platform,
+                    args.revision,args.sha256,confirmed=args.confirm)
             elif args.command == "mock-export-presets":
                 result=export_presets.inventory()
             elif args.command == "mock-export-compatibility":

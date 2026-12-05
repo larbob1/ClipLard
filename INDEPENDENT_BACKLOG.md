@@ -480,7 +480,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W043 — Platform export presets
 
-Cycle 90: version-1 offline preset contract with per-report overrides and deterministic digest, aspect/duration and metadata checks, approved historical or proposed caption cue length checks, explicit bounded PNG cover inspection, read-only compatibility report and seven tests. CI pending. Presets are not persisted; recorded video metadata is not a native probe and fixture limits are not official platform requirements. GUI/persistent preset editing and real validation remain outstanding.
+Cycle 90: version-1 offline preset contract with per-report overrides and deterministic digest, aspect/duration and metadata checks, approved historical or proposed caption cue length checks, explicit bounded PNG cover inspection, read-only compatibility report and seven tests; Linux 3.12 CI 47566186561 passed (588 discovered, 581 passed, seven skips). Presets are not persisted; recorded video metadata is not a native probe and fixture limits are not official platform requirements. GUI/persistent preset editing and real validation remain outstanding.
 
 - [ ] W043.1 — Versioned configurable aspect/duration presets
 - [ ] W043.2 — Metadata and caption length checks
@@ -490,6 +490,8 @@ Cycle 90: version-1 offline preset contract with per-report overrides and determ
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W044 — Metadata authoring
+
+Cycle 91: schema 35 candidate/platform-scoped immutable metadata revisions, exact complete-cue extractive suggestions and refusal, bounded hashtag validation, manual edits, stale/provenance checks and explicit review, CLI and eight tests. CI pending. Extractive matching is not factual verification. No AI model invocation, automatic hashtag generation, desktop editor or publication draft binding; outstanding validation recorded.
 
 - [ ] W044.1 — Grounded title/description draft schema
 - [ ] W044.2 — Hashtag candidate validation

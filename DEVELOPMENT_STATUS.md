@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f8b25d5f4827f287e0ffc3a71216158898996de4
+Prior baseline: 2bc0fe29245df3729728f97edd6610c7fb8e9fab
 
 ## Implemented
-- W043 versioned offline configurable per-report presets, recorded aspect/duration, metadata and cue length checks, optional bounded cover PNG inspection, deterministic digest and seven tests. No migration.
-- W042 Linux 3.12 CI 47565909042: 581 discovered, 574 passed, seven skipped; final matrix checked separately.
+- W044 schema 35 scoped immutable metadata revisions, exact-cue suggestions and refusal, hashtag validation, explicit revision review and eight tests.
+- W043 Linux 3.12 CI 47566186561: 588 discovered, 581 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Presets not persisted; no native media probe, actual burned caption measurement or real platform requirements validated. Desktop editor remains outstanding.
+- Current CI pending. Extractive fixtures only, no real model or factual verification. Desktop authoring and draft binding outstanding.
 
 ## Next
-1. Verify CI and correct regressions.
-2. W044 metadata authoring.
+1. Verify schema 35 CI and correct regressions.
+2. W045 offline translation/subtitles.

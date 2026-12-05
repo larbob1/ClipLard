@@ -126,3 +126,5 @@
 - Added five offline fixture adapter contracts, strict outcome normalization, ledger integration and a non-overwriting local review manifest.
 
 - Added versioned offline export compatibility presets, bounded configurable limits, caption and cover checks, deterministic reports and seven tests.
+
+- Added schema 35 local metadata authoring, exact-cue fixture suggestions, hashtag validation, immutable revisions and explicit review.
