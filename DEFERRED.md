@@ -86,3 +86,5 @@ D007 update (cycle 92): offline translation revisions and SRT/VTT export impleme
 D005/D007 update (cycle 93): normalized synthetic daily analytics and CLI summaries implemented; CI pending. Real account analytics, provider semantics, dashboard and native integration remain outstanding. No live data collection or automated learning.
 
 D005/D007 update (cycle 94): synthetic analytics dashboard backend, CLI CSV export and desktop read-only viewer source implemented; CI pending. Native desktop and GUI CSV destination validation, real provider metrics/retention semantics remain outstanding. Completion is a proxy only.
+
+D026 (W048, 0.22.0, recorded 2026-12-05): Synthetic proposal evaluation implemented, CI pending. Persistent manual apply/reset with revision checks, source-group and temporal provenance verification, CLI/desktop controls and authorized real metric calibration remain outstanding. No production ranking change, publication or account access. No owner action required for independent persistence work; real provider data depends on D005.

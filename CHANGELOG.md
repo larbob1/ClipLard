@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added offline bounded synthetic learning proposals, independent source-group holdout checks, fixed five-point adjustment, transparent integer loss evidence and eight regression tests; no application of weights.
 - Initialized repository, Python CLI, local discovery and SQLite metadata storage.
 - Added initial regression tests and roadmap.
 - Added unvalidated Tauri/React desktop shell with fourteen navigation views and explicit disconnected state.

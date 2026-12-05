@@ -535,6 +535,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W048 — Bounded learning
 
+Cycle 95: W048.1–3 source implementation: synthetic clip-level observations with minimum independent samples and paired-view floor, disjoint source groups, fixed five-point training-selected proposals and independent holdout rejection, integer loss evidence, eight regression tests. CI pending. W048.4 revision-checked persistent manual apply/reset and production analytics integration not implemented. No automatic changes or provider access.
+
 - [ ] W048.1 — Minimum sample requirements
 - [ ] W048.2 — Transparent weighting adjustment proposals
 - [ ] W048.3 — Offline holdout evaluation fixtures
