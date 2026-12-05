@@ -20,14 +20,26 @@ def _fingerprint(path):
         opened = os.fstat(stream.fileno())
         if not os.path.samestat(before, opened):
             raise ValueError("Media changed")
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        # Read at most the observed size plus one byte, even if a writer
+        # keeps appending. Compare the full digest, not just metadata.
+        remaining = before.st_size
+        digest = hashlib.sha256()
+        while remaining:
+            chunk = stream.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError("Media changed")
+            digest.update(chunk)
+            remaining -= len(chunk)
+        if stream.read(1):
+            raise ValueError("Media changed")
         after = os.fstat(stream.fileno())
     current = path.stat()
-    if (not os.path.samestat(after, current) or
+    if (path.is_symlink() or path.resolve(strict=True) != path or
+        not os.path.samestat(after, current) or
         (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or
         (after.st_size, after.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
         raise ValueError("Media changed")
-    return digest, current.st_size, current.st_mtime_ns
+    return digest.hexdigest(), current.st_size, current.st_mtime_ns
 
 
 def _candidate(conn, campaign_id, path):

@@ -7,6 +7,7 @@ permission before committing derived outputs. No media decoder is invoked here.
 from contextlib import contextmanager
 import hashlib
 import shutil
+import stat
 from pathlib import Path
 import tempfile
 import time
@@ -52,6 +53,12 @@ def verified_input(conn, campaign_id, path, *, max_bytes=DEFAULT_MAX_BYTES, cloc
         raise ValueError("Unsupported media extension")
     if get_campaign(conn, campaign_id).paused:
         raise ValueError("Campaign paused")
+    # Reject oversized inputs before the eligibility check hashes the source.
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Expected regular media file")
+    if info.st_size > max_bytes:
+        raise ValueError("Media exceeds input size limit")
     if local_processing_eligibility(conn,campaign_id,path,now=int(clock())) != "eligible":
         raise ValueError("Media not eligible for local processing")
     permission = _permission(conn,campaign_id,path)
@@ -66,12 +73,15 @@ def verified_input(conn, campaign_id, path, *, max_bytes=DEFAULT_MAX_BYTES, cloc
         digest = hashlib.sha256()
         copied = 0
         with path.open("rb") as source, snapshot.open("xb") as output:
-            while chunk := source.read(1024 * 1024):
+            while copied < expected_size:
+                chunk = source.read(min(expected_size - copied, 1024 * 1024))
+                if not chunk:
+                    raise ValueError("Copied media does not match recorded permission")
                 copied += len(chunk)
-                if copied > max_bytes or copied > expected_size:
-                    raise ValueError("Media exceeds input size limit")
                 digest.update(chunk)
                 output.write(chunk)
+            if source.read(1):
+                raise ValueError("Media exceeds input size limit")
         if copied!=expected_size or digest.hexdigest() != permission[0]:
             raise ValueError("Copied media does not match recorded permission")
         if (get_campaign(conn,campaign_id).paused or

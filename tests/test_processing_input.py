@@ -106,3 +106,29 @@ class ProcessingInputTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(prefix+["permission-check",self.campaign,str(self.media)]),0)
             self.assertEqual(json.loads(out.getvalue())["eligibility"],"revoked")
+
+    def test_size_limit_precedes_eligibility_hash_and_copy(self):
+        self.approve()
+        with database(self.data) as conn:
+            with patch("cliplard.processing_input.local_processing_eligibility") as check, \
+                 patch("cliplard.processing_input.tempfile.TemporaryDirectory") as temp:
+                with self.assertRaisesRegex(ValueError,"Media exceeds input size limit"):
+                    with verified_input(conn,self.campaign,self.media,max_bytes=1,clock=lambda:11):
+                        self.fail("Oversized input")
+                check.assert_not_called()
+                temp.assert_not_called()
+
+    def test_copy_rejects_growth_after_size_snapshot(self):
+        self.approve()
+        original=Path.open
+        with database(self.data) as conn:
+            def open_path(path,*args,**kwargs):
+                if path==self.media and args==("rb",):
+                    with original(path,"ab") as out:
+                        out.write(b"extra")
+                return original(path,*args,**kwargs)
+            with patch("cliplard.processing_input.local_processing_eligibility",return_value="eligible"), \
+                 patch("cliplard.processing_input.Path.open",new=open_path):
+                with self.assertRaisesRegex(ValueError,"Media exceeds input size limit"):
+                    with verified_input(conn,self.campaign,self.media,clock=lambda:11):
+                        self.fail("Growing input")

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from cliplard.__main__ import main
 from cliplard.campaigns import create_campaign, set_paused
@@ -79,3 +80,39 @@ class EligibilityTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(retention_preview(conn,before=4102444800),{"youtube":1})
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM external_metadata").fetchone()[0],1)
+
+    def test_fingerprint_rejects_growth_with_bounded_read(self):
+        from cliplard.eligibility import _fingerprint
+        original = Path.open
+        reads = []
+        with original(self.path,"rb") as actual:
+            class Growing:
+                def __enter__(self):
+                    return self
+                def __exit__(self,*args):
+                    return False
+                def fileno(self):
+                    return actual.fileno()
+                def read(self,n):
+                    reads.append(n)
+                    return b"x"*n
+            with patch("cliplard.eligibility.Path.open",return_value=Growing()):
+                with self.assertRaisesRegex(ValueError,"Media changed"):
+                    _fingerprint(self.path)
+        self.assertEqual(reads,[len(b"fixture-a"),1])
+
+    def test_fingerprint_rejects_short_read(self):
+        from cliplard.eligibility import _fingerprint
+        with self.path.open("rb") as actual:
+            class Short:
+                def __enter__(self):
+                    return self
+                def __exit__(self,*args):
+                    return False
+                def fileno(self):
+                    return actual.fileno()
+                def read(self,n):
+                    return b""
+            with patch("cliplard.eligibility.Path.open",return_value=Short()):
+                with self.assertRaisesRegex(ValueError,"Media changed"):
+                    _fingerprint(self.path)
