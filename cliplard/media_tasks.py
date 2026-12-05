@@ -220,6 +220,29 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
                 AND json_extract(t.request_json,?) IN ({marks})
                 THEN 0 ELSE 1 END ELSE 1 END=1"""
         params.extend(("$."+field,*opposite))
+    if kind=="render":
+        # A recognized profile mismatch involving a dynamic layout can never
+        # pass the existing automatic-policy check. Exclude only this narrow
+        # hint before LIMIT, not folder equivalence or crop-plan validity.
+        # Duplicate JSON keys can have different SQLite/Python semantics;
+        # leave ambiguous, malformed and unknown hints for normal validation.
+        routing+=""" AND CASE WHEN typeof(t.request_json)='text'
+            AND length(t.request_json)<=32768 AND json_valid(t.request_json)
+            THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
+                AND json_extract(t.request_json,'$.kind')=t.kind
+                AND (SELECT COUNT(*) FROM json_each(t.request_json)
+                     WHERE key IN ('campaign_id','kind','profile'))=3
+                AND json_extract(t.request_json,'$.profile') IN (SELECT value FROM json_each(?))
+                AND EXISTS (SELECT 1 FROM render_runs rr JOIN render_policies rp
+                    ON rp.campaign_id=t.campaign_id WHERE rr.task_id=t.id
+                    AND rp.profile IN (SELECT value FROM json_each(?))
+                    AND rp.profile!=json_extract(t.request_json,'$.profile')
+                    AND (rp.profile IN (SELECT value FROM json_each(?))
+                      OR json_extract(t.request_json,'$.profile') IN (SELECT value FROM json_each(?))))
+                THEN 0 ELSE 1 END ELSE 1 END=1"""
+        known=_encode(list(PROFILES))
+        dynamic=_encode([name for name,profile in PROFILES.items() if profile.dynamic])
+        params.extend((known,known,dynamic,dynamic))
     # Decode selected rows directly; claim reloads and validates current state.
     rows=conn.execute("""SELECT t.id,t.campaign_id,t.kind,t.request_json,t.request_sha256
         FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id

@@ -545,3 +545,81 @@ class WorkflowTests(unittest.TestCase):
             set_paused(conn,self.campaign,True)
             conn.commit()
             self.assertEqual(inspect()["reasons"],["campaign_paused","automatic_policy_disabled"])
+
+    def test_stale_dynamic_profiles_do_not_fill_render_selection_window(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC,SOURCE
+        from cliplard.media_tasks import select_task,next_task,request,_encode,_digest
+        from cliplard.queue_inspection import preview
+        with database(self.data) as conn:
+            candidate=self.approved_candidate(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            selected=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            original=request(conn,selected["id"])
+            # Synthetic historical automatic requests, not executable media.
+            # Each has a distinct candidate to respect render_runs uniqueness.
+            for i in range(205):
+                cid=f"fixture-candidate-{i:03d}"
+                tid=f"fixture-task-{i:03d}"
+                conn.execute("""INSERT INTO clip_candidates
+                    (id,transcript_id,transcript_sha256,source_sha256,start_ms,end_ms,score,
+                     method,settings_json,state,created_at,reviewed_at)
+                    SELECT ?,transcript_id,transcript_sha256,source_sha256,start_ms,end_ms,score,
+                    ?,settings_json,state,created_at,reviewed_at FROM clip_candidates WHERE id=?""",
+                    (cid,cid,candidate))
+                raw=_encode({**original,"profile":DYNAMIC,
+                    "candidate":{**original["candidate"],"id":cid}})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,'render',?,?,'queued',99,10)""",
+                    (tid,self.campaign,raw,_digest(raw)))
+                conn.execute("INSERT INTO render_runs VALUES (?,?,?)",(cid,tid,10))
+            conn.commit()
+            before=conn.total_changes
+            self.assertEqual(select_task(conn,kind="render",device="cpu",campaign_id=self.campaign,
+                                         automatic_only=True),
+                             {"task_id":selected["id"],"examined":1,"limit_reached":False})
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
+            # Inspection continues to expose skipped policy-blocked records.
+            inspection=preview(conn,self.campaign,kind="render")
+            self.assertEqual(inspection["total"],206)
+            self.assertTrue(all("render_policy_changed" in item["reasons"] for item in inspection["items"]))
+            # A fixed-to-fixed profile difference has never been fenced by
+            # the dynamic policy check; preserve that existing behavior.
+            raw=_encode({**original,"profile":SOURCE})
+            conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id='fixture-task-000'",
+                         (raw,_digest(raw)))
+            conn.commit()
+            self.assertEqual(next_task(conn,kind="render",device="cpu",automatic_only=True),"fixture-task-000")
+            # Manual work remains outside the automatic policy filter.
+            raw=_encode({**original,"profile":DYNAMIC,"fixture":"manual"})
+            conn.execute("""INSERT INTO media_tasks
+                (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                VALUES ('fixture-manual',?,'render',?,?,'queued',100,10)""",
+                (self.campaign,raw,_digest(raw)))
+            conn.commit()
+            self.assertEqual(next_task(conn,kind="render",device="cpu"),"fixture-manual")
+            self.assertEqual(list_slots(conn),[])
+
+    def test_ambiguous_render_profile_hint_still_validates_request(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import next_task,request,_encode,_digest
+        with database(self.data) as conn:
+            self.approved_candidate(conn)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            original=request(conn,task["id"])
+            # SQLite reads the first duplicate key; Python reads the last.
+            # A duplicate profile must not suppress a potentially matching task.
+            raw='{"profile":'+_encode(DYNAMIC)+','+_encode(original)[1:]
+            conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                         (raw,_digest(raw),task["id"]))
+            conn.commit()
+            self.assertEqual(next_task(conn,kind="render",automatic_only=True),task["id"])
+            conn.execute("UPDATE media_tasks SET request_sha256=? WHERE id=?",("0"*64,task["id"]))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Task request integrity failed"):
+                next_task(conn,kind="render",automatic_only=True)
+            self.assertEqual(list_slots(conn),[])

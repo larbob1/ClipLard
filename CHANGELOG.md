@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Exclude recognized outdated automatic dynamic render profiles from the bounded selection window.
 - Isolate and harden the queue inspection response validator with compiler-backed behavioral fixtures.
 - Expose read-only queue inspection through the bounded desktop bridge and task-history panel.
 - Add read-only paginated media queue inspection and make malformed JSON regression deterministic across runtimes.
