@@ -20,3 +20,4 @@
 - Added local FFprobe inspection, bounded temporary FFmpeg PCM extraction interface, permission recheck, media inspection CLI and eight regression tests.
 - Added schema v8, timestamped transcript contracts, labelled fixture transcriber, verified local transcription orchestration and eight regression tests.
 - Added optional local Faster-Whisper adapter, explicit inference CLI, CPU/CUDA configuration, local asset validation and six mocked regression tests.
+- Added validated transcript retrieval, production provenance and current permission checks, deterministic highlight preview CLI, and nine regression tests.

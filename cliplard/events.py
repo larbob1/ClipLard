@@ -17,6 +17,7 @@ _EVENTS = {
     "permission.completed": frozenset(),
     "media.completed": frozenset(),
     "transcription.completed": frozenset(),
+    "highlights.completed": frozenset(),
 }
 
 
