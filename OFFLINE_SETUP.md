@@ -66,3 +66,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Offline metadata draft review
 
 `metadata-draft-review <campaign-id> <draft-id> --draft-sha256 <digest> --metadata-revision <revision> --metadata-sha256 <digest>` compares exact approved title/description with an existing immutable mock draft. Optional subtitle translation requires `--target-language`, `--translation-revision`, and `--translation-sha256`. Reads source and export bytes for local provenance; outputs private proposed metadata and subtitle digest, not subtitle text. Hashtags remain separate, translated titles/descriptions are unsupported. No platform contact, draft modification or permission to publish.
+
+## Offline calendar and attempt review
+
+`python -m cliplard --data-dir <existing-data-dir> mock-calendar-review <campaign-id> [--page <page>] [--at-utc <epoch>]` reviews the current stored mock calendar and attempt histories. It uses 25-row pages, bounded at 1000 reservations, and reports daily counts excluding invalid records. A supplied time is applied to the current snapshot, not a historical reconstruction. Open retry windows are timing observations only; no source-byte verification, dispatch, retry, reconciliation, account connection or publication occurs.

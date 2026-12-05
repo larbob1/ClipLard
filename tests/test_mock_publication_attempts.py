@@ -194,3 +194,74 @@ class AttemptTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(status(conn,self.cid,did)["state"],"not_started")
+
+    def test_calendar_review_due_reconciliation_and_terminal(self):
+        from cliplard.calendar_review import preview
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+            self.assertEqual(preview(conn,self.cid,at_utc=599)["counts"]["future"],1)
+            self.assertEqual(preview(conn,self.cid,at_utc=600)["counts"]["due_unstarted"],1)
+            self.start(conn,did)
+            before=conn.total_changes
+            with patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media reads")):
+                result=preview(conn,self.cid,at_utc=600)
+            self.assertEqual(result["counts"]["reconciliation_required"],1)
+            self.assertTrue(result["items"][0]["requires_reconciliation"])
+            self.assertFalse(result["retry_authorized"])
+            self.assertEqual(conn.total_changes,before)
+            self.observe(conn,did,"ambiguous")
+            self.observe(conn,did,"accepted",expected="ambiguous",now=620)
+            result=preview(conn,self.cid,at_utc=621)
+            self.assertEqual(result["counts"]["accepted_fixture"],1)
+            self.assertFalse(result["published"])
+            self.assertFalse(result["items"][0]["published"])
+            self.assertNotIn("idempotency_key",json.dumps(result))
+
+    def test_calendar_review_cooldown_exhaustion_and_clock(self):
+        from cliplard.calendar_review import preview
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+            self.start(conn,did)
+            self.observe(conn,did,"rate_limited",cooldown=120)
+            for now,state in ((609,"clock_regressed"),(610,"cooldown"),(729,"cooldown"),(730,"retry_window_open")):
+                self.assertEqual(preview(conn,self.cid,at_utc=now)["counts"][state],1)
+            self.start(conn,did,n=1,now=730)
+            self.observe(conn,did,"not_found",n=2,now=731,cooldown=60)
+            self.start(conn,did,n=2,now=791)
+            self.observe(conn,did,"not_found",n=3,now=792,cooldown=60)
+            result=preview(conn,self.cid,at_utc=900)
+            self.assertEqual(result["counts"]["retry_exhausted"],1)
+            self.assertEqual(result["items"][0]["attempt_count"],3)
+
+    def test_calendar_review_invalid_history_and_scope(self):
+        from cliplard.calendar_review import preview
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+            self.start(conn,did)
+            conn.execute("UPDATE mock_publication_attempts SET idempotency_key=?",("a"*64,))
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            result=preview(conn,self.cid,at_utc=600)
+            self.assertEqual(result["counts"]["invalid_record"],1)
+            self.assertEqual(result["total"],1)
+            self.assertIsNone(result["items"][0]["draft_id"])
+            self.assertEqual(preview(conn,other,at_utc=600)["total"],0)
+            self.assertEqual(conn.execute("SELECT state FROM mock_publication_attempts").fetchone()[0],"pending")
+
+    def test_calendar_review_cli_existing_database_only(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        with database(self.data) as conn:
+            self.reserved(conn)
+        missing=self.data/"absent"
+        args=["mock-calendar-review",self.cid,"--at-utc","600"]
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(missing),*args]),1)
+        self.assertFalse(missing.exists())
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(self.data),*args]),0)
+        self.assertEqual(json.loads(out.getvalue())["counts"]["due_unstarted"],1)
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)

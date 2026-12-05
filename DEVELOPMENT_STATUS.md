@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 6c02a8984e9d84cd29684978eb4e629f04902547
+Prior baseline: f52867714391c519b4f971f4e9dd01939e39d8cf
 
 ## Implemented
-- Cycle 134 (F011): read-only metadata-draft-review binds immutable mock draft payload, current account revision, verified local export/source provenance, exact current approved platform metadata and optional exact approved subtitle translation. Title/description comparison and separate reviewed hashtags; no silent text mutation. Translation is subtitles only, not translated title/description. Three regression methods cover immutability, translation staleness and changed export/unapproved metadata. No platform contact, account creation, publication or schema change. CI pending.
-- F010 CI 47575656003: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.12): in_progress; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress.
+- Cycle 135 (F012): bounded existing-schema mock-calendar-review merges reservations and validated attempt history, summarizes future/due, reconciliation, cooldown, retry window/exhaustion, terminal fixture and invalid/clock-regressed states; 25-row pages, daily recorded counts and account/campaign blockers. No idempotency keys, source bytes, draft text, real account access, dispatch, retry or reconciliation. Four fixture regression methods pending CI. F010 CI 4/4; F011 status below.
+- F011 CI 47575892310: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress; tests (windows-latest, 3.12): in_progress.
 
 ## Validation
-- Three new regression methods pending CI. No native processing or real account access.
+- Four fixture regression methods pending CI. No native processing or live account access.
 
 ## Next
-1. Verify F010/F011 CI and correct regressions.
-2. F012 offline calendar and attempt review.
-3. F013 campaign cost interface.
+1. Verify F011/F012 CI; correct regressions.
+2. F013 campaign cost interface.
+3. F014 database maintenance interface.
