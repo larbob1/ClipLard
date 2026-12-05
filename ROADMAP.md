@@ -37,7 +37,7 @@ External blockers: reuse permissions, permitted media acquisition, approved publ
 ## Current checkpoint
 
 - [x] Initialize repository
-- [ ] Verify initial backend unit tests
+- [x] Verify initial backend unit tests (3/3, Linux sandbox, Python 3.13.5; source and test Git blob hashes matched commit 25efa5c; Windows and Python 3.12 unverified)
 - [ ] Build desktop shell and authenticated backend bridge
 - [ ] Verify packaging, logging and smoke tests
 - [ ] Select and add project license with owner approval
