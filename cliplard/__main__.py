@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences,cost_reporting
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences,cost_reporting,cost_preferences
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -96,6 +96,17 @@ def main(argv=None) -> int:
     costs.add_argument("--high-watts",type=int)
     costs.add_argument("--rate-microunits",type=int)
     costs.add_argument("--currency")
+    costs.add_argument("--use-saved",action="store_true")
+    commands.add_parser("cost-preferences-status")
+    cps=commands.add_parser("cost-preferences-set")
+    cpr=commands.add_parser("cost-preferences-reset")
+    for cp in (cps,cpr):
+        cp.add_argument("--revision",type=int,required=True)
+        cp.add_argument("--confirm",action="store_true",required=True)
+    cps.add_argument("--low-watts",type=int,required=True)
+    cps.add_argument("--high-watts",type=int,required=True)
+    cps.add_argument("--rate-microunits",type=int,required=True)
+    cps.add_argument("--currency",required=True)
     lp=commands.add_parser("synthetic-learning-preview")
     la=commands.add_parser("synthetic-learning-apply")
     lr=commands.add_parser("synthetic-learning-reset")
@@ -735,6 +746,12 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command=="cost-preferences-status":
+                result=cost_preferences.status(conn)
+            elif args.command in ("cost-preferences-set","cost-preferences-reset"):
+                assumptions=(cost_reporting.Assumptions(args.low_watts,args.high_watts,args.rate_microunits,args.currency)
+                             if args.command=="cost-preferences-set" else None)
+                result=cost_preferences.save(conn,assumptions,expected_revision=args.revision,confirmed=args.confirm)
             elif args.command=="cost-preview":
                 inputs=(args.low_watts,args.high_watts,args.rate_microunits,args.currency)
                 assumptions=None
@@ -742,8 +759,13 @@ def main(argv=None) -> int:
                     if any(v is None for v in inputs):
                         raise ValueError("All cost assumptions must be supplied together")
                     assumptions=cost_reporting.Assumptions(*inputs)
-                result=cost_reporting.report(conn,args.campaign_id,args.start_utc,args.end_utc,
-                                             assumptions=assumptions)
+                if args.use_saved:
+                    if assumptions is not None:
+                        raise ValueError("Saved and inline assumptions are mutually exclusive")
+                    result=cost_preferences.saved_report(conn,args.campaign_id,args.start_utc,args.end_utc)
+                else:
+                    result=cost_reporting.report(conn,args.campaign_id,args.start_utc,args.end_utc,
+                                                 assumptions=assumptions)
             elif args.command in ("synthetic-learning-preview","synthetic-learning-apply"):
                 raw=sys.stdin.buffer.read(learning_preferences.MAX_INPUT+1)
                 if len(raw)>learning_preferences.MAX_INPUT:

@@ -36,6 +36,11 @@ def validate(key: str, value: object) -> None:
 def read_settings(conn: sqlite3.Connection) -> dict:
     values = DEFAULTS.copy()
     for key, raw in conn.execute("SELECT key, value_json FROM settings"):
+        # Separate typed preference namespace; validate but do not expose it to resource admission.
+        if key == "cost_assumptions_v1":
+            from .cost_preferences import decode
+            decode(raw)
+            continue
         value = json.loads(raw)
         validate(key, value)
         values[key] = value

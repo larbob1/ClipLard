@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added revision-checked local electricity scenario preferences and explicit saved cost report selection; six regression tests.
 - Added bounded informational inspection runtime and electricity cost preview with caller-supplied assumptions and seven regression tests.
 - Use the current schema constant in historical upgrade assertions to avoid stale version expectations.
 - Fixed historical migration test setup for schema 38 without relaxing production migration validation.
