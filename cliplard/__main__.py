@@ -22,6 +22,7 @@ from .whisper_adapter import WhisperConfig, LocalWhisper
 from .transcript_pipeline import transcribe_local
 from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
+from .renderer import render_candidate
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -137,6 +138,12 @@ def main(argv=None) -> int:
         review.add_argument("candidate_id")
         if action=="candidates-approve":
             review.add_argument("--confirm-reviewed",action="store_true",required=True)
+    render = commands.add_parser("clip-render", help="Render an approved local clip to a new MP4")
+    render.add_argument("campaign_id")
+    render.add_argument("candidate_id")
+    render.add_argument("destination",type=Path)
+    render.add_argument("--ffmpeg",type=Path,required=True)
+    render.add_argument("--ffprobe",type=Path,required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -253,6 +260,9 @@ def main(argv=None) -> int:
             elif args.command in ("candidates-approve","candidates-reject"):
                 result = review_candidate(conn,args.campaign_id,args.candidate_id,
                     "approved" if args.command=="candidates-approve" else "rejected")
+            elif args.command == "clip-render":
+                result = render_candidate(conn,args.campaign_id,args.candidate_id,
+                    args.destination,args.ffmpeg,args.ffprobe)
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -277,6 +287,8 @@ def main(argv=None) -> int:
             emit_event("highlights.completed")
         elif args.command.startswith("candidates-"):
             emit_event("candidates.completed")
+        elif args.command == "clip-render":
+            emit_event("render.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

@@ -1,0 +1,151 @@
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from cliplard.campaigns import create_campaign,set_paused
+from cliplard.clip_candidates import generate_candidates,review_candidate
+from cliplard.eligibility import record_local_permission,revoke_local_permission
+from cliplard.media_tools import MediaInfo
+from cliplard.renderer import render_candidate,validate_output,_render
+from cliplard.storage import database,register_candidate
+from cliplard.transcription import Transcript,Segment
+
+
+def probe_payload(duration="2.0",codec="h264"):
+    return json.dumps({"format":{"duration":duration},"streams":[
+        {"codec_type":"video","codec_name":codec,"width":320,"height":180,
+         "pix_fmt":"yuv420p","avg_frame_rate":"25/1"},
+        {"codec_type":"audio","codec_name":"aac"}]}).encode()
+
+
+class RendererTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name).resolve()
+        self.data=self.root/"db"
+        self.media=self.root/"source.mp4"
+        self.media.write_bytes(b"synthetic fixture")
+        self.output=self.root/"result.mp4"
+        self.tool=self.root/"tool.exe"
+        self.tool.touch()
+        self.info=MediaInfo(2,320,180,25,True)
+
+    def prepare(self,approved=True):
+        with database(self.data) as conn:
+            self.campaign=create_campaign(conn,"Test").id
+            set_paused(conn,self.campaign,False)
+            register_candidate(conn,self.media)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.campaign,str(self.media)))
+            record_local_permission(conn,self.campaign,self.media,"Synthetic fixture",now=10)
+            digest=conn.execute("SELECT sha256 FROM local_permissions").fetchone()[0]
+            transcript=Transcript("en",3000,(Segment(1000,3000,"Synthetic example."),))
+            conn.execute("INSERT INTO transcripts VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("test",self.campaign,str(self.media),digest,"test-provider","test",0,3000,11,
+                 json.dumps(transcript.to_dict())))
+        with database(self.data) as conn:
+            self.candidate=generate_candidates(conn,self.campaign,"test",clock=lambda:12,
+                min_ms=1000,max_ms=3000,target_ms=2000)[0]["id"]
+        if approved:
+            with database(self.data) as conn:
+                review_candidate(conn,self.campaign,self.candidate,"approved",clock=lambda:13)
+
+    def render(self):
+        with database(self.data) as conn:
+            return render_candidate(conn,self.campaign,self.candidate,self.output,self.tool,self.tool,clock=lambda:14)
+
+    def synthetic_render(self,tool,snapshot,output,start,end):
+        self.assertNotEqual(snapshot,self.media)
+        self.assertEqual(snapshot.read_bytes(),self.media.read_bytes())
+        self.assertEqual((start,end),(1000,3000))
+        output.write_bytes(b"synthetic output")
+
+    def mocks(self):
+        from contextlib import ExitStack
+        stack=ExitStack()
+        stack.enter_context(patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(4,320,180,25,True)))
+        stack.enter_context(patch("cliplard.renderer._render",side_effect=self.synthetic_render))
+        stack.enter_context(patch("cliplard.renderer.validate_output",return_value=self.info))
+        stack.enter_context(patch("cliplard.renderer._run",return_value=b""))
+        return stack
+
+    def test_export_and_no_overwrite(self):
+        self.prepare()
+        with self.mocks():
+            result=self.render()
+            self.assertEqual(result["sha256"],hashlib.sha256(b"synthetic output").hexdigest())
+            self.assertEqual(self.output.read_bytes(),b"synthetic output")
+            with self.assertRaises(ValueError):
+                self.render()
+        self.assertEqual(list(self.root.glob(".cliplard-render-*")),[])
+
+    def test_pending_candidate_blocked(self):
+        self.prepare(False)
+        with self.mocks(),self.assertRaises(ValueError):
+            self.render()
+        self.assertFalse(self.output.exists())
+
+    def test_revocation_during_render(self):
+        self.prepare()
+        def revoke(*args):
+            self.synthetic_render(*args)
+            with database(self.data) as other:
+                revoke_local_permission(other,self.campaign,self.media)
+        with self.mocks(),patch("cliplard.renderer._render",side_effect=revoke),self.assertRaises(ValueError):
+            self.render()
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.root.glob(".cliplard-render-*")),[])
+
+    def test_destination_race_does_not_overwrite(self):
+        self.prepare()
+        def collide(*args):
+            self.synthetic_render(*args)
+            self.output.write_bytes(b"existing")
+        with self.mocks(),patch("cliplard.renderer._render",side_effect=collide),self.assertRaises(FileExistsError):
+            self.render()
+        self.assertEqual(self.output.read_bytes(),b"existing")
+
+    def test_metadata_validation(self):
+        self.output.write_bytes(b"test")
+        for payload in (probe_payload("4.0"),probe_payload(codec="hevc")):
+            with patch("cliplard.renderer._run",return_value=payload),self.assertRaises(ValueError):
+                validate_output(self.tool,self.output,2)
+        with patch("cliplard.renderer._run",return_value=probe_payload()):
+            self.assertEqual(validate_output(self.tool,self.output,2),self.info)
+
+    def test_fixed_command_range_and_codecs(self):
+        with patch("cliplard.renderer._run") as run:
+            _render(self.tool,self.media,self.output,1000,3000)
+            args=run.call_args.args[0]
+            for flag,value in (("-ss","1.000"),("-t","2.000"),("-c:v","libx264"),("-c:a","aac")):
+                self.assertEqual(args[args.index(flag)+1],value)
+            self.assertIn("-n",args)
+
+    def test_output_validation_failure_cleans_staging(self):
+        self.prepare()
+        with self.mocks(),patch("cliplard.renderer.validate_output",side_effect=ValueError("test")),self.assertRaises(ValueError):
+            self.render()
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.root.glob(".cliplard-render-*")),[])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"Native media tools unavailable")
+    def test_native_synthetic_render(self):
+        ffmpeg=Path(shutil.which("ffmpeg")).absolute()
+        ffprobe=Path(shutil.which("ffprobe")).absolute()
+        # Generated fixture only; no downloads, user media or real transcription.
+        subprocess.run([str(ffmpeg),"-hide_banner","-v","error","-y",
+            "-f","lavfi","-i","color=c=blue:s=320x180:r=25",
+            "-f","lavfi","-i","sine=frequency=440:sample_rate=48000",
+            "-t","4","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",str(self.media)],
+            check=True,timeout=30,stdin=subprocess.DEVNULL)
+        self.prepare()
+        with database(self.data) as conn:
+            result=render_candidate(conn,self.campaign,self.candidate,self.output,ffmpeg,ffprobe,clock=lambda:14)
+        self.assertAlmostEqual(result["media"]["duration_seconds"],2,delta=.25)
+        self.assertTrue(result["media"]["has_audio"])
+        self.assertEqual(result["sha256"],hashlib.sha256(self.output.read_bytes()).hexdigest())

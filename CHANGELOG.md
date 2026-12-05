@@ -22,3 +22,4 @@
 - Added optional local Faster-Whisper adapter, explicit inference CLI, CPU/CUDA configuration, local asset validation and six mocked regression tests.
 - Added validated transcript retrieval, production provenance and current permission checks, deterministic highlight preview CLI, and nine regression tests.
 - Added schema v9, persistent fingerprint-bound clip candidates, explicit review commands, exact-window deduplication and seven regression tests.
+- Added approved-candidate H.264/AAC MP4 rendering, codec/duration/decoding validation, exclusive output export, and eight renderer tests including conditional native synthetic smoke.

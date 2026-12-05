@@ -1,0 +1,103 @@
+"""Explicit local rendering of approved candidates; no publication or overwrite."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+
+from .clip_candidates import load_approved_candidate, _row, _check_candidate
+from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
+from .processing_input import verified_input, _permission
+
+MAX_OUTPUT_BYTES = 256 * 1024**2
+DURATION_TOLERANCE = 0.25
+SCALE = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1"
+
+
+def _hash(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def _render(ffmpeg,snapshot,output,start_ms,end_ms):
+    if any(type(n) is not int for n in (start_ms,end_ms)) or not (
+            0<=start_ms<end_ms and 1000<=end_ms-start_ms<=120000):
+        raise ValueError("Invalid clip range")
+    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",*_input(snapshot),
+          "-ss",f"{start_ms/1000:.3f}","-t",f"{(end_ms-start_ms)/1000:.3f}",
+          "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
+          "-vf",SCALE,"-c:v","libx264","-preset","fast","-crf","23","-maxrate","8M",
+          "-bufsize","16M","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-ar","48000",
+          "-ac","2","-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
+    _run(args,300,8192)
+
+
+def validate_output(ffprobe,output,expected_seconds):
+    if output.is_symlink() or not output.is_file() or not 0<output.stat().st_size<MAX_OUTPUT_BYTES:
+        raise ValueError("Invalid output file size")
+    payload=_run([_tool(ffprobe),"-v","error",*_input(output),
+        "-show_entries","format=duration:stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate:stream_disposition=attached_pic",
+        "-of","json"],30,1024**2)
+    info=parse_probe(payload)
+    streams=json.loads(payload)["streams"]
+    if (len(streams)!=2 or
+        sum(s.get("codec_type")=="video" and s.get("codec_name")=="h264" and
+            s.get("pix_fmt")=="yuv420p" and not s.get("disposition",{}).get("attached_pic",0)
+            for s in streams)!=1 or
+        sum(s.get("codec_type")=="audio" and s.get("codec_name")=="aac" for s in streams)!=1 or
+        not info.has_audio or info.width%2 or info.height%2 or max(info.width,info.height)>1920 or
+        abs(info.duration_seconds-expected_seconds)>DURATION_TOLERANCE):
+        raise ValueError("Rendered clip failed metadata validation")
+    return info
+
+
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,clock=time.time):
+    """Render one reviewed candidate from verified bytes and export atomically.
+
+    Uses a private staging directory on the destination filesystem and an
+    exclusive hard-link operation. Filesystems without hard links fail closed.
+    No database output record yet; exported files are user-managed.
+    """
+    if conn.in_transaction:
+        raise ValueError("Rendering requires idle connection")
+    destination=Path(destination).expanduser()
+    if destination.suffix.lower()!=".mp4" or not destination.is_absolute():
+        raise ValueError("Expected absolute MP4 output path")
+    destination=destination.parent.resolve(strict=True)/destination.name
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("Output already exists")
+    row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
+    path=Path(conn.execute("SELECT path FROM transcripts WHERE id=? AND campaign_id=?",
+                           (row["transcript_id"],campaign_id)).fetchone()[0])
+    permission=_permission(conn,campaign_id,path)
+    if permission is None or permission[0]!=row["source_sha256"]:
+        raise ValueError("Permission changed")
+    _tool(ffmpeg)
+    _tool(ffprobe)
+    with verified_input(conn,campaign_id,path,clock=clock) as snapshot:
+        if _hash(snapshot)!=row["source_sha256"]:
+            raise ValueError("Snapshot does not match reviewed source")
+        source=probe_snapshot(ffprobe,snapshot)
+        if not source.has_audio or row["end_ms"]/1000>source.duration_seconds:
+            raise ValueError("Clip exceeds media coverage or lacks audio")
+        with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:
+            output=Path(tmp)/"clip.mp4"
+            _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"])
+            info=validate_output(ffprobe,output,(row["end_ms"]-row["start_ms"])/1000)
+            # Decode the selected streams to detect decoder errors beyond metadata.
+            _run([_tool(ffmpeg),"-v","error","-nostdin","-xerror",*_input(output),
+                  "-map","0:V:0","-map","0:a:0","-f","null","-"],180,8192)
+            digest=_hash(output)
+            size=output.stat().st_size
+            # Serialize the final policy check with database writers. No source
+            # or destination is overwritten; permission changes block export.
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if (_row(conn,campaign_id,candidate_id)!=row or
+                        _permission(conn,campaign_id,path)!=permission):
+                    raise ValueError("Candidate or permission changed during render")
+                _check_candidate(conn,campaign_id,row,clock=clock)
+                os.link(output,destination)
+            return {"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
+                    "media":info.to_dict(),"publishing_enabled":False}

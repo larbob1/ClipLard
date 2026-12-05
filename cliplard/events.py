@@ -19,6 +19,7 @@ _EVENTS = {
     "transcription.completed": frozenset(),
     "highlights.completed": frozenset(),
     "candidates.completed": frozenset(),
+    "render.completed": frozenset(),
 }
 
 

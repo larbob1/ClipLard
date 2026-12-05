@@ -3,23 +3,23 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0cb66effb9ffcb1b01fc40dc76ed1e597e7bda5c
+Prior baseline: 76222b668fd1ab265debef1e7090bca6f9b4ae0c
 
 ## Implemented
-- Existing discovery, campaigns, local eligibility, durable discovery jobs, media tools, transcript storage and optional Faster-Whisper adapter.
-- Deterministic highlight previews; schema v9 persistent clip candidates with transcript/source digests, score and configuration provenance.
-- Exact-window deduplication within a transcript/method, explicit local-render review (pending/approved/rejected), campaign-scoped listing and current eligibility checks before approval or approved candidate retrieval.
-- Seven new synthetic regression tests; backup validation and migration fixtures updated.
+- Existing campaign/discovery/queue, metadata, local eligibility, verified inputs, decoder, optional local transcription and reviewed clip candidate foundations.
+- First explicit approved-candidate renderer with fixed H.264/AAC MP4 profile, bounds, duration/codec validation and full selected-stream decode check; permission recheck before exclusive hard-link export. No overwrite or publishing.
+- Eight renderer tests including conditional native synthetic test; no schema change.
 
 ## Validation
-- CI run 47544607495 at 0cb66effb9ffcb1b01fc40dc76ed1e597e7bda5c passed all four Linux/Windows Python 3.12/3.13 jobs (105 tests).
-- Current 112-test suite awaits CI. No local execution claimed.
-- No actual video rendering, automatic approval, publication or real model inference. Deduplication is within transcript/method only; semantic/cross-transcript duplicate handling remains open. Approval is local rendering review, not publication permission. Hashing under writer lock remains a performance limitation.
+- CI 47544880146 passed all four Linux/Windows Python 3.12/3.13 jobs (112 tests).
+- New 120-test suite awaits CI; native synthetic test can skip if tools absent.
+- Native command-level smoke in Linux container FFmpeg 7.1.5: synthetic 4-second 320x180/25 FPS video, start 1 s, duration 2 s; output H.264/yuv420p and AAC, 2.000 s, 36,923 bytes. Not a full Python integration test.
+- No persistent rendered output records, vertical reframing, subtitles, NVENC or actual model inference. Exported files cannot be revoked automatically. Hard-link-capable destination required; no decoder sandbox. Output duration tolerance 250 ms, not frame-accuracy guarantee.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Implement verified temporary clip rendering and output validation, with no overwrite and no live publishing.
-3. Add native synthetic renderer smoke tests and persistent clip output provenance.
-4. Continue segmented transcription, semantic local highlight analysis, resource controls, external providers, feature registry and native desktop validation.
+1. Verify CI, including whether native synthetic test ran, and resolve regressions.
+2. Persist rendered clip provenance and QC status; add library listing and output integrity checks.
+3. Implement vertical framing profiles and caption generation.
+4. Continue segmented transcription, semantic highlights, resource control, external providers, feature registry and native desktop validation.
 
-No real permissions granted, models downloaded, live accounts connected or publishing enabled.
+No real media rights granted, model downloads, live accounts or publishing.
