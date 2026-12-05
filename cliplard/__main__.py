@@ -43,6 +43,7 @@ from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
 from .desktop_campaigns import campaign_detail,save_campaign
+from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -313,6 +314,15 @@ def main(argv=None) -> int:
     at.add_argument("--nvidia-smi",type=Path)
     at.add_argument("--gaming",action="store_true",default=None)
     at.add_argument("--idle-confirmed",action="store_true",default=None)
+    dt=commands.add_parser("desktop-tasks")
+    dt.add_argument("--page",type=int,default=0)
+    dt.add_argument("--kind",choices=("all","transcribe","render"),default="all")
+    dt.add_argument("--state",choices=("all","queued","running","completed","failed","review_required","cancelled"),default="all")
+    dt.add_argument("--search",default="")
+    ctl=commands.add_parser("desktop-task-control")
+    ctl.add_argument("id")
+    ctl.add_argument("action",choices=("cancel","retry"))
+    ctl.add_argument("attempts",type=int)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -548,6 +558,10 @@ def main(argv=None) -> int:
                                            confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
+            elif args.command == "desktop-tasks":
+                result=list_desktop_tasks(conn,page=args.page,kind=args.kind,state=args.state,search=args.search)
+            elif args.command == "desktop-task-control":
+                result=control_desktop_task(conn,args.id,args.action,attempts=args.attempts)
             elif args.command == "desktop-status":
                 result = desktop_status(conn,page=args.page)
             elif args.command == "desktop-campaign-detail":
@@ -586,7 +600,7 @@ def main(argv=None) -> int:
             emit_event("render.completed")
         elif args.command == "hardware-check":
             emit_event("hardware.completed")
-        elif args.command.startswith(("media-enqueue-","media-task")) or args.command in ("media-work-task","media-work-next"):
+        elif args.command.startswith(("media-enqueue-","media-task","desktop-task")) or args.command in ("media-work-task","media-work-next"):
             emit_event("media_tasks.completed")
         elif args.command.startswith(("workflow-","render-workflow-","transcription-workflow-","automation-")):
             emit_event("workflow.completed")

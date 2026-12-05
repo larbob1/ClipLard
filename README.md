@@ -164,3 +164,7 @@ Desktop status contract v2 supports 25-item pages, with global totals unchanged.
 ### Desktop campaign editor
 
 `desktop-campaign-detail ID` returns bounded local campaign preferences and a content revision. `desktop-campaign-save JSON_OBJECT` accepts only create/edit/duplicate fields with explicit validation and an 8 KiB request cap; edits and copies reject stale preference revisions. The typed desktop editor exposes name, topic, local automation mode, discovery interval and future inactive daily post limit. New and duplicate campaigns are manual and paused; changes in mode pause the original. No deletion, rights grants, live accounts or worker startup. Legacy CLI and database schema unchanged.
+
+### Desktop media task history
+
+`desktop-tasks --page N --kind all|transcribe|render --state STATE --search TEXT` returns up to 25 stored media task summaries with campaign name/ID, state, attempt count, priority, creation time and result presence. Search matches campaign ID or case-insensitive substring (SQLite ASCII case folding). Paths, permission evidence, request payloads and worker tokens are excluded. `desktop-task-control ID cancel|retry ATTEMPTS` changes queued or failed transcription records only, with attempt matching and existing retry limits; duplicate active retry requests are rejected. Desktop requires explicit confirmation; no process termination, recovery, file deletion or worker startup. Historical states may shift between pages. Native build pending.

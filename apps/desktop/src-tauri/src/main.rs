@@ -98,9 +98,35 @@ async fn backend_campaign_save(payload: serde_json::Value) -> Result<serde_json:
         .await.map_err(|_| "Campaign save task failed.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_tasks(page: u32, kind: String, state: String, search: String) -> Result<serde_json::Value,String> {
+    if page > 40000 || !matches!(kind.as_str(),"all"|"transcribe"|"render") ||
+        !matches!(state.as_str(),"all"|"queued"|"running"|"completed"|"failed"|"review_required"|"cancelled") ||
+        search.chars().count()>100 || search.chars().any(|c| c.is_control()) {
+        return Err("Invalid task filters.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let page=page.to_string();
+        let search=format!("--search={search}");
+        run_backend(&["desktop-tasks","--page",&page,"--kind",&kind,"--state",&state,&search])
+    }).await.map_err(|_| "Task listing failed.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_task_control(task_id: String, action: String, attempts: u32) -> Result<serde_json::Value,String> {
+    if task_id.len()!=32 || !task_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) ||
+        !matches!(action.as_str(),"cancel"|"retry") || attempts>3 {
+        return Err("Invalid task action.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let attempts=attempts.to_string();
+        run_backend(&["desktop-task-control",&task_id,&action,&attempts])
+    }).await.map_err(|_| "Task control failed.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

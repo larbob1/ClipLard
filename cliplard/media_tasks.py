@@ -281,15 +281,21 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
     # BaseException / process death leaves a durable reservation and running row.
 
 
-def change_task(conn,task_id,action,*,confirmed=False):
+def change_task(conn,task_id,action,*,confirmed=False,expected_attempts=None):
     if conn.in_transaction:
         raise ValueError("Task control requires idle connection")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         row=_get(conn,task_id)
+        if expected_attempts is not None and (type(expected_attempts) is not int or row["attempts"]!=expected_attempts):
+            raise ValueError("Task attempt changed; refresh before acting")
         if action=="cancel" and row["state"]=="queued":
             conn.execute("UPDATE media_tasks SET state='cancelled' WHERE id=?",(task_id,))
         elif action=="retry" and row["kind"]=="transcribe" and row["state"]=="failed" and row["attempts"]<3:
+            if conn.execute("""SELECT 1 FROM media_tasks WHERE request_sha256=? AND id!=?
+                    AND state IN ('queued','running','review_required')""",
+                    (row["request_sha256"],task_id)).fetchone():
+                raise ValueError("A matching active task exists")
             conn.execute("UPDATE media_tasks SET state='queued' WHERE id=?",(task_id,))
         elif action=="recover-stopped" and confirmed is True and row["state"]=="running":
             _finish(conn,task_id,row["slot_id"],"review_required")

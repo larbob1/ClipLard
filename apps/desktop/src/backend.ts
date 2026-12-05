@@ -137,3 +137,37 @@ export async function saveCampaign(payload: CampaignSave): Promise<CampaignDetai
   }
   return result;
 }
+
+export type TaskState = typeof taskStates[number];
+export type TaskKind = "transcribe"|"render";
+export type TaskFilters = {kind:TaskKind|"all";state:TaskState|"all";search:string};
+export interface TaskRecord {
+  id:string; campaign_id:string; campaign_name:string; kind:TaskKind; state:TaskState;
+  priority:number; attempts:number; created_at:number; has_result:boolean;
+}
+export interface TaskPage {
+  schema_version:1; page:number; page_size:25; total:number; tasks:TaskRecord[]; publishing_enabled:false;
+}
+function taskRecord(v:unknown):boolean {
+  return object(v) && typeof v.id==="string" && /^[0-9a-f]{32}$/.test(v.id) &&
+    typeof v.campaign_id==="string" && /^[0-9a-f]{32}$/.test(v.campaign_id) &&
+    typeof v.campaign_name==="string" && v.campaign_name.length<=200 &&
+    (v.kind==="transcribe" || v.kind==="render") && typeof v.state==="string" &&
+    (taskStates as readonly string[]).includes(v.state) && count(v.priority) && v.priority<=100 &&
+    count(v.attempts) && v.attempts<=3 && count(v.created_at) && typeof v.has_result==="boolean";
+}
+export async function readTasks(page:number,filters:TaskFilters):Promise<TaskPage> {
+  const v=await invoke<unknown>("backend_tasks",{page,...filters});
+  if (!object(v) || v.schema_version!==1 || !count(v.page) || v.page>40000 || v.page_size!==25 ||
+      !count(v.total) || v.page>Math.max(0,Math.floor((v.total-1)/25)) || !Array.isArray(v.tasks) ||
+      v.tasks.length!==Math.max(0,Math.min(25,v.total-v.page*25)) || !v.tasks.every(taskRecord) ||
+      new Set(v.tasks.map(t=>t.id)).size!==v.tasks.length || v.publishing_enabled!==false) {
+    throw new Error("Invalid task page");
+  }
+  return v as unknown as TaskPage;
+}
+export async function controlTask(task:TaskRecord,action:"cancel"|"retry"):Promise<void> {
+  const v=await invoke<unknown>("backend_task_control",{taskId:task.id,action,attempts:task.attempts});
+  if (!object(v) || v.id!==task.id || v.state!==(action==="cancel"?"cancelled":"queued") ||
+      v.attempts!==task.attempts || v.publishing_enabled!==false) throw new Error("Unconfirmed task change");
+}

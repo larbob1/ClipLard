@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { readBackendStatus, jobStates, taskStates, changeCampaignState, readCampaignDetail, saveCampaign, type CampaignSave, type CampaignStatus, type BackendStatus, type TaskCounts } from "./backend";
 
 import { CampaignEditor, type EditorSpec } from "./CampaignEditor";
+import { ProcessingTasks } from "./ProcessingTasks";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -181,11 +182,11 @@ export function App() {
                 <QueueTable transcription={c.media_tasks.transcribe} render={c.media_tasks.render}/>
               </article>)}</div>
             </>}
-          </section> : active === "Processing" ? <section className="panel">
+          </section> : active === "Processing" ? <><section className="panel">
             <h2>Media processing queue</h2>
             {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
-            <p>Running records can include interrupted workers awaiting recovery. Queue controls remain CLI-only.</p>
-          </section> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+            <p>Running records can include interrupted workers awaiting recovery.</p>
+          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>
