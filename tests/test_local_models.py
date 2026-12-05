@@ -116,6 +116,7 @@ class LocalModelTests(unittest.TestCase):
             conn.execute("DROP TABLE transcription_cache_stats")
             conn.execute("DROP TABLE campaign_model_preferences")
             conn.execute("DROP TABLE local_models")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=19")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)

@@ -142,6 +142,7 @@ class PipelineTests(unittest.TestCase):
             conn.execute("DROP TABLE rendered_clips")
             conn.execute("DROP TABLE clip_candidates")
             conn.execute("DROP TABLE transcripts")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=7")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)

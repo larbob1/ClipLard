@@ -258,6 +258,7 @@ class RendererTests(unittest.TestCase):
             conn.execute("DROP TABLE crop_plans")
             conn.execute("DROP TABLE media_slots")
             conn.execute("DROP TABLE rendered_clips")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=9")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)
@@ -479,6 +480,7 @@ class RendererTests(unittest.TestCase):
             conn.execute("DROP TABLE media_slots")
             for name in ("crop_plan_sha256","caption_sha256","export_token","export_until","reconciled_at"):
                 conn.execute("ALTER TABLE rendered_clips DROP COLUMN "+name)
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=10")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)

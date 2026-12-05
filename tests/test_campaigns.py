@@ -73,7 +73,8 @@ class CampaignTests(unittest.TestCase):
             write_setting(conn, "gpu_busy_percent", 55)
             for table in ("synthetic_daily_metrics", "translation_revisions", "metadata_revisions", "mock_publication_attempts", "mock_publication_slots", "publication_drafts", "mock_accounts", "activity_events", "scheduler_campaign_schedules", "scheduler_state", "branding_templates", "export_caption_revisions", "caption_revisions", "timeline_revisions", "crop_generation_policies", "crop_generation_tasks", "transcription_cache", "transcription_cache_stats", "campaign_model_preferences", "local_models", "long_transcription_windows", "long_transcription_runs", "inspection_runs", "highlight_deferrals", "transcription_runs", "transcription_policies", "render_runs", "render_policies", "highlight_runs", "workflow_policies", "media_tasks", "crop_plans", "media_slots", "rendered_clips", "clip_candidates", "transcripts", "local_permissions", "campaign_external_candidates", "external_metadata", "jobs", "campaign_candidates", "discovery_runs", "campaign_sources", "campaigns"):
                 conn.execute(f"DROP TABLE {table}")
-            conn.execute("PRAGMA user_version = 2")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
+            conn.execute("PRAGMA user_version=2")
         with database(self.root) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
             self.assertEqual(read_settings(conn)["gpu_busy_percent"], 55)

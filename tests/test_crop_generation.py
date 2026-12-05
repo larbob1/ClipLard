@@ -157,6 +157,7 @@ class CropGenerationTests(unittest.TestCase):
             conn.execute("DROP TABLE timeline_revisions")
             conn.execute("DROP TABLE crop_generation_policies")
             conn.execute("DROP TABLE crop_generation_tasks")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=21")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)

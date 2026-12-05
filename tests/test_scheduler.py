@@ -132,6 +132,7 @@ class SchedulerTests(unittest.TestCase):
             conn.execute("DROP TABLE activity_events")
             conn.execute("DROP TABLE scheduler_campaign_schedules")
             conn.execute("DROP TABLE scheduler_state")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=27")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)

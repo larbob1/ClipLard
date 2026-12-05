@@ -119,6 +119,7 @@ class InspectionTests(unittest.TestCase):
             conn.execute("DROP TABLE long_transcription_windows")
             conn.execute("DROP TABLE long_transcription_runs")
             conn.execute("DROP TABLE inspection_runs")
+            conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=17")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],37)

@@ -535,6 +535,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W048 — Bounded learning
 
+Cycle 97: repaired 25 historical schema downgrade test fixtures across 23 test files to remove the schema 38 synthetic learning table before migration. Strict production migration unchanged. Schema 38 CI 47567951388 failed on Linux (Python 3.13: 635 discovered, 603 passed, 25 errors, seven skipped); recovery CI pending. W049 not started.
+
 Cycle 96: W048.4 schema 38 append-only campaign-specific synthetic learning preferences, canonical fixture digest and campaign/revision-bound proposal preview, recomputed manual apply, explicit reset, bounded audit history, four CLI commands and eight regression tests. CI pending. No production consumer or actual analytics.
 
 Cycle 95: W048.1–3 source implementation: synthetic clip-level observations with minimum independent samples and paired-view floor, disjoint source groups, fixed five-point training-selected proposals and independent holdout rejection, integer loss evidence, eight regression tests. CI pending. W048.4 revision-checked persistent manual apply/reset and production analytics integration not implemented. No automatic changes or provider access.

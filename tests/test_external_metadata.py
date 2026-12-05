@@ -123,6 +123,7 @@ class StoreTests(unittest.TestCase):
                 conn.execute("DROP TABLE local_permissions")
                 conn.execute("DROP TABLE campaign_external_candidates")
                 conn.execute("DROP TABLE external_metadata")
+                conn.execute("DROP TABLE IF EXISTS synthetic_learning_revisions")
                 conn.execute("PRAGMA user_version=5")
             with database(data) as conn:
                 self.assertEqual(list_external(conn, campaign.id), [])
