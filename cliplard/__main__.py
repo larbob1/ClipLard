@@ -15,6 +15,8 @@ from .jobs import enqueue_due, list_jobs, claim, execute_claimed, recover_expire
 from .offline_import import import_file
 from .metadata import MetadataFilter
 from .external_store import list_external, retention_preview
+from .eligibility import (record_local_permission, revoke_local_permission,
+                          local_processing_eligibility)
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -88,6 +90,16 @@ def main(argv=None) -> int:
     metadata_list.add_argument("campaign_id")
     retention = commands.add_parser("metadata-retention-preview")
     retention.add_argument("--before", type=int, required=True, help="Unix timestamp cutoff")
+    permission_record = commands.add_parser("permission-record", help="Record reviewed local-processing permission")
+    permission_record.add_argument("campaign_id")
+    permission_record.add_argument("path", type=Path)
+    permission_record.add_argument("--evidence", required=True, help="Non-secret documented permission reference")
+    permission_record.add_argument("--expires-at", type=int, help="Unix timestamp")
+    permission_record.add_argument("--confirm-reviewed", action="store_true", required=True)
+    for action in ("permission-check", "permission-revoke"):
+        command = commands.add_parser(action)
+        command.add_argument("campaign_id")
+        command.add_argument("path", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -171,6 +183,18 @@ def main(argv=None) -> int:
                 result = {"candidates": list_external(conn,args.campaign_id)}
             elif args.command == "metadata-retention-preview":
                 result = {"stale_by_provider": retention_preview(conn,before=args.before)}
+            elif args.command == "permission-record":
+                path = args.path.expanduser().resolve(strict=True)
+                record_local_permission(conn,args.campaign_id,path,args.evidence,
+                                        now=int(time.time()),expires_at=args.expires_at)
+                result = {"recorded": True, "scope": "local_processing"}
+            elif args.command == "permission-check":
+                path = args.path.expanduser().absolute()
+                result = {"eligibility": local_processing_eligibility(
+                    conn,args.campaign_id,path,now=int(time.time()))}
+            elif args.command == "permission-revoke":
+                revoke_local_permission(conn,args.campaign_id,args.path.expanduser().absolute())
+                result = {"revoked": True}
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -185,6 +209,8 @@ def main(argv=None) -> int:
             emit_event("jobs.completed")
         elif args.command.startswith("metadata-"):
             emit_event("metadata.completed")
+        elif args.command.startswith("permission-"):
+            emit_event("permission.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

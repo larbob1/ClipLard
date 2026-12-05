@@ -1,0 +1,66 @@
+"""Temporary verified inputs for future local-only media processing.
+
+This is not a sandbox against malicious processes running as the same OS user.
+Callers must use the yielded snapshot, not reopen the original, and recheck
+permission before committing derived outputs. No media decoder is invoked here.
+"""
+from contextlib import contextmanager
+import hashlib
+from pathlib import Path
+import tempfile
+import time
+
+from .campaigns import get_campaign
+from .eligibility import local_processing_eligibility
+from .discovery import VIDEO_SUFFIXES
+
+DEFAULT_MAX_BYTES = 2 * 1024**3
+
+
+def _permission(conn, campaign_id, path):
+    return conn.execute("""SELECT sha256,recorded_at,expires_at,revoked,evidence
+        FROM local_permissions WHERE campaign_id=? AND path=?""",
+        (campaign_id, str(path))).fetchone()
+
+
+@contextmanager
+def verified_input(conn, campaign_id, path, *, max_bytes=DEFAULT_MAX_BYTES, clock=time.time):
+    """Copy exactly the permitted bytes into a private temporary directory.
+
+    Requires an idle connection and resumed campaign. Temporary copies are
+    removed on normal or exceptional context exit. No publication permission.
+    """
+    if conn.in_transaction:
+        raise ValueError("Processing input requires an idle connection")
+    if type(max_bytes) is not int or max_bytes < 1:
+        raise ValueError("Invalid input size limit")
+    path = Path(path)
+    if path.suffix.lower() not in VIDEO_SUFFIXES:
+        raise ValueError("Unsupported media extension")
+    if get_campaign(conn, campaign_id).paused:
+        raise ValueError("Campaign paused")
+    if local_processing_eligibility(conn,campaign_id,path,now=int(clock())) != "eligible":
+        raise ValueError("Media not eligible for local processing")
+    permission = _permission(conn,campaign_id,path)
+    if permission is None or permission[3]:
+        raise ValueError("Permission unavailable")
+    if path.stat().st_size > max_bytes:
+        raise ValueError("Media exceeds input size limit")
+    with tempfile.TemporaryDirectory(prefix="cliplard-input-") as directory:
+        snapshot = Path(directory) / ("input" + path.suffix.lower())
+        digest = hashlib.sha256()
+        copied = 0
+        with path.open("rb") as source, snapshot.open("xb") as output:
+            while chunk := source.read(1024 * 1024):
+                copied += len(chunk)
+                if copied > max_bytes:
+                    raise ValueError("Media exceeds input size limit")
+                digest.update(chunk)
+                output.write(chunk)
+        if digest.hexdigest() != permission[0]:
+            raise ValueError("Copied media does not match recorded permission")
+        if (get_campaign(conn,campaign_id).paused or
+                local_processing_eligibility(conn,campaign_id,path,now=int(clock())) != "eligible" or
+                _permission(conn,campaign_id,path) != permission):
+            raise ValueError("Permission or media changed during preparation")
+        yield snapshot
