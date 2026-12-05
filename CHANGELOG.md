@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose read-only queue inspection through the bounded desktop bridge and task-history panel.
 - Add read-only paginated media queue inspection and make malformed JSON regression deterministic across runtimes.
 - Distinguish bounded media selection limit from empty queue and sanitize automatic worker selection failures.
 - Route known opposite-device tasks before bounded candidate validation to reduce device-specific starvation.

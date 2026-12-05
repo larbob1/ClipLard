@@ -970,3 +970,50 @@ export async function readClipReview(request:ClipReviewRequest):Promise<ClipRevi
   if(!validClipConsistency(request.mode,o,s,v.notes))throw new Error("Inconsistent clip review summary");
   return {summary:s as Record<string,ReviewValue>,notes:v.notes,source_bytes_checked:v.source_bytes_checked as boolean};
 }
+
+export const queueReasons=["campaign_paused","attempt_limit","automatic_campaign_manual","automatic_policy_disabled",
+  "render_policy_changed","request_or_policy_invalid","device_mismatch"] as const;
+export type QueueKind=TaskKind|"all";
+export type QueueDevice="all"|"cpu"|"cuda";
+export interface QueueInspectionItem {
+  id:string;kind:TaskKind;priority:number;attempts:number;automatic:boolean;
+  required_device:"cpu"|"cuda"|null;reasons:(typeof queueReasons[number])[];
+  status:"blocked"|"eligible_to_check";
+}
+export interface QueueInspectionPage {
+  schema_version:1;campaign_id:string;page:number;page_size:25;total:number;kind:QueueKind;
+  device:"cpu"|"cuda"|null;items:QueueInspectionItem[];read_only:true;permission_verified:false;
+  resource_admission_verified:false;launch_authorized:false;publishing_enabled:false;
+}
+export function parseQueueInspection(v:unknown,campaignId:string,page:number,kind:QueueKind,device:QueueDevice):QueueInspectionPage{
+  const expectedDevice=device==="all"?null:device;
+  if(!object(v)||v.schema_version!==1||v.campaign_id!==campaignId||v.kind!==kind||v.device!==expectedDevice||
+    !count(v.page)||v.page>40000||v.page_size!==25||!count(v.total)||
+    v.page!==Math.min(page,Math.max(0,Math.floor((v.total-1)/25)))||
+    v.read_only!==true||v.permission_verified!==false||v.resource_admission_verified!==false||
+    v.launch_authorized!==false||v.publishing_enabled!==false||!Array.isArray(v.items)||
+    v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25)))throw new Error("Invalid queue inspection response");
+  const ids=new Set<string>();
+  for(const item of v.items){
+    if(!object(item)||!validId(item.id)||ids.has(item.id)||!(item.kind==="transcribe"||item.kind==="render")||
+      (kind!=="all"&&item.kind!==kind)||!count(item.priority)||item.priority>100||!count(item.attempts)||item.attempts>3||
+      typeof item.automatic!=="boolean"||!(item.required_device===null||item.required_device==="cpu"||item.required_device==="cuda")||
+      !Array.isArray(item.reasons)||item.reasons.length>queueReasons.length||
+      !item.reasons.every(r=>typeof r==="string"&&(queueReasons as readonly string[]).includes(r))||
+      new Set(item.reasons).size!==item.reasons.length||
+      item.status!==(item.reasons.length?"blocked":"eligible_to_check")||
+      item.reasons.includes("attempt_limit")!==(item.attempts===3)||
+      item.reasons.includes("device_mismatch")!==(expectedDevice!==null&&item.required_device!==null&&item.required_device!==expectedDevice)||
+      item.reasons.includes("request_or_policy_invalid")!==(item.required_device===null)||
+      (!item.automatic&&item.reasons.some(r=>r==="automatic_campaign_manual"||r==="automatic_policy_disabled"||r==="render_policy_changed"))||
+      (item.kind!=="render"&&item.reasons.includes("render_policy_changed")))throw new Error("Invalid queue inspection item");
+    ids.add(item.id);
+  }
+  return v as unknown as QueueInspectionPage;
+}
+export async function readQueueInspection(campaignId:string,page:number,kind:QueueKind,device:QueueDevice):Promise<QueueInspectionPage>{
+  if(!validId(campaignId)||!count(page)||page>40000||
+    !(kind==="all"||kind==="transcribe"||kind==="render")||
+    !(device==="all"||device==="cpu"||device==="cuda"))throw new Error("Invalid queue inspection selection");
+  return parseQueueInspection(await invoke<unknown>("backend_queue_inspection",{campaignId,page,kind,device}),campaignId,page,kind,device);
+}

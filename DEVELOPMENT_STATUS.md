@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 14a2e23967c64f827e410f1b1ddebb3236afe51b
+Prior baseline: 04fb56245194227f904b385de6f9d1584cbc8b13
 
 ## Implemented
-- Cycle 161: cycle 160 Linux Python 3.13 job 145867593807 ran 812 tests, 802 passed, one failed, nine skipped; Linux 3.12 also failed. The deep JSON fixture assumed a parser recursion threshold, but valid nested list was rejected as scope changed. Corrected with deterministic RecursionError injection plus separate wrong-root assertion; no weakening. Cycle 159 matrix all four passed. Added queue-inspection CLI and read-only existing-DB report with 25-row scoped pages, bounded raw request projection, attempt/pause/automatic policy/device/dynamic policy/integrity reasons and sanitized output; no source-file verification, admission, mutations or worker launch. Two regression methods check page bounds, scope, redaction, invalid records and database byte preservation. New CI pending. Same-device selection starvation not resolved; diagnostic is CLI/backend only, no native bridge/UI. No schema, permissions or dependency changes.
+- Cycle 162: cycle 161 Linux 3.13 job 145868189223 ran 814 tests, 805 passed, nine skipped; corrected JSON regression and two queue inspection tests passed; Linux 3.12 passed, Windows pending. Added fixed native queue-inspection command with hex ID, page and enum checks, unchanged capability allowlist/deadline/output bounds; frontend strict typed page/scope/reason/device consistency validation and read-only Processing Tasks panel with campaign ID, kind/device selection and pagination. Added static routing/UI test and real synthetic automatic dynamic render policy change fixture. No worker launches, dependency installs, schema or permission changes. Source integration only; new CI, full frontend typecheck and native interaction still pending; same-device starvation unresolved.
 
 ## Next
-1. Verify cycle 161 CI, prioritize regression fixes.
-2. Extend queue inspection coverage for automatic render policies and consider bounded desktop integration.
+1. Verify cycle 162 CI and correct regressions.
+2. Exercise queue response validator with isolated TypeScript fixtures; review same-device policy-blocked selection strategy without widening unbounded work.
 3. N001/native validation remain outstanding; preserve approval gates.
 
 NOT RELEASE READY.

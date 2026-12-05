@@ -517,3 +517,31 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn("private malformed request",json.dumps(result))
                 self.assertEqual(list_slots(conn),[])
                 self.assertFalse(conn.in_transaction)
+
+    def test_queue_inspection_reports_automatic_render_policy_changes(self):
+        from cliplard.queue_inspection import preview
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        with database(self.data) as conn:
+            identifier=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,identifier)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            def inspect():
+                before=conn.total_changes
+                item=preview(conn,self.campaign,kind="render",device="cpu")["items"][0]
+                self.assertEqual(item["id"],task["id"])
+                self.assertTrue(item["automatic"])
+                self.assertEqual(item["required_device"],"cpu")
+                self.assertEqual(conn.total_changes,before)
+                self.assertEqual(list_slots(conn),[])
+                return item
+            self.assertEqual(inspect()["reasons"],[])
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent)
+            self.assertEqual(inspect()["reasons"],["render_policy_changed"])
+            configure(conn,self.campaign,enabled=False)
+            self.assertEqual(inspect()["reasons"],["automatic_policy_disabled"])
+            set_paused(conn,self.campaign,True)
+            conn.commit()
+            self.assertEqual(inspect()["reasons"],["campaign_paused","automatic_policy_disabled"])

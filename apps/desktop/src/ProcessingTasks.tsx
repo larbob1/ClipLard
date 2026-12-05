@@ -1,3 +1,4 @@
+import {QueueInspectionPanel} from "./QueueInspectionPanel";
 import {useInlineFocus} from "./useInlineFocus";
 import { useEffect,useRef,useState } from "react";
 import { readTasks,controlTask,taskStates,type TaskFilters,type TaskPage,type TaskRecord } from "./backend";
@@ -37,7 +38,7 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
       setLoading(true);setRevision(n=>n+1);onChanged();setBusy(false);lock.current=false;
     }
   }
-  return <section className="panel">
+  return <><section className="panel">
     <h2 ref={reviewFocus.fallback} tabIndex={-1}>Task history</h2>
     <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();filter({...filters,search});}}>
       <label>Campaign name or ID<input value={search} maxLength={100} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
@@ -60,7 +61,7 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
       {result.tasks.length===0?<p role="status">No matching tasks.</p>:<div className="table-wrap" tabIndex={0} role="region" aria-label="Media task history (scrollable)"><table><caption>Media task history</caption>
         <thead><tr><th scope="col">Campaign / Task</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col">Attempts</th><th scope="col">Priority</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
         <tbody>{result.tasks.map(t=><tr key={t.id}>
-          <td>{t.campaign_name}<details><summary>Task ID / result</summary><code>{t.id}</code><p>{t.has_result?"Result recorded":"No result recorded"}</p></details></td>
+          <td>{t.campaign_name}<details><summary>Task ID / result</summary><code>{t.id}</code><p>Campaign ID: <code>{t.campaign_id}</code></p><p>{t.has_result?"Result recorded":"No result recorded"}</p></details></td>
           <td>{t.kind==="transcribe"?"Transcription":"Rendering"}</td><td>{t.state.replaceAll("_"," ")}</td>
           <td>{t.attempts}/3</td><td>{t.priority}</td><td>{new Date(t.created_at*1000).toLocaleString()}</td>
           <td>{t.state==="queued"?<button disabled={busy||!!confirm} onClick={e=>{reviewFocus.remember(e.currentTarget);setConfirm({task:t,action:"cancel"});}}>Cancel</button>:
@@ -69,5 +70,5 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
         </tr>)}</tbody></table></div>}
     </>}
     <p>Stored history only. Interrupted workers may remain running until explicitly recovered using the CLI.</p>
-  </section>;
+  </section><QueueInspectionPanel refresh={refresh+revision}/></>;
 }
