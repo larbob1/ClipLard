@@ -222,3 +222,137 @@ class OfflineReleaseWorkflowTests(unittest.TestCase):
             self.assertEqual(item["unknown_count"],1)
             self.assertIsNone(item["summed_task_ms"])
             self.assertEqual(list_slots(conn),[])
+
+
+    def test_read_only_clip_preflights_fence_changed_assets(self):
+        from cliplard import timeline_editor, caption_editor
+        from cliplard.desktop_clip_review import report
+
+        clip=self.process()
+        with database(self.data) as conn:
+            candidate=conn.execute("SELECT candidate_id FROM rendered_clips WHERE id=?",
+                                   (clip,)).fetchone()[0]
+            timeline=timeline_editor.open_editor(conn,self.cid,candidate,clock=lambda:30)
+            saved=timeline_editor.save_edit(
+                conn,self.cid,candidate,timeline["decision"],
+                expected_revision=timeline["revision"],
+                expected_base_sha256=timeline["base_sha256"],clock=lambda:30)
+            caption=caption_editor.open_editor(conn,self.cid,candidate,mode="segments",clock=lambda:30)
+            edited=caption_editor.save(
+                conn,self.cid,candidate,caption["cues"],mode=caption["mode"],
+                expected_revision=caption["revision"],
+                expected_base_sha256=caption["base_sha256"],clock=lambda:30)
+            caption_editor.approve(conn,self.cid,candidate,edited["revision"],edited["sha256"],
+                                   confirmed=True,clock=lambda:30)
+        def review(mode,target,options):
+            result=report(self.data,json.dumps({"mode":mode,"campaign_id":self.cid,
+                "target_id":target,"options":options}),clock=lambda:31)
+            self.assertTrue(result["read_only"])
+            for flag in ("rendering_enabled","launch_authorized","worker_started","publishing_enabled"):
+                self.assertFalse(result[flag])
+            return result
+        timeline_options={"revision":saved["revision"],"revision_sha256":saved["revision_sha256"],
+                          "profile":"source-h264-aac-v1"}
+        composition_options={**timeline_options,"profile":"vertical-crop-outline-h264-aac-v1",
+                             "caption_revision":edited["revision"],"caption_sha256":edited["sha256"],
+                             "template_id":None,"template_revision":None,"template_sha256":None}
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        timeline_result=review("timeline",candidate,timeline_options)
+        self.assertTrue(timeline_result["source_bytes_checked"])
+        self.assertEqual(timeline_result["summary"]["duration_ms"],4000)
+        composition=review("composition",candidate,composition_options)
+        self.assertEqual(composition["summary"]["included_cue_count"],1)
+        self.assertNotIn("Original generated fixture sentence.",json.dumps(composition))
+        self.assertEqual(review("export",clip,{"verify_bytes":True})["summary"]["integrity"],"verified")
+        # Change only output bytes: the timeline still describes eligible source
+        # bytes, while the selected export no longer matches its recorded hash.
+        self.output.write_bytes(b"x"*self.output.stat().st_size)
+        self.assertEqual(review("export",clip,{"verify_bytes":False})["summary"]["integrity"],"not_checked")
+        self.assertEqual(review("export",clip,{"verify_bytes":True})["summary"]["integrity"],"changed")
+        self.assertEqual(review("timeline",candidate,timeline_options),timeline_result)
+        self.source.write_bytes(b"x"*self.source.stat().st_size)
+        for mode,options in (("timeline",timeline_options),("composition",composition_options)):
+            with self.subTest(mode=mode),self.assertRaises(ValueError):
+                review(mode,candidate,options)
+        # Recorded lineage is not a fresh source check.
+        recorded=review("export",clip,{"verify_bytes":False})
+        self.assertFalse(recorded["source_bytes_checked"])
+        self.assertTrue(recorded["summary"]["source_record_digest_matches"])
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_calendar_review_does_not_reconcile_revoked_ambiguous_attempt(self):
+        from cliplard.calendar_review import report as calendar_report
+        from cliplard.export_review import report as export_report
+
+        clip=self.process()
+        did=self.draft(clip)
+        with database(self.data) as conn:
+            begin(conn,self.cid,did,expected_attempt=0,confirmed=True,clock=lambda:600)
+            reconcile(conn,self.cid,did,attempt=1,expected_state="pending",outcome="ambiguous",
+                      confirmed=True,clock=lambda:610)
+            revoke_local_permission(conn,self.cid,self.source)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        calendar=calendar_report(self.data,self.cid,at_utc=700)
+        self.assertEqual(calendar["counts"]["reconciliation_required"],1)
+        item=calendar["items"][0]
+        self.assertEqual(item["draft_id"],did)
+        self.assertTrue(item["requires_reconciliation"])
+        self.assertEqual(item["attempt_count"],1)
+        for flag in ("retry_authorized","reconciliation_performed","dispatch_performed",
+                     "platform_contacted","published","local_source_and_export_checked"):
+            self.assertFalse(calendar[flag])
+        self.assertEqual(calendar_report(self.data,self.other,at_utc=700)["total"],0)
+        export=export_report(self.data,self.cid,clip,verify_bytes=True,clock=lambda:700)
+        self.assertEqual(export["permission_record_status"],"revoked")
+        self.assertEqual(export["integrity"],"verified")
+        self.assertIn("permission_revoked",export["warnings"])
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            self.assertEqual(status(conn,self.cid,did)["state"],"ambiguous")
+            with self.assertRaises(ValueError):
+                begin(conn,self.cid,did,expected_attempt=1,confirmed=True,clock=lambda:700)
+            self.assertEqual(len(status(conn,self.cid,did)["attempts"]),1)
+
+    def test_scheduler_review_preserves_interrupted_ownership_and_reservations(self):
+        from cliplard.campaigns import update_campaign
+        from cliplard import scheduler
+        from cliplard.scheduler_readiness import report as scheduler_report
+
+        with database(self.data) as conn:
+            update_campaign(conn,self.cid,automation_mode="semi_automatic")
+            set_paused(conn,self.cid,False)
+        with database(self.data) as conn:
+            scheduler.control(conn,"start",expected_revision=scheduler.status(conn)["revision"],
+                              confirmed=True)
+            with patch("cliplard.scheduler.automation_tick",side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    scheduler.tick(conn,lambda destination:self.sample,clock=lambda:30)
+            # Model a durable reservation left by a different stopped worker.
+            conn.execute("INSERT INTO media_slots VALUES ('fixture-retained','render',30)")
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        result=scheduler_report(self.data,self.cid,at_utc=100000)
+        self.assertEqual(result["supervisor"]["state"],"interrupted")
+        self.assertTrue(result["supervisor"]["requires_stopped_confirmation"])
+        self.assertIn("supervisor_not_ready",result["dispatch_blockers"])
+        self.assertEqual(result["global_media_reservations"],1)
+        self.assertEqual(result["global_unlinked_media_reservations"],1)
+        for flag in ("dispatch_policy_matches","recovery_performed","dispatch_performed",
+                     "process_liveness_verified","worker_started","launch_authorized"):
+            self.assertFalse(result[flag])
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            self.assertEqual(scheduler.tick(conn,lambda destination:self.sample,
+                                            clock=lambda:100001)["outcome"],"inactive")
+            revision=scheduler.status(conn)["revision"]
+            with self.assertRaises(ValueError):
+                scheduler.control(conn,"recover",expected_revision=revision)
+            self.assertEqual(scheduler.control(conn,"recover",expected_revision=revision,
+                                               confirmed=True)["state"],"stopped")
+            self.assertEqual(len(list_slots(conn)),1)
+        after=scheduler_report(self.data,self.cid,at_utc=100002)
+        self.assertEqual(after["supervisor"]["state"],"stopped")
+        self.assertEqual(after["global_media_reservations"],1)
+        self.assertFalse(after["launch_authorized"])

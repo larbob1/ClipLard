@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expanded disposable offline workflow regression coverage for stale media, ambiguous attempts, and interrupted ownership across read-only reports.
 - Added desktop read-only clip revision, composition and export review.
 - Added desktop read-only scheduler and offline calendar review panels.
 - Guarded fixed desktop IPC routing and bounded read-only diagnostic request handling.
