@@ -12,3 +12,4 @@
 - Added schema v3, persistent campaign preferences, create/list/edit/duplicate/pause/resume commands, safe manual and paused defaults, and seven regression tests.
 - Added schema v4, campaign-specific local discovery sources, filename filters, explicit discovery scheduling ticks, persistent history and six new regression tests.
 - Added schema v5, persistent local discovery jobs, priority claims, lease recovery, retry limits, queued cancellation, worker command and nine regression tests.
+- Added worker lease renewal, bounded metadata batches outside traversal, policy checks between batches, direct/queued scan exclusion and five regression tests.

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from cliplard.campaigns import create_campaign, update_campaign, set_paused
 from cliplard.campaign_discovery import add_source, enable_source
 from cliplard.jobs import (enqueue_due, claim, finish, recover_expired, get_job,
-                          list_jobs, cancel, execute_claimed)
+                          list_jobs, cancel, execute_claimed, renew)
 from cliplard.storage import database
 
 
@@ -118,3 +118,77 @@ class JobsTests(unittest.TestCase):
                 self.assertTrue(execute_claimed(conn, job_id, job["lease_token"])["blocked"])
                 self.assertEqual(get_job(conn, job_id)["attempts"], 0)
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM source_videos").fetchone()[0], 0)
+
+    def test_renewal_and_stale_lease(self):
+        with database(self.data) as conn:
+            job_id = enqueue_due(conn, 1000)[0]
+            job = claim(conn, 1000, lease_seconds=10)
+            self.assertEqual(renew(conn, job_id, job["lease_token"], 1005, lease_seconds=30), 1035)
+            self.assertEqual(recover_expired(conn, 1010), 0)
+            with self.assertRaises(ValueError):
+                renew(conn, job_id, job["lease_token"], 1035)
+
+    def test_walker_runs_without_writer_transaction(self):
+        with patch("cliplard.jobs.time.time", return_value=1000):
+            with database(self.data) as conn:
+                job_id = enqueue_due(conn)[0]
+                job = claim(conn)
+            with database(self.data) as conn:
+                def walk(root, *, on_progress):
+                    self.assertFalse(conn.in_transaction)
+                    with database(self.data) as other:
+                        other.execute("UPDATE campaigns SET topic='changed' WHERE id=?", (self.campaign.id,))
+                    yield root / "clip.mp4"
+                    self.assertFalse(conn.in_transaction)
+                    on_progress()
+                with patch("cliplard.jobs.discover_local", side_effect=walk):
+                    result = execute_claimed(conn, job_id, job["lease_token"], batch_size=1)
+                self.assertEqual(result["state"], "completed")
+                self.assertEqual(result["run"]["matched"], 1)
+
+    def test_partial_batch_survives_failure_and_retry_deduplicates(self):
+        with patch("cliplard.jobs.time.time", return_value=1000):
+            with database(self.data) as conn:
+                job_id = enqueue_due(conn)[0]
+                job = claim(conn)
+            with database(self.data) as conn:
+                def walk(root, *, on_progress):
+                    yield root / "clip.mp4"
+                    raise OSError("synthetic scan failure")
+                with patch("cliplard.jobs.discover_local", side_effect=walk):
+                    result = execute_claimed(conn, job_id, job["lease_token"], batch_size=1)
+                self.assertEqual(result["state"], "queued")
+                self.assertEqual(result["run"]["outcome"], "failed")
+                self.assertEqual(result["run"]["matched"], 1)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_candidates").fetchone()[0], 1)
+        with patch("cliplard.jobs.time.time", return_value=1030):
+            with database(self.data) as conn:
+                job = claim(conn)
+            with database(self.data) as conn:
+                self.assertEqual(execute_claimed(conn, job_id, job["lease_token"])["state"], "completed")
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_candidates").fetchone()[0], 1)
+
+    def test_pause_between_batches(self):
+        with patch("cliplard.jobs.time.time", return_value=1000):
+            with database(self.data) as conn:
+                job_id = enqueue_due(conn)[0]
+                job = claim(conn)
+            with database(self.data) as conn:
+                def walk(root, *, on_progress):
+                    yield root / "clip.mp4"
+                    with database(self.data) as other:
+                        set_paused(other, self.campaign.id, True)
+                    yield root / "clip.mp4"
+                with patch("cliplard.jobs.discover_local", side_effect=walk):
+                    result = execute_claimed(conn, job_id, job["lease_token"], batch_size=1)
+                self.assertTrue(result["blocked"])
+                self.assertEqual(get_job(conn, job_id)["state"], "queued")
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_candidates").fetchone()[0], 1)
+
+    def test_direct_scan_cannot_overlap_queue(self):
+        from cliplard.campaign_discovery import scan_source
+        with database(self.data) as conn:
+            enqueue_due(conn, 1000)
+            with self.assertRaises(ValueError):
+                scan_source(conn, self.source.id, 1000)
+            self.assertIsNone(scan_source(conn, self.source.id, 1000, scheduled=True))

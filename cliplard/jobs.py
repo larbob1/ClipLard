@@ -2,7 +2,12 @@
 import time
 from uuid import uuid4
 
-from .campaign_discovery import due_sources, scan_source
+from pathlib import Path
+
+from .campaign_discovery import due_sources, get_source
+from .campaigns import get_campaign
+from .discovery import discover_local
+from .storage import register_candidate
 
 _COLUMNS = "id, source_id, state, priority, created_at, available_at, attempts, max_attempts, lease_token, lease_until"
 _KEYS = _COLUMNS.split(", ")
@@ -114,18 +119,110 @@ def cancel(conn, job_id):
         raise ValueError("Only queued jobs can be cancelled")
 
 
-def execute_claimed(conn, job_id, token):
-    """Run one metadata scan and commit its outcome with the job state in one transaction."""
+def renew(conn, job_id, token, now=None, *, lease_seconds=300):
+    """Extend only an active lease owned by this worker; never revive an expired one."""
+    if type(lease_seconds) is not int or not 1 <= lease_seconds <= 3600:
+        raise ValueError("Invalid lease duration")
     _lock(conn)
-    now = _now(None)
+    now = _now(now)
     job = _leased(conn, job_id, token, now)
-    source = conn.execute("""SELECT s.enabled,c.paused,c.automation_mode FROM campaign_sources s
-        JOIN campaigns c ON c.id=s.campaign_id WHERE s.id=?""", (job["source_id"],)).fetchone()
-    if source is None or source[0] != 1 or source[1] or source[2] == "manual":
-        # Return to the queue without consuming an attempt when policy changed.
-        conn.execute("""UPDATE jobs SET state='queued', attempts=attempts-1, lease_token=NULL, lease_until=NULL
-            WHERE id=?""", (job_id,))
+    expires = max(job["lease_until"], now + lease_seconds)
+    conn.execute("UPDATE jobs SET lease_until=? WHERE id=?", (expires, job_id))
+    return expires
+
+
+class _PolicyBlocked(Exception):
+    pass
+
+
+def execute_claimed(conn, job_id, token, *, batch_size=64):
+    """Walk outside write transactions; commit bounded, idempotent metadata batches.
+
+    Requires a dedicated idle connection. Partial candidate records survive interruption;
+    a retry rescans from the beginning and deduplicates them. No publication side effects.
+    """
+    if conn.in_transaction:
+        raise ValueError("Worker requires an idle connection")
+    if type(batch_size) is not int or not 1 <= batch_size <= 256:
+        raise ValueError("Invalid batch size")
+
+    started = _now(None)
+    count = 0
+    pending = []
+    source = None
+    last_heartbeat = started
+
+    def check_policy():
+        job = _leased(conn, job_id, token, _now(None))
+        current = get_source(conn, job["source_id"])
+        campaign = get_campaign(conn, current.campaign_id)
+        if not current.enabled or campaign.paused or campaign.automation_mode == "manual":
+            raise _PolicyBlocked
+        if source is not None and current != source:
+            raise _PolicyBlocked
+        return current
+
+    def checkpoint():
+        nonlocal last_heartbeat
+        with conn:
+            _lock(conn)
+            current = check_policy()
+            renew(conn, job_id, token)
+        last_heartbeat = _now(None)
+        return current
+
+    def progress():
+        if _now(None) - last_heartbeat >= 30:
+            checkpoint()
+
+    def flush():
+        nonlocal count, last_heartbeat
+        if not pending:
+            return
+        with conn:
+            _lock(conn)
+            check_policy()
+            renew(conn, job_id, token)
+            for path in pending:
+                if path.is_symlink() or not path.is_file():
+                    raise OSError("Candidate changed")
+                register_candidate(conn, path)
+                conn.execute("INSERT OR IGNORE INTO campaign_candidates VALUES (?, ?)",
+                             (source.campaign_id, str(path)))
+            _leased(conn, job_id, token, _now(None))
+        count += len(pending)
+        pending.clear()
+        last_heartbeat = _now(None)
+
+    try:
+        source = checkpoint()
+        outcome = "completed"
+        try:
+            root = Path(source.folder)
+            if root.resolve(strict=True) != root:
+                raise OSError("Configured source changed")
+            for path in discover_local(root, on_progress=progress):
+                if source.matches(path.name):
+                    pending.append(path)
+                    if len(pending) >= batch_size:
+                        flush()
+            flush()
+        except OSError:
+            outcome = "failed"
+        run_id = uuid4().hex
+        with conn:
+            _lock(conn)
+            check_policy()
+            renew(conn, job_id, token)
+            conn.execute("INSERT INTO discovery_runs VALUES (?, ?, ?, ?, ?)",
+                         (run_id, source.id, started, outcome, count))
+            state = finish(conn, job_id, token, outcome == "completed")
+        return {"job_id": job_id, "state": state,
+                "run": {"id": run_id, "started_at": started, "outcome": outcome, "matched": count}}
+    except _PolicyBlocked:
+        with conn:
+            _lock(conn)
+            _leased(conn, job_id, token, _now(None))
+            conn.execute("""UPDATE jobs SET state='queued', attempts=attempts-1,
+                lease_token=NULL, lease_until=NULL WHERE id=?""", (job_id,))
         return {"job_id": job_id, "state": "queued", "blocked": True}
-    result = scan_source(conn, job["source_id"], now)
-    state = finish(conn, job_id, token, result["outcome"] == "completed")
-    return {"job_id": job_id, "state": state, "run": result}

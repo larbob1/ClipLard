@@ -3,24 +3,24 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d6b0b546197b8d6675fc17847b0d22bc91bec050
-Milestone: foundation open; independent backend work through local discovery queue.
+Prior baseline: 3e6a1d898273525c54095ac273c9065a2455cca3
+Milestone: foundation open; local discovery queue reliability.
 
 ## Implemented
-- Existing CLI, SQLite storage/settings/backup, campaigns, local source discovery, diagnostics, mock providers, unverified desktop shell and status bridge.
-- Schema v5 durable local discovery jobs, active-job deduplication, priority ordering, expiring lease tokens, bounded retries, expired lease recovery and queued cancellation.
-- Explicit enqueue, list, recover, cancel and one-shot worker commands. Worker claims persist before execution; scan and completion are transactional. Recheck campaign policy at execution.
-- Nine new regression tests; updated schema migration fixtures and backup validation.
+- Existing CLI, SQLite storage/settings/backup, campaigns, local discovery, diagnostic events, mock providers and unverified desktop shell/bridge.
+- Durable discovery queue, priority claims, retry limits, lease recovery and queued cancellation.
+- Worker lease renewal, traversal outside writer transactions, bounded candidate batches, policy checks between batches, exclusion of direct scans while source jobs are active.
+- Partial committed metadata survives failure; retry rescans and deduplicates. Final run outcome and job state remain transactional.
 
 ## Validation
-- Prior CI run 47542156149 at d6b0b546197b8d6675fc17847b0d22bc91bec050 passed all four Linux/Windows Python 3.12/3.13 jobs (35-test suite).
-- Current 44-test suite awaits CI; no local execution claimed.
-- Queue supports only local metadata discovery. No background daemon, lease renewal, bounded scan batches, dashboard queue counts, remote publication retries or processing workers. Direct scan commands remain separate; do not mix with queued work concurrently. Native desktop and other deferred gates remain open.
+- Prior CI run 47542407829 at 3e6a1d898273525c54095ac273c9065a2455cca3 passed all four Linux/Windows Python 3.12/3.13 jobs (44-test suite).
+- Five additional tests written; 49-test suite awaits CI. No local execution claimed.
+- Direct scans still hold writer locks. Blocked filesystem operations can outlast leases, and retries restart traversal. No background daemon, AI processing workers or publishing. Native desktop validation remains outstanding.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Separate bounded discovery scanning from writer transactions, add worker heartbeat and scheduler coordination.
-3. Implement metadata-only official discovery adapters and creator filters; mock external access.
+1. Verify latest CI and fix failures.
+2. Add queue dashboard statistics and bounded scheduler coordination.
+3. Develop metadata-only external discovery adapter contracts and mocked fixtures.
 4. Complete feature registry, native testing and remaining storage work.
 
 No live accounts accessed or publishing enabled.

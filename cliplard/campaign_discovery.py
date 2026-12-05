@@ -103,6 +103,10 @@ def scan_source(conn, source_id, now=None, *, scheduled=False):
         raise ValueError("Source disabled or campaign paused")
     if scheduled and source_id not in due_sources(conn, now):
         return None
+    if conn.execute("SELECT 1 FROM jobs WHERE source_id=? AND state IN ('queued','running')", (source_id,)).fetchone():
+        if scheduled:
+            return None
+        raise ValueError("Source already has a queued or running job")
     run_id = uuid4().hex
     count = 0
     outcome = "completed"
