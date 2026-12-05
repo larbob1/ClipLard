@@ -283,3 +283,21 @@ export async function saveDiscoveryFolder(payload:DiscoveryFolderSave):Promise<D
     throw new Error("Folder change not confirmed");
   return v;
 }
+
+export interface DiscoveryRun {id:string;started_at:number;outcome:"completed"|"failed";matched:number}
+function validRun(v:unknown):v is DiscoveryRun{
+  return object(v)&&validId(v.id)&&count(v.started_at)&&(v.outcome==="completed"||v.outcome==="failed")&&count(v.matched);
+}
+export async function readDiscoveryHistory(folder:DiscoveryFolder):Promise<DiscoveryRun[]>{
+  const v=await invoke<unknown>("backend_discovery_history",{campaignId:folder.campaign_id,sourceId:folder.id});
+  if(!object(v)||v.source_id!==folder.id||v.publishing_enabled!==false||!Array.isArray(v.runs)||v.runs.length>100||!v.runs.every(validRun))
+    throw new Error("Invalid scan history");
+  return v.runs;
+}
+export async function scanDiscoveryFolder(folder:DiscoveryFolder):Promise<{run:DiscoveryRun|null;deferred:boolean;reasons:string[]}>{
+  const v=await invoke<unknown>("backend_discovery_scan",{campaignId:folder.campaign_id,sourceId:folder.id,revision:folder.revision,confirmed:true});
+  if(!object(v)||v.source_id!==folder.id||v.publishing_enabled!==false||typeof v.deferred!=="boolean"||
+    (v.deferred?v.run!==null:!validRun(v.run))||!Array.isArray(v.reasons)||v.reasons.length>20||
+    !v.reasons.every(r=>typeof r==="string"&&/^[a-z_]{1,64}$/.test(r)))throw new Error("Scan result unconfirmed");
+  return {run:v.run as DiscoveryRun|null,deferred:v.deferred,reasons:v.reasons};
+}

@@ -48,6 +48,7 @@ from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
 from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
 from .desktop_discovery import list_folders,folder_detail,save_folder,MAX_INPUT as MAX_FOLDER_INPUT
+from .bounded_discovery import bounded_scan,scan_history
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -356,6 +357,16 @@ def main(argv=None) -> int:
     fd.add_argument("campaign_id")
     fd.add_argument("source_id")
     commands.add_parser("desktop-discovery-save")
+    dh=commands.add_parser("desktop-discovery-history")
+    dh.add_argument("campaign_id")
+    dh.add_argument("source_id")
+    ds=commands.add_parser("desktop-discovery-scan")
+    ds.add_argument("campaign_id")
+    ds.add_argument("source_id")
+    ds.add_argument("revision")
+    ds.add_argument("--confirm-scan",action="store_true",required=True)
+    ds.add_argument("--gaming",action="store_true",default=None)
+    ds.add_argument("--idle-confirmed",action="store_true",default=None)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -591,6 +602,11 @@ def main(argv=None) -> int:
                                            confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
+            elif args.command == "desktop-discovery-history":
+                result=scan_history(conn,args.campaign_id,args.source_id)
+            elif args.command == "desktop-discovery-scan":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=bounded_scan(conn,args.campaign_id,args.source_id,args.revision,sample,confirmed=args.confirm_scan)
             elif args.command == "desktop-discovery-folders":
                 result=list_folders(conn,args.campaign_id,page=args.page)
             elif args.command == "desktop-discovery-detail":

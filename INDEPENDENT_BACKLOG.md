@@ -18,7 +18,7 @@ Created 2026-12-05 against b3cf9029c185b6a0d16536ad20ba4e0af20a3d37.
 
 ### W001 — Discovery folder management
 
-Implementation committed in cycle 44; seven backend tests await CI and native desktop validation remains pending. Do not mark complete yet.
+Implementation at 73d8cbd; backend validation passed CI 47552881607 (270 passed, four native skips in each of four jobs). Native desktop validation remains pending (D002/D007); advance independent packages.
 
 - [ ] W001.1 — Scoped paginated source list
 - [ ] W001.2 — Explicit disabled-by-default folder registration
@@ -28,6 +28,8 @@ Implementation committed in cycle 44; seven backend tests await CI and native de
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W002 — Bounded discovery scans
+
+Implementation committed in cycle 45. Seven backend regression tests await CI; native validation pending. Budget limits are cooperative, not hard OS I/O timeouts.
 
 - [ ] W002.1 — Resource-aware explicit scan admission
 - [ ] W002.2 — Bounded entry and time budgets

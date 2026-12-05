@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {readBackendStatus,readDiscoveryFolders,readDiscoveryFolder,saveDiscoveryFolder,
+import {readBackendStatus,readDiscoveryFolders,readDiscoveryFolder,saveDiscoveryFolder,readDiscoveryHistory,scanDiscoveryFolder,type DiscoveryRun,
   type BackendStatus,type DiscoveryFolderPage,type DiscoveryFolder,type DiscoveryFolderSave} from "./backend";
 
 function FolderForm({campaign,detail,busy,onSave,onCancel}:{
@@ -38,6 +38,8 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [detail,setDetail]=useState<DiscoveryFolder|null>(null);
+  const [runs,setRuns]=useState<DiscoveryRun[]|null>(null);
+  const [confirmScan,setConfirmScan]=useState(false);
   const [editing,setEditing]=useState(false);
   const [adding,setAdding]=useState(false);
   const [revision,setRevision]=useState(0);
@@ -52,7 +54,7 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
     return()=>{cancelled=true;};
   },[campaignPage,refresh]);
   useEffect(()=>{
-    let cancelled=false;setLoading(true);setDetail(null);setEditing(false);setAdding(false);
+    let cancelled=false;setLoading(true);setDetail(null);setEditing(false);setAdding(false);setRuns(null);setConfirmScan(false);
     if(!campaign){setData(null);setLoading(false);return;}
     readDiscoveryFolders(campaign,page).then(v=>{if(!cancelled)setData(v);},()=>{if(!cancelled)setData(null);})
       .finally(()=>{if(!cancelled)setLoading(false);});
@@ -61,7 +63,7 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
   async function open(id:string){
     if(lock.current||loading)return;
     lock.current=true;setBusy(true);setNotice("");
-    try{setDetail(await readDiscoveryFolder(campaign,id));}
+    try{const folder=await readDiscoveryFolder(campaign,id);setDetail(folder);setRuns(await readDiscoveryHistory(folder));}
     catch{setNotice("Folder details unavailable. Refresh and try again.");}
     finally{setBusy(false);lock.current=false;}
   }
@@ -71,6 +73,19 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
     try{await saveDiscoveryFolder(payload);setNotice("Folder configuration saved. No scan started.");}
     catch{setNotice("Change not confirmed. Refresh before retrying; filter edits require a disabled source without active discovery jobs.");}
     finally{setLoading(true);setDetail(null);setAdding(false);setEditing(false);setRevision(n=>n+1);onChanged();setBusy(false);lock.current=false;}
+  }
+  async function runScan(){
+    if(!detail||!confirmScan||lock.current||loading)return;
+    lock.current=true;setBusy(true);setConfirmScan(false);setNotice("");
+    try{
+      const result=await scanDiscoveryFolder(detail);
+      setNotice(result.deferred?"Scan deferred: "+result.reasons.join(", "):
+        result.run?.outcome==="completed"?"Scan completed; "+result.run.matched+" matching files registered or refreshed.":
+        "Scan failed; new metadata rolled back. "+result.reasons.join(", "));
+      setRuns(await readDiscoveryHistory(detail));
+      // Keep detail open for inspection; global refresh is explicit.
+    }catch{setNotice("Scan result not confirmed. Refresh history before retrying.");}
+    finally{setBusy(false);lock.current=false;}
   }
   const blocked=busy||loading||adding||editing||!!detail;
   return <section className="panel">
@@ -90,7 +105,16 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
       <p>{detail.enabled?"Enabled":"Disabled"} · enabling permits future configured discovery jobs, not immediate execution.</p>
       <div className="toolbar"><button disabled={busy||loading||detail.enabled} onClick={()=>setEditing(true)}>Edit filters</button>
         <button disabled={busy||loading} onClick={()=>{if(window.confirm((detail.enabled?"Disable":"Enable")+" this registered discovery folder?"))void save({action:"state",campaign_id:campaign,id:detail.id,revision:detail.revision,enabled:!detail.enabled,confirmed:true});}}>{detail.enabled?"Disable":"Enable"}</button>
-        <button disabled={busy} onClick={()=>setDetail(null)}>Close</button></div>
+        <button disabled={busy||loading||!detail.enabled||data?.campaign_paused!==false||confirmScan} onClick={()=>setConfirmScan(true)}>Scan folder</button>
+        <button disabled={busy} onClick={()=>{setDetail(null);setRuns(null);setConfirmScan(false);}}>Close</button></div>
+      {confirmScan&&<div className="campaign"><p>Scan this registered folder for supported video metadata? Limit: 5,000 entries and a cooperative five-second budget. No processing permission is granted.</p>
+        <div className="toolbar"><button disabled={busy||loading} onClick={()=>void runScan()}>Confirm scan</button>
+          <button disabled={busy} onClick={()=>setConfirmScan(false)}>Back</button></div></div>}
+      <h3>Recent scan history</h3>
+      {runs===null?<p>History unavailable.</p>:runs.length===0?<p>No recorded scans.</p>:
+        <div className="table-wrap"><table><thead><tr><th>Started</th><th>Outcome</th><th>Matched</th></tr></thead><tbody>
+          {runs.map(run=><tr key={run.id}><td>{new Date(run.started_at*1000).toLocaleString()}</td><td>{run.outcome}</td><td>{run.matched}</td></tr>)}
+        </tbody></table></div>}
     </div>}
     {loading?<p>Loading folders…</p>:data?<>
       <p>{data.total} registered folders · Campaign {data.campaign_paused?"paused":"resumed"}</p>
@@ -99,6 +123,6 @@ export function DiscoveryFolders({refresh,onChanged}:{refresh:number;onChanged:(
         {data.items.map(item=><tr key={item.id}><td>{item.name}</td><td>{item.enabled?"Enabled":"Disabled"}</td><td><button disabled={blocked} onClick={()=>void open(item.id)}>Details</button></td></tr>)}
       </tbody></table></div>{data.items.length===0&&<p>No registered folders.</p>}
     </>:<p>Select a campaign or refresh.</p>}
-    <p>Manual scanning and scan history are still CLI-only. Existing discovered records are preserved when filters change.</p>
+    <p>Manual scans require an enabled folder, resumed campaign and available resources. History is limited to the latest 100 runs. Refresh the dashboard to update global counts.</p>
   </section>;
 }
