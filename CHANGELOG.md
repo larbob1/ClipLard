@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Isolated optional worker timing failures from task outcome and durable export recovery.
 - Consolidated acceptance dependencies and prepared a separate independent follow-up backlog.
 - Reconciled work-package evidence against observed regression test modules while preserving outstanding gates.
 - Mapped the independent work packages to roadmap scopes and updated completed fixture CI evidence.

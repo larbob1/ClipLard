@@ -208,3 +208,56 @@ class MediaTaskTests(unittest.TestCase):
             change_task(conn,task["id"],"recover-stopped",confirmed=True)
             self.assertEqual(report(conn,self.campaign,0,20)["by_kind"]["transcribe"]["attempt_count"],0)
             self.assertEqual(list_slots(conn),[])
+
+    def test_optional_clock_failure_preserves_transcription_outcome(self):
+        from unittest.mock import Mock
+        from cliplard.worker_runtime import report
+        for i, (values, succeeds) in enumerate((
+            ([OSError("start"),2000000],True),
+            ([0,RuntimeError("finish")],True),
+            ([OSError("start"),RuntimeError("finish")],False),
+            ([0,RuntimeError("finish")],False),
+            ([True,2000000],True),
+            ([2000000,0],True),
+        )):
+            with self.subTest(case=i), database(self.data) as conn:
+                task=self.enqueue(conn,seconds=60+i)
+                clock=Mock(side_effect=values)
+                outcome={"return_value":{"id":"synthetic"}} if succeeds else {"side_effect":ValueError("fixture")}
+                with patch("cliplard.media_tasks.transcribe_local",**outcome) as work:
+                    result=execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,
+                                        clock=lambda:20+i,monotonic_ns=clock)
+                work.assert_called_once()
+                self.assertEqual(result["state"],"completed" if succeeds else "failed")
+                self.assertEqual(clock.call_count,2)
+                self.assertEqual(list_slots(conn),[])
+                row=conn.execute("SELECT state,elapsed_ms FROM media_runtime_attempts WHERE task_id=?",
+                                 (task["id"],)).fetchone()
+                self.assertEqual(row,(result["state"],None))
+        with database(self.data) as conn:
+            item=report(conn,self.campaign,20,26)["by_kind"]["transcribe"]
+            self.assertEqual(item["unknown_count"],6)
+            self.assertEqual(item["outcomes"]["completed"],4)
+            self.assertEqual(item["outcomes"]["failed"],2)
+            self.assertIsNone(item["summed_task_ms"])
+
+    def test_clock_interrupt_preserves_recovery_fence(self):
+        from unittest.mock import Mock
+        from cliplard.worker_runtime import report
+        for i, values in enumerate(([KeyboardInterrupt()], [0,KeyboardInterrupt()])):
+            with self.subTest(case=i):
+                with database(self.data) as conn:
+                    task=self.enqueue(conn,seconds=60+i)
+                    with patch("cliplard.media_tasks.transcribe_local",return_value={"id":"synthetic"}) as work:
+                        with self.assertRaises(KeyboardInterrupt):
+                            execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,
+                                         clock=lambda:20+i,monotonic_ns=Mock(side_effect=values))
+                        self.assertEqual(work.call_count,i)
+                with database(self.data) as conn:
+                    self.assertEqual(len(list_slots(conn)),1)
+                    self.assertEqual(conn.execute("SELECT state,elapsed_ms FROM media_runtime_attempts WHERE task_id=?",
+                                                  (task["id"],)).fetchone(),("running",None))
+                    change_task(conn,task["id"],"recover-stopped",confirmed=True)
+                    self.assertEqual(list_slots(conn),[])
+        with database(self.data) as conn:
+            self.assertEqual(report(conn,self.campaign,20,22)["by_kind"]["transcribe"]["outcomes"]["interrupted"],2)

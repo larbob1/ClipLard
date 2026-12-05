@@ -97,7 +97,7 @@ class OfflineReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual((start,end),(1000,5000))
         output.write_bytes(b"Generated export fixture; not encoded video.")
 
-    def process(self):
+    def process(self,*,render_clock=None,render_failure=False):
         with database(self.data) as conn:
             task=enqueue_transcribe(conn,self.cid,self.source,seconds=6,clock=lambda:11)
             result=execute_task(conn,task["id"],self.sample,self.tool,provider=TestOnlyProvider(),
@@ -115,13 +115,13 @@ class OfflineReleaseWorkflowTests(unittest.TestCase):
         with database(self.data) as conn:
             task=enqueue_render(conn,self.cid,candidate,self.output,clock=lambda:15)
             with patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(6,320,180,25,True)), \
-                 patch("cliplard.renderer._render",side_effect=self.render_bytes), \
+                 patch("cliplard.renderer._render",side_effect=ValueError("fixture encoder failure") if render_failure else self.render_bytes), \
                  patch("cliplard.renderer.validate_output",return_value=MediaInfo(4,320,180,25,True)), \
                  patch("cliplard.renderer._run",return_value=b""), \
                  patch("cliplard.renderer.require_disk_space"):
                 result=execute_task(conn,task["id"],self.sample,self.tool,ffprobe=self.tool,
-                                    clock=lambda:16,monotonic_ns=iter([0,2000000]).__next__)
-            self.assertEqual(result["state"],"completed")
+                                    clock=lambda:16,monotonic_ns=render_clock if render_clock is not None else iter([0,2000000]).__next__)
+            self.assertEqual(result["state"],"review_required" if render_failure else "completed")
             self.assertEqual(list_slots(conn),[])
             return result["result_id"]
 
@@ -198,4 +198,27 @@ class OfflineReleaseWorkflowTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 begin(conn,self.cid,did,expected_attempt=0,confirmed=True,clock=lambda:600)
             self.assertEqual(status(conn,self.cid,did)["state"],"not_started")
+            self.assertEqual(list_slots(conn),[])
+
+    def test_export_commits_despite_clock_failure(self):
+        from unittest.mock import Mock
+        clip=self.process(render_clock=Mock(side_effect=[0,OSError("telemetry unavailable")]))
+        with database(self.data) as conn:
+            verified=verify_clip(conn,self.cid,clip,clock=lambda:17)
+            self.assertEqual(verified["state"],"exported")
+            self.assertEqual(verified["integrity"],"verified")
+            self.assertEqual(conn.execute("SELECT r.state,r.elapsed_ms FROM media_runtime_attempts r JOIN media_tasks t ON r.task_id=t.id WHERE t.kind='render'").fetchone(),("completed",None))
+            self.assertEqual(list_slots(conn),[])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],1)
+
+    def test_encoder_failure_with_clock_failure_requires_review(self):
+        from unittest.mock import Mock
+        self.process(render_clock=Mock(side_effect=[OSError("start"),RuntimeError("finish")]),
+                     render_failure=True)
+        self.assertFalse(self.output.exists())
+        with database(self.data) as conn:
+            item=runtime_report(conn,self.cid,15,17)["by_kind"]["render"]
+            self.assertEqual(item["outcomes"]["review_required"],1)
+            self.assertEqual(item["unknown_count"],1)
+            self.assertIsNone(item["summed_task_ms"])
             self.assertEqual(list_slots(conn),[])

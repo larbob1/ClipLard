@@ -282,7 +282,7 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
     elif ffprobe is None:
         raise ValueError("FFprobe required")
     slot=claim_task(conn,task_id,sample,clock=clock)
-    started=monotonic_ns()
+    started=worker_runtime.read_monotonic(monotonic_ns)
     try:
         campaign=data["campaign_id"]
         if data["kind"]=="transcribe":
@@ -294,7 +294,7 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
                                     expected_permission=permission,clock=clock)
             # Transcript insertion and task completion commit together.
             _finish(conn,task_id,slot,"completed",result["id"],
-                    elapsed=worker_runtime.elapsed_ms(started,monotonic_ns()))
+                    elapsed=worker_runtime.elapsed_ms(started,worker_runtime.read_monotonic(monotonic_ns)))
             conn.commit()
         else:
             row=load_approved_candidate(conn,campaign,data["candidate"]["id"],clock=clock)
@@ -320,7 +320,7 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 _finish(conn,task_id,slot,"completed",result["clip_id"],
-                        elapsed=worker_runtime.elapsed_ms(started,monotonic_ns()))
+                        elapsed=worker_runtime.elapsed_ms(started,worker_runtime.read_monotonic(monotonic_ns)))
         return _public(_get(conn,task_id))
     except Exception:
         conn.rollback()
@@ -328,7 +328,7 @@ def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=t
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             _finish(conn,task_id,slot,"failed" if data["kind"]=="transcribe" else "review_required",
-                    elapsed=worker_runtime.elapsed_ms(started,monotonic_ns()))
+                    elapsed=worker_runtime.elapsed_ms(started,worker_runtime.read_monotonic(monotonic_ns)))
         return _public(_get(conn,task_id))
     # BaseException / process death leaves a durable reservation and running row.
 

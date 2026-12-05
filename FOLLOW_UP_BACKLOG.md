@@ -25,3 +25,7 @@ Prepared 2026-12-05 from current source review and known open scope. These 15 **
 F001 and F002 are concrete source risks observed at the baseline: `media_tasks.execute_task` calls injected monotonic timing after admission and in completion/failure handling; `database_health.report` uses SQL LIKE with an unescaped underscore. These are review findings, not reproduced failures; reproduce using focused tests before correction. F003 is a source audit, not a frontend compilation claim. P1/P2 tasks remain subject to current implementation and dependency review; split or reorder if necessary. If a native step or owner decision is required, record it in DEFERRED.md and continue the next independent task.
 
 Acceptance: each implementation cycle records commit, test evidence, skipped or unavailable runtime validation and remaining scope. No backlog item is complete solely because code exists. D001/D005/D006/D032 and the other deferred items remain open.
+
+## Implementation evidence
+
+Cycle 123 (F001): optional monotonic sampling catches ordinary exceptions and invalid readings as unknown, preserves BaseException interruption and durable recovery, and leaves actual task/journal errors unchanged. Four regression methods cover six transcription clock/outcome cases, start/end interruption, committed synthetic export and encoder-failure review. Existing known-duration test retained. Source defect identified; pre-fix reproduction not executed separately. CI pending; no native inference/encoding.

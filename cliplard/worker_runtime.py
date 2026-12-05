@@ -21,6 +21,15 @@ def _id(value):
     return value
 
 
+def read_monotonic(clock):
+    """Optional telemetry must not change task outcomes or swallow interrupts."""
+    try:
+        value=clock()
+    except Exception:
+        return None
+    return value if type(value) is int and value>=0 else None
+
+
 def elapsed_ms(start_ns,end_ns):
     """Unknown on invalid, regressing or implausibly long monotonic intervals."""
     if (type(start_ns) is not int or type(end_ns) is not int
