@@ -49,6 +49,7 @@ from .desktop_library import library_page,candidate_preview,desktop_review,deskt
 from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
 from .desktop_discovery import list_folders,folder_detail,save_folder,MAX_INPUT as MAX_FOLDER_INPUT
 from .bounded_discovery import bounded_scan,scan_history
+from .desktop_discovery_jobs import list_discovery_jobs,cancel_discovery_job
 from .settings import DEFAULTS, read_settings, write_setting
 from .storage import database, default_data_dir, register_candidate
 
@@ -367,6 +368,15 @@ def main(argv=None) -> int:
     ds.add_argument("--confirm-scan",action="store_true",required=True)
     ds.add_argument("--gaming",action="store_true",default=None)
     ds.add_argument("--idle-confirmed",action="store_true",default=None)
+    dj=commands.add_parser("desktop-discovery-jobs")
+    dj.add_argument("--page",type=int,default=0)
+    dj.add_argument("--state",choices=("all","queued","running","completed","failed","cancelled"),default="all")
+    dj.add_argument("--search",default="")
+    dcj=commands.add_parser("desktop-discovery-cancel")
+    dcj.add_argument("campaign_id")
+    dcj.add_argument("job_id")
+    dcj.add_argument("revision")
+    dcj.add_argument("--confirm-cancel",action="store_true",required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -602,6 +612,10 @@ def main(argv=None) -> int:
                                            confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
+            elif args.command == "desktop-discovery-jobs":
+                result=list_discovery_jobs(conn,page=args.page,state=args.state,search=args.search)
+            elif args.command == "desktop-discovery-cancel":
+                result=cancel_discovery_job(conn,args.campaign_id,args.job_id,args.revision,confirmed=args.confirm_cancel)
             elif args.command == "desktop-discovery-history":
                 result=scan_history(conn,args.campaign_id,args.source_id)
             elif args.command == "desktop-discovery-scan":

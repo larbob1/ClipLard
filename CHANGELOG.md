@@ -48,3 +48,4 @@
 - Fixed three desktop library test errors caused by shadowed helper name. Added registered-source permission management, stdin evidence, stale revision checks and six new tests.
 - W001: added desktop campaign-scoped discovery folders, disabled-by-default registration, filter editing and state controls; seven Python regression tests.
 - W002: added resource-aware bounded desktop metadata scan, atomic failure history, explicit confirmation and seven backend tests.
+- W003: discovery queue UI, bounded filtering, stale-revision queued cancellation and read-only lease/recovery indicators; seven backend tests.

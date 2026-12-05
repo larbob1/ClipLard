@@ -301,3 +301,41 @@ export async function scanDiscoveryFolder(folder:DiscoveryFolder):Promise<{run:D
     !v.reasons.every(r=>typeof r==="string"&&/^[a-z_]{1,64}$/.test(r)))throw new Error("Scan result unconfirmed");
   return {run:v.run as DiscoveryRun|null,deferred:v.deferred,reasons:v.reasons};
 }
+
+export type DiscoveryJobState=typeof jobStates[number];
+export type DiscoveryReadiness="lease_expired"|"lease_active"|"policy_blocked"|"attempt_limit"|"waiting"|"eligible_to_claim"|"terminal";
+export interface DiscoveryJob {
+  id:string;source_id:string;campaign_id:string;campaign_name:string;folder_name:string;
+  state:DiscoveryJobState;priority:number;created_at:number;available_at:number;
+  attempts:number;max_attempts:number;lease_until:number|null;revision:string;
+  source_enabled:boolean;campaign_paused:boolean;automation_mode:CampaignStatus["automation_mode"];readiness:DiscoveryReadiness;
+}
+export interface DiscoveryJobPage {schema_version:1;page:number;page_size:25;total:number;observed_at:number;items:DiscoveryJob[];publishing_enabled:false}
+function validDiscoveryJob(v:unknown):boolean{
+  if(!object(v)||!validId(v.id)||!validId(v.source_id)||!validId(v.campaign_id)||
+    typeof v.campaign_name!=="string"||v.campaign_name.length>200||
+    typeof v.folder_name!=="string"||v.folder_name.length>510||
+    typeof v.state!=="string"||!(jobStates as readonly string[]).includes(v.state)||
+    !count(v.priority)||v.priority>100||!count(v.created_at)||!count(v.available_at)||
+    !count(v.attempts)||!count(v.max_attempts)||v.max_attempts<1||v.max_attempts>10||v.attempts>v.max_attempts||
+    (v.state==="running"?!count(v.lease_until):v.lease_until!==null)||
+    typeof v.source_enabled!=="boolean"||typeof v.campaign_paused!=="boolean"||
+    typeof v.automation_mode!=="string"||!["manual","semi_automatic","autonomous"].includes(v.automation_mode)||
+    typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision))return false;
+  return v.state==="running"?["lease_active","lease_expired"].includes(String(v.readiness)):
+    v.state==="queued"?["policy_blocked","attempt_limit","waiting","eligible_to_claim"].includes(String(v.readiness)):
+    v.readiness==="terminal";
+}
+export async function readDiscoveryJobs(page:number,state:DiscoveryJobState|"all",search:string):Promise<DiscoveryJobPage>{
+  const v=await invoke<unknown>("backend_discovery_jobs",{page,state,search});
+  if(!object(v)||v.schema_version!==1||!count(v.page)||v.page>40000||v.page_size!==25||
+    !count(v.total)||!count(v.observed_at)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
+    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !v.items.every(validDiscoveryJob)||new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false)
+    throw new Error("Invalid discovery job page");
+  return v as unknown as DiscoveryJobPage;
+}
+export async function cancelDiscoveryJob(job:DiscoveryJob):Promise<void>{
+  const v=await invoke<unknown>("backend_discovery_cancel",{campaignId:job.campaign_id,jobId:job.id,revision:job.revision,confirmed:true});
+  if(!object(v)||v.id!==job.id||v.state!=="cancelled"||v.publishing_enabled!==false)throw new Error("Cancellation unconfirmed");
+}

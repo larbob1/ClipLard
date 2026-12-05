@@ -29,7 +29,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W002 — Bounded discovery scans
 
-Implementation committed in cycle 45. Seven backend regression tests await CI; native validation pending. Budget limits are cooperative, not hard OS I/O timeouts.
+Implementation at eaaebae; backend validation passed CI 47553184069 (277 passed, four native skips each). Native validation pending. Budget limits are cooperative, not hard OS I/O timeouts.
 
 - [ ] W002.1 — Resource-aware explicit scan admission
 - [ ] W002.2 — Bounded entry and time budgets
@@ -39,6 +39,8 @@ Implementation committed in cycle 45. Seven backend regression tests await CI; n
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W003 — Discovery queue UI
+
+Implementation committed in cycle 46; seven Python tests await CI, native desktop remains pending. No automatic recovery or worker termination from the UI.
 
 - [ ] W003.1 — Paginated discovery job history
 - [ ] W003.2 — Campaign and state filters
