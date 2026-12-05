@@ -78,7 +78,7 @@ class DesktopCampaignTests(unittest.TestCase):
             c=self.create(conn)
             for payload in ('[]','{','{"action":"delete"}','{"action":"create","name":"x","topic":"","paused":false}',
                             json.dumps({"action":"create","name":"x"*101,"topic":""}),
-                            json.dumps({"action":"create","name":"bad\\nname","topic":""})," "*8193):
+                            json.dumps({"action":"create","name":"bad\nname","topic":""})," "*8193):
                 with self.assertRaises(ValueError):
                     save_campaign(conn,payload)
             for changes in ({"daily_post_limit":True},{"discovery_interval_minutes":4},{"automation_mode":"unknown"}):
