@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4e93c361aa5be7bdd2e1c0127bb3fb0c82d9d8bf
+Prior baseline: 58f35a86860b95b5baed496eef28e5a0854a6787
 
 ## Implemented
-- Cycle 168: cycle 167 Linux Python 3.13 CI job 145871724939 ran 824 tests, 815 passed, nine skipped; expanded stale-crop and ambiguous payload regressions passed. Linux 3.12 passed, Windows pending; cycle 166 three jobs passed, fourth pending at inspection. Extracted internal SQL routing builder and shared guarded negative predicate wrapper, preserving bound parameters and full Python/atomic claim validation. Added opt-in select_task scan_windows (1..4, 200..800 candidates) with one ordered cursor and no persisted cursor or queue mutation; default next_task/automation remain 200. Added synthetic 405-record regression for ordered continuation, early stop, cap, invalid budgets and read-only behavior. New CI pending; explicit option not wired into normal dispatch, so default same-device folder/damaged-payload starvation still possible. SQL may scan more rows; no wall-time claim, schema/dependency/permission/native changes.
+- Cycle 169: cycle 168 Linux Python 3.13 CI job 145872245653 ran 825 tests, 816 passed, nine skipped; 405-record continuation regression passed. Linux 3.12 passed; Windows pending at inspection. Cycle 167 three matrix jobs passed, fourth pending at inspection. Explicit automation tick work=render uses two ordered selection windows (400 candidates); transcription and manual next_task retain 200, queue-only supervisor unchanged. No repeated scan, extra workers, persisted cursor, or weakened resource/claim checks. Added actual SQL and folder-policy synthetic regression with 205 blocked automatic renders, selected compatible render, fresh sample, mocked one worker and resource deferral. New CI pending. Bound increases worst-case Python examination cost twofold for explicit automatic rendering; actual latency not benchmarked and >400 blockers remain possible. No schema, dependency, permission, live media or native execution changes.
 
 ## Next
-1. Verify cycle 168 CI and correct regressions.
-2. Review bounded continuation integration and synthetic workload costs; retain explicit worker policy and resource limits.
+1. Verify cycle 169 CI and correct regressions.
+2. Audit bounded scheduler query costs and compare synthetic SQL plans; avoid further widening until evidence.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.

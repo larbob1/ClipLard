@@ -789,3 +789,66 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(select_task(conn,**options),
                                  {"task_id":expected,"examined":1,"limit_reached":False})
                 self.assertEqual(list_slots(conn),[])
+
+    def test_automatic_render_continuation_passes_folder_blockers_and_runs_once(self):
+        from cliplard.automation import tick as advance
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import select_task,request,_encode,_digest
+        from cliplard.queue_inspection import preview
+        with database(self.data) as conn:
+            candidate=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,candidate)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            selected=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            original=request(conn,selected["id"])
+            old_folder=self.source.parent/"previous-output"
+            for i in range(205):
+                cid=f"folder-fixture-{i:03d}"
+                tid=f"folder-task-{i:03d}"
+                conn.execute("""INSERT INTO clip_candidates
+                    (id,transcript_id,transcript_sha256,source_sha256,start_ms,end_ms,score,
+                     method,settings_json,state,created_at,reviewed_at)
+                    SELECT ?,transcript_id,transcript_sha256,source_sha256,start_ms,end_ms,score,
+                    ?,settings_json,state,created_at,reviewed_at FROM clip_candidates WHERE id=?""",
+                    (cid,cid,candidate))
+                raw=_encode({**original,"candidate":{**original["candidate"],"id":cid},
+                             "destination":str(old_folder/(cid+".mp4"))})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,'render',?,?,'queued',99,10)""",
+                    (tid,self.campaign,raw,_digest(raw)))
+                conn.execute("INSERT INTO render_runs VALUES (?,?,?)",(cid,tid,10))
+            conn.commit()
+            options={"kind":"render","device":"cpu","campaign_id":self.campaign,"automatic_only":True}
+            self.assertEqual(select_task(conn,**options),
+                             {"task_id":None,"examined":200,"limit_reached":True})
+            self.assertEqual(select_task(conn,**options,scan_windows=2),
+                             {"task_id":selected["id"],"examined":206,"limit_reached":False})
+            self.assertTrue(all("render_policy_changed" in item["reasons"] for item in
+                                preview(conn,self.campaign,kind="render")["items"]))
+            samples=[]
+            def sample(destination):
+                samples.append(destination)
+                return self.good
+            with patch("cliplard.automation.execute_task",
+                       return_value={"state":"completed","result_id":"synthetic"}) as execute:
+                result=advance(conn,self.campaign,sample,work="render",device="cpu",
+                               ffmpeg=self.source,ffprobe=self.source,clock=lambda:18)
+                self.assertEqual(result["worker"],{"state":"completed","task_id":selected["id"],
+                                                   "result_id":"synthetic"})
+                execute.assert_called_once()
+                self.assertEqual(execute.call_args.args[:3],(conn,selected["id"],self.good))
+                self.assertEqual(samples[-1],original["destination"])
+                self.assertEqual(samples.count(original["destination"]),1)
+            self.assertEqual(conn.execute("SELECT SUM(attempts) FROM media_tasks WHERE kind='render'").fetchone()[0],0)
+            self.assertEqual(list_slots(conn),[])
+            with patch("cliplard.automation.execute_task",side_effect=ResourceDeferred(("worker_limit",))) as execute:
+                result=advance(conn,self.campaign,sample,work="render",device="cpu",
+                               ffmpeg=self.source,ffprobe=self.source,clock=lambda:19)
+                self.assertEqual(result["worker"],{"state":"deferred","task_id":selected["id"],
+                                                   "reasons":["worker_limit"]})
+                execute.assert_called_once()
+            self.assertEqual(list_slots(conn),[])
+            self.assertFalse(conn.in_transaction)

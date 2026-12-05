@@ -116,7 +116,11 @@ def tick(conn,campaign_id,sample_for,*,work=None,device="cpu",ffmpeg=None,ffprob
                 worker={"state":"failed","reason":"worker_validation_failed"}
         else:
             try:
-                selection=select_task(conn,kind=work,device=device,campaign_id=campaign_id,automatic_only=True)
+                # Rendering has additional cross-platform folder and crop
+                # policy checks. Allow one extra window for explicitly
+                # requested automatic rendering, never additional workers.
+                selection=select_task(conn,kind=work,device=device,campaign_id=campaign_id,
+                                      automatic_only=True,scan_windows=2 if work=="render" else 1)
                 task_id=selection["task_id"]
                 task=request(conn,task_id) if task_id is not None else None
             except (OSError,ValueError):
