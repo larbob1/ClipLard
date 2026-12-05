@@ -28,6 +28,7 @@ from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
+from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
 from .media_tasks import enqueue_transcribe,enqueue_render,list_tasks,request as task_request,execute_task,change_task,next_task,reconcile_task
 from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
 from .render_profiles import get_profile
@@ -241,6 +242,21 @@ def main(argv=None) -> int:
     rec.add_argument("task_id")
     rec.add_argument("decision",choices=("complete","abandon"))
     rec.add_argument("--confirm-stopped",action="store_true",required=True)
+    wp=commands.add_parser("workflow-policy")
+    wp.add_argument("campaign_id")
+    ws=commands.add_parser("workflow-configure")
+    ws.add_argument("campaign_id")
+    ws.add_argument("state",choices=("enabled","disabled"))
+    ws.add_argument("--min-ms",type=int,default=15000)
+    ws.add_argument("--target-ms",type=int,default=30000)
+    ws.add_argument("--max-ms",type=int,default=60000)
+    ws.add_argument("--limit",type=int,default=5)
+    wr=commands.add_parser("workflow-runs")
+    wr.add_argument("campaign_id")
+    wt=commands.add_parser("workflow-tick")
+    wt.add_argument("campaign_id")
+    wt.add_argument("--gaming",action="store_true",default=None)
+    wt.add_argument("--idle-confirmed",action="store_true",default=None)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -409,6 +425,16 @@ def main(argv=None) -> int:
                     sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
                                         nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
                     result=execute_task(conn,task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+            elif args.command == "workflow-policy":
+                result=workflow_policy(conn,args.campaign_id)
+            elif args.command == "workflow-configure":
+                result=set_workflow_policy(conn,args.campaign_id,enabled=args.state=="enabled",
+                    min_ms=args.min_ms,target_ms=args.target_ms,max_ms=args.max_ms,limit=args.limit)
+            elif args.command == "workflow-runs":
+                result={"runs":workflow_runs(conn,args.campaign_id)}
+            elif args.command == "workflow-tick":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=workflow_tick(conn,args.campaign_id,sample)
             elif args.command == "media-slots-list":
                 result={"slots":list_slots(conn)}
             elif args.command == "media-slots-clear":
@@ -461,6 +487,8 @@ def main(argv=None) -> int:
             emit_event("hardware.completed")
         elif args.command.startswith(("media-enqueue-","media-task")) or args.command in ("media-work-task","media-work-next"):
             emit_event("media_tasks.completed")
+        elif args.command.startswith("workflow-"):
+            emit_event("workflow.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")
         elif args.command.startswith("clips-"):

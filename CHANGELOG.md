@@ -36,3 +36,4 @@
 - Added dynamic caption/GPU profiles, source orientation and timeline guards, and five regression tests including conditional native synthetic motion/sampling.
 - Added schema v14 durable explicit transcription/render tasks, shared resource admission, provenance checks and conservative interruption handling, with nine regression tests.
 - Added priority-based one-shot dispatch, atomic task-to-export journal linkage and explicit task reconciliation; four regression tests.
+- Added schema v15 per-campaign opt-in highlight policy, resource-aware one-shot transcription-to-highlight workflow, atomic completion records and seven regression tests.

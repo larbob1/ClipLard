@@ -24,6 +24,7 @@ _EVENTS = {
     "hardware.completed": frozenset(),
     "resources.completed": frozenset(),
     "media_tasks.completed": frozenset(),
+    "workflow.completed": frozenset(),
     "resources.deferred": frozenset(),
     "library.completed": frozenset(),
     "captions.completed": frozenset(),

@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -220,6 +220,24 @@ def migrate(conn: sqlite3.Connection) -> None:
                 WHERE state IN ('queued','running','review_required')""")
             conn.execute("CREATE INDEX media_tasks_schedule ON media_tasks(state,priority,created_at)")
             conn.execute("PRAGMA user_version = 14")
+        if version < 15:
+            conn.execute("""CREATE TABLE workflow_policies (
+                campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id),
+                enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+                min_ms INTEGER NOT NULL CHECK(min_ms>=1000),
+                target_ms INTEGER NOT NULL CHECK(target_ms>=min_ms),
+                max_ms INTEGER NOT NULL CHECK(max_ms>=target_ms AND max_ms<=120000),
+                candidate_limit INTEGER NOT NULL CHECK(candidate_limit BETWEEN 1 AND 50)
+            )""")
+            conn.execute("""CREATE TABLE highlight_runs (
+                transcript_id TEXT PRIMARY KEY REFERENCES transcripts(id),
+                task_id TEXT NOT NULL UNIQUE REFERENCES media_tasks(id),
+                transcript_sha256 TEXT NOT NULL CHECK(length(transcript_sha256)=64),
+                settings_json TEXT NOT NULL,
+                candidate_ids_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )""")
+            conn.execute("PRAGMA user_version = 15")
         conn.commit()
     except BaseException:
         conn.rollback()
