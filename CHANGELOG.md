@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Use consistent single-statement global reservation and discovery lease counts.
 - Consolidate scheduler queue queries and reduce synthetic analytics aggregation allocations.
 - Batch page-scoped campaign dashboard counts and policy lookups without changing report format.
 - Reduce clip history queries and skip unnecessary source verification for ineligible historical export details.

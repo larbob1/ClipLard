@@ -269,3 +269,57 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(conn.total_changes,before)
             self.assertFalse(result["launch_authorized"])
             self.assertFalse(conn.in_transaction)
+
+    def test_readiness_mixed_state_lease_boundaries_and_global_admission(self):
+        from cliplard.scheduler_readiness import preview as readiness
+        from cliplard.media_slots import running_count,reservation_counts
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.save(conn)
+            self.start(conn)
+            # Disposable database-only fixtures: no worker or media execution.
+            entries=[
+                ("ready",self.cid,"queued",at,None),
+                ("delayed",self.cid,"queued",at+1,None),
+                ("leased",self.cid,"running",at-10,at+1),
+                ("expired",self.cid,"running",at-10,at),
+                ("older",self.cid,"running",at-10,at-1),
+                ("finished",self.cid,"completed",at-10,None),
+                ("other",self.other,"running",at-10,at+5),
+            ]
+            for label,cid,state,available,lease in entries:
+                conn.execute("INSERT INTO campaign_sources VALUES (?,?,?,?,?,1)",
+                             (label,cid,str(self.data/label),"[]","[]"))
+                conn.execute("""INSERT INTO jobs
+                    (id,source_id,state,priority,created_at,available_at,attempts,max_attempts,lease_token,lease_until)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                    (label,label,state,50,at-20,available,int(lease is not None),3,
+                     "fixture-"+label if lease is not None else None,lease))
+            for slot in ("linked","unlinked"):
+                conn.execute("INSERT INTO media_slots VALUES (?, 'render', ?)",(slot,at-10))
+            for i,(cid,state,slot) in enumerate(((self.cid,"queued",None),(self.cid,"running","linked"),
+                     (self.cid,"review_required",None),(self.cid,"completed",None),(self.other,"queued",None))):
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at,slot_id)
+                    VALUES (?,?,'render','{}',?,?,50,?,?)""",
+                    (str(i),cid,f"{i:064x}",state,at-20,slot))
+            conn.commit()
+            before=conn.total_changes
+            self.assertEqual(reservation_counts(conn,at),(2,2))
+            self.assertEqual(running_count(conn,at),4)
+            self.assertEqual(running_count(conn,at+1),3)
+            with patch("cliplard.scheduler.automation_tick",side_effect=AssertionError("no dispatch")):
+                result=readiness(conn,self.cid,at_utc=at)
+            q=result["campaign_queue_records"]
+            self.assertEqual(q,{"media_queued":1,"media_running":1,"media_review_required":1,
+                "crop_queued":0,"crop_running":0,"long_windows_queued":0,"long_windows_running":0,
+                "inspection_running_records":0,"discovery_queued_ready":1,
+                "discovery_queued_delayed":1,"discovery_running_leased":1,"discovery_running_expired":2})
+            self.assertEqual(result["schedule"]["active_tasks"],2)
+            self.assertIn("campaign_concurrency",result["dispatch_blockers"])
+            self.assertEqual(result["global_media_reservations"],2)
+            self.assertEqual(result["global_unlinked_media_reservations"],1)
+            self.assertEqual(result["global_admission_running_count"],4)
+            self.assertFalse(result["launch_authorized"])
+            self.assertEqual(conn.total_changes,before)
+            self.assertFalse(conn.in_transaction)

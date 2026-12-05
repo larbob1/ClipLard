@@ -17,10 +17,17 @@ class ResourceDeferred(ValueError):
         super().__init__("Media admission deferred")
 
 
+def reservation_counts(conn,now):
+    """Count reservations and active discovery leases in one SQL snapshot."""
+    return conn.execute("""SELECT
+        (SELECT COUNT(*) FROM media_slots),
+        (SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until>?)""",
+        (now,)).fetchone()
+
+
 def running_count(conn,now):
-    return (conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0]+
-            conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until>?",
-                         (now,)).fetchone()[0])
+    slots,leased=reservation_counts(conn,now)
+    return slots+leased
 
 
 def sample_media(data_dir,*,destination=None,nvidia_smi=None,gaming=None,idle=None,gpu_temperature_c=None):
