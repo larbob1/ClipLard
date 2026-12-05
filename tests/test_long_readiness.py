@@ -33,6 +33,9 @@ class LongReadinessTests(unittest.TestCase):
             register_candidate(conn,self.source)
             conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.cid,str(self.source)))
             record_local_permission(conn,self.cid,self.source,"private-evidence",now=1,expires_at=100)
+        # Registration and preference APIs require their own idle transaction.
+        with database(self.data) as conn:
+            self.assertFalse(conn.in_transaction)
             self.model_id=register_model(conn,self.model,"fixture",confirmed=True)["id"]
             self.options={"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5}
             self.selected=set_preference(conn,self.cid,self.model_id,self.options,confirmed=True)["preference"]

@@ -150,3 +150,5 @@ D031 update (cycle 126): folder nested focus, scan confirmation busy state, audi
 D012/D031 update (cycle 127): read-only permission warnings, related-record counts and inspection history state totals implemented via existing IPC; native probe execution/recovery, UI validation and full downstream impact coverage remain outstanding. No grant, deletion, recovery or process launch.
 
 D013 update (cycle 128): bounded read-only long transcription planning/preference/optional asset verification and advisory admission implemented; CI pending. Actual source duration/byte check, native runtime identity, production cache use, long worker CLI and downstream integration remain outstanding. No run or worker started.
+
+D013 update (cycle 129): initial readiness CI encountered five fixture setup errors; corrected fixture transaction ownership, retained production guard. Corrective CI pending; native inference/worker integration remains outstanding.
