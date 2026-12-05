@@ -15,7 +15,7 @@ Milestone: foundation; issue #1.
 - Persistent deferred register and changelog.
 
 ## Validation
-- Full Python suite passed 11/11 in Linux sandbox, Python 3.13.5, using reconstructed files. Command: python -m unittest discover -s tests -v. Git blob identity verification follows the implementation commit.
+- Full Python suite passed 11/11 in Linux sandbox, Python 3.13.5, using reconstructed files. Command: python -m unittest discover -s tests -v. All ten Python source/test files matched Git blob hashes at 2b0256cfdfe6866d38288a7c4a6396a85465912d.
 - Native frontend, Rust, and desktop GUI remain unverified. No live accounts accessed.
 - Structured events are emitted to stderr only; persistent log storage, rotation, GUI display and general application logging are future work.
 
