@@ -54,6 +54,7 @@ class LifecycleTests(unittest.TestCase):
                       json.dumps(transcript.to_dict())))
         conn.commit()
         candidate=generate_candidates(conn,self.cid,"fixture-production",clock=lambda:12)[0]["id"]
+        conn.commit()
         with conn:
             review_candidate(conn,self.cid,candidate,"approved",clock=lambda:14)
         output=self.root/"export.mp4"

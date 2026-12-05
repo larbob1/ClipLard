@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -275,6 +275,30 @@ def migrate(conn: sqlite3.Connection) -> None:
                 visits INTEGER NOT NULL CHECK(visits>=1)
             )""")
             conn.execute("PRAGMA user_version = 17")
+        if version < 18:
+            conn.execute("""CREATE TABLE inspection_runs (
+                id TEXT PRIMARY KEY,
+                campaign_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256)=64),
+                permission_sha256 TEXT NOT NULL CHECK(length(permission_sha256)=64),
+                started_at INTEGER NOT NULL CHECK(started_at>=0),
+                finished_at INTEGER CHECK(finished_at>=started_at),
+                state TEXT NOT NULL CHECK(state IN ('running','completed','failed')),
+                error_code TEXT CHECK(error_code IN ('inspection_failed','source_changed','invalid_result')),
+                duration_seconds REAL CHECK(duration_seconds>0),
+                width INTEGER CHECK(width BETWEEN 1 AND 16384),
+                height INTEGER CHECK(height BETWEEN 1 AND 16384),
+                frame_rate REAL CHECK(frame_rate>0 AND frame_rate<=1000),
+                has_audio INTEGER CHECK(has_audio IN (0,1)),
+                CHECK((state='running')=(finished_at IS NULL)),
+                CHECK((state='failed')=(error_code IS NOT NULL)),
+                CHECK((state='completed')=(duration_seconds IS NOT NULL AND width IS NOT NULL
+                    AND height IS NOT NULL AND has_audio IS NOT NULL)),
+                FOREIGN KEY(campaign_id,path) REFERENCES campaign_candidates(campaign_id,path)
+            )""")
+            conn.execute("CREATE INDEX inspection_runs_source ON inspection_runs(campaign_id,path,started_at,id)")
+            conn.execute("PRAGMA user_version = 18")
         conn.commit()
     except BaseException:
         conn.rollback()

@@ -84,7 +84,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W007 — Permission lifecycle
 
-Cycle 50: structured evidence accepted through existing confirmed stdin contract; scoped warning/impact and local export manifest CLI reports. Six backend tests await CI. Desktop structured editor and report views pending. No migration, file changes or authorization grants.
+Cycle 50: structured evidence accepted through existing confirmed stdin contract; scoped warning/impact and local export manifest CLI reports. CI 47554695443 showed two fixture transaction errors on Linux; corrected candidate creation commit before review in cycle 51. Rerun pending. Desktop structured editor and report views pending. No migration, file changes or authorization grants.
 
 - [ ] W007.1 — Structured local evidence reference options
 - [ ] W007.2 — Expiration warning counts
@@ -94,6 +94,8 @@ Cycle 50: structured evidence accepted through existing confirmed stdin contract
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W008 — Media inspection UI
+
+Cycle 51 adds persistent inspection runs (schema 18), explicit synchronous authorized CLI probe jobs with resource reservation, paginated historical metadata and sanitized failure codes. Seven tests await CI. Desktop display and interrupted-job recovery UI remain pending; no background worker added.
 
 - [ ] W008.1 — Stored probe metadata model
 - [ ] W008.2 — Explicit authorized probe job

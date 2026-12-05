@@ -51,6 +51,7 @@ from .desktop_library import library_page,candidate_preview,desktop_review,deskt
 from .source_quality import source_audit
 from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
 from .permission_lifecycle import permission_warnings,revocation_impact,export_manifest
+from .inspection_runs import inspect_registered,inspection_history
 from .desktop_discovery import list_folders,folder_detail,save_folder,MAX_INPUT as MAX_FOLDER_INPUT
 from .bounded_discovery import bounded_scan,scan_history
 from .desktop_discovery_jobs import list_discovery_jobs,cancel_discovery_job
@@ -419,6 +420,17 @@ def main(argv=None) -> int:
     mf=commands.add_parser("permission-export-manifest")
     mf.add_argument("campaign_id")
     mf.add_argument("clip_id")
+    ir=commands.add_parser("media-inspection-run")
+    ir.add_argument("campaign_id")
+    ir.add_argument("source_id")
+    ir.add_argument("--ffprobe",type=Path,required=True)
+    ir.add_argument("--confirm-inspect",action="store_true",required=True)
+    ir.add_argument("--gaming",action="store_true",default=None)
+    ir.add_argument("--idle-confirmed",action="store_true",default=None)
+    ih=commands.add_parser("media-inspection-history")
+    ih.add_argument("campaign_id")
+    ih.add_argument("source_id")
+    ih.add_argument("--page",type=int,default=0)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -531,7 +543,12 @@ def main(argv=None) -> int:
             elif args.command == "permission-revoke":
                 revoke_local_permission(conn,args.campaign_id,args.path.expanduser().absolute())
                 result = {"revoked": True}
-            elif args.command == "media-inspect":
+            elif args.command == "media-inspection-run":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=inspect_registered(conn,args.campaign_id,args.source_id,args.ffprobe,sample,confirmed=args.confirm_inspect)
+            elif args.command == "media-inspection-history":
+                result=inspection_history(conn,args.campaign_id,args.source_id,page=args.page)
+            elif args.command in ("media-inspect","media-inspection-run","media-inspection-history"):
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
                 with media_slot(conn,"inspect",sample):
                     result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),

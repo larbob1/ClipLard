@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f02ddf00f98d199da252d51f1b8baf5af513aa89
+Prior baseline: b94587fab0583f73fcec5049d2c7ad5955218b14
 
 ## Implemented
-- W007 structured evidence via existing confirmed stdin contract, scoped expiration warnings, read-only revocation impact, local JSON export manifest with stored provenance and current declared attribution. Six Python tests, no migration.
-- W006 backend verified; native desktop pending.
+- W008 backend/CLI persistent inspection runs, explicit authorized synchronous inspection, resource admission, sanitized diagnostic results and paginated metadata history. Schema 18 migration and backup validation, seven tests.
+- W007 fixture correction: commit generated candidate before review. Existing review guard unchanged.
 
 ## Validation
-- CI 47554409122 passed all four jobs: 310 discovered, 306 passed, four native skips each.
-- Current 316-test suite awaits CI. Desktop structured form and reports pending.
-- Reports are stored-state snapshots; no live byte verification or automatic cancellation/deletion. Attribution is current declared information, not historical attribution proof or publication permission. Malformed task JSON counted separately; impact is a lineage summary, not worker liveness. Existing deferred register remains.
+- W007 CI 47554695443 initially reported two Linux fixture errors (316 discovered, 310 passed, two errors, four skips); full matrix outcome not yet checked due to unavailable log.
+- Current 323-test suite awaits CI. Native FFprobe and desktop validation pending.
+- W008 no persistent queued worker or desktop history view yet. Interrupted runs may remain historical running; slot recovery separate. No actual owner media access or publishing.
 
 ## Next
-1. Verify CI and correct regressions.
-2. W008 media inspection/probe metadata foundation.
+1. Verify CI and address regressions, including schema 18 migration.
+2. Complete W008 desktop history display before W009 segmented audio design.
 3. Continue independent backlog.
