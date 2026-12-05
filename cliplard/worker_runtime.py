@@ -1,11 +1,24 @@
 """Durable attempt-level local runtime telemetry, not energy measurement."""
+import re
+
 from .campaigns import get_campaign
-from .publication_drafts import _id
-from .scheduler_config import _epoch
 
 MAX_MS=7*86400*1000
 MAX_ROWS=10000
 MAX_WINDOW=31*86400
+MAX_EPOCH=4102444800
+
+
+def _epoch(value):
+    if type(value) is not int or not 0<=value<=MAX_EPOCH:
+        raise ValueError("Invalid UTC timestamp")
+    return value
+
+
+def _id(value):
+    if not isinstance(value,str) or not re.fullmatch(r"[0-9a-f]{32}",value):
+        raise ValueError("Invalid campaign identifier")
+    return value
 
 
 def elapsed_ms(start_ns,end_ns):

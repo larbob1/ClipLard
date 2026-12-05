@@ -96,3 +96,5 @@ D027 (W049, 0.22.0, recorded 2026-12-05): inspection-only cost preview and scena
 D027 update (cycle 100): persistent revision-checked device assumptions and explicit report selection implemented; CI pending. Worker monotonic timing, cross-campaign attribution, actual energy sampling and desktop controls remain outstanding. No owner action required for source work.
 
 D027 update (cycle 101): queued transcription/render attempt timing and separate campaign runtime report implemented; CI pending. Native runtime and power validation, direct/other worker coverage, device interval attribution, combined cost estimation and desktop display remain outstanding. No fabricated legacy or interrupted durations.
+
+D027 update (cycle 102): corrected runtime import dependency regression; full CI recovery pending. No additional functional coverage or native measurements.
