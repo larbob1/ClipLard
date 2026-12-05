@@ -132,3 +132,5 @@ D032 update (cycle 117): native configuration audit and six static guards implem
 D032 update (cycle 118): offline disposable integration fixture implemented, CI pending. Test-only provider and mocked media boundaries are not native AI/FFmpeg evidence; real runtime, desktop and distribution gates remain outstanding.
 
 D032 update (cycle 119): consolidated commit-scoped release evidence and native skip inventory. Offline integration passed Linux 3.13; latest matrix 2/4 successful at review. All distribution/native/real runtime gates remain outstanding; no version promotion or release authorization.
+
+D006 update (cycle 120): mapped 55 existing independent packages and preserved 220 checklist identifiers; original 379-entry inventory unavailable. No reconstructed feature count or completion claim. D032: integration CI 47572428626 completed successfully in all four environments; native/distribution gates remain open.

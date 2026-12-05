@@ -8,14 +8,14 @@ Version: 0.1.0-dev (Python 0.1.0.dev0), schema 39
 
 ## Verified CI evidence
 
-Latest reviewed regression run: [47572428626](https://github.com/larbob1/ClipLard/actions/runs/47572428626), 2/4 successful jobs at this review. A pending job is not a pass. Results are specific to the reviewed commit.
+Latest reviewed regression run: [47572428626](https://github.com/larbob1/ClipLard/actions/runs/47572428626), 4/4 successful jobs at follow-up review (cycle 120). A pending job is not a pass. Results are specific to the reviewed commit.
 
 | Environment | Observed status | Evidence |
 |---|---|---|
 | tests (ubuntu-latest, 3.13) | success | [Job 145838074001](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074001) |
 | tests (ubuntu-latest, 3.12) | success | [Job 145838074230](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074230) |
-| tests (windows-latest, 3.13) | in_progress | [Job 145838074252](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074252) |
-| tests (windows-latest, 3.12) | in_progress | [Job 145838074299](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074299) |
+| tests (windows-latest, 3.13) | success | [Job 145838074252](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074252) |
+| tests (windows-latest, 3.12) | success | [Job 145838074299](https://github.com/larbob1/ClipLard/actions/runs/47572428626/job/145838074299) |
 
 Linux Python 3.13 log: 726 tests reported, 719 passed, zero failures/errors and seven skipped. All three offline integration tests and six static build-contract tests passed in that job. Previous setup diagnostics run [47572016969](https://github.com/larbob1/ClipLard/actions/runs/47572016969) passed all four environments.
 
@@ -36,8 +36,8 @@ Status vocabulary: **validated** = linked evidence within named scope; **partial
 
 | Gate | Status at checkpoint | Evidence and remaining requirement |
 |---|---|---|
-| G01 Core Python regression | Partial — matrix pending | Run above; native skips excluded. Require all supported CI environments to pass for release candidate. |
-| G02 Offline workflow integration | Validated in Linux 3.13 fixture scope | Three named integration tests; finish matrix and repeat on candidate commit. |
+| G01 Core Python regression | Validated (reviewed commit) | Run above; native skips excluded. Require all supported CI environments to pass for release candidate. |
+| G02 Offline workflow integration | Validated in offline fixture matrix scope | Three named integration tests; matrix completed; repeat on candidate commit. |
 | G03 Data integrity and recovery | Partial | Migration-prefix rollback matrix, read-only maintenance diagnostics and fixture restore; historical archived upgrade and real-world recovery smoke still D030/D028. |
 | G04 Desktop frontend compilation | Not run | Strict TypeScript configuration and source checks do not compile TSX. Require typecheck and production frontend build; D002/D031/D032. |
 | G05 Native runtime on both OSes | Blocked | Tauri build, all 33 typed IPC interactions, interpreter compatibility, process lifecycle and native smoke; D002/D007/D022/D029/D032. |

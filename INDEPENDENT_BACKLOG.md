@@ -641,14 +641,16 @@ Cycle 116: offline setup-diagnostics CLI with fixed PATH inventory, optional pac
 
 - [x] W054.1 — Offline setup and prerequisite diagnostics (Python CI 47572016969)
 - [ ] W054.2 — Native build checklist and reproducible configuration review
-- [ ] W054.3 — Synthetic end-to-end fixture workflow
+- [x] W054.3 — Synthetic end-to-end fixture workflow (CI 47572428626; offline fixture scope)
 - [x] W054.4 — Release acceptance evidence checklist (RELEASE_ACCEPTANCE.md; not a release approval)
 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W055 — Feature traceability and cleanup
 
-- [ ] W055.1 — Map backlog packages to roadmap milestones
+Cycle 120: all four end-to-end CI jobs confirmed successful; added FEATURE_TRACEABILITY.md mapping all 55 existing packages and preserving all 220 original checklist IDs, primary roadmap scope, representative source, evidence scope and outstanding boundaries. Original 379-entry inventory remains missing (D006). Mapping is not per-feature acceptance or a completion percentage. W055 status/evidence reconciliation and overlap consolidation remain.
+
+- [x] W055.1 — Map backlog packages to roadmap milestones (FEATURE_TRACEABILITY.md)
 - [ ] W055.2 — Record implemented versus validated statuses
 - [ ] W055.3 — Consolidate duplicate backlog items without losing scope
 - [ ] W055.4 — Document deferred dependencies and next independent work

@@ -41,3 +41,7 @@ External blockers: reuse permissions, permitted media acquisition, approved publ
 - [ ] Build desktop shell and authenticated backend bridge
 - [ ] Verify packaging, logging and smoke tests
 - [ ] Select and add project license with owner approval
+
+## Work-package traceability
+
+See [FEATURE_TRACEABILITY.md](FEATURE_TRACEABILITY.md) for the 55-package scope mapping and [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) for commit-scoped evidence. Roadmap versions remain planned acceptance milestones, not releases. The original 379-entry feature registry is still outstanding (D006).
