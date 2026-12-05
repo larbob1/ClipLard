@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Isolate and harden the queue inspection response validator with compiler-backed behavioral fixtures.
 - Expose read-only queue inspection through the bounded desktop bridge and task-history panel.
 - Add read-only paginated media queue inspection and make malformed JSON regression deterministic across runtimes.
 - Distinguish bounded media selection limit from empty queue and sanitize automatic worker selection failures.

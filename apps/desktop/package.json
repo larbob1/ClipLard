@@ -11,7 +11,8 @@
     "test:cost-contract": "node scripts/test-cost-contract.mjs",
     "test:review-contract": "node scripts/test-review-contract.mjs",
     "test:schedule-consistency": "node scripts/test-schedule-consistency.mjs",
-    "test:clip-consistency": "node scripts/test-clip-consistency.mjs"
+    "test:clip-consistency": "node scripts/test-clip-consistency.mjs",
+    "test:queue-contract": "node scripts/test-queue-contract.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

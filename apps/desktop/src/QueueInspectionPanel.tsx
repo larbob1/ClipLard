@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react";
-import {readQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./backend";
+import {readQueueInspection} from "./backend";
+import {type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
 
 const descriptions:Record<string,string>={
   campaign_paused:"Campaign paused",attempt_limit:"Attempt limit reached",

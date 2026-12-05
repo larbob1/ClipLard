@@ -9,7 +9,7 @@ import unittest
 
 DESKTOP=Path(__file__).resolve().parents[1]/"apps"/"desktop"
 SCRIPTS=("check-source.mjs","test-cost-contract.mjs","test-review-contract.mjs",
-         "test-schedule-consistency.mjs","test-clip-consistency.mjs")
+         "test-schedule-consistency.mjs","test-clip-consistency.mjs","test-queue-contract.mjs")
 
 
 def installed_compiler():
