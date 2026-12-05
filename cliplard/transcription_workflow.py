@@ -27,7 +27,7 @@ def configure(conn,campaign_id,*,enabled,seconds=600,device="cpu"):
         old=policy(conn,campaign_id)
         if not enabled:
             seconds,device=old["seconds"],old["device"]
-        conn.execute("""INSERT INTO transcription_policies VALUES (?,?,?,'')
+        conn.execute("""INSERT INTO transcription_policies(campaign_id,enabled,seconds,device,cursor) VALUES (?,?,?,?,'')
             ON CONFLICT(campaign_id) DO UPDATE SET enabled=excluded.enabled,
             seconds=excluded.seconds,device=excluded.device,cursor=''""",
             (campaign_id,int(enabled),seconds,device))
