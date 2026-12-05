@@ -12,12 +12,15 @@ MAX_CAMPAIGNS=2
 
 
 def _paired(rows,key):
-    pairs=[(r["metrics"]["views"],r["metrics"][key]) for r in rows
-           if r["metrics"]["views"] is not None and r["metrics"][key] is not None]
-    views=sum(v for v,_ in pairs)
-    total=sum(n for _,n in pairs)
+    views=total=count=0
+    for row in rows:
+        v,n=row["metrics"]["views"],row["metrics"][key]
+        if v is not None and n is not None:
+            views+=v
+            total+=n
+            count+=1
     return {"value":round(total/views,6) if views else None,
-            "paired_rows":len(pairs),"denominator_views":views}
+            "paired_rows":count,"denominator_views":views}
 
 
 def dashboard(conn,campaign_ids,start_day,end_day):

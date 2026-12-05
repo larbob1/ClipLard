@@ -45,24 +45,38 @@ def preview(conn,campaign_id,*,at_utc=None,clock=time.time,sample=None):
                       "last_dispatch":None,"active_tasks":None,"local_time":None}
         def count(sql,*args):
             return conn.execute(sql,args).fetchone()[0]
+        # Group counts in the same read snapshot. Do not combine overlapping
+        # queue categories into a worker count or infer process liveness.
+        media=dict(conn.execute("""SELECT state,COUNT(*) FROM media_tasks
+            WHERE campaign_id=? AND state IN ('queued','running','review_required')
+            GROUP BY state""",(campaign_id,)))
+        crop=dict(conn.execute("""SELECT state,COUNT(*) FROM crop_generation_tasks
+            WHERE campaign_id=? AND state IN ('queued','running')
+            GROUP BY state""",(campaign_id,)))
+        windows=dict(conn.execute("""SELECT w.state,COUNT(*) FROM long_transcription_windows w
+            JOIN long_transcription_runs r ON r.id=w.run_id
+            WHERE r.campaign_id=? AND w.state IN ('queued','running')
+            GROUP BY w.state""",(campaign_id,)))
         queues={
-            "media_queued":count("SELECT COUNT(*) FROM media_tasks WHERE campaign_id=? AND state='queued'",campaign_id),
-            "media_running":count("SELECT COUNT(*) FROM media_tasks WHERE campaign_id=? AND state='running'",campaign_id),
-            "media_review_required":count("SELECT COUNT(*) FROM media_tasks WHERE campaign_id=? AND state='review_required'",campaign_id),
-            "crop_queued":count("SELECT COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? AND state='queued'",campaign_id),
-            "crop_running":count("SELECT COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? AND state='running'",campaign_id),
-            "long_windows_queued":count("""SELECT COUNT(*) FROM long_transcription_windows w JOIN long_transcription_runs r
-                ON r.id=w.run_id WHERE r.campaign_id=? AND w.state='queued'""",campaign_id),
-            "long_windows_running":count("""SELECT COUNT(*) FROM long_transcription_windows w JOIN long_transcription_runs r
-                ON r.id=w.run_id WHERE r.campaign_id=? AND w.state='running'""",campaign_id),
+            "media_queued":media.get("queued",0),
+            "media_running":media.get("running",0),
+            "media_review_required":media.get("review_required",0),
+            "crop_queued":crop.get("queued",0),
+            "crop_running":crop.get("running",0),
+            "long_windows_queued":windows.get("queued",0),
+            "long_windows_running":windows.get("running",0),
             "inspection_running_records":count("SELECT COUNT(*) FROM inspection_runs WHERE campaign_id=? AND state='running'",campaign_id),
         }
-        for label,predicate in (("discovery_queued_ready","j.state='queued' AND j.available_at<=?"),
-                                ("discovery_queued_delayed","j.state='queued' AND j.available_at>?"),
-                                ("discovery_running_leased","j.state='running' AND j.lease_until>?"),
-                                ("discovery_running_expired","j.state='running' AND j.lease_until<=?")):
-            queues[label]=count("""SELECT COUNT(*) FROM jobs j JOIN campaign_sources s ON s.id=j.source_id
-                WHERE s.campaign_id=? AND """+predicate,campaign_id,now)
+        discovery=conn.execute("""SELECT
+            COUNT(CASE WHEN j.state='queued' AND j.available_at<=? THEN 1 END),
+            COUNT(CASE WHEN j.state='queued' AND j.available_at>? THEN 1 END),
+            COUNT(CASE WHEN j.state='running' AND j.lease_until>? THEN 1 END),
+            COUNT(CASE WHEN j.state='running' AND j.lease_until<=? THEN 1 END)
+            FROM jobs j JOIN campaign_sources s ON s.id=j.source_id
+            WHERE s.campaign_id=? AND j.state IN ('queued','running')""",
+            (now,now,now,now,campaign_id)).fetchone()
+        queues.update(zip(("discovery_queued_ready","discovery_queued_delayed",
+                           "discovery_running_leased","discovery_running_expired"),discovery))
         slots=count("SELECT COUNT(*) FROM media_slots")
         unlinked=count("""SELECT COUNT(*) FROM media_slots s
             WHERE NOT EXISTS(SELECT 1 FROM media_tasks t WHERE t.slot_id=s.id)

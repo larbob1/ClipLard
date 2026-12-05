@@ -126,12 +126,22 @@ def _rows(conn,cid,*,clip_id=None,start_day=None,end_day=None):
 
 
 def _aggregate(rows):
-    values={}
-    for key in LIMITS:
-        known=[r["metrics"][key] for r in rows if r["metrics"][key] is not None]
-        values[key]={"sum":sum(known) if known else None,"known_rows":len(known),"missing_rows":len(rows)-len(known)}
-    return {"row_count":len(rows),"draft_count":len({r["draft_id"] for r in rows}),
-            "clip_count":len({r["clip_id"] for r in rows}),"metrics":values}
+    totals=dict.fromkeys(LIMITS,0)
+    known=dict.fromkeys(LIMITS,0)
+    draft_ids=set()
+    clip_ids=set()
+    for row in rows:
+        draft_ids.add(row["draft_id"])
+        clip_ids.add(row["clip_id"])
+        for key in LIMITS:
+            value=row["metrics"][key]
+            if value is not None:
+                totals[key]+=value
+                known[key]+=1
+    return {"row_count":len(rows),"draft_count":len(draft_ids),"clip_count":len(clip_ids),
+            "metrics":{key:{"sum":totals[key] if known[key] else None,
+                            "known_rows":known[key],"missing_rows":len(rows)-known[key]}
+                       for key in LIMITS}}
 
 
 def summary(conn,cid,*,clip_id=None,start_day=None,end_day=None):

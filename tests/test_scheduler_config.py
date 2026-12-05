@@ -242,3 +242,30 @@ class ScheduleTests(unittest.TestCase):
         self.assertFalse(result["resource_sample_measured"])
         self.assertFalse(result["dispatch_performed"])
         self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_readiness_grouped_queue_queries_match_independent_counts(self):
+        from cliplard.scheduler_readiness import preview as readiness
+        at=utc(2026,1,5,22)
+        with database(self.data) as conn:
+            self.start(conn)
+            # A reservation without a queue record remains independently counted.
+            conn.execute("INSERT INTO media_slots VALUES ('fixture-slot','render',10)")
+            conn.commit()
+            before=conn.total_changes
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                result=readiness(conn,self.cid,at_utc=at)
+            finally:
+                conn.set_trace_callback(None)
+            queues=result["campaign_queue_records"]
+            self.assertEqual(len(queues),12)
+            self.assertEqual(set(queues.values()),{0})
+            self.assertEqual(result["global_admission_running_count"],1)
+            # Distinguish queue group statements from global reservation counts.
+            grouped=[s for s in statements if "GROUP BY state" in s or "GROUP BY w.state" in s]
+            self.assertEqual(len(grouped),3)
+            self.assertEqual(sum("COUNT(CASE WHEN j.state='queued'" in s for s in statements),1)
+            self.assertEqual(conn.total_changes,before)
+            self.assertFalse(result["launch_authorized"])
+            self.assertFalse(conn.in_transaction)

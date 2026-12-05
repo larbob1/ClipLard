@@ -197,3 +197,27 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 export_csv(conn,[self.cid],0,DAY,dest,confirmed=True)
             self.assertFalse(dest.exists())
+
+    def test_aggregation_matches_reference_with_missing_zero_and_large_values(self):
+        from cliplard.synthetic_analytics import _aggregate,LIMITS
+        from cliplard.analytics_dashboard import _paired
+        rows=[]
+        for i in range(137):
+            metrics={k:None if (i+j)%4==0 else 0 if (i+j)%3==0 else limit
+                     for j,(k,limit) in enumerate(LIMITS.items())}
+            rows.append({"draft_id":str(i%7),"clip_id":str(i%3),"metrics":metrics})
+        for data in ([],rows[:1],rows[:32],rows):
+            actual=_aggregate(data)
+            self.assertEqual(actual["row_count"],len(data))
+            self.assertEqual(actual["draft_count"],len({r["draft_id"] for r in data}))
+            self.assertEqual(actual["clip_count"],len({r["clip_id"] for r in data}))
+            for key in LIMITS:
+                known=[r["metrics"][key] for r in data if r["metrics"][key] is not None]
+                self.assertEqual(actual["metrics"][key],{"sum":sum(known) if known else None,
+                    "known_rows":len(known),"missing_rows":len(data)-len(known)})
+            for key in ("watch_ms","completed_views"):
+                pairs=[(r["metrics"]["views"],r["metrics"][key]) for r in data
+                       if r["metrics"]["views"] is not None and r["metrics"][key] is not None]
+                views=sum(v for v,_ in pairs)
+                self.assertEqual(_paired(data,key),{"value":round(sum(n for _,n in pairs)/views,6) if views else None,
+                    "paired_rows":len(pairs),"denominator_views":views})
