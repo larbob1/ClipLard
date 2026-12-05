@@ -189,3 +189,16 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_maintenance.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_cost.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_backup.MAX_INPUT)",cli)
+        self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_schedule.MAX_INPUT)",cli)
+        self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)",cli)
+
+    def test_ipc_enum_checks_do_not_coerce_non_strings(self):
+        frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        helper=(DESKTOP/"src"/"reviewContract.ts").read_text(encoding="utf-8")
+        script=(DESKTOP/"scripts"/"test-review-contract.mjs").read_text(encoding="utf-8")
+        self.assertNotRegex(frontend,r"\.includes\(\s*String\(")
+        self.assertIn('typeof value==="string"&&choices.includes(value)',helper)
+        for field in ("r.automation_mode","s.state","item.platform","item.account_health",
+                      "item.last_attempt_state","s.encoder","s.permission_record_status","s.integrity"):
+            self.assertIn("strictEnum("+field+",",frontend)
+        self.assertIn("strictEnum(bad,choices)",script)

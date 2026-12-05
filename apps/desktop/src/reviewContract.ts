@@ -1,3 +1,7 @@
+/** Reject coercible non-string IPC enum values. */
+export function strictEnum(value:unknown,choices:readonly string[]):boolean{
+  return typeof value==="string"&&choices.includes(value);
+}
 const record=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
 const integer=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 export function validPermissionRecord(v:unknown):boolean{
@@ -24,7 +28,7 @@ export function validDiagnosticState(v:unknown,mode:"health"|"plans"|"retention"
   }
   if(!record(v.checks)||!Array.isArray(v.missing_expected_tables)||!Array.isArray(v.missing_expected_indexes))return false;
   const c=v.checks,keys=["schema_inventory","quick_check","foreign_keys"];
-  if(Object.keys(c).length!==3||!keys.every(k=>["pass","fail","not_run"].includes(String(c[k]))&&typeof c[k]==="string"))return false;
+  if(Object.keys(c).length!==3||!keys.every(k=>strictEnum(c[k],["pass","fail","not_run"])))return false;
   const fail=keys.some(k=>c[k]==="fail"),allPass=keys.every(k=>c[k]==="pass"),ran=keys.some(k=>c[k]!=="not_run");
   if((status==="checks_passed")!==allPass||(status==="issues_detected")!==fail||ran&&schema!==39)return false;
   if((status==="missing"||status==="incompatible")&&ran)return false;

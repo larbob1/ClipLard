@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 05077cd9adf583e75c1af8e28959e224d84cd14e
+Prior baseline: e46de9f188cc6a9b61226a22e21a8e35bbf99e97
 
 ## Implemented
-- Cycle 145 (N006): extended the disposable offline release workflow by three integration methods spanning exact saved timeline/approved caption review, same-length source/export byte changes, recorded lineage versus actual hash checks, revoked permission plus durable ambiguous mock attempt, and interrupted scheduler ownership with independent retained reservation. Tests assert read-only database bytes, no native/remote operation, scope isolation and no implicit authorization/recovery. Test source reviewed; sandbox GitHub DNS prevents complete checkout, so execution is pending existing CI. No production code, migration, native runtime or publication changes.
-- N005 CI 47578649781: Linux Python 3.12/3.13 passed; Windows Python 3.12/3.13 pending at review.
-- N004 CI 47578319885: all four jobs passed.
+- Cycle 146: N006 Linux Python 3.13 job 145858612256 reported 787 tests, 780 passed, seven skipped; all three new integration methods passed. Linux 3.12 also passed; Windows pending at inspection. Fixed 25 coercive frontend enum membership checks across review and older diagnostic routes using a strict string helper (arrays such as ['ready'] formerly matched via String conversion). Added 11 helper behavior assertions, one static regression method, expanded malformed bounded-input matrix to schedule/clip routes, and refreshed release/native evidence. Reproduced the coercion and tested equivalent replacement predicate in local Node 22.16.0 (11 cases); full repository frontend script, TypeScript build and native runtime not executed. CI pending. No dependency, schema, permission, or external API changes.
+- N005 CI 47578649781: all four jobs passed.
 
 ## Next
-1. Verify N005/N006 CI; correct any regression before additional work.
-2. N001 complete-checkout TypeScript syntax/import validation remains blocked by sandbox GitHub DNS; native compilation and interactive validation outstanding.
-3. Review remaining dependency-ready release acceptance gaps; preserve deferred tasks and original inventory blocker.
+1. Verify N006 and new regression CI; correct failures first.
+2. N001 full-checkout TypeScript syntax/import validation remains blocked by sandbox GitHub DNS. Native compilation and interactive testing outstanding.
+3. Continue focused offline contract and release acceptance work; preserve deferred tasks and original inventory blocker.
 
 NOT RELEASE READY.

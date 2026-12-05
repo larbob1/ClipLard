@@ -8,7 +8,7 @@ Baseline: development v0.1.0, Python v0.1.0.dev0, schema 39. Source configuratio
 |---|---|---|
 | Version alignment | Python 0.1.0.dev0; npm, Cargo and Tauri 0.1.0 | Verify installed binary and backend version |
 | Frontend | Node 22 documented, Vite local-only development host, strict TypeScript/noEmit | Actual TypeScript and production build |
-| Native | Tauri 2 and Rust edition 2021, 33 fixed custom IPC names | Actual Linux/Windows native build and IPC smoke |
+| Native | Tauri 2 and Rust edition 2021, 37 fixed custom IPC names (current static inventory) | Actual Linux/Windows native build and IPC smoke |
 | Permissions | Empty main capability permission list, no plugin dependencies in Cargo | Runtime capability, navigation and CSP enforcement |
 | Launcher | Absolute configured interpreter, isolated Python mode, fixed command dispatch | Trusted installed interpreter identity, timeout/process lifecycle smoke |
 | Packaging | bundle.active=false; no reviewed installer icons/config | Packaging design, signing decision, installer/uninstaller and upgrade evidence |

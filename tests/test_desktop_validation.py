@@ -92,7 +92,8 @@ class DesktopValidationTests(unittest.TestCase):
             missing=root/"absent"
             marker=b"PRIVATE-FIXTURE"
             for command,limit in (("desktop-cost-report",2048),("desktop-maintenance-review",512),
-                                  ("desktop-backup-preview",16384)):
+                                  ("desktop-backup-preview",16384),("desktop-schedule-review",512),
+                                  ("desktop-clip-review",2048)):
                 for raw in (b'{"x":"'+marker+b'","x":1}',marker*(limit+1),b'\xff'+marker):
                     for data in (existing,missing):
                         with self.subTest(command=command,size=len(raw),existing=data==existing):

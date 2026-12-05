@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import {validInspectionCoverage,costEstimateMatches} from "./costContract";
-import {validPermissionRecord,validDiagnosticState} from "./reviewContract";
+import {validPermissionRecord,validDiagnosticState,strictEnum} from "./reviewContract";
 
 export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
 export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
@@ -344,8 +344,8 @@ function validDiscoveryJob(v:unknown):boolean{
     typeof v.source_enabled!=="boolean"||typeof v.campaign_paused!=="boolean"||
     typeof v.automation_mode!=="string"||!["manual","semi_automatic","autonomous"].includes(v.automation_mode)||
     typeof v.revision!=="string"||!/^[0-9a-f]{64}$/.test(v.revision))return false;
-  return v.state==="running"?["lease_active","lease_expired"].includes(String(v.readiness)):
-    v.state==="queued"?["policy_blocked","attempt_limit","waiting","eligible_to_claim"].includes(String(v.readiness)):
+  return v.state==="running"?strictEnum(v.readiness,["lease_active","lease_expired"]):
+    v.state==="queued"?strictEnum(v.readiness,["policy_blocked","attempt_limit","waiting","eligible_to_claim"]):
     v.readiness==="terminal";
 }
 export async function readDiscoveryJobs(page:number,state:DiscoveryJobState|"all",search:string):Promise<DiscoveryJobPage>{
@@ -397,9 +397,9 @@ export interface InspectionPage {
 function positiveFinite(v:unknown):v is number{return typeof v==="number"&&Number.isFinite(v)&&v>0;}
 function validInspection(v:unknown):boolean{
   if(!object(v)||!validId(v.id)||!count(v.started_at)||
-    !["running","completed","failed"].includes(String(v.state)))return false;
+    !strictEnum(v.state,["running","completed","failed"]))return false;
   if(v.state==="running" ? v.finished_at!==null : !count(v.finished_at)||v.finished_at<v.started_at)return false;
-  if(v.state==="failed" ? !["inspection_failed","source_changed","invalid_result"].includes(String(v.error_code)) : v.error_code!==null)return false;
+  if(v.state==="failed" ? !strictEnum(v.error_code,["inspection_failed","source_changed","invalid_result"]) : v.error_code!==null)return false;
   if(v.state!=="completed")return v.duration_seconds===null&&v.width===null&&v.height===null&&v.frame_rate===null&&v.has_audio===null;
   return positiveFinite(v.duration_seconds)&&count(v.width)&&v.width>=1&&v.width<=16384&&
     count(v.height)&&v.height>=1&&v.height<=16384&&
@@ -512,7 +512,7 @@ const revisionId=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{64}$/.
 const between=(v:unknown,lo:number,hi:number):v is number=>count(v)&&v>=lo&&v<=hi;
 export function validWorkflowPolicy(stage:WorkflowStage,v:unknown):v is WorkflowPolicy{
   if(!object(v)||typeof v.enabled!=="boolean")return false;
-  if(stage==="transcription")return Object.keys(v).length===3&&between(v.seconds,1,600)&&["cpu","cuda"].includes(String(v.device))&&typeof v.device==="string";
+  if(stage==="transcription")return Object.keys(v).length===3&&between(v.seconds,1,600)&&strictEnum(v.device,["cpu","cuda"])&&typeof v.device==="string";
   if(stage==="highlights")return Object.keys(v).length===5&&between(v.min_ms,1000,120000)&&between(v.target_ms,v.min_ms,120000)&&between(v.max_ms,v.target_ms,120000)&&between(v.limit,1,50);
   return Object.keys(v).length===4&&typeof v.folder==="string"&&v.folder.length<=2048&&
     !/[\x00-\x1f\x7f]/.test(v.folder)&&(!v.enabled||v.folder.trim().length>0)&&profileId(v.profile)&&typeof v.allow_cpu_fallback==="boolean";
@@ -684,7 +684,7 @@ export function parseBackupPreview(v:unknown,mode:BackupPreviewRequest["mode"]):
   const m=v.manifest;
   if(!count(m.database_schema)||m.database_schema===0||m.logical_database_bytes!==v.estimated_minimum_bytes||
     !object(m.record_counts)||!object(m.active_records)||!count(m.unpaused_campaigns)||
-    !["stopped","ready","running","stopping","interrupted"].includes(String(m.scheduler_state))||
+    !strictEnum(m.scheduler_state,["stopped","ready","running","stopping","interrupted"])||
     m.database_only!==true||m.media_files_included!==false||m.model_files_included!==false||
     m.credentials_included!==false||m.external_file_integrity_checked!==false)throw new Error("Invalid backup manifest");
   const records=m.record_counts,active=m.active_records;
@@ -793,20 +793,20 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
   if(r.schema_version!==1||r.read_only!==true||r.publishing_enabled!==false||!diagnosticCount(r.database_schema)||
      (r.reason!==null&&(typeof r.reason!=="string"||!reasons.includes(r.reason))))throw new Error("Invalid diagnostic state");
   if(mode==="health"){
-    if(![...common,"checks_passed","issues_detected"].includes(String(r.status))||r.repair_performed!==false||r.migration_performed!==false||
+    if(!strictEnum(r.status,[...common,"checks_passed","issues_detected"])||r.repair_performed!==false||r.migration_performed!==false||
       r.external_file_integrity_checked!==false||r.expected_database_schema!==39||!object(r.checks)||
-      !["pass","fail","not_run"].includes(String(r.checks.schema_inventory))||
-      !["pass","fail","not_run"].includes(String(r.checks.quick_check))||!["pass","fail","not_run"].includes(String(r.checks.foreign_keys))||
+      !strictEnum(r.checks.schema_inventory,["pass","fail","not_run"])||
+      !strictEnum(r.checks.quick_check,["pass","fail","not_run"])||!strictEnum(r.checks.foreign_keys,["pass","fail","not_run"])||
       !diagnosticNames(r.missing_expected_tables,48)||!diagnosticNames(r.missing_expected_indexes,18)||
       !diagnosticCount(r.unexpected_object_count)||!diagnosticCount(r.foreign_key_issues_at_least)||
       !diagnosticCount(r.logical_database_bytes)||!diagnosticCount(r.freelist_bytes)||
       (r.status==="checks_passed"&&(r.database_schema!==39||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
   }else if(mode==="plans"){
-    if(![...common,"complete"].includes(String(r.status))||r.queries_executed!==false||r.index_changes!==false||r.benchmark_performed!==false||
+    if(!strictEnum(r.status,[...common,"complete"])||r.queries_executed!==false||r.index_changes!==false||r.benchmark_performed!==false||
       !Array.isArray(r.plans)||r.plans.length>planKeys.length||!r.plans.every(validPlan)||
       (r.status==="complete"&&(r.database_schema!==39||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
   }else{
-    if(![...common,"complete"].includes(String(r.status))||r.before_utc!==beforeUtc||r.scope!=="all_campaigns_and_global_records"||
+    if(!strictEnum(r.status,[...common,"complete"])||r.before_utc!==beforeUtc||r.scope!=="all_campaigns_and_global_records"||
       r.deletion_performed!==false||r.recovery_performed!==false||r.media_files_checked!==false||r.safe_to_delete_verified!==false||r.counts_additive!==false||
       !Array.isArray(r.groups)||r.groups.length>retentionKeys.length||!r.groups.every(validRetention)||
       (r.status==="complete"&&(r.database_schema!==39||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
@@ -850,9 +850,9 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
   if(r.schema_version!==1||r.campaign_id!==campaignId||r.read_only!==true||r.dispatch_performed!==false||r.publishing_enabled!==false||typeof r.campaign_paused!=="boolean")throw new Error("Invalid review scope");
   if(mode==="scheduler"){
     const s=r.supervisor,p=r.schedule;
-    if(!epochValue(r.at_utc)||!["manual","semi_automatic","autonomous"].includes(String(r.automation_mode))||
-      !object(s)||!["stopped","ready","running","stopping","interrupted"].includes(String(s.state))||
-      s.requires_stopped_confirmation!==["running","stopping","interrupted"].includes(String(s.state))||
+    if(!epochValue(r.at_utc)||!strictEnum(r.automation_mode,["manual","semi_automatic","autonomous"])||
+      !object(s)||!strictEnum(s.state,["stopped","ready","running","stopping","interrupted"])||
+      s.requires_stopped_confirmation!==strictEnum(s.state,["running","stopping","interrupted"])||
       s.background_service!==false||s.publishing_enabled!==false||!count(s.revision)||
       !(s.cursor===""||validId(s.cursor))||!(s.active_campaign_id===null||validId(s.active_campaign_id))||
       !(r.next_campaign_id===null||validId(r.next_campaign_id))||(s.state!=="ready"&&r.next_campaign_id!==null)||
@@ -884,13 +884,13 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
       }
       if(!validId(item.draft_id)||ids.has(item.draft_id)||!epochValue(item.scheduled_at)||!shortLocal(item.local_time)||
         typeof item.timezone!=="string"||item.timezone.length>128||!/^[A-Za-z0-9_+/-]+$/.test(item.timezone)||
-        !["youtube","instagram","facebook","tiktok","snapchat"].includes(String(item.platform))||
-        !["mock_ready","expired","disconnected","revoked","clock_regressed"].includes(String(item.account_health))||
+        !strictEnum(item.platform,["youtube","instagram","facebook","tiktok","snapchat"])||
+        !strictEnum(item.account_health,["mock_ready","expired","disconnected","revoked","clock_regressed"])||
         !count(item.attempt_count)||item.attempt_count>3||
-        !(item.last_attempt_state===null||["pending","ambiguous","accepted","rejected","rate_limited","not_found"].includes(String(item.last_attempt_state)))||
+        !(item.last_attempt_state===null||strictEnum(item.last_attempt_state,["pending","ambiguous","accepted","rejected","rate_limited","not_found"]))||
         (item.attempt_count===0)!==(item.last_attempt_state===null)||!epochOrNull(item.retry_at)||
         !safeCodes(item.recorded_blockers,["campaign_paused","mock_account_not_ready"])||
-        item.requires_reconciliation!==["pending","ambiguous"].includes(String(item.last_attempt_state)))throw new Error("Invalid calendar row");
+        item.requires_reconciliation!==strictEnum(item.last_attempt_state,["pending","ambiguous"]))throw new Error("Invalid calendar row");
       ids.add(item.draft_id);dates.add(item.local_time.slice(0,10));
     }
     const seen=new Set<string>();
@@ -946,7 +946,7 @@ export async function readClipReview(request:ClipReviewRequest):Promise<ClipRevi
     if(!exactFields(s,["review_sha256","duration_ms","start_ms","end_ms","original_start_ms","original_end_ms","encoder","caption_style","output_dimensions","crop_keyframe_count"])||
       !reviewHash(s.review_sha256)||!count(s.start_ms)||!count(s.end_ms)||!count(s.original_start_ms)||!count(s.original_end_ms)||
       s.start_ms<s.original_start_ms||s.end_ms>s.original_end_ms||s.duration_ms!==s.end_ms-s.start_ms||s.end_ms-s.start_ms<1000||
-      !["libx264","h264_nvenc"].includes(String(s.encoder))||!captionStyle(s.caption_style)||!dimensions(s.output_dimensions)||!count(s.crop_keyframe_count)||s.crop_keyframe_count>120)throw new Error("Invalid timeline summary");
+      !strictEnum(s.encoder,["libx264","h264_nvenc"])||!captionStyle(s.caption_style)||!dimensions(s.output_dimensions)||!count(s.crop_keyframe_count)||s.crop_keyframe_count>120)throw new Error("Invalid timeline summary");
   }else if(request.mode==="composition"){
     if(!exactFields(s,["review_sha256","timeline_review_sha256","caption_payload_sha256","duration_ms","trim_offset_ms","caption_style","included_cue_count","excluded_cue_count","branding_checked"])||
       !reviewHash(s.review_sha256)||!reviewHash(s.timeline_review_sha256)||!reviewHash(s.caption_payload_sha256)||!count(s.duration_ms)||s.duration_ms<1000||
@@ -954,15 +954,15 @@ export async function readClipReview(request:ClipReviewRequest):Promise<ClipRevi
       !count(s.excluded_cue_count)||s.included_cue_count+s.excluded_cue_count>2000||s.branding_checked!==(o.template_id!==null))throw new Error("Invalid composition summary");
   }else{
     if(!exactFields(s,["observed_at","state","candidate_id","candidate_review_matches","permission_record_status","source_record_digest_matches","campaign_paused","recorded_profile","recorded_duration_seconds","expected_candidate_duration_seconds","recorded_dimensions","recorded_size_bytes","crop_record_status","caption_record_status","duplicate_records_at_least","duplicate_count_exact","integrity","decoded_qc"])||
-      !epochValue(s.observed_at)||!validId(s.candidate_id)||!["prepared","exported","failed"].includes(String(s.state))||
-      !["recorded","revoked","expired","unverified"].includes(String(s.permission_record_status))||
+      !epochValue(s.observed_at)||!validId(s.candidate_id)||!strictEnum(s.state,["prepared","exported","failed"])||
+      !strictEnum(s.permission_record_status,["recorded","revoked","expired","unverified"])||
       typeof s.candidate_review_matches!=="boolean"||typeof s.source_record_digest_matches!=="boolean"||typeof s.campaign_paused!=="boolean"||
       !(s.recorded_profile===null||clipProfile(s.recorded_profile))||!(s.recorded_duration_seconds===null||seconds(s.recorded_duration_seconds))||
       !seconds(s.expected_candidate_duration_seconds)||!dimensions(s.recorded_dimensions)||!(s.recorded_size_bytes===null||count(s.recorded_size_bytes)&&s.recorded_size_bytes>0&&s.recorded_size_bytes<268435456)||
-      !["not_linked","recorded_payload_matches","missing_or_changed"].includes(String(s.crop_record_status))||
-      !["not_linked","generated_or_unlinked","recorded_approved_payload_matches","missing_or_changed"].includes(String(s.caption_record_status))||
+      !strictEnum(s.crop_record_status,["not_linked","recorded_payload_matches","missing_or_changed"])||
+      !strictEnum(s.caption_record_status,["not_linked","generated_or_unlinked","recorded_approved_payload_matches","missing_or_changed"])||
       !count(s.duplicate_records_at_least)||s.duplicate_records_at_least>50||typeof s.duplicate_count_exact!=="boolean"||(!s.duplicate_count_exact&&s.duplicate_records_at_least!==50)||
-      !["not_checked","verified","changed","missing","unavailable"].includes(String(s.integrity))||
+      !strictEnum(s.integrity,["not_checked","verified","changed","missing","unavailable"])||
       ((!o.verify_bytes||s.state!=="exported")&&s.integrity!=="not_checked")||s.decoded_qc!=="not_recorded")throw new Error("Invalid export summary");
   }
   return {summary:s as Record<string,ReviewValue>,notes:v.notes,source_bytes_checked:v.source_bytes_checked as boolean};
