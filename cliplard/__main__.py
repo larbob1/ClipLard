@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,13 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    commands.add_parser("mock-export-presets")
+    ep=commands.add_parser("mock-export-compatibility")
+    ep.add_argument("campaign_id")
+    ep.add_argument("draft_id")
+    ep.add_argument("--preset-json")
+    ep.add_argument("--cover",type=Path)
+    ep.add_argument("--cover-confirmed",action="store_true")
     commands.add_parser("mock-adapter-capabilities")
     mf=commands.add_parser("mock-adapter-reconcile")
     mf.add_argument("campaign_id")
@@ -667,6 +674,11 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "mock-export-presets":
+                result=export_presets.inventory()
+            elif args.command == "mock-export-compatibility":
+                result=export_presets.report(conn,args.campaign_id,args.draft_id,preset_json=args.preset_json,
+                    cover_path=args.cover,cover_confirmed=args.cover_confirmed)
             elif args.command == "mock-adapter-capabilities":
                 result=offline_adapters.capabilities()
             elif args.command == "mock-adapter-reconcile":

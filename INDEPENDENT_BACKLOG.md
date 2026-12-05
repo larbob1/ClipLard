@@ -469,7 +469,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W042 — Platform adapter contracts
 
-Cycle 89: five immutable synthetic fixture contracts, bounded exact-field response normalization, stored platform-bound reconciliation, non-overwriting local review manifest and seven regression tests. CI pending. No real API schemas, SDKs, credential handling, upload or platform capability claims. Manual fallback is a local review manifest, not a media export or publication workflow.
+Cycle 89: five immutable synthetic fixture contracts, bounded exact-field response normalization, stored platform-bound reconciliation, non-overwriting local review manifest and seven regression tests; Linux 3.12 CI 47565909042 passed (581 discovered, 574 passed, seven skips). No real API schemas, SDKs, credential handling, upload or platform capability claims. Manual fallback is a local review manifest, not a media export or publication workflow.
 
 - [ ] W042.1 — Offline YouTube adapter fixtures
 - [ ] W042.2 — Offline Instagram/Facebook adapter fixtures
@@ -479,6 +479,8 @@ Cycle 89: five immutable synthetic fixture contracts, bounded exact-field respon
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W043 — Platform export presets
+
+Cycle 90: version-1 offline preset contract with per-report overrides and deterministic digest, aspect/duration and metadata checks, approved historical or proposed caption cue length checks, explicit bounded PNG cover inspection, read-only compatibility report and seven tests. CI pending. Presets are not persisted; recorded video metadata is not a native probe and fixture limits are not official platform requirements. GUI/persistent preset editing and real validation remain outstanding.
 
 - [ ] W043.1 — Versioned configurable aspect/duration presets
 - [ ] W043.2 — Metadata and caption length checks

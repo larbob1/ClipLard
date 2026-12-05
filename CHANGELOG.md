@@ -124,3 +124,5 @@
 - Added schema 34 durable mock attempt ledger, stable logical idempotency, explicit reconciliation, bounded cooldown and eight tests.
 
 - Added five offline fixture adapter contracts, strict outcome normalization, ledger integration and a non-overwriting local review manifest.
+
+- Added versioned offline export compatibility presets, bounded configurable limits, caption and cover checks, deterministic reports and seven tests.
