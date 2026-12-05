@@ -245,6 +245,36 @@ def select_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         known=_encode(list(PROFILES))
         dynamic=_encode([name for name,profile in PROFILES.items() if profile.dynamic])
         params.extend((known,known,dynamic,dynamic))
+        # When generation policy is enabled, a missing scoped plan or a
+        # different recorded digest cannot pass the existing Python fence.
+        # This is a negative routing hint only, never proof of plan integrity.
+        routing+=""" AND CASE WHEN typeof(t.request_json)='text'
+            AND length(t.request_json)<=32768 AND json_valid(t.request_json)
+            THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
+                AND json_extract(t.request_json,'$.kind')=t.kind
+                AND (SELECT COUNT(*) FROM json_each(t.request_json)
+                    WHERE key IN ('campaign_id','kind','profile','candidate',
+                                  'crop_plan_id','crop_plan_sha256'))=6
+                AND json_type(t.request_json,'$.candidate')='object'
+                AND (SELECT COUNT(*) FROM json_each(t.request_json,'$.candidate')
+                    WHERE key='id')=1
+                AND json_type(t.request_json,'$.candidate.id')='text'
+                AND json_type(t.request_json,'$.crop_plan_id')='text'
+                AND json_type(t.request_json,'$.crop_plan_sha256')='text'
+                AND json_extract(t.request_json,'$.profile') IN (SELECT value FROM json_each(?))
+                AND EXISTS (SELECT 1 FROM render_runs rr JOIN render_policies rp
+                    ON rp.campaign_id=t.campaign_id JOIN crop_generation_policies gp
+                    ON gp.campaign_id=t.campaign_id WHERE rr.task_id=t.id
+                    AND gp.enabled=1 AND rp.profile=json_extract(t.request_json,'$.profile'))
+                AND NOT EXISTS (SELECT 1 FROM crop_plans p
+                    JOIN clip_candidates cc ON cc.id=p.candidate_id
+                    JOIN transcripts tr ON tr.id=cc.transcript_id
+                    WHERE p.id=json_extract(t.request_json,'$.crop_plan_id')
+                    AND p.candidate_id=json_extract(t.request_json,'$.candidate.id')
+                    AND p.sha256=json_extract(t.request_json,'$.crop_plan_sha256')
+                    AND tr.campaign_id=t.campaign_id)
+                THEN 0 ELSE 1 END ELSE 1 END=1"""
+        params.append(dynamic)
     # Decode selected rows directly; claim reloads and validates current state.
     rows=conn.execute("""SELECT t.id,t.campaign_id,t.kind,t.request_json,t.request_sha256
         FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id

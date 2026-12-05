@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Prefilter provably mismatched crop-plan reference hints for automatic dynamic rendering.
 - Preserve ambiguous device hints for validation and reject unknown devices before worker reservation.
 - Exclude recognized outdated automatic dynamic render profiles from the bounded selection window.
 - Isolate and harden the queue inspection response validator with compiler-backed behavioral fixtures.

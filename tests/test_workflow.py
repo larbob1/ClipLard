@@ -652,3 +652,80 @@ class WorkflowTests(unittest.TestCase):
             crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64,interval_ms=2000)
             self.assertEqual(next_task(conn,kind="render",device="cpu",automatic_only=True),task["id"])
             self.assertEqual(preview(conn,self.campaign,kind="render")["items"][0]["reasons"],[])
+
+    def test_missing_crop_references_do_not_fill_enabled_dynamic_selection_window(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.crop_generation import configure as crop_policy
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import select_task,request,_encode,_digest,claim_task
+        from cliplard.queue_inspection import preview
+        with database(self.data) as conn:
+            candidate=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,candidate)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            selected=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            original=request(conn,selected["id"])
+            for i in range(205):
+                cid=f"crop-fixture-{i:03d}"
+                tid=f"crop-task-{i:03d}"
+                conn.execute("""INSERT INTO clip_candidates
+                    (id,transcript_id,transcript_sha256,source_sha256,start_ms,end_ms,score,
+                     method,settings_json,state,created_at,reviewed_at)
+                    SELECT ?,transcript_id,transcript_sha256,source_sha256,start_ms,end_ms,score,
+                    ?,settings_json,state,created_at,reviewed_at FROM clip_candidates WHERE id=?""",
+                    (cid,cid,candidate))
+                raw=_encode({**original,"candidate":{**original["candidate"],"id":cid},
+                             "crop_plan_id":"missing-"+cid})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES (?,?,'render',?,?,'queued',99,10)""",
+                    (tid,self.campaign,raw,_digest(raw)))
+                conn.execute("INSERT INTO render_runs VALUES (?,?,?)",(cid,tid,10))
+            conn.commit()
+            before=conn.total_changes
+            options={"kind":"render","device":"cpu","campaign_id":self.campaign,"automatic_only":True}
+            self.assertEqual(select_task(conn,**options),
+                             {"task_id":selected["id"],"examined":1,"limit_reached":False})
+            inspection=preview(conn,self.campaign,kind="render")
+            self.assertEqual(inspection["total"],206)
+            self.assertTrue(all("render_policy_changed" in item["reasons"] for item in inspection["items"]))
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,"crop-task-000",self.good,clock=lambda:18)
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
+            crop_policy(conn,self.campaign,enabled=False)
+            self.assertEqual(select_task(conn,**options)["task_id"],"crop-task-000")
+
+    def test_crop_reference_hint_does_not_replace_full_payload_validation(self):
+        from cliplard.render_workflow import configure,tick as schedule
+        from cliplard.crop_generation import configure as crop_policy
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import select_task,request,_encode,_digest
+        with database(self.data) as conn:
+            candidate=self.approved_candidate(conn)
+            self.stored_crop_fixture(conn,candidate)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            configure(conn,self.campaign,enabled=True,folder=self.source.parent,
+                      profile=DYNAMIC,use_existing_crop_plan=True)
+            task=schedule(conn,self.campaign,self.good,clock=lambda:17)["task"]
+            original=request(conn,task["id"])
+            options={"kind":"render","device":"cpu","automatic_only":True}
+            for data in ({**original,"crop_plan_sha256":"0"*64},{**original,"crop_plan_id":"missing"}):
+                raw=_encode(data)
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,_digest(raw),task["id"]))
+                conn.commit()
+                self.assertEqual(select_task(conn,**options),
+                                 {"task_id":None,"examined":0,"limit_reached":False})
+            raw='{"crop_plan_id":"missing",'+_encode(original)[1:]
+            conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                         (raw,_digest(raw),task["id"]))
+            conn.commit()
+            self.assertEqual(select_task(conn,**options)["task_id"],task["id"])
+            conn.execute("UPDATE crop_plans SET payload_json='{}' WHERE id=?",(original["crop_plan_id"],))
+            conn.commit()
+            self.assertEqual(select_task(conn,**options),
+                             {"task_id":None,"examined":1,"limit_reached":False})
+            self.assertEqual(list_slots(conn),[])
