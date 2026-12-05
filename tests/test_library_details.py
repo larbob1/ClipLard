@@ -1,0 +1,144 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from cliplard.campaigns import create_campaign,set_paused
+from cliplard.clip_candidates import generate_candidates,review_candidate,_row
+from cliplard.clip_library import record_prepared,mark_export
+from cliplard.eligibility import record_local_permission,revoke_local_permission
+from cliplard.library_details import detail,lineage,integrity_summary,queue_rerender
+from cliplard.media_tasks import request
+from cliplard.media_tools import MediaInfo
+from cliplard.storage import database,register_candidate
+from cliplard.transcription import Transcript,Segment
+
+
+class LibraryDetailsTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name).resolve()
+        self.data=self.root/"db"
+        self.source=self.root/"source.mp4"
+        self.source.write_bytes(b"synthetic")
+        self.output=self.root/"export.mp4"
+        self.output.write_bytes(b"export bytes")
+        self.clock=lambda:20
+        with database(self.data) as conn:
+            self.cid=create_campaign(conn,"Library").id
+            set_paused(conn,self.cid,False)
+            register_candidate(conn,self.source)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.cid,str(self.source)))
+            record_local_permission(conn,self.cid,self.source,"Synthetic",now=10)
+            sha=conn.execute("SELECT sha256 FROM local_permissions").fetchone()[0]
+            t=Transcript("en",6000,(Segment(1000,5000,"Example."),))
+            conn.execute("INSERT INTO transcripts VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("t",self.cid,str(self.source),sha,"fixture-test","test",0,6000,11,json.dumps(t.to_dict())))
+        with database(self.data) as conn:
+            self.candidate=generate_candidates(conn,self.cid,"t",clock=lambda:12,
+                min_ms=1000,max_ms=6000,target_ms=4000)[0]["id"]
+        with database(self.data) as conn:
+            review_candidate(conn,self.cid,self.candidate,"approved",clock=lambda:13)
+        with database(self.data) as conn:
+            self.clip=self.export(conn,self.output,"exported")
+
+    def export(self,conn,path,state):
+        row=_row(conn,self.cid,self.candidate)
+        payload=b"export bytes"
+        identifier=record_prepared(conn,row,path,hashlib.sha256(payload).hexdigest(),len(payload),
+                                   MediaInfo(4,320,180,25,True),now=15)
+        if state!="prepared":
+            mark_export(conn,identifier,state)
+        conn.commit()
+        return identifier
+
+    def detail(self,conn):
+        return detail(conn,self.cid,self.clip,clock=self.clock)
+
+    def queue(self,conn,revision,destination=None,**options):
+        return queue_rerender(conn,self.cid,self.clip,destination or self.root/"new.mp4",
+                              expected_revision=revision,clock=self.clock,**options)
+
+    def test_detail_and_lineage_are_metadata_only(self):
+        with database(self.data) as conn:
+            report=self.detail(conn)
+            self.assertEqual(report["export"]["filename"],"export.mp4")
+            self.assertEqual(report["candidate"]["id"],self.candidate)
+            self.assertEqual(report["source"]["transcript_id"],"t")
+            self.assertEqual(report["integrity"],"not_checked")
+            self.assertNotIn(str(self.root),json.dumps(report))
+            self.assertIsNotNone(report["rerender_revision"])
+            for i in range(26):
+                self.export(conn,self.root/("old"+str(i)+".mp4"),"failed")
+            first=lineage(conn,self.cid,self.candidate)
+            second=lineage(conn,self.cid,self.candidate,page=99)
+            self.assertEqual((first["total"],len(first["exports"]),len(second["exports"])),(27,25,2))
+            self.assertEqual(second["page"],1)
+
+    def test_integrity_summary_separates_eligibility(self):
+        with database(self.data) as conn:
+            missing=self.export(conn,self.root/"missing.mp4","exported")
+            failed=self.export(conn,self.root/"failed.mp4","failed")
+            report=integrity_summary(conn,self.cid,[self.clip,missing,failed],clock=self.clock)
+            self.assertEqual(report["counts"],{"verified":1,"changed":0,"missing":1,"unavailable":0,"not_checked":1})
+            self.assertEqual(report["local_processing_eligible"],1)
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            report=integrity_summary(conn,self.cid,[self.clip],clock=self.clock)
+            self.assertEqual(report["counts"]["verified"],1)
+            self.assertEqual(report["local_processing_eligible"],0)
+
+    def test_confirmed_repeat_render_uses_candidate_and_deduplicates(self):
+        with database(self.data) as conn:
+            revision=self.detail(conn)["rerender_revision"]
+            with self.assertRaises(ValueError):
+                self.queue(conn,revision)
+            a=self.queue(conn,revision,confirmed=True)
+            b=self.queue(conn,revision,confirmed=True)
+            self.assertEqual(a,b)
+            data=request(conn,a["task"]["id"])
+            self.assertEqual(data["candidate"]["id"],self.candidate)
+            self.assertEqual(data["destination"],str(self.root/"new.mp4"))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],1)
+            self.assertFalse((self.root/"new.mp4").exists())
+            self.assertEqual(self.output.read_bytes(),b"export bytes")
+
+    def test_existing_and_historical_destinations_blocked(self):
+        with database(self.data) as conn:
+            old=self.root/"old.mp4"
+            self.export(conn,old,"failed")
+            revision=self.detail(conn)["rerender_revision"]
+            for path in (self.output,old,self.source,Path("relative.mp4")):
+                with self.assertRaises(ValueError):
+                    self.queue(conn,revision,path,confirmed=True)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks").fetchone()[0],0)
+
+    def test_stale_approval_and_permission_fence_requests(self):
+        with database(self.data) as conn:
+            revision=self.detail(conn)["rerender_revision"]
+            review_candidate(conn,self.cid,self.candidate,"approved",clock=lambda:21)
+            conn.commit()
+            self.clock=lambda:22
+            self.assertIsNone(self.detail(conn)["rerender_revision"])
+            with self.assertRaises(ValueError):
+                self.queue(conn,revision,confirmed=True)
+
+    def test_cross_campaign_and_bounded_summary(self):
+        with database(self.data) as conn:
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            for callback in (lambda:detail(conn,other,self.clip),lambda:lineage(conn,other,self.candidate),
+                    lambda:integrity_summary(conn,other,[self.clip]),lambda:integrity_summary(conn,self.cid,[self.clip]*2),
+                    lambda:integrity_summary(conn,self.cid,[]),lambda:lineage(conn,self.cid,self.candidate,page=True)):
+                with self.assertRaises(ValueError):
+                    callback()
+
+    def test_missing_output_can_be_rendered_to_new_path(self):
+        self.output.unlink()
+        with database(self.data) as conn:
+            revision=self.detail(conn)["rerender_revision"]
+            result=self.queue(conn,revision,confirmed=True)
+            self.assertEqual(result["task"]["state"],"queued")
+            self.assertFalse(self.output.exists())

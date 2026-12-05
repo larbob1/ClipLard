@@ -271,7 +271,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W024 — Preview and thumbnails
 
-Cycle 70: fixed 320x180 local PNG thumbnail contract, verified snapshot and approved interval, resource admission, opaque scoped tokens, process-local bounded LRU/TTL cache, digest and permission checks on retrieval; eight synthetic tests, CI pending. Full-motion preview and desktop transport remain D018.
+Cycle 70: fixed 320x180 local PNG thumbnail contract, verified snapshot and approved interval, resource admission, opaque scoped tokens, process-local bounded LRU/TTL cache, digest and permission checks on retrieval; eight synthetic tests; CI 47560051239 passed all four jobs. Full-motion preview and desktop transport remain D018.
 
 - [ ] W024.1 — Bounded local preview contract
 - [ ] W024.2 — Synthetic thumbnail generation fixtures
@@ -281,6 +281,8 @@ Cycle 70: fixed 320x180 local PNG thumbnail contract, verified snapshot and appr
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W025 — Clip library improvements
+
+Cycle 71: scoped export detail and paginated candidate lineage, explicit bounded integrity summary, confirmed revision-pinned re-render requests using current approved source with new destination and existing queue safeguards, CLI commands and seven tests. CI pending. Historical lineage is candidate-based, not an explicit persisted parent-export link. Desktop UI and edited-revision render integration remain outstanding.
 
 - [ ] W025.1 — Clip metadata detail view
 - [ ] W025.2 — Manual re-render request validation

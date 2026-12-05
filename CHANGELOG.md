@@ -85,3 +85,5 @@
 - Added schema 24 non-destructive timeline edit revisions, bounded trim and crop keyframe validation, stale-save and provenance checks, and eight regression tests.
 
 - Added bounded local PNG thumbnail generation, scoped opaque handles, integrity and provenance checks, expiring in-memory cache and eight regression tests.
+
+- Added scoped export detail, candidate lineage, bounded integrity summaries, explicitly confirmed repeat-render queue requests, CLI controls and seven regression tests.

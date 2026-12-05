@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 13b7f4d5095fc5cfed6e274e15c52d0275092f7a
+Prior baseline: 53f0448b895d9c617bccecc5edefd4755530ec70
 
 ## Implemented
-- W024 bounded local 320x180 PNG still preview, verified snapshot and approved interval, resource slot, scoped opaque tokens, in-memory TTL/LRU cache with digest and permission checks, eight synthetic tests. No schema change.
-- W023 CI 47559823527 passed all four jobs; Linux Python 3.12: 439 discovered, 434 passed, five skipped.
+- W025 scoped export detail and candidate lineage, bounded integrity summary, confirmed revision-pinned repeat-render queue, CLI commands and seven tests. No migration.
+- W024 CI 47560051239 passed all four jobs; Linux Python 3.12: 447 discovered, 442 passed, five skips.
 
 ## Validation
-- Current CI pending. Synthetic frame fixtures only; native decoder smoke, full-motion preview and desktop IPC remain D018. Cache has lazy expiration and a single-owner contract. No new media access, downloads or publication.
+- Current CI pending. Repeat rendering uses existing approved source/candidate and requires a new destination; no rendering executed. Candidate lineage is historical, not a persisted parent-export link. Desktop UI and edited-revision render integration remain outstanding (D017/D018).
 
 ## Next
 1. Verify CI and correct regressions.
-2. W025 clip library improvements.
+2. W026 caption editor.

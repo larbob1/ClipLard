@@ -45,6 +45,7 @@ from .media_slots import media_slot,sample_media,running_count,list_slots,clear_
 from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
+from . import library_details
 from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
@@ -230,6 +231,25 @@ def main(argv=None) -> int:
     verify = commands.add_parser("clips-verify",help="Check exported file and current local eligibility")
     verify.add_argument("campaign_id")
     verify.add_argument("clip_id")
+    detail=commands.add_parser("clips-detail")
+    detail.add_argument("campaign_id")
+    detail.add_argument("clip_id")
+    lineage=commands.add_parser("clips-lineage")
+    lineage.add_argument("campaign_id")
+    lineage.add_argument("candidate_id")
+    lineage.add_argument("--page",type=int,default=0)
+    summary=commands.add_parser("clips-integrity-summary")
+    summary.add_argument("campaign_id")
+    summary.add_argument("clip_ids",nargs="+")
+    rerender=commands.add_parser("clips-rerender")
+    rerender.add_argument("campaign_id")
+    rerender.add_argument("clip_id")
+    rerender.add_argument("destination",type=Path)
+    rerender.add_argument("--revision",required=True)
+    rerender.add_argument("--confirm",action="store_true",required=True)
+    rerender.add_argument("--profile",choices=tuple(PROFILES))
+    rerender.add_argument("--crop-plan-id")
+    rerender.add_argument("--allow-cpu-fallback",action="store_true")
     captions = commands.add_parser("captions-export",help="Export local SRT for a verified rendered clip")
     captions.add_argument("campaign_id")
     captions.add_argument("clip_id")
@@ -790,6 +810,16 @@ def main(argv=None) -> int:
                 result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
             elif args.command == "clips-verify":
                 result = verify_clip(conn,args.campaign_id,args.clip_id)
+            elif args.command == "clips-detail":
+                result=library_details.detail(conn,args.campaign_id,args.clip_id)
+            elif args.command == "clips-lineage":
+                result=library_details.lineage(conn,args.campaign_id,args.candidate_id,page=args.page)
+            elif args.command == "clips-integrity-summary":
+                result=library_details.integrity_summary(conn,args.campaign_id,args.clip_ids)
+            elif args.command == "clips-rerender":
+                result=library_details.queue_rerender(conn,args.campaign_id,args.clip_id,args.destination,
+                    expected_revision=args.revision,confirmed=args.confirm,profile=args.profile,
+                    crop_plan_id=args.crop_plan_id,allow_cpu_fallback=args.allow_cpu_fallback)
             elif args.command == "clips-reconcile":
                 result = reconcile_export(conn,args.campaign_id,args.clip_id,args.decision,
                                            confirmed=args.confirm_no_active_render)
