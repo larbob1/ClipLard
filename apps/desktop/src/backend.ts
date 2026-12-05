@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import {validInspectionCoverage,costEstimateMatches} from "./costContract";
 import {validPermissionRecord,validDiagnosticState,strictEnum} from "./reviewContract";
+import {validSchedulerConsistency,validCalendarConsistency} from "./scheduleConsistency";
 
 export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
 export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
@@ -865,7 +866,7 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
       r.queue_counts_additive!==false||r.resource_sample_measured!==false||r.process_liveness_verified!==false||r.recovery_performed!==false||
       r.worker_started!==false||r.launch_authorized!==false)throw new Error("Invalid scheduler report");
     const expected=[...(s.state!=="ready"?["supervisor_not_ready"]:r.next_campaign_id!==campaignId?["not_next_campaign"]:[]),...p.reasons];
-    if(expected.join("|")!==r.dispatch_blockers.join("|"))throw new Error("Inconsistent scheduler blockers");
+    if(!validSchedulerConsistency(r)||expected.join("|")!==r.dispatch_blockers.join("|"))throw new Error("Inconsistent scheduler blockers");
   }else{
     if(!epochValue(r.as_of)||!count(r.daily_post_limit)||r.daily_post_limit<1||r.daily_post_limit>20||
       !count(r.total)||r.total>1000||!count(r.page)||r.page!==Math.min(page,Math.max(0,Math.floor((r.total-1)/25)))||r.page_size!==25||
@@ -899,7 +900,7 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
         !count(d.reservations)||d.reservations<1||d.reservations>r.total||d.exceeds_current_limit!==(d.reservations>r.daily_post_limit))throw new Error("Invalid daily summary");
       seen.add(d.local_date);
     }
-    if(seen.size!==dates.size)throw new Error("Missing daily summary");
+    if(seen.size!==dates.size||!validCalendarConsistency(r))throw new Error("Inconsistent calendar summary");
   }
   return v as unknown as ScheduleReview;
 }

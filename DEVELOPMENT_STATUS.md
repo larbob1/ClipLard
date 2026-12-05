@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: e46de9f188cc6a9b61226a22e21a8e35bbf99e97
+Prior baseline: e61f4e346045b0c501499ffdd03a298135c7415d
 
 ## Implemented
-- Cycle 146: N006 Linux Python 3.13 job 145858612256 reported 787 tests, 780 passed, seven skipped; all three new integration methods passed. Linux 3.12 also passed; Windows pending at inspection. Fixed 25 coercive frontend enum membership checks across review and older diagnostic routes using a strict string helper (arrays such as ['ready'] formerly matched via String conversion). Added 11 helper behavior assertions, one static regression method, expanded malformed bounded-input matrix to schedule/clip routes, and refreshed release/native evidence. Reproduced the coercion and tested equivalent replacement predicate in local Node 22.16.0 (11 cases); full repository frontend script, TypeScript build and native runtime not executed. CI pending. No dependency, schema, permission, or external API changes.
-- N005 CI 47578649781: all four jobs passed.
+- Cycle 147: cycle 146 Linux Python 3.13 CI job 145859267031 ran 788 tests, 781 passed, seven skipped; both Linux jobs passed, Windows pending at initial review. Added pure frontend scheduler ownership, resource admission and schedule configuration consistency checks; calendar attempt-state/cooldown, recorded blockers, per-page state coverage and visible-date/global daily-count bounds. Clock regression remains advisory; no worker liveness or real remote outcome inferred. Existing structural checks retained. Isolated scheduleConsistency.ts strict typecheck passed (TypeScript 5.8.3, ES2022); 16 equivalent fixture assertions passed in Node 22.16.0 using compiled helper, tested source blob c7f4886d3992a98153e633381dae7dbb42f2e0ea. Repository script added with same cases; full frontend build/native runtime not run. Python wiring test pending CI. No schema/permissions/API changes.
+- N006 CI 47578911721: all four jobs passed.
 
 ## Next
-1. Verify N006 and new regression CI; correct failures first.
-2. N001 full-checkout TypeScript syntax/import validation remains blocked by sandbox GitHub DNS. Native compilation and interactive testing outstanding.
-3. Continue focused offline contract and release acceptance work; preserve deferred tasks and original inventory blocker.
+1. Verify cycle 146/147 CI, correct regressions.
+2. Review exact clip-profile/summary consistency and export warnings.
+3. N001 full checkout parser and native validation still outstanding; preserve deferred tasks.
 
 NOT RELEASE READY.

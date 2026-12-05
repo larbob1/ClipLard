@@ -202,3 +202,12 @@ class DesktopBuildContractTests(unittest.TestCase):
                       "item.last_attempt_state","s.encoder","s.permission_record_status","s.integrity"):
             self.assertIn("strictEnum("+field+",",frontend)
         self.assertIn("strictEnum(bad,choices)",script)
+
+    def test_schedule_consistency_source_wired(self):
+        frontend=read_json(DESKTOP/"package.json")
+        self.assertEqual(frontend["scripts"]["test:schedule-consistency"],"node scripts/test-schedule-consistency.mjs")
+        backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertIn("!validSchedulerConsistency(r)",backend)
+        self.assertIn("!validCalendarConsistency(r)",backend)
+        self.assertTrue((DESKTOP/"src"/"scheduleConsistency.ts").is_file())
+        self.assertTrue((DESKTOP/"scripts"/"test-schedule-consistency.mjs").is_file())
