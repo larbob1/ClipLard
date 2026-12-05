@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 18032346ae0093102c77ef0073371d4d38dc9b01
+Prior baseline: 0e6ea1ea7f4d7c9ce6a14e59ce0b14daa5f9f4ae
 
 ## Implemented
-- W026 schema 26 explicit approved caption revision rendering, queue pinning, final provenance checks, export linkage, historical verification and sidecar, CLI controls and four regression tests; migration fixtures updated.
-- W026 schema 25 CI 47560543009 passed all four jobs; Linux Python 3.12: 462 discovered, 457 passed, five skips.
+- W027 fixed word-highlight and word-pop styles, actual transcript word cues, bounded trusted animation and lower safe-zone margins, CPU/NVENC profiles, six regression tests including conditional native libass fixture. No migration.
+- W026 schema 26 CI 47560872618 Linux Python 3.12: 466 discovered, 461 passed, five skips; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Mock render fixtures only. Desktop editing and native caption rendering remain D019. No automatic application of drafts.
+- Current CI pending. Native libass fixture is conditional on installed tools; no native success claimed. Font metrics, platform overlay clearance, desktop and GPU validation remain outstanding (D019). Existing styles unchanged.
 
 ## Next
-1. Verify schema 26 CI and correct regressions.
-2. W027 animated captions.
+1. Verify CI and correct regressions.
+2. W028 branding and templates.

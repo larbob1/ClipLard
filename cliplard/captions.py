@@ -81,6 +81,26 @@ def build_cues(transcript,start_ms,end_ms,*,mode="segments"):
     return tuple(cues)
 
 
+def build_emphasis_cues(transcript,start_ms,end_ms):
+    """Display individual actual words, or a whole complete untimed segment.
+
+    No estimated per-word times are introduced for untimed transcript text.
+    """
+    if (not isinstance(transcript,Transcript) or any(type(x) is not int for x in (start_ms,end_ms))
+            or not 0<=start_ms<end_ms<=transcript.audio_ms or end_ms-start_ms>120000):
+        raise ValueError("Invalid caption coverage")
+    cues=[]
+    for segment in transcript.segments:
+        for item in segment.words or (segment,):
+            if start_ms<=item.start_ms<item.end_ms<=end_ms:
+                text=_clean(item.text)
+                if text:
+                    cues.append(Cue(item.start_ms-start_ms,item.end_ms-start_ms,text))
+                    if len(cues)>10000:
+                        raise ValueError("Too many emphasis cues")
+    return tuple(cues)
+
+
 def _stamp(ms):
     hours,ms=divmod(ms,3600000)
     minutes,ms=divmod(ms,60000)

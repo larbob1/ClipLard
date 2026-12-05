@@ -91,3 +91,5 @@
 - Added schema 25 caption editing, validated timing/text, immutable revisions, explicit approval, trusted ASS compilation and eight tests.
 
 - Added schema 26 approved caption revision-to-render linkage, export provenance, historical verification and sidecar handling, explicit CLI controls and four regression tests.
+
+- Added fixed word-highlight and word-pop caption styles, actual word timing selection, bounded animation and safe-zone presets, CPU/NVENC profiles and six regression tests.

@@ -44,3 +44,5 @@ D018 (W024): process-local thumbnail contract/cache implemented; CI pending. Ful
 D019 (W026): caption revision editor and approved ASS payload contract implemented; CI pending. Explicit caption revision linkage to render task and export journal, final export revalidation, desktop controls and native render validation remain outstanding. No automatic application of drafts or approval grants. Continue independent work; no owner action needed.
 
 D019 update (cycle 73): schema 25 CI passed all four jobs. Schema 26 adds explicit approved revision queue/direct/repeat render selection, journal linkage, final rechecks, historical integrity/sidecars and CLI controls; CI pending. Desktop caption editing and native end-to-end validation remain outstanding. No automatic draft consumption.
+
+D019 update (cycle 74): W027 adds fixed emphasis styles and conditional synthetic native libass test. Actual font/glyph bounds, platform overlay clearance, end-to-end native edited-caption rendering and desktop selection remain unverified; CI pending. No user-provided ASS commands accepted.

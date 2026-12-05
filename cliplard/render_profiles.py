@@ -52,6 +52,8 @@ _BASE = {
 
 VERTICAL_CROP_CAPTIONS = "vertical-crop-outline-h264-aac-v1"
 VERTICAL_PAD_CAPTIONS = "vertical-pad-box-h264-aac-v1"
+VERTICAL_WORD_HIGHLIGHT = "vertical-crop-word-highlight-h264-aac-v1"
+VERTICAL_WORD_POP = "vertical-crop-word-pop-h264-aac-v1"
 
 _CPU = {
     **_BASE,
@@ -62,6 +64,8 @@ _CPU = {
     DYNAMIC_BOX: RenderProfile("",(1080,1920),"box",dynamic=True),
     VERTICAL_CROP_CAPTIONS: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),"outline"),
     VERTICAL_PAD_CAPTIONS: RenderProfile(_BASE[VERTICAL_PAD].filtergraph,(1080,1920),"box"),
+    VERTICAL_WORD_HIGHLIGHT: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),"word-highlight"),
+    VERTICAL_WORD_POP: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),"word-pop"),
 }
 
 # Preserve the exact layout and caption style when changing encoding device.
@@ -76,6 +80,8 @@ NVENC_FALLBACK = MappingProxyType({
     "vertical-blur-nvenc-aac-v1": VERTICAL_BLUR,
     "vertical-crop-outline-nvenc-aac-v1": VERTICAL_CROP_CAPTIONS,
     "vertical-pad-box-nvenc-aac-v1": VERTICAL_PAD_CAPTIONS,
+    "vertical-crop-word-highlight-nvenc-aac-v1": VERTICAL_WORD_HIGHLIGHT,
+    "vertical-crop-word-pop-nvenc-aac-v1": VERTICAL_WORD_POP,
 })
 PROFILES = MappingProxyType({
     **_CPU,

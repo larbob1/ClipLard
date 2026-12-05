@@ -293,7 +293,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W026 — Caption editor
 
-Cycle 72 (partial): schema 25 caption revisions, actual word/segment initialization, bounded manual cue edits, timestamp overlap prevention, explicit revision approval, stale-save checks and approved ASS payload compilation. Eight tests; CI 47560543009 passed all four jobs. Cycle 73 adds schema 26 caption export linkage, exact approved revision queue/direct rendering and final checks, historical verification/sidecar and CLI controls; four tests, CI pending. Desktop and native validation remain D019.
+Cycle 72 (partial): schema 25 caption revisions, actual word/segment initialization, bounded manual cue edits, timestamp overlap prevention, explicit revision approval, stale-save checks and approved ASS payload compilation. Eight tests; CI 47560543009 passed all four jobs. Cycle 73 adds schema 26 caption export linkage, exact approved revision queue/direct rendering and final checks, historical verification/sidecar and CLI controls; four tests; Linux 3.12 CI 47560872618 passed (466 discovered, 461 passed, five skipped). Desktop and native validation remain D019.
 
 - [ ] W026.1 — Word and segment cue editing model
 - [ ] W026.2 — Timestamp overlap validation
@@ -303,6 +303,8 @@ Cycle 72 (partial): schema 25 caption revisions, actual word/segment initializat
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W027 — Animated captions
+
+Cycle 74: fixed word-highlight and word-pop styles, actual word cue selection with complete segment fallback, bounded trusted 80 ms scale-in transform, fixed lower safe-zone margins, compatible CPU/NVENC profiles, six regression tests including conditional native libass synthetic fixture. CI pending. No fabricated word timing or freeform ASS. Native font/layout and platform overlay validation remain outstanding.
 
 - [ ] W027.1 — Bounded word emphasis styles
 - [ ] W027.2 — ASS animation syntax from trusted templates

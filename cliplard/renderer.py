@@ -228,7 +228,12 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                     if payload!=edited_payload:
                         raise ValueError("Approved caption payload changed")
                 else:
-                    cues=build_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration,mode="words")
+                    from .caption_styles import EMPHASIS_STYLES
+                    from .captions import build_emphasis_cues
+                    if layout.caption_style in EMPHASIS_STYLES:
+                        cues=build_emphasis_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration)
+                    else:
+                        cues=build_cues(stored.transcript,row["start_ms"],row["start_ms"]+duration,mode="words")
                     payload=encode_ass(cues,duration_ms=duration,style=layout.caption_style)
                 caption_digest=hashlib.sha256(payload).hexdigest()
                 _burn_captions(ffmpeg,base,output,payload,encoder=layout.encoder)
