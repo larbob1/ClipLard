@@ -28,6 +28,7 @@ from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
+from .media_tasks import enqueue_transcribe,enqueue_render,list_tasks,request as task_request,execute_task,change_task
 from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
 from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
@@ -201,6 +202,36 @@ def main(argv=None) -> int:
     clear = commands.add_parser("media-slots-clear")
     clear.add_argument("slot_id")
     clear.add_argument("--confirm-stopped",action="store_true",required=True)
+    tq=commands.add_parser("media-enqueue-transcribe")
+    tq.add_argument("campaign_id")
+    tq.add_argument("path",type=Path)
+    tq.add_argument("--seconds",type=int,default=600)
+    tq.add_argument("--device",choices=("cpu","cuda"),default="cpu")
+    tq.add_argument("--priority",type=int,default=50)
+    rq=commands.add_parser("media-enqueue-render")
+    rq.add_argument("campaign_id")
+    rq.add_argument("candidate_id")
+    rq.add_argument("destination",type=Path)
+    rq.add_argument("--profile",choices=tuple(PROFILES),default=SOURCE)
+    rq.add_argument("--crop-plan-id")
+    rq.add_argument("--allow-cpu-fallback",action="store_true")
+    rq.add_argument("--priority",type=int,default=50)
+    tl=commands.add_parser("media-tasks-list")
+    tl.add_argument("campaign_id")
+    tw=commands.add_parser("media-work-task")
+    tw.add_argument("task_id")
+    tw.add_argument("--ffmpeg",type=Path,required=True)
+    tw.add_argument("--ffprobe",type=Path)
+    tw.add_argument("--model-dir",type=Path)
+    tw.add_argument("--model-label")
+    tw.add_argument("--compute-type")
+    tw.add_argument("--nvidia-smi",type=Path)
+    tw.add_argument("--gaming",action="store_true",default=None)
+    tw.add_argument("--idle-confirmed",action="store_true",default=None)
+    tc=commands.add_parser("media-task-control")
+    tc.add_argument("task_id")
+    tc.add_argument("action",choices=("cancel","retry","recover-stopped"))
+    tc.add_argument("--confirm-stopped",action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -338,6 +369,30 @@ def main(argv=None) -> int:
                                         LocalCascade(args.cascade),interval_ms=args.interval_ms)
             elif args.command == "crop-plans-list":
                 result={"plans":list_plans(conn,args.campaign_id,args.candidate_id)}
+            elif args.command == "media-enqueue-transcribe":
+                result=enqueue_transcribe(conn,args.campaign_id,args.path,seconds=args.seconds,
+                                          device=args.device,priority=args.priority)
+            elif args.command == "media-enqueue-render":
+                result=enqueue_render(conn,args.campaign_id,args.candidate_id,args.destination,
+                    profile=args.profile,crop_plan_id=args.crop_plan_id,
+                    allow_cpu_fallback=args.allow_cpu_fallback,priority=args.priority)
+            elif args.command == "media-tasks-list":
+                result={"tasks":list_tasks(conn,args.campaign_id)}
+            elif args.command == "media-task-control":
+                result=change_task(conn,args.task_id,args.action,confirmed=args.confirm_stopped)
+            elif args.command == "media-work-task":
+                task=task_request(conn,args.task_id)
+                provider=None
+                if task["kind"]=="transcribe":
+                    if args.model_dir is None or args.model_label is None:
+                        raise ValueError("Local model configuration required")
+                    device=task["device"]
+                    config=WhisperConfig(args.model_dir,args.model_label,device,
+                        args.compute_type or ("int8" if device=="cpu" else "float16"))
+                    provider=LocalWhisper(config)
+                sample=sample_media(args.data_dir.expanduser(),destination=task.get("destination"),
+                                    nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
+                result=execute_task(conn,args.task_id,sample,args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
             elif args.command == "media-slots-list":
                 result={"slots":list_slots(conn)}
             elif args.command == "media-slots-clear":
@@ -388,6 +443,8 @@ def main(argv=None) -> int:
             emit_event("render.completed")
         elif args.command == "hardware-check":
             emit_event("hardware.completed")
+        elif args.command.startswith(("media-enqueue-","media-task")) or args.command=="media-work-task":
+            emit_event("media_tasks.completed")
         elif args.command == "resources-check" or args.command.startswith("media-slots-"):
             emit_event("resources.completed")
         elif args.command.startswith("clips-"):

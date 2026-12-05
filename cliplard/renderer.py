@@ -136,7 +136,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
     return info
 
 
-def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,clock=time.time):
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,expected_candidate=None,expected_permission=None,clock=time.time):
     """Render one reviewed candidate from verified bytes and export atomically.
 
     Uses a private staging directory on the destination filesystem and an
@@ -154,6 +154,8 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     if destination.exists() or destination.is_symlink():
         raise ValueError("Output already exists")
     row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
+    if expected_candidate is not None and row!=expected_candidate:
+        raise ValueError("Queued candidate changed")
     if layout.dynamic!=(crop_plan_id is not None):
         raise ValueError("Dynamic profile requires a crop plan; other profiles do not accept one")
     crop_digest=plan=None
@@ -162,6 +164,8 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     path=Path(conn.execute("SELECT path FROM transcripts WHERE id=? AND campaign_id=?",
                            (row["transcript_id"],campaign_id)).fetchone()[0])
     permission=_permission(conn,campaign_id,path)
+    if expected_permission is not None and permission!=expected_permission:
+        raise ValueError("Queued permission changed")
     if permission is None or permission[0]!=row["source_sha256"]:
         raise ValueError("Permission changed")
     _tool(ffmpeg)

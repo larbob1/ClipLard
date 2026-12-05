@@ -23,6 +23,7 @@ _EVENTS = {
     "render.completed": frozenset(),
     "hardware.completed": frozenset(),
     "resources.completed": frozenset(),
+    "media_tasks.completed": frozenset(),
     "resources.deferred": frozenset(),
     "library.completed": frozenset(),
     "captions.completed": frozenset(),

@@ -1,0 +1,232 @@
+"""Explicit durable media tasks; trusted executables are supplied at execution."""
+import hashlib
+import json
+from pathlib import Path
+import time
+from uuid import uuid4
+
+from .campaigns import get_campaign
+from .clip_candidates import load_approved_candidate
+from .crop_plans import read_plan
+from .eligibility import local_processing_eligibility
+from .media_slots import running_count,ResourceDeferred
+from .processing_input import _permission
+from .render_profiles import SOURCE,get_profile
+from .resources import admission
+from .settings import read_settings
+from .renderer import render_candidate
+from .transcript_pipeline import transcribe_local
+
+_COLUMNS=("id","campaign_id","kind","request_json","request_sha256","state",
+          "priority","attempts","created_at","slot_id","result_id")
+
+
+def _encode(value):
+    return json.dumps(value,sort_keys=True,separators=(",",":"),allow_nan=False)
+
+
+def _digest(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _get(conn,task_id):
+    row=conn.execute("SELECT * FROM media_tasks WHERE id=?",(task_id,)).fetchone()
+    if row is None:
+        raise ValueError("Unknown media task")
+    return dict(zip(_COLUMNS,row))
+
+
+def _public(row):
+    return {k:v for k,v in row.items() if k not in ("request_json","slot_id")}
+
+
+def request(conn,task_id):
+    row=_get(conn,task_id)
+    raw=row["request_json"]
+    if len(raw)>32768 or _digest(raw)!=row["request_sha256"]:
+        raise ValueError("Task request integrity failed")
+    data=json.loads(raw)
+    if data["campaign_id"]!=row["campaign_id"] or data["kind"]!=row["kind"]:
+        raise ValueError("Task scope changed")
+    return data
+
+
+def _insert(conn,data,priority,now):
+    if type(priority) is not int or not 0<=priority<=100:
+        raise ValueError("Invalid priority")
+    payload=_encode(data)
+    if len(payload)>32768:
+        raise ValueError("Oversized media task")
+    digest=_digest(payload)
+    old=conn.execute("""SELECT id FROM media_tasks WHERE request_sha256=?
+        AND state IN ('queued','running','review_required')""",(digest,)).fetchone()
+    if old:
+        return _public(_get(conn,old[0]))
+    identifier=uuid4().hex
+    conn.execute("""INSERT INTO media_tasks(id,campaign_id,kind,request_json,request_sha256,
+        state,priority,created_at) VALUES (?,?,?,?,?,'queued',?,?)""",
+        (identifier,data["campaign_id"],data["kind"],payload,digest,priority,now))
+    return _public(_get(conn,identifier))
+
+
+def _permission_digest(permission):
+    return _digest(_encode(permission))
+
+
+def enqueue_transcribe(conn,campaign_id,path,*,seconds=600,device="cpu",priority=50,clock=time.time):
+    if conn.in_transaction or type(seconds) is not int or not 1<=seconds<=600 or device not in ("cpu","cuda"):
+        raise ValueError("Invalid transcription task")
+    path=Path(path).expanduser().resolve(strict=True)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if get_campaign(conn,campaign_id).paused or local_processing_eligibility(
+                conn,campaign_id,path,now=int(clock()))!="eligible":
+            raise ValueError("Source not eligible")
+        permission=_permission(conn,campaign_id,path)
+        return _insert(conn,{"kind":"transcribe","campaign_id":campaign_id,"path":str(path),
+            "permission_sha256":_permission_digest(permission),"seconds":seconds,"device":device},
+            priority,int(clock()))
+
+
+def enqueue_render(conn,campaign_id,candidate_id,destination,*,profile=SOURCE,
+                   crop_plan_id=None,allow_cpu_fallback=False,priority=50,clock=time.time):
+    if conn.in_transaction or type(allow_cpu_fallback) is not bool:
+        raise ValueError("Invalid render task")
+    layout=get_profile(profile)
+    if layout.dynamic!=(crop_plan_id is not None) or (allow_cpu_fallback and layout.encoder!="h264_nvenc"):
+        raise ValueError("Invalid render profile options")
+    destination=Path(destination).expanduser()
+    if not destination.is_absolute() or destination.suffix.lower()!=".mp4":
+        raise ValueError("Expected absolute MP4 destination")
+    destination=destination.parent.resolve(strict=True)/destination.name
+    row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # Existing candidate loader requires an idle connection; compare the
+        # original validated row under lock, then execution revalidates fully.
+        from .clip_candidates import _row,_check_candidate
+        if _row(conn,campaign_id,candidate_id)!=row:
+            raise ValueError("Candidate changed")
+        _check_candidate(conn,campaign_id,row,clock=clock)
+        if destination.exists() or destination.is_symlink() or conn.execute(
+                "SELECT 1 FROM rendered_clips WHERE path=? AND state IN ('prepared','exported')",
+                (str(destination),)).fetchone():
+            raise ValueError("Destination unavailable")
+        path=conn.execute("SELECT path FROM transcripts WHERE id=?",(row["transcript_id"],)).fetchone()[0]
+        permission=_permission(conn,campaign_id,path)
+        plan_digest=read_plan(conn,campaign_id,row,crop_plan_id)[0] if crop_plan_id is not None else None
+        data={"kind":"render","campaign_id":campaign_id,"candidate":row,
+              "permission_sha256":_permission_digest(permission),"destination":str(destination),
+              "profile":profile,"crop_plan_id":crop_plan_id,"crop_plan_sha256":plan_digest,
+              "allow_cpu_fallback":allow_cpu_fallback}
+        # Prevent different active requests from reserving the same destination.
+        for (raw,) in conn.execute("""SELECT request_json FROM media_tasks
+                WHERE kind='render' AND state IN ('queued','running','review_required')"""):
+            other=json.loads(raw)
+            if other["destination"]==str(destination) and other!=data:
+                raise ValueError("Destination reserved by media task")
+        return _insert(conn,data,priority,int(clock()))
+
+
+def list_tasks(conn,campaign_id):
+    get_campaign(conn,campaign_id)
+    return [_public(dict(zip(_COLUMNS,row))) for row in conn.execute(
+        "SELECT * FROM media_tasks WHERE campaign_id=? ORDER BY priority DESC,created_at,id LIMIT 200",
+        (campaign_id,))]
+
+
+def claim_task(conn,task_id,sample,*,clock=time.time):
+    if conn.in_transaction:
+        raise ValueError("Claim requires idle connection")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row=_get(conn,task_id)
+        data=request(conn,task_id)
+        if row["state"]!="queued" or row["attempts"]>=3:
+            raise ValueError("Task not claimable")
+        if get_campaign(conn,row["campaign_id"]).paused:
+            raise ResourceDeferred(("campaign_paused",))
+        gpu=(data["device"]=="cuda" if row["kind"]=="transcribe"
+             else get_profile(data["profile"]).encoder=="h264_nvenc")
+        now=int(clock())
+        check=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=gpu)
+        if not check["allowed"]:
+            raise ResourceDeferred(check["reasons"])
+        slot=uuid4().hex
+        conn.execute("INSERT INTO media_slots VALUES (?,?,?)",(slot,row["kind"],now))
+        conn.execute("UPDATE media_tasks SET state='running',attempts=attempts+1,slot_id=? WHERE id=?",
+                     (slot,task_id))
+    return slot
+
+
+def _finish(conn,task_id,slot,state,result_id=None):
+    if conn.execute("""UPDATE media_tasks SET state=?,slot_id=NULL,result_id=?
+        WHERE id=? AND state='running' AND slot_id=?""",(state,result_id,task_id,slot)).rowcount!=1:
+        raise ValueError("Media task ownership changed")
+    conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
+
+
+def execute_task(conn,task_id,sample,ffmpeg,*,ffprobe=None,provider=None,clock=time.time):
+    """Run one explicit task. No unattended retries after a possible export."""
+    data=request(conn,task_id)
+    if data["kind"]=="transcribe":
+        if provider is None or getattr(provider,"simulated",True) is not False or getattr(
+                getattr(provider,"config",None),"device",None)!=data["device"]:
+            raise ValueError("Expected matching trusted local transcription provider")
+    elif ffprobe is None:
+        raise ValueError("FFprobe required")
+    slot=claim_task(conn,task_id,sample,clock=clock)
+    try:
+        campaign=data["campaign_id"]
+        if data["kind"]=="transcribe":
+            path=Path(data["path"])
+            permission=_permission(conn,campaign,path)
+            if _permission_digest(permission)!=data["permission_sha256"]:
+                raise ValueError("Queued permission changed")
+            result=transcribe_local(conn,campaign,path,ffmpeg,provider,seconds=data["seconds"],
+                                    expected_permission=permission,clock=clock)
+            # Transcript insertion and task completion commit together.
+            _finish(conn,task_id,slot,"completed",result["id"])
+            conn.commit()
+        else:
+            row=load_approved_candidate(conn,campaign,data["candidate"]["id"],clock=clock)
+            if row!=data["candidate"]:
+                raise ValueError("Queued candidate changed")
+            path=conn.execute("SELECT path FROM transcripts WHERE id=?",(row["transcript_id"],)).fetchone()[0]
+            permission=_permission(conn,campaign,path)
+            if _permission_digest(permission)!=data["permission_sha256"]:
+                raise ValueError("Queued permission changed")
+            if data["crop_plan_id"] is not None and read_plan(conn,campaign,row,data["crop_plan_id"])[0]!=data["crop_plan_sha256"]:
+                raise ValueError("Queued crop plan changed")
+            result=render_candidate(conn,campaign,row["id"],data["destination"],ffmpeg,ffprobe,
+                profile=data["profile"],crop_plan_id=data["crop_plan_id"],allow_cpu_fallback=data["allow_cpu_fallback"],
+                expected_candidate=row,expected_permission=permission,clock=clock)
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                _finish(conn,task_id,slot,"completed",result["clip_id"])
+        return _public(_get(conn,task_id))
+    except Exception:
+        conn.rollback()
+        # Rendering may already have committed an export. Never retry it.
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            _finish(conn,task_id,slot,"failed" if data["kind"]=="transcribe" else "review_required")
+        return _public(_get(conn,task_id))
+    # BaseException / process death leaves a durable reservation and running row.
+
+
+def change_task(conn,task_id,action,*,confirmed=False):
+    if conn.in_transaction:
+        raise ValueError("Task control requires idle connection")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row=_get(conn,task_id)
+        if action=="cancel" and row["state"]=="queued":
+            conn.execute("UPDATE media_tasks SET state='cancelled' WHERE id=?",(task_id,))
+        elif action=="retry" and row["kind"]=="transcribe" and row["state"]=="failed" and row["attempts"]<3:
+            conn.execute("UPDATE media_tasks SET state='queued' WHERE id=?",(task_id,))
+        elif action=="recover-stopped" and confirmed is True and row["state"]=="running":
+            _finish(conn,task_id,row["slot_id"],"review_required")
+        else:
+            raise ValueError("Task transition unavailable")
+    return _public(_get(conn,task_id))

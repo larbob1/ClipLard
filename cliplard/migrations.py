@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -201,6 +201,25 @@ def migrate(conn: sqlite3.Connection) -> None:
             conn.execute("""ALTER TABLE rendered_clips ADD COLUMN crop_plan_sha256 TEXT
                 CHECK(crop_plan_sha256 IS NULL OR length(crop_plan_sha256)=64)""")
             conn.execute("PRAGMA user_version = 13")
+        if version < 14:
+            conn.execute("""CREATE TABLE media_tasks (
+                id TEXT PRIMARY KEY,
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                kind TEXT NOT NULL CHECK(kind IN ('transcribe','render')),
+                request_json TEXT NOT NULL,
+                request_sha256 TEXT NOT NULL CHECK(length(request_sha256)=64),
+                state TEXT NOT NULL CHECK(state IN ('queued','running','completed','failed','review_required','cancelled')),
+                priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 3),
+                created_at INTEGER NOT NULL,
+                slot_id TEXT UNIQUE REFERENCES media_slots(id),
+                result_id TEXT,
+                CHECK((state='running')=(slot_id IS NOT NULL))
+            )""")
+            conn.execute("""CREATE UNIQUE INDEX media_tasks_active_request ON media_tasks(request_sha256)
+                WHERE state IN ('queued','running','review_required')""")
+            conn.execute("CREATE INDEX media_tasks_schedule ON media_tasks(state,priority,created_at)")
+            conn.execute("PRAGMA user_version = 14")
         conn.commit()
     except BaseException:
         conn.rollback()

@@ -22,7 +22,7 @@ def _audio_ms(path):
         return duration
 
 
-def transcribe_local(conn, campaign_id, path, ffmpeg, provider, *, seconds=600, clock=time.time):
+def transcribe_local(conn, campaign_id, path, ffmpeg, provider, *, seconds=600, expected_permission=None, clock=time.time):
     """Persist a transcript of the extracted prefix only, with explicit provenance.
 
     Requires an idle connection and a trusted local provider. The optional local Whisper adapter is loaded only on explicit request.
@@ -38,6 +38,8 @@ def transcribe_local(conn, campaign_id, path, ffmpeg, provider, *, seconds=600, 
         raise ValueError("Invalid provider provenance")
     provenance = (provider.name, provider.model, provider.simulated)
     permission = _permission(conn,campaign_id,path)
+    if expected_permission is not None and permission!=expected_permission:
+        raise ValueError("Queued permission changed")
     with verified_input(conn,campaign_id,path,clock=clock) as snapshot:
         with extract_audio(ffmpeg,snapshot,seconds=seconds) as audio:
             coverage = _audio_ms(audio)

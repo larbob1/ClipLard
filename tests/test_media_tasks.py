@@ -1,0 +1,117 @@
+from pathlib import Path
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from cliplard.storage import database,register_candidate
+from cliplard.campaigns import create_campaign,set_paused
+from cliplard.eligibility import record_local_permission,revoke_local_permission
+from cliplard.media_tasks import enqueue_transcribe,list_tasks,claim_task,execute_task,change_task
+from cliplard.media_slots import list_slots,ResourceDeferred,clear_stopped_slot
+from cliplard.resources import Resources,GIB
+
+
+class MediaTaskTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root=Path(tmp.name).resolve()
+        self.data=root/"db"
+        self.source=root/"source.mp4"
+        self.source.write_bytes(b"synthetic")
+        self.tool=root/"ffmpeg.exe"
+        self.tool.touch()
+        self.sample=Resources(30*GIB,8*GIB,10)
+        self.provider=SimpleNamespace(simulated=False,config=SimpleNamespace(device="cpu"))
+        with database(self.data) as conn:
+            self.campaign=create_campaign(conn,"Tasks").id
+            set_paused(conn,self.campaign,False)
+            register_candidate(conn,self.source)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.campaign,str(self.source)))
+            record_local_permission(conn,self.campaign,self.source,"Synthetic",now=10)
+
+    def enqueue(self,conn,seconds=60):
+        return enqueue_transcribe(conn,self.campaign,self.source,seconds=seconds,clock=lambda:11)
+
+    def test_dedup_and_persistence(self):
+        with database(self.data) as conn:
+            first=self.enqueue(conn)
+            self.assertEqual(self.enqueue(conn),first)
+        with database(self.data) as conn:
+            self.assertEqual(list_tasks(conn,self.campaign),[first])
+
+    def test_resource_denial_no_attempt(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,task["id"],Resources(),clock=lambda:12)
+            self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
+
+    def test_claim_and_recovery_share_slot(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            second=self.enqueue(conn,120)
+            slot=claim_task(conn,task["id"],self.sample,clock=lambda:12)
+        with database(self.data) as conn:
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,second["id"],self.sample,clock=lambda:13)
+            with self.assertRaises(ValueError):
+                change_task(conn,task["id"],"recover-stopped")
+            self.assertEqual(list_slots(conn)[0]["id"],slot)
+            self.assertEqual(change_task(conn,task["id"],"recover-stopped",confirmed=True)["state"],"review_required")
+            self.assertEqual(list_slots(conn),[])
+            with self.assertRaises(ValueError):
+                change_task(conn,task["id"],"retry")
+
+    def test_successful_transcription_task(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            with patch("cliplard.media_tasks.transcribe_local",return_value={"id":"synthetic-transcript"}) as call:
+                result=execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,clock=lambda:12)
+            self.assertEqual(result["state"],"completed")
+            self.assertEqual(result["result_id"],"synthetic-transcript")
+            self.assertIn("expected_permission",call.call_args.kwargs)
+            self.assertEqual(list_slots(conn),[])
+
+    def test_failed_transcription_retry_limit(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            for i in range(3):
+                with patch("cliplard.media_tasks.transcribe_local",side_effect=ValueError("fixture")):
+                    result=execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,clock=lambda:12+i)
+                self.assertEqual(result["state"],"failed")
+                if i<2:
+                    change_task(conn,task["id"],"retry")
+            with self.assertRaises(ValueError):
+                change_task(conn,task["id"],"retry")
+
+    def test_revoked_permission_never_invokes_transcriber(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            revoke_local_permission(conn,self.campaign,self.source)
+        with database(self.data) as conn:
+            with patch("cliplard.media_tasks.transcribe_local") as call:
+                result=execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,clock=lambda:12)
+            self.assertEqual(result["state"],"failed")
+            call.assert_not_called()
+
+    def test_interruption_leaves_running_reservation(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            with patch("cliplard.media_tasks.transcribe_local",side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    execute_task(conn,task["id"],self.sample,self.tool,provider=self.provider,clock=lambda:12)
+        with database(self.data) as conn:
+            self.assertEqual(list_tasks(conn,self.campaign)[0]["state"],"running")
+            self.assertEqual(len(list_slots(conn)),1)
+
+    def test_cancel_and_pause(self):
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            self.assertEqual(change_task(conn,task["id"],"cancel")["state"],"cancelled")
+            second=self.enqueue(conn)
+            set_paused(conn,self.campaign,True)
+        with database(self.data) as conn:
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,second["id"],self.sample,clock=lambda:12)

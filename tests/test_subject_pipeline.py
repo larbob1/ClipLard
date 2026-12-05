@@ -237,3 +237,23 @@ class SubjectTests(unittest.TestCase):
                 self.assertEqual(get_profile(name).caption_style,get_profile(cpu).caption_style)
                 with patch("cliplard.hardware.inspect_encoders",return_value={"libx264_listed":True,"h264_nvenc_listed":False}):
                     self.assertEqual(select_profile(self.tool,name,allow_cpu_fallback=True),(cpu,True))
+
+    def test_queued_render_completion_and_ambiguous_failure(self):
+        from cliplard.media_tasks import enqueue_render,execute_task,change_task
+        from cliplard.resources import Resources,GIB
+        self.prepare()
+        sample=Resources(30*GIB,8*GIB,10)
+        with database(self.data) as conn:
+            task=enqueue_render(conn,self.campaign,self.candidate,self.root/"result.mp4",clock=lambda:14)
+            self.assertEqual(enqueue_render(conn,self.campaign,self.candidate,self.root/"result.mp4",clock=lambda:14),task)
+            with patch("cliplard.media_tasks.render_candidate",return_value={"clip_id":"synthetic"}) as call:
+                result=execute_task(conn,task["id"],sample,self.tool,ffprobe=self.tool,clock=lambda:15)
+            self.assertEqual(result["state"],"completed")
+            self.assertEqual(result["result_id"],"synthetic")
+            self.assertIn("expected_candidate",call.call_args.kwargs)
+            task=enqueue_render(conn,self.campaign,self.candidate,self.root/"failed.mp4",clock=lambda:16)
+            with patch("cliplard.media_tasks.render_candidate",side_effect=ValueError("ambiguous")):
+                result=execute_task(conn,task["id"],sample,self.tool,ffprobe=self.tool,clock=lambda:17)
+            self.assertEqual(result["state"],"review_required")
+            with self.assertRaises(ValueError):
+                change_task(conn,task["id"],"retry")

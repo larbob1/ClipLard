@@ -34,3 +34,4 @@
 - Added optional local cascade detector, verified grayscale frame sampling, crop preview CLI and seven regression tests.
 - Added schema v13 persistent crop plans, numeric dynamic crop filter, experimental subject render profile, output provenance and five regression tests.
 - Added dynamic caption/GPU profiles, source orientation and timeline guards, and five regression tests including conditional native synthetic motion/sampling.
+- Added schema v14 durable explicit transcription/render tasks, shared resource admission, provenance checks and conservative interruption handling, with nine regression tests.
