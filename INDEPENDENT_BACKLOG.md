@@ -117,7 +117,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W010 — Durable transcription segments
 
-Cycle 54 adds schema 19 durable run/window journals, resource-slot-owned one-window worker API, explicit retry and stopped-worker recovery, partial coverage/status CLI and deterministic reconstruction. Seven tests await CI. Production create/work CLI, verified model asset identity and desktop progress integration pending. Long merged representation is not yet consumed by legacy highlights/render pipeline.
+Cycle 54 adds schema 19 durable run/window journals, resource-slot-owned one-window worker API, explicit retry and stopped-worker recovery, partial coverage/status CLI and deterministic reconstruction. Seven tests passed CI 47555847467 (338 passed, four skips each). Production create/work CLI, verified model asset identity and desktop progress integration pending. Long merged representation is not yet consumed by legacy highlights/render pipeline.
 
 - [ ] W010.1 — Segment journal and migration
 - [ ] W010.2 — Per-segment retry and recovery
@@ -127,6 +127,8 @@ Cycle 54 adds schema 19 durable run/window journals, resource-slot-owned one-win
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W011 — Local model configuration
+
+Cycle 55 adds schema 20 explicit local model inventory, bounded flat-directory content fingerprints, campaign preference validation with fresh byte recheck, optional package metadata detection and read-only desktop Local AI inventory. Eight tests await CI; model registration/preferences remain CLI-only. Actual runtime identity and production long-transcription integration pending D009/D013.
 
 - [ ] W011.1 — Typed local model inventory
 - [ ] W011.2 — Model file validation and fingerprinting

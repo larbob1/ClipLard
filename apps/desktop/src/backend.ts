@@ -392,3 +392,22 @@ export async function readInspectionHistory(source:LibrarySource,page:number):Pr
     v.historical_only!==true||v.publishing_enabled!==false)throw new Error("Invalid inspection history");
   return v as unknown as InspectionPage;
 }
+
+export interface LocalModelItem {id:string;label:string;assets_sha256:string;file_count:number;size_bytes:number;registered_at:number;asset_status:"not_checked"}
+export interface LocalDependency {name:string;installed:boolean;version:string|null}
+export interface LocalModelsPage {schema_version:1;page:number;page_size:25;total:number;items:LocalModelItem[];dependencies:LocalDependency[];runtime_verified:false;publishing_enabled:false}
+export async function readModels(page:number):Promise<LocalModelsPage>{
+  const v=await invoke<unknown>("backend_models_list",{page});
+  if(!object(v)||v.schema_version!==1||!count(v.page)||v.page>40000||v.page_size!==25||
+    !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||!Array.isArray(v.items)||
+    v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !v.items.every(i=>object(i)&&validId(i.id)&&typeof i.label==="string"&&/^[A-Za-z0-9_.-]{1,100}$/.test(i.label)&&
+      typeof i.assets_sha256==="string"&&/^[0-9a-f]{64}$/.test(i.assets_sha256)&&count(i.file_count)&&i.file_count>=4&&i.file_count<=64&&
+      count(i.size_bytes)&&i.size_bytes>0&&i.size_bytes<=17179869184&&count(i.registered_at)&&i.asset_status==="not_checked")||
+    new Set(v.items.map(i=>i.id)).size!==v.items.length||!Array.isArray(v.dependencies)||v.dependencies.length!==3||
+    !v.dependencies.every(d=>object(d)&&typeof d.name==="string"&&["faster-whisper","ctranslate2","av"].includes(d.name)&&
+      typeof d.installed==="boolean"&&(d.installed?typeof d.version==="string"&&d.version.length<=100:d.version===null))||
+    new Set(v.dependencies.map(d=>d.name)).size!==3||v.runtime_verified!==false||v.publishing_enabled!==false)
+      throw new Error("Invalid local model inventory");
+  return v as unknown as LocalModelsPage;
+}

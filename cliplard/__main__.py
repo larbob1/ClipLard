@@ -22,6 +22,7 @@ from .eligibility import (record_local_permission, revoke_local_permission,
                           local_processing_eligibility)
 from .media_tools import inspect_media
 from .whisper_adapter import WhisperConfig, LocalWhisper
+from .local_models import register_model,verify_model,inventory,set_preference,preference
 from .transcript_pipeline import transcribe_local
 from .long_transcription import run_status as long_run_status
 from .highlights import preview_highlights
@@ -435,6 +436,25 @@ def main(argv=None) -> int:
     ls=commands.add_parser("long-transcription-status")
     ls.add_argument("campaign_id")
     ls.add_argument("run_id")
+    ml=commands.add_parser("models-list")
+    ml.add_argument("--page",type=int,default=0)
+    mr=commands.add_parser("models-register")
+    mr.add_argument("directory",type=Path)
+    mr.add_argument("label")
+    mr.add_argument("--confirm-trusted",action="store_true",required=True)
+    mv=commands.add_parser("models-verify")
+    mv.add_argument("model_id")
+    mp=commands.add_parser("models-preference")
+    mp.add_argument("campaign_id")
+    ms=commands.add_parser("models-set-preference")
+    ms.add_argument("campaign_id")
+    ms.add_argument("model_id")
+    ms.add_argument("--device",choices=("cpu","cuda"),default="cpu")
+    ms.add_argument("--compute-type",choices=("int8","float32","float16","int8_float16"),default="int8")
+    ms.add_argument("--cpu-threads",type=int,default=4)
+    ms.add_argument("--language")
+    ms.add_argument("--beam-size",type=int,default=5)
+    ms.add_argument("--confirm-preference",action="store_true",required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -557,6 +577,17 @@ def main(argv=None) -> int:
                 with media_slot(conn,"inspect",sample):
                     result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
                                            args.ffprobe).to_dict()
+            elif args.command=="models-list":
+                result=inventory(conn,page=args.page)
+            elif args.command=="models-register":
+                result=register_model(conn,args.directory,args.label,confirmed=args.confirm_trusted)
+            elif args.command=="models-verify":
+                result=verify_model(conn,args.model_id)
+            elif args.command=="models-preference":
+                result=preference(conn,args.campaign_id)
+            elif args.command=="models-set-preference":
+                options={k:getattr(args,k) for k in ("device","compute_type","cpu_threads","language","beam_size")}
+                result=set_preference(conn,args.campaign_id,args.model_id,options,confirmed=args.confirm_preference)
             elif args.command == "long-transcription-status":
                 result=long_run_status(conn,args.campaign_id,args.run_id)
             elif args.command in ("transcribe-local","long-transcription-status"):

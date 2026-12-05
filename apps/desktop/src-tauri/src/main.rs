@@ -282,9 +282,18 @@ async fn backend_inspection_history(campaign_id:String,source_id:String,page:u32
     }).await.map_err(|_|"Inspection history unavailable.".to_string())?
 }
 
+#[tauri::command]
+async fn backend_models_list(page:u32)->Result<serde_json::Value,String>{
+    if page>40000{return Err("Invalid model page.".into());}
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        run_backend(&["models-list","--page",&page])
+    }).await.map_err(|_|"Model inventory unavailable.".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
