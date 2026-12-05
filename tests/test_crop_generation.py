@@ -141,10 +141,110 @@ class CropGenerationTests(unittest.TestCase):
 
     def test_v21_upgrade_and_cancel(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE crop_generation_policies")
             conn.execute("DROP TABLE crop_generation_tasks")
             conn.execute("PRAGMA user_version=21")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],22)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],23)
             task=self.queue(conn)
             self.assertEqual(change_task(conn,self.cid,task["id"],"cancel")["state"],"cancelled")
             self.assertNotEqual(self.queue(conn)["id"],task["id"])
+
+    def enable_automatic(self,conn):
+        from cliplard.campaigns import update_campaign
+        from cliplard.crop_generation import configure
+        update_campaign(conn,self.cid,automation_mode="semi_automatic")
+        set_paused(conn,self.cid,False)
+        conn.commit()
+        configure(conn,self.cid,enabled=True,model_sha256=self.digest)
+
+    def test_automatic_policy_disabled_by_default_and_requires_approval(self):
+        from cliplard.crop_generation import policy,configure,tick
+        with database(self.data) as conn:
+            self.assertFalse(policy(conn,self.cid)["enabled"])
+            with self.assertRaises(ResourceDeferred):
+                tick(conn,self.cid,self.good,clock=self.clock)
+            with self.assertRaises(ValueError):
+                configure(conn,self.cid,enabled=True)
+            configure(conn,self.cid,enabled=True,model_sha256=self.digest)
+            with self.assertRaises(ResourceDeferred):
+                tick(conn,self.cid,self.good,clock=self.clock)
+            self.enable_automatic(conn)
+            review_candidate(conn,self.cid,self.candidate,"rejected",clock=lambda:14)
+            conn.commit()
+            self.assertIsNone(tick(conn,self.cid,self.good,clock=self.clock)["task"])
+
+    def test_automatic_queue_and_explicit_failure_recovery(self):
+        from cliplard.crop_generation import tick,next_automatic_task
+        with database(self.data) as conn:
+            self.enable_automatic(conn)
+            task=tick(conn,self.cid,self.good,clock=self.clock)["task"]
+            self.assertIsNone(tick(conn,self.cid,self.good,clock=self.clock)["task"])
+            self.assertEqual(next_automatic_task(conn,self.cid),task["id"])
+            with patch("cliplard.crop_generation.preview_crop",side_effect=ValueError("fixture")):
+                self.assertEqual(self.run_work(conn,task)["state"],"failed")
+            self.assertIsNone(tick(conn,self.cid,self.good,clock=self.clock)["task"])
+            self.assertEqual(len(list_tasks(conn,self.cid)),1)
+            change_task(conn,self.cid,task["id"],"retry")
+            self.assertEqual(next_automatic_task(conn,self.cid),task["id"])
+
+    def test_automatic_policy_changes_fence_crop_worker(self):
+        from cliplard.crop_generation import configure,tick,next_automatic_task
+        with database(self.data) as conn:
+            self.enable_automatic(conn)
+            task=tick(conn,self.cid,self.good,clock=self.clock)["task"]
+            configure(conn,self.cid,enabled=False)
+            with self.assertRaises(ResourceDeferred):
+                self.run_work(conn,task)
+            configure(conn,self.cid,enabled=True,model_sha256="b"*64)
+            self.assertIsNone(next_automatic_task(conn,self.cid))
+            with self.assertRaises(ResourceDeferred):
+                self.run_work(conn,task)
+            configure(conn,self.cid,enabled=True,model_sha256=self.digest)
+            plan=self.plan(conn)
+            def disable(*args,**kwargs):
+                configure(conn,self.cid,enabled=False)
+                return plan
+            with patch("cliplard.crop_generation.preview_crop",side_effect=disable):
+                self.assertEqual(self.run_work(conn,task)["state"],"failed")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM crop_plans").fetchone()[0],0)
+            self.assertEqual(list_slots(conn),[])
+
+    def test_unified_crop_worker_then_dynamic_render_queue(self):
+        from cliplard.automation import tick as advance
+        from cliplard.crop_generation import configure
+        from cliplard.render_workflow import configure as render_configure
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.media_tasks import request,next_task,claim_task
+        with database(self.data) as conn:
+            self.enable_automatic(conn)
+            render_configure(conn,self.cid,enabled=True,folder=self.source.parent,
+                             profile=DYNAMIC,use_existing_crop_plan=True)
+            with patch("cliplard.crop_generation.preview_crop",return_value=self.plan(conn)):
+                first=advance(conn,self.cid,lambda dest:self.good,work="crop",
+                              ffmpeg=self.model,ffprobe=self.model,cascade=self.model,clock=self.clock)
+            self.assertEqual(first["worker"]["state"],"completed")
+            self.assertEqual(first["progress"]["crop_tasks"]["completed"],1)
+            self.assertEqual(first["progress"]["media_tasks"]["render"]["queued"],0)
+            second=advance(conn,self.cid,lambda dest:self.good,clock=self.clock)
+            self.assertEqual(second["stages"]["render"]["state"],"advanced")
+            task=second["stages"]["render"]["result"]
+            data=request(conn,task["id"])
+            self.assertEqual(data["crop_plan_id"],first["worker"]["result_id"])
+            configure(conn,self.cid,enabled=True,model_sha256="b"*64)
+            self.assertIsNone(next_task(conn,kind="render"))
+            with self.assertRaises(ResourceDeferred):
+                claim_task(conn,task["id"],self.good,clock=self.clock)
+
+    def test_cli_policy_and_task_history(self):
+        from cliplard.__main__ import main
+        import io
+        from contextlib import redirect_stdout
+        prefix=["--data-dir",str(self.data)]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(prefix+["crop-workflow-configure",self.cid,"enabled",
+                             "--model-sha256",self.digest]),0)
+            self.assertTrue(json.loads(out.getvalue())["enabled"])
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(prefix+["crop-tasks-list",self.cid]),0)
+            self.assertEqual(json.loads(out.getvalue()),{"tasks":[]})

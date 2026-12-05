@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -386,6 +386,15 @@ def migrate(conn: sqlite3.Connection) -> None:
                 WHERE state IN ('queued','running','completed')""")
             conn.execute("CREATE INDEX crop_generation_schedule ON crop_generation_tasks(campaign_id,state,created_at,id)")
             conn.execute("PRAGMA user_version = 22")
+        if version < 23:
+            conn.execute("""CREATE TABLE crop_generation_policies (
+                campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id),
+                enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+                model_sha256 TEXT NOT NULL,
+                interval_ms INTEGER NOT NULL CHECK(interval_ms BETWEEN 2000 AND 10000),
+                cursor TEXT NOT NULL DEFAULT ''
+            )""")
+            conn.execute("PRAGMA user_version = 23")
         conn.commit()
     except BaseException:
         conn.rollback()

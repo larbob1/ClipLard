@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b74abee30f8e10af1284df4421e5e0286fef9433
+Prior baseline: 055975671be9b19e08a6c473138c3a291ab05d95
 
 ## Implemented
-- W021 partial: schema 22 durable explicit crop-generation task API, pinned model bytes and permission digest, resource slot ownership, atomic plan/completion, cancel/retry and confirmed stopped-worker recovery. Seven tests plus migration fixture updates.
-- W021 existing-plan CI 47558622969 passed all four jobs; Linux Python 3.12: 415 discovered, 411 passed, four skips.
+- W021: schema 23 opt-in crop generation policies, bounded automatic scheduling and CPU worker integration, CLI task controls, matching-model/interval render linkage and queued dynamic policy fencing. Five regression tests and migration fixtures updated.
+- W021 schema 22 CI 47558946845 passed all four jobs; Linux Python 3.12: 422 discovered, 418 passed, four skips.
 
 ## Validation
-- Current CI pending. Mock preview and synthetic asset tests only. No actual model inference, hardware or native rendering validation.
-- Automatic generation dispatch, CLI and desktop controls remain D016; existing-plan automatic rendering is available.
+- Current CI pending. Synthetic/mock only; no native detector, actual media or hardware validation.
+- D016 remains open for desktop controls and native end-to-end validation. No background daemon added. Obsolete queued tasks require explicit cancellation, and failed automatic tasks are not recreated.
 
 ## Next
-1. Verify schema 22 CI and fix regressions.
-2. Finish W021 automatic campaign generation policy, dispatch and CLI, then W022 layouts.
+1. Verify schema 23 CI; fix regressions.
+2. W022 split-screen and blurred-background layout options.

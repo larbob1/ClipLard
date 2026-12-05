@@ -2,12 +2,12 @@
 from pathlib import Path
 import time
 
-from . import transcription_workflow,workflow,render_workflow
+from . import transcription_workflow,workflow,render_workflow,crop_generation
 from .campaigns import get_campaign
 from .media_slots import ResourceDeferred
 from .media_tasks import next_task,request,execute_task
 
-STAGES=(("transcription",transcription_workflow),("highlights",workflow),("render",render_workflow))
+STAGES=(("transcription",transcription_workflow),("highlights",workflow),("crop",crop_generation),("render",render_workflow))
 TASK_STATES=("queued","running","completed","failed","review_required","cancelled")
 CLIP_STATES=("prepared","exported","failed")
 
@@ -47,6 +47,7 @@ def progress(conn,campaign_id,*,clock=time.time):
                 ON t.id=c.transcript_id WHERE t.campaign_id=? GROUP BY c.state""",
                 ("pending","approved","rejected")),
             "media_tasks":tasks,
+            "crop_tasks":grouped("SELECT state,COUNT(*) FROM crop_generation_tasks WHERE campaign_id=? GROUP BY state",TASK_STATES),
             "clips":grouped("""SELECT r.state,COUNT(*) FROM rendered_clips r JOIN clip_candidates c
                 ON c.id=r.candidate_id JOIN transcripts t ON t.id=c.transcript_id
                 WHERE t.campaign_id=? GROUP BY r.state""",CLIP_STATES),
@@ -55,16 +56,17 @@ def progress(conn,campaign_id,*,clock=time.time):
 
 
 def tick(conn,campaign_id,sample_for,*,work=None,device="cpu",ffmpeg=None,ffprobe=None,
-         provider=None,clock=time.time):
+         provider=None,cascade=None,clock=time.time):
     """Advance each enabled stage once and optionally execute one automatic task.
 
     sample_for(destination) must provide a fresh local resource sample. Each
     stage independently rechecks policy and owns its existing reservation.
     No permission grants, candidate approval, discovery fetch or publication.
     """
-    if conn.in_transaction or not callable(sample_for) or work not in (None,"transcribe","render") or device not in ("cpu","cuda"):
+    if conn.in_transaction or not callable(sample_for) or work not in (None,"transcribe","render","crop") or device not in ("cpu","cuda"):
         raise ValueError("Invalid automation invocation")
-    if work is not None and (ffmpeg is None or (work=="render" and ffprobe is None) or
+    if work is not None and (ffmpeg is None or (work in ("render","crop") and ffprobe is None) or
+            (work=="crop" and (cascade is None or device!="cpu")) or
             (work=="transcribe" and (provider is None or getattr(provider,"simulated",True) is not False
              or getattr(getattr(provider,"config",None),"device",None)!=device))):
         raise ValueError("Explicit compatible local worker configuration required")
@@ -95,6 +97,19 @@ def tick(conn,campaign_id,sample_for,*,work=None,device="cpu",ffmpeg=None,ffprob
         campaign=get_campaign(conn,campaign_id)
         if campaign.paused or campaign.automation_mode=="manual":
             worker={"state":"inactive","reason":"campaign_inactive"}
+        elif work=="crop":
+            try:
+                task_id=crop_generation.next_automatic_task(conn,campaign_id)
+                if task_id is None:
+                    worker={"state":"no_task"}
+                else:
+                    result=crop_generation.work(conn,campaign_id,task_id,sample_for(None),ffmpeg,ffprobe,cascade,clock=clock)
+                    worker={"state":result["state"],"task_id":task_id,"result_id":result["plan_id"]}
+            except ResourceDeferred as exc:
+                worker={"state":"deferred","reasons":list(exc.reasons)}
+            except (OSError,ValueError):
+                conn.rollback()
+                worker={"state":"failed","reason":"worker_validation_failed"}
         else:
             task_id=next_task(conn,kind=work,device=device,campaign_id=campaign_id,automatic_only=True)
             if task_id is None:

@@ -115,7 +115,11 @@ def tick(conn,campaign_id,sample,*,clock=time.time):
                         if latest is None:
                             raise ValueError("Current persisted crop plan required")
                         plan_id=latest[0]
-                        read_plan(conn,campaign_id,row,plan_id)
+                        _,plan=read_plan(conn,campaign_id,row,plan_id)
+                        generation=conn.execute("""SELECT model_sha256,interval_ms FROM crop_generation_policies
+                            WHERE campaign_id=? AND enabled=1""",(campaign_id,)).fetchone()
+                        if generation and generation!=(plan["model_sha256"],plan["interval_ms"]):
+                            raise ValueError("Crop plan does not match active generation policy")
                     task=_enqueue_render_locked(conn,campaign_id,row,destination,
                         profile=configured["profile"],crop_plan_id=plan_id,
                         allow_cpu_fallback=configured["allow_cpu_fallback"],

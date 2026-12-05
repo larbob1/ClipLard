@@ -238,7 +238,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W021 — Automatic crop planning
 
-Cycle 65 (partial): opt-in existing-plan dynamic render policy, strict latest-plan validation, pinned plan ID/digest, explicit compatible CPU fallback and queued dynamic policy fencing. Four tests; CI 47558622969 passed all four jobs. Cycle 66 adds schema 22 durable explicit crop tasks, pinned cascade digest, resource-owned execution, atomic plan completion, cancellation/retry and confirmed stopped-worker recovery; seven tests, CI pending. Automatic campaign generation scheduling and CLI/desktop wiring remain D016.
+Cycle 65 (partial): opt-in existing-plan dynamic render policy, strict latest-plan validation, pinned plan ID/digest, explicit compatible CPU fallback and queued dynamic policy fencing. Four tests; CI 47558622969 passed all four jobs. Cycle 66 adds schema 22 durable explicit crop tasks, pinned cascade digest, resource-owned execution, atomic plan completion, cancellation/retry and confirmed stopped-worker recovery; seven tests; CI 47558946845 passed all four jobs. Cycle 67 adds schema 23 opt-in campaign crop generation, bounded scheduling, automatic crop worker integration, matching-model/interval render linkage and CLI controls; five new regression tests, CI pending. Desktop/native validation remains D016.
 
 - [ ] W021.1 — Opt-in campaign crop policy
 - [ ] W021.2 — Persistent plan-generation tasks

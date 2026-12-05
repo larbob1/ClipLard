@@ -163,9 +163,20 @@ def _automatic_dynamic_policy_matches(conn,task_id,data):
     profile,folder,fallback=current
     if not (get_profile(profile).dynamic or get_profile(data["profile"]).dynamic):
         return True
-    return (profile==data["profile"] and
-            Path(data["destination"]).parent==Path(folder) and
-            bool(fallback)==data["allow_cpu_fallback"])
+    if not (profile==data["profile"] and Path(data["destination"]).parent==Path(folder)
+            and bool(fallback)==data["allow_cpu_fallback"]):
+        return False
+    generation=conn.execute("""SELECT model_sha256,interval_ms FROM crop_generation_policies
+        WHERE campaign_id=? AND enabled=1""",(data["campaign_id"],)).fetchone()
+    if generation and get_profile(profile).dynamic:
+        try:
+            row=candidate_row(conn,data["campaign_id"],data["candidate"]["id"])
+            digest,plan=read_plan(conn,data["campaign_id"],row,data["crop_plan_id"])
+            return (digest==data["crop_plan_sha256"] and
+                    generation==(plan["model_sha256"],plan["interval_ms"]))
+        except (ValueError,OSError):
+            return False
+    return True
 
 
 def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):

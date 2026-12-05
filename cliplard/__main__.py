@@ -34,6 +34,7 @@ from .hardware import hardware_status
 from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
 from .crop_plans import generate_plan,list_plans
+from . import crop_generation
 from .resources import sample_resources,resource_status
 from .automation import tick as automation_tick,progress as automation_progress
 from .transcription_workflow import policy as transcription_workflow_policy,configure as transcription_workflow_configure,tick as transcription_workflow_tick,list_runs as transcription_workflow_runs
@@ -251,6 +252,35 @@ def main(argv=None) -> int:
     crop_list.add_argument("campaign_id")
     crop_list.add_argument("candidate_id")
     crop_list.add_argument("--include-invalid",action="store_true")
+    cp=commands.add_parser("crop-workflow-policy")
+    cp.add_argument("campaign_id")
+    cc=commands.add_parser("crop-workflow-configure")
+    cc.add_argument("campaign_id")
+    cc.add_argument("state",choices=("enabled","disabled"))
+    cc.add_argument("--model-sha256")
+    cc.add_argument("--interval-ms",type=int,default=2000)
+    ct=commands.add_parser("crop-workflow-tick")
+    ct.add_argument("campaign_id")
+    ce=commands.add_parser("crop-task-enqueue")
+    ce.add_argument("campaign_id")
+    ce.add_argument("candidate_id")
+    ce.add_argument("--model-sha256",required=True)
+    ce.add_argument("--interval-ms",type=int,default=2000)
+    cl=commands.add_parser("crop-tasks-list")
+    cl.add_argument("campaign_id")
+    cw=commands.add_parser("crop-task-work")
+    cw.add_argument("campaign_id")
+    cw.add_argument("task_id")
+    for name in ("ffmpeg","ffprobe","cascade"):
+        cw.add_argument("--"+name,type=Path,required=True)
+    cx=commands.add_parser("crop-task-change")
+    cx.add_argument("campaign_id")
+    cx.add_argument("task_id")
+    cx.add_argument("action",choices=("cancel","retry","recover-stopped"))
+    cx.add_argument("--confirm-stopped",action="store_true")
+    for command in (ct,cw):
+        command.add_argument("--gaming",action="store_true",default=None)
+        command.add_argument("--idle-confirmed",action="store_true",default=None)
     for command in (inspect,transcribe,render,crop):
         command.add_argument("--nvidia-smi",type=Path)
         command.add_argument("--gaming",action="store_true",default=None)
@@ -345,7 +375,8 @@ def main(argv=None) -> int:
     ap.add_argument("campaign_id")
     at=commands.add_parser("automation-tick")
     at.add_argument("campaign_id")
-    at.add_argument("--work",choices=("transcribe","render"))
+    at.add_argument("--work",choices=("transcribe","render","crop"))
+    at.add_argument("--cascade",type=Path)
     at.add_argument("--device",choices=("cpu","cuda"),default="cpu")
     at.add_argument("--ffmpeg",type=Path)
     at.add_argument("--ffprobe",type=Path)
@@ -646,6 +677,25 @@ def main(argv=None) -> int:
             elif args.command == "crop-plans-list":
                 result={"plans":list_plans(conn,args.campaign_id,args.candidate_id,
                                            include_invalid=args.include_invalid)}
+            elif args.command == "crop-workflow-policy":
+                result=crop_generation.policy(conn,args.campaign_id)
+            elif args.command == "crop-workflow-configure":
+                result=crop_generation.configure(conn,args.campaign_id,enabled=args.state=="enabled",
+                    model_sha256=args.model_sha256,interval_ms=args.interval_ms)
+            elif args.command == "crop-workflow-tick":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=crop_generation.tick(conn,args.campaign_id,sample)
+            elif args.command == "crop-task-enqueue":
+                result=crop_generation.enqueue(conn,args.campaign_id,args.candidate_id,
+                    model_sha256=args.model_sha256,interval_ms=args.interval_ms)
+            elif args.command == "crop-tasks-list":
+                result={"tasks":crop_generation.list_tasks(conn,args.campaign_id)}
+            elif args.command == "crop-task-work":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=crop_generation.work(conn,args.campaign_id,args.task_id,sample,
+                    args.ffmpeg,args.ffprobe,args.cascade)
+            elif args.command == "crop-task-change":
+                result=crop_generation.change_task(conn,args.campaign_id,args.task_id,args.action,confirmed=args.confirm_stopped)
             elif args.command == "media-enqueue-transcribe":
                 result=enqueue_transcribe(conn,args.campaign_id,args.path,seconds=args.seconds,
                                           device=args.device,priority=args.priority)
@@ -690,7 +740,7 @@ def main(argv=None) -> int:
                     return sample_media(args.data_dir.expanduser(),destination=destination,
                         nvidia_smi=args.nvidia_smi,gaming=args.gaming,idle=args.idle_confirmed)
                 result=automation_tick(conn,args.campaign_id,sample_for,work=args.work,device=args.device,
-                    ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,provider=provider)
+                    ffmpeg=args.ffmpeg,ffprobe=args.ffprobe,provider=provider,cascade=args.cascade)
             elif args.command == "transcription-workflow-policy":
                 result=transcription_workflow_policy(conn,args.campaign_id)
             elif args.command == "transcription-workflow-configure":
