@@ -208,3 +208,20 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(result["integrity"],"verified")
         self.assertEqual(result["decoded_qc"],"not_recorded")
         self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_desktop_export_review_opt_in_hash_and_no_initialization(self):
+        from cliplard.desktop_clip_review import report
+        req={"mode":"export","campaign_id":self.cid,"target_id":self.clip,"options":{"verify_bytes":False}}
+        self.assertEqual(report(self.data,json.dumps(req),clock=self.clock)["summary"]["integrity"],"not_checked")
+        req["options"]["verify_bytes"]=True
+        result=report(self.data,json.dumps(req),clock=self.clock)
+        self.assertEqual(result["summary"]["integrity"],"verified")
+        self.assertEqual(result["summary"]["decoded_qc"],"not_recorded")
+        self.assertFalse(result["publishing_enabled"])
+        missing=self.root/"absent"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(req),clock=self.clock)
+        self.assertFalse(missing.exists())
+        req["options"]["verify_bytes"]=1
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(req),clock=self.clock)

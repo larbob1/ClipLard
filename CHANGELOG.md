@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added desktop read-only clip revision, composition and export review.
 - Added desktop read-only scheduler and offline calendar review panels.
 - Guarded fixed desktop IPC routing and bounded read-only diagnostic request handling.
 - Added permission and maintenance response consistency checks and offline contract tests.

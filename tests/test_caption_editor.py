@@ -340,3 +340,15 @@ class CaptionEditorTests(unittest.TestCase):
             conn.commit()
             with self.assertRaises(ValueError):
                 self.composition(conn,current)
+
+    def test_desktop_composition_review_summary_only(self):
+        from cliplard.desktop_clip_review import report
+        with database(self.data) as conn:
+            options=self.composition_inputs(conn)
+        req={"mode":"composition","campaign_id":self.cid,"target_id":self.candidate,
+             "options":{**options,"template_id":None,"template_revision":None,"template_sha256":None}}
+        result=report(self.data,json.dumps(req),clock=self.clock)
+        self.assertEqual(result["summary"]["included_cue_count"],1)
+        self.assertNotIn("PRIVATE_CAPTION",json.dumps(result))
+        self.assertNotIn("caption_timing",result["summary"])
+        self.assertFalse(result["rendering_enabled"])

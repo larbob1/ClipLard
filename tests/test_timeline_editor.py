@@ -260,3 +260,21 @@ class TimelineTests(unittest.TestCase):
         result=json.loads(out.getvalue())
         self.assertFalse(result["rendering_enabled"])
         self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_desktop_clip_review_exact_timeline_and_stale(self):
+        from cliplard.desktop_clip_review import report
+        with database(self.data) as conn:
+            current=self.open(conn)
+            saved=self.save(conn,current,current["decision"])
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        req={"mode":"timeline","campaign_id":self.cid,"target_id":self.candidate,
+             "options":{"revision":saved["revision"],"revision_sha256":saved["revision_sha256"],"profile":"source-h264-aac-v1"}}
+        result=report(self.data,json.dumps(req),clock=self.clock)
+        self.assertEqual(result["selection"],req)
+        self.assertEqual(result["summary"]["duration_ms"],4000)
+        self.assertFalse(result["launch_authorized"])
+        self.assertEqual(path.read_bytes(),before)
+        req["options"]["revision_sha256"]="a"*64
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(req),clock=self.clock)

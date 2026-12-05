@@ -903,3 +903,67 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
   }
   return v as unknown as ScheduleReview;
 }
+
+
+export type ClipReviewMode="timeline"|"composition"|"export";
+type ClipReviewOptions=Record<string,string|number|boolean|null>;
+export type ClipReviewRequest={mode:ClipReviewMode;campaign_id:string;target_id:string;options:ClipReviewOptions};
+type ReviewValue=string|number|boolean|null|number[];
+export type ClipReviewResult={summary:Record<string,ReviewValue>;notes:string[];source_bytes_checked:boolean};
+export const clipReviewProfiles=["source","vertical-subject","vertical-subject-outline","vertical-subject-box","vertical-crop","vertical-pad","vertical-crop-loudnorm","vertical-split","vertical-blur","vertical-crop-outline","vertical-pad-box","vertical-crop-word-highlight","vertical-crop-word-pop"].flatMap(p=>[p+"-h264-aac-v1",p+"-nvenc-aac-v1"]);
+const reviewHash=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
+const reviewRevision=(v:unknown)=>count(v)&&v>=1&&v<=10000;
+const exactFields=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
+const clipProfile=(v:unknown):v is string=>typeof v==="string"&&clipReviewProfiles.includes(v);
+const captionStyle=(v:unknown)=>v===null||typeof v==="string"&&["outline","box","word-highlight","word-pop"].includes(v);
+const dimensions=(v:unknown)=>v===null||Array.isArray(v)&&v.length===2&&v.every(n=>count(n)&&n>=1&&n<=16384);
+const seconds=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)&&v>0&&v<=121;
+const timelineFields=["revision","revision_sha256","profile"];
+const compositionFields=[...timelineFields,"caption_revision","caption_sha256","template_id","template_revision","template_sha256"];
+const clipBlockers=["timeline_revision_render_integration_pending","native_media_geometry_and_encoder_unverified","trim_relative_caption_compatibility_unverified","manual_keyframe_render_semantics_unverified","native_caption_layout_and_fonts_unverified","branding_render_integration_pending"];
+const exportWarnings=["export_not_finalized","campaign_paused","permission_revoked","permission_unverified","permission_expired","candidate_review_changed","recorded_source_digest_mismatch","simulated_transcript","unknown_recorded_profile","recorded_size_outside_limit","recorded_duration_mismatch","recorded_geometry_mismatch","invalid_recorded_output_digest","recorded_crop_reference_invalid","recorded_caption_reference_invalid","crop_payload_missing_or_changed","caption_revision_missing_or_changed","recorded_duplicate","output_changed","output_missing","output_unavailable","output_verification_not_attempted"];
+export function validClipReviewRequest(v:ClipReviewRequest):boolean{
+  if(!validId(v.campaign_id)||!validId(v.target_id)||!object(v.options))return false;
+  const o=v.options;
+  if(v.mode==="export")return exactFields(o,["verify_bytes"])&&typeof o.verify_bytes==="boolean";
+  if(v.mode!=="timeline"&&v.mode!=="composition")return false;
+  if(!exactFields(o,v.mode==="timeline"?timelineFields:compositionFields)||!reviewRevision(o.revision)||!reviewHash(o.revision_sha256)||!clipProfile(o.profile))return false;
+  return v.mode==="timeline"||(reviewRevision(o.caption_revision)&&reviewHash(o.caption_sha256)&&
+    (o.template_id===null&&o.template_revision===null&&o.template_sha256===null||validId(o.template_id)&&reviewRevision(o.template_revision)&&reviewHash(o.template_sha256)));
+}
+export async function readClipReview(request:ClipReviewRequest):Promise<ClipReviewResult>{
+  if(!validClipReviewRequest(request))throw new Error("Invalid clip review selection");
+  const v=await invoke<unknown>("backend_clip_review",{payload:request});
+  if(!object(v)||v.schema_version!==1||v.read_only!==true||v.native_render_verified!==false||v.rendering_enabled!==false||v.launch_authorized!==false||v.worker_started!==false||v.publishing_enabled!==false||
+    v.source_bytes_checked!==(request.mode!=="export")||!object(v.selection)||!object(v.summary))throw new Error("Invalid clip review");
+  const selection=v.selection,o=request.options,s=v.summary;
+  if(selection.mode!==request.mode||selection.campaign_id!==request.campaign_id||selection.target_id!==request.target_id||
+     !object(selection.options)||!exactFields(selection.options,Object.keys(o)))throw new Error("Review scope changed");
+  const echoed=selection.options;
+  if(!Object.keys(o).every(k=>echoed[k]===o[k]))throw new Error("Review reference changed");
+  if(!safeCodes(v.notes,request.mode==="export"?exportWarnings:clipBlockers))throw new Error("Invalid review notes");
+  if(request.mode==="timeline"){
+    if(!exactFields(s,["review_sha256","duration_ms","start_ms","end_ms","original_start_ms","original_end_ms","encoder","caption_style","output_dimensions","crop_keyframe_count"])||
+      !reviewHash(s.review_sha256)||!count(s.start_ms)||!count(s.end_ms)||!count(s.original_start_ms)||!count(s.original_end_ms)||
+      s.start_ms<s.original_start_ms||s.end_ms>s.original_end_ms||s.duration_ms!==s.end_ms-s.start_ms||s.end_ms-s.start_ms<1000||
+      !["libx264","h264_nvenc"].includes(String(s.encoder))||!captionStyle(s.caption_style)||!dimensions(s.output_dimensions)||!count(s.crop_keyframe_count)||s.crop_keyframe_count>120)throw new Error("Invalid timeline summary");
+  }else if(request.mode==="composition"){
+    if(!exactFields(s,["review_sha256","timeline_review_sha256","caption_payload_sha256","duration_ms","trim_offset_ms","caption_style","included_cue_count","excluded_cue_count","branding_checked"])||
+      !reviewHash(s.review_sha256)||!reviewHash(s.timeline_review_sha256)||!reviewHash(s.caption_payload_sha256)||!count(s.duration_ms)||s.duration_ms<1000||
+      !count(s.trim_offset_ms)||s.caption_style===null||!captionStyle(s.caption_style)||!count(s.included_cue_count)||s.included_cue_count<1||
+      !count(s.excluded_cue_count)||s.included_cue_count+s.excluded_cue_count>2000||s.branding_checked!==(o.template_id!==null))throw new Error("Invalid composition summary");
+  }else{
+    if(!exactFields(s,["observed_at","state","candidate_id","candidate_review_matches","permission_record_status","source_record_digest_matches","campaign_paused","recorded_profile","recorded_duration_seconds","expected_candidate_duration_seconds","recorded_dimensions","recorded_size_bytes","crop_record_status","caption_record_status","duplicate_records_at_least","duplicate_count_exact","integrity","decoded_qc"])||
+      !epochValue(s.observed_at)||!validId(s.candidate_id)||!["prepared","exported","failed"].includes(String(s.state))||
+      !["recorded","revoked","expired","unverified"].includes(String(s.permission_record_status))||
+      typeof s.candidate_review_matches!=="boolean"||typeof s.source_record_digest_matches!=="boolean"||typeof s.campaign_paused!=="boolean"||
+      !(s.recorded_profile===null||clipProfile(s.recorded_profile))||!(s.recorded_duration_seconds===null||seconds(s.recorded_duration_seconds))||
+      !seconds(s.expected_candidate_duration_seconds)||!dimensions(s.recorded_dimensions)||!(s.recorded_size_bytes===null||count(s.recorded_size_bytes)&&s.recorded_size_bytes>0&&s.recorded_size_bytes<268435456)||
+      !["not_linked","recorded_payload_matches","missing_or_changed"].includes(String(s.crop_record_status))||
+      !["not_linked","generated_or_unlinked","recorded_approved_payload_matches","missing_or_changed"].includes(String(s.caption_record_status))||
+      !count(s.duplicate_records_at_least)||s.duplicate_records_at_least>50||typeof s.duplicate_count_exact!=="boolean"||(!s.duplicate_count_exact&&s.duplicate_records_at_least!==50)||
+      !["not_checked","verified","changed","missing","unavailable"].includes(String(s.integrity))||
+      ((!o.verify_bytes||s.state!=="exported")&&s.integrity!=="not_checked")||s.decoded_qc!=="not_recorded")throw new Error("Invalid export summary");
+  }
+  return {summary:s as Record<string,ReviewValue>,notes:v.notes,source_bytes_checked:v.source_bytes_checked as boolean};
+}

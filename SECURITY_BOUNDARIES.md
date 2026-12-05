@@ -25,3 +25,5 @@ Cycle 137: `backend_maintenance_review` fixed health/plan/retention modes, bound
 Cycle 142: audited 35 fixed IPC routes and nine native stdin caps. Cost, maintenance and backup previews bypass migrating storage and persistent diagnostic writes; legacy desktop read views may initialize/migrate the database or log activity. Read-only preview scope is not a blanket guarantee for all reads. Native subprocess tree termination, concurrent request limits, WebView origin enforcement and OS filesystem races remain unverified. No new command or permission added.
 
 Cycle 143: fixed `backend_schedule_review` read-only 512-byte stdin route, existing-schema DB only, fixed modes, bounded calendar pages and aggregate day counts. No dispatch/retry/recovery or plugin permissions. Native enforcement unverified.
+
+Cycle 144: fixed `backend_clip_review` 2048-byte stdin route with three existing-schema review modes, exact identifiers/revisions and bounded summaries. Local source and optional selected output bytes may be read; no media decode, task creation, edit, recovery or publication. No new plugin permissions; native enforcement unverified.

@@ -432,6 +432,22 @@ async fn backend_schedule_review(payload:serde_json::Value)->Result<serde_json::
 }
 
 #[tauri::command]
+async fn backend_clip_review(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid clip review.")?;
+    if obj.len()!=4||!["mode","campaign_id","target_id","options"].iter().all(|k|obj.contains_key(*k)){
+        return Err("Invalid clip review fields.".into());
+    }
+    if !obj["campaign_id"].as_str().is_some_and(|v|hex_id(v,32))||
+       !obj["target_id"].as_str().is_some_and(|v|hex_id(v,32))||
+       !matches!(obj["mode"].as_str(),Some("timeline"|"composition"|"export"))||
+       !obj["options"].is_object(){return Err("Invalid clip review selection.".into());}
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid clip review.")?;
+    if bytes.len()>2048{return Err("Clip review too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-clip-review"],Some(bytes)))
+        .await.map_err(|_|"Clip review unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid backup preview request.")?;
     if obj.len()!=4||!["mode","destination","source","trusted_source"].iter().all(|k|obj.contains_key(*k)){
@@ -454,7 +470,7 @@ async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::V
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_backup_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
