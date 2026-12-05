@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -118,6 +118,22 @@ def migrate(conn: sqlite3.Connection) -> None:
                 FOREIGN KEY(campaign_id,path) REFERENCES campaign_candidates(campaign_id,path)
             )""")
             conn.execute("PRAGMA user_version = 7")
+        if version < 8:
+            conn.execute("""CREATE TABLE transcripts (
+                id TEXT PRIMARY KEY,
+                campaign_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256)=64),
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                simulated INTEGER NOT NULL CHECK(simulated IN (0,1)),
+                audio_ms INTEGER NOT NULL CHECK(audio_ms>0),
+                created_at INTEGER NOT NULL,
+                payload_json TEXT NOT NULL,
+                FOREIGN KEY(campaign_id,path) REFERENCES local_permissions(campaign_id,path)
+            )""")
+            conn.execute("CREATE INDEX transcripts_candidate ON transcripts(campaign_id,path,created_at)")
+            conn.execute("PRAGMA user_version = 8")
         conn.commit()
     except BaseException:
         conn.rollback()

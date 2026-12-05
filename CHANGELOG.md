@@ -18,3 +18,4 @@
 - Added offline metadata import/list CLI, non-destructive retention preview, schema v7 local processing permissions with fingerprint, expiry and revocation, and five regression tests.
 - Added explicit reviewed-permission CLI, bounded verified media snapshots and seven synthetic regression tests.
 - Added local FFprobe inspection, bounded temporary FFmpeg PCM extraction interface, permission recheck, media inspection CLI and eight regression tests.
+- Added schema v8, timestamped transcript contracts, labelled fixture transcriber, verified local transcription orchestration and eight regression tests.

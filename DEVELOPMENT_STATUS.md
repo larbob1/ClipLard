@@ -3,21 +3,23 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2861ddfc5eb7b12b1acb0657a070b783e13edb3c
+Prior baseline: fc8c0281c28e8036fb43a2f8bbc629c7192f3056
 
 ## Implemented
-- Existing database, campaign, discovery, queue, metadata and verified-input foundations; unverified desktop shell.
-- Trusted local executable paths, fixed FFprobe inspection command, duration/dimensions/frame rate/audio metadata validation, permission-gated media-inspect CLI.
-- Internal temporary FFmpeg PCM extraction, 16 kHz mono, up to first 600 seconds. No transcription worker or persistent output.
-- Eight mocked/synthetic regression tests.
+- Existing local campaign/discovery/queue, metadata, permissions, verified snapshots, FFprobe inspection, PCM extraction and unverified desktop foundation.
+- Schema v8 transcript storage; validated millisecond segments and optional words, explicit provider/model and simulated provenance, bounded audio coverage, fixture provider.
+- One-shot backend orchestration from verified input to audio to injected provider; permission recheck before transcript storage. Eight synthetic tests; updated backup and migration fixtures.
 
 ## Validation
-- Prior CI 47543600858 passed all four Linux/Windows Python 3.12/3.13 jobs (74 tests).
-- Current 82-test suite awaits CI; native Python integration not yet verified. Executed matching FFprobe and FFmpeg argument sequences directly on synthetic 2-second MP4 using Linux FFmpeg 7.1.5: 160x90, 25 FPS, 2.0 seconds, audio stream present; one-second PCM extraction emitted 32000 bytes. This is a command-level smoke check, not an end-to-end Python or Windows integration test.
-- Decoder restrictions are not OS sandboxing. Output length is checked after capture; resource isolation and full-length segmented audio processing remain open. No model download or real publishing.
+- CI run 47543859779 at 3fcc2de84228fa719e699b13de611711a27a3cd7 passed all four Linux/Windows Python 3.12/3.13 jobs (82 tests).
+- Current 90-test suite awaits CI. No local execution claimed this cycle.
+- Prior native Linux command smoke evidence: FFmpeg 7.1.5, synthetic 2-second MP4 160x90/25 FPS, 32000 bytes one-second PCM. Native Python and Windows decoder integration unverified.
+- No real speech inference, model installation, full-duration audio segmentation, durable transcription worker or output retrieval UI. Transcript prefix only; final hash holds writer lock. Private transcript retention and revocation handling outstanding.
 
 ## Next
-1. Verify CI and run synthetic native FFmpeg smoke checks where installed.
-2. Add local transcription data contracts and fixture provider.
-3. Integrate verified media/audio with transcription and permission recheck; persistent transcript storage.
-4. Complete native desktop gates, scheduler and external provider work.
+1. Verify CI and resolve failures.
+2. Add optional local-only Faster-Whisper adapter using an explicitly installed model directory and mock inference tests.
+3. Add native synthetic pipeline smoke tests, chunked extraction and transcript retrieval/eligibility gates.
+4. Continue scheduler coordination, external providers, feature registry and native desktop gates.
+
+No real media permissions granted, external accounts connected or publishing enabled.
