@@ -51,6 +51,7 @@ from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
+from . import desktop_resources
 from .desktop_campaigns import campaign_detail,save_campaign
 from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
@@ -82,6 +83,8 @@ def main(argv=None) -> int:
     save.add_argument("payload")
     discover = commands.add_parser("discover", help="Register local video candidates")
     discover.add_argument("folder", type=Path)
+    commands.add_parser("desktop-resources")
+    commands.add_parser("desktop-resources-save")
     commands.add_parser("settings-show", help="Show resource preferences")
     setting = commands.add_parser("settings-set", help="Save a resource preference as JSON")
     setting.add_argument("key", choices=sorted(DEFAULTS))
@@ -589,6 +592,13 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "desktop-resources":
+                result=desktop_resources.snapshot(conn,sample_media(args.data_dir.expanduser()))
+            elif args.command == "desktop-resources-save":
+                raw=sys.stdin.buffer.read(desktop_resources.MAX_INPUT+1)
+                if len(raw)>desktop_resources.MAX_INPUT:
+                    raise ValueError("Settings request too large")
+                result=desktop_resources.save(conn,raw.decode("utf-8"))
             elif args.command == "settings-show":
                 result = read_settings(conn)
             elif args.command == "settings-set":

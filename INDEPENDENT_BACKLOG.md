@@ -348,7 +348,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W031 — Render quality control
 
-Cycle 78: explicit finalized-export QC, verified bounded copy, profile/duration checks, full decode status, sampled black frames, stereo PCM coverage and peak diagnostics, recorded exact-byte duplicate hints, CLI and seven synthetic tests. CI pending. Native detector accuracy and publishing integration remain outstanding.
+Cycle 78: explicit finalized-export QC, verified bounded copy, profile/duration checks, full decode status, sampled black frames, stereo PCM coverage and peak diagnostics, recorded exact-byte duplicate hints, CLI and seven synthetic tests; Linux 3.12 CI 47562069186 passed (499 discovered, 492 passed, seven skips). Native detector accuracy and publishing integration remain outstanding.
 
 - [ ] W031.1 — Black-frame detection fixtures
 - [ ] W031.2 — Duration and dimension checks by profile
@@ -358,6 +358,8 @@ Cycle 78: explicit finalized-export QC, verified bounded copy, profile/duration 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W032 — Resource settings UI
+
+Cycle 79: desktop Settings page, existing validated preferences and mode controls, atomic revision-checked save, CPU/GPU admission reasons, refresh and resource measurements, fixed Tauri commands and six backend tests. CI pending. Native desktop build/interactive smoke remain D002/D007; GPU telemetry unavailable through desktop snapshot until trusted tool configuration is wired; VRAM floor remains fixed. No worker started or stopped.
 
 - [ ] W032.1 — Expose validated resource modes
 - [ ] W032.2 — RAM/disk/GPU preference controls

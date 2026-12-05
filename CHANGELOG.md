@@ -102,3 +102,5 @@
 - Added bounded incremental media stdout capture, child cleanup and cancellation predicate, disk-space preflight and six lifecycle/space tests.
 
 - Added explicit export quality inspection with verified snapshots, decoder status, sampled black-frame and audio diagnostics, duplicate hints, CLI and seven tests.
+
+- Added desktop resource preferences page, atomic stale-save protection, admission explanations, fixed IPC commands and six backend tests.

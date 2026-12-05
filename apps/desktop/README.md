@@ -29,3 +29,5 @@ Source videos, Permissions and Clips now expose bounded local library records, c
 Source/Permissions views now support exact registered-source detail, explicit record/renew/revoke, optional expiry and byte eligibility checks. Evidence is sent through bounded stdin, not arguments or logs. Refresh after uncertain outcomes. No acquisition or publishing; native execution pending.
 
 Source records expose Inspection history: fixed read-only IPC, 25-item pages, stored probe metadata and sanitized failures. Probe execution and recovery remain CLI-only/deferred. Native validation pending.
+
+The Settings page now includes resource mode, worker cap, disk/RAM minimums, GPU utilization threshold and pause-on-reported-gaming controls. Refresh reads current backend settings and admission reasons; saves require a matching revision. GPU and idle/gaming measurements are intentionally unknown in the desktop snapshot. No native build or interactive test is claimed.

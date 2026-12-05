@@ -314,3 +314,7 @@ Trusted tool stdout is read incrementally with a per-call limit (maximum 32 MiB)
 ### Export quality inspection
 
 `clips-quality CAMPAIGN_ID CLIP_ID --ffmpeg ABSOLUTE_TOOL --ffprobe ABSOLUTE_TOOL` inspects a currently eligible finalized export using a private hash-verified bounded snapshot and a resource slot. Reports profile metadata, full selected-stream decode status, 2 fps 64×64 grayscale black-frame samples (98% of pixels at or below 20), bounded stereo PCM diagnostics and recorded same-campaign exact-digest/size matches. Matches are historical hints, not verified other files; sampling can miss short black intervals or classify intentional dark scenes. No automatic rejection, deletion, modification or publishing. Native accuracy and UI integration remain outstanding.
+
+### Desktop resource preferences
+
+Settings now has source-level controls for eco/balanced/performance/idle-only/gaming modes, maximum worker count, minimum free RAM and disk, GPU utilization threshold and pause-on-reported-gaming. Saves are atomic and compare the revision of the previously read settings, including changes from the CLI. The resource snapshot displays CPU/GPU admission explanations with unknown measurements clearly identified. The desktop command samples disk/RAM/CPU only; GPU and activity measurements remain unknown until trusted telemetry wiring is available. VRAM admission floor remains 1 GiB. No worker is started or cancelled by editing settings. Native desktop build and interactive validation remain deferred.

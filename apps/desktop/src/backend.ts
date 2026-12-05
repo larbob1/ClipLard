@@ -411,3 +411,59 @@ export async function readModels(page:number):Promise<LocalModelsPage>{
       throw new Error("Invalid local model inventory");
   return v as unknown as LocalModelsPage;
 }
+
+export const resourceModes=["eco","balanced","performance","idle_only","gaming"] as const;
+export type ResourceSettings={
+  resource_mode:typeof resourceModes[number];
+  max_local_jobs:number;
+  min_free_disk_gb:number;
+  min_free_ram_gb:number;
+  gpu_busy_percent:number;
+  pause_while_gaming:boolean;
+};
+export const resourceRanges={
+  max_local_jobs:[1,8],min_free_disk_gb:[1,10000],min_free_ram_gb:[1,1024],gpu_busy_percent:[1,100],
+} as const;
+type NumericResourceKey=keyof typeof resourceRanges;
+export function validResourceSettings(value:unknown):value is ResourceSettings{
+  if(!object(value)||Object.keys(value).length!==6||typeof value.resource_mode!=="string"||
+     !resourceModes.includes(value.resource_mode as ResourceSettings["resource_mode"])||typeof value.pause_while_gaming!=="boolean")return false;
+  return (Object.keys(resourceRanges) as NumericResourceKey[]).every(k=>{
+    const v=value[k];const [low,high]=resourceRanges[k];return count(v)&&v>=low&&v<=high;
+  });
+}
+type Admission={allowed:boolean;reasons:string[];worker_limit:number};
+export type ResourceSnapshot={
+  schema_version:1;settings:ResourceSettings;revision:string;running:number;
+  measurements:{free_disk_bytes:number|null;free_ram_bytes:number|null;cpu_percent:number|null;
+    gpu_percent:number|null;gpu_free_vram_bytes:number|null;gaming:boolean|null;idle:boolean|null};
+  cpu_admission:Admission;gpu_admission:Admission;publishing_enabled:false;
+};
+const resourceReasons=["worker_limit","gaming","idle_not_confirmed","disk_unknown","disk_low","ram_unknown","ram_low",
+  "cpu_unknown","cpu_busy","gpu_unknown","gpu_busy","vram_unknown","vram_low"];
+function validAdmission(v:unknown):v is Admission{
+  return object(v)&&typeof v.allowed==="boolean"&&Array.isArray(v.reasons)&&v.reasons.length<=resourceReasons.length&&
+    v.reasons.every(r=>typeof r==="string"&&resourceReasons.includes(r))&&new Set(v.reasons).size===v.reasons.length&&
+    v.allowed===(v.reasons.length===0)&&count(v.worker_limit)&&v.worker_limit>=1&&v.worker_limit<=8;
+}
+function validResourceRevision(value:unknown):value is {settings:ResourceSettings;revision:string;publishing_enabled:false}{
+  return object(value)&&validResourceSettings(value.settings)&&typeof value.revision==="string"&&
+    /^[0-9a-f]{64}$/.test(value.revision)&&value.publishing_enabled===false;
+}
+export function parseResourceSnapshot(value:unknown):ResourceSnapshot{
+  if(!object(value)||!validResourceRevision(value)||value.schema_version!==1||!count(value.running)||
+      !validAdmission(value.cpu_admission)||!validAdmission(value.gpu_admission)||!object(value.measurements))
+    throw new Error("Invalid resource response");
+  const m=value.measurements;
+  for(const k of ["free_disk_bytes","free_ram_bytes","gpu_free_vram_bytes"])if(m[k]!==null&&!count(m[k]))throw new Error("Invalid resource bytes");
+  for(const k of ["cpu_percent","gpu_percent"]){const v=m[k];if(v!==null&&(typeof v!=="number"||!Number.isFinite(v)||v<0||v>100))throw new Error("Invalid utilization");}
+  for(const k of ["gaming","idle"])if(m[k]!==null&&typeof m[k]!=="boolean")throw new Error("Invalid activity");
+  return value as unknown as ResourceSnapshot;
+}
+export async function readResources(){return parseResourceSnapshot(await invoke<unknown>("backend_resources"));}
+export async function saveResources(settings:ResourceSettings,revision:string){
+  if(!validResourceSettings(settings)||!/^[0-9a-f]{64}$/.test(revision))throw new Error("Invalid settings");
+  const value=await invoke<unknown>("backend_resources_save",{payload:{settings,revision}});
+  if(!validResourceRevision(value)||Object.keys(settings).some(k=>settings[k as keyof ResourceSettings]!==value.settings[k as keyof ResourceSettings]))throw new Error("Settings save unverified");
+  return value;
+}

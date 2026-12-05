@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bad1b48b91445be76173ff240af1563c9ca221d6
+Prior baseline: fbb65810cceddd33d3c20164b7d2c3450d05bea5
 
 ## Implemented
-- W031 explicit export QC with verified snapshot, profile metadata, full decode status, sampled black frames, stereo audio coverage and recorded exact-byte duplicate hints. CLI and seven tests; no migration.
-- W030 Linux 3.12 CI 47561833819: 492 discovered, 485 passed, seven skipped; final matrix checked separately.
+- W032 desktop resource settings panel, typed fixed Tauri commands, atomic revision-checked backend persistence, point-in-time CPU/GPU admission reasons, six backend tests. No migration.
+- W031 Linux 3.12 CI 47562069186: 499 discovered, 492 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. Synthetic mocks only. D023 tracks native quality accuracy, desktop reporting and publishing integration. No publication permission granted.
+- Current backend CI pending. Native desktop build and interactive smoke not performed. GPU telemetry wiring and configurable VRAM remain outstanding; existing floor unchanged. Settings affect future admission only.
 
 ## Next
 1. Verify CI and correct regressions.
-2. W032 resource settings UI.
+2. W033 hardware scheduling.

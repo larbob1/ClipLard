@@ -54,3 +54,5 @@ D021 (W029): optional single-pass loudnorm profile and bounded stereo sample dia
 D022 (W030): bounded subprocess capture, direct child cancellation/timeout and POSIX group failure cleanup, snapshot/staging disk preflight implemented; CI pending. Windows descendant lifecycle, end-to-end render cancellation, native FFmpeg timing and resource stress validation remain outstanding. Trusted tools must not spawn detached workers. No owner action needed.
 
 D023 (W031): explicit export QC contract implemented; CI pending. Native FFmpeg sample accuracy and real-media quality thresholds, desktop reporting and publication workflow integration remain outstanding. No quality status grants permission or triggers publication.
+
+D007 update (cycle 79): typed resource settings UI and fixed Tauri bridge source implemented; backend regression CI pending. Native desktop compilation and interactive validation remain outstanding. Desktop GPU tool configuration, real gaming/idle signal and configurable VRAM requirements remain future W033 work. No arbitrary command execution exposed.
