@@ -103,6 +103,7 @@ class BrandingTests(unittest.TestCase):
 
     def test_tampered_revision_and_schema26_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
@@ -111,7 +112,7 @@ class BrandingTests(unittest.TestCase):
             conn.execute("DROP TABLE branding_templates")
             conn.execute("PRAGMA user_version=26")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],32)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
             ref=self.save(conn)
             conn.execute("UPDATE branding_templates SET payload_json='{}'")
             conn.commit()

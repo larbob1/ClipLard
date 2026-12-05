@@ -70,3 +70,5 @@ D007 update (cycle 84): source-level desktop Logs viewer and fixed read-only act
 D005/D007 update (cycle 85): offline simulated account lifecycle and source-level Accounts UI implemented; CI pending. No actual OAuth, credential storage, eligible account verification, live posting or native desktop validation performed. Real platform capabilities and authorization require separate verification and approval.
 
 D005/D007 update (cycle 86): immutable offline draft backend and source-level read-only desktop preview implemented; CI pending. Desktop draft creation/selection, native validation, real publication permissions and official live platform integration remain outstanding. No upload or network access.
+
+D005/D007 update (cycle 87): persistent offline publication calendar and explicit CLI reservation implemented; CI pending. Desktop calendar, revisioned schedule policy changes, cancellation/reschedule and later mock outcome reconciliation remain outstanding. No live publication or background dispatch.

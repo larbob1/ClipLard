@@ -436,7 +436,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W039 — Publishing draft infrastructure
 
-Cycle 86: schema 32 immutable offline drafts, duplicate clip/account prevention, campaign and exact export/permission provenance checks, conservative fixture metadata limits, explicit CLI creation and desktop dry-run preview, eight tests. CI pending. Desktop draft creation/selection and native validation remain D007. Local eligibility is not publication permission; no live upload or account access.
+Cycle 86: schema 32 immutable offline drafts, duplicate clip/account prevention, campaign and exact export/permission provenance checks, conservative fixture metadata limits, explicit CLI creation and desktop dry-run preview, eight tests; Linux 3.12 CI 47565034142 passed (558 discovered, 551 passed, seven skips). Desktop draft creation/selection and native validation remain D007. Local eligibility is not publication permission; no live upload or account access.
 
 - [ ] W039.1 — Persistent draft schema with publishing disabled
 - [ ] W039.2 — Rights and export provenance checks
@@ -446,6 +446,8 @@ Cycle 86: schema 32 immutable offline drafts, duplicate clip/account prevention,
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W040 — Publication scheduling mocks
+
+Cycle 87: schema 33 persistent offline calendar reservations, UTC slots with validated IANA timezone display, local-day campaign caps, symmetric UTC spacing and duplicate draft/campaign/account-slot checks, explicit CLI and restart-safe read-only calendar; eight tests. CI pending. First reservation pins campaign timezone/spacing; no automatic execution, deletion, rescheduling or live publication. GUI calendar and configurable policy lifecycle remain outstanding.
 
 - [ ] W040.1 — Timezone-aware publication slot calculation
 - [ ] W040.2 — Campaign daily caps and minimum spacing

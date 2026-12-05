@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,10 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    commands.add_parser("mock-slot-reserve")
+    mc=commands.add_parser("mock-calendar")
+    mc.add_argument("campaign_id")
+    mc.add_argument("--after",type=int)
     commands.add_parser("mock-draft-create")
     dl=commands.add_parser("mock-drafts")
     dl.add_argument("campaign_id")
@@ -638,6 +642,13 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "mock-slot-reserve":
+                raw=sys.stdin.buffer.read(mock_publication_schedule.MAX_INPUT+1)
+                if len(raw)>mock_publication_schedule.MAX_INPUT:
+                    raise ValueError("Oversized calendar input")
+                result=mock_publication_schedule.reserve(conn,raw.decode("utf-8"))
+            elif args.command == "mock-calendar":
+                result=mock_publication_schedule.calendar(conn,args.campaign_id,after=args.after)
             elif args.command == "mock-draft-create":
                 raw=sys.stdin.buffer.read(publication_drafts.MAX_INPUT+1)
                 if len(raw)>publication_drafts.MAX_INPUT:

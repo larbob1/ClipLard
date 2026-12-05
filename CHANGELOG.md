@@ -118,3 +118,5 @@
 - Added schema 31 credential-free mock account capability and lifecycle records, Accounts panel, CLI and eight regression tests.
 
 - Added schema 32 offline publication drafts, provenance and duplicate checks, fixture metadata validation, CLI and desktop preview, eight tests.
+
+- Added schema 33 offline publication reservations, timezone-aware local-day caps, UTC spacing, duplicate checks and eight tests.

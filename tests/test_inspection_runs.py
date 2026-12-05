@@ -96,6 +96,7 @@ class InspectionTests(unittest.TestCase):
         with database(self.data) as conn:
             with self.assertRaises(ValueError):
                 inspection_history(conn,self.other,self.sid)
+            conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
@@ -116,7 +117,7 @@ class InspectionTests(unittest.TestCase):
             conn.execute("DROP TABLE inspection_runs")
             conn.execute("PRAGMA user_version=17")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],32)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
             self.assertEqual(inspection_history(conn,self.cid,self.sid)["total"],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],1)
 

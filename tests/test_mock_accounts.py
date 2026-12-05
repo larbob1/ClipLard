@@ -101,9 +101,10 @@ class MockAccountsTests(unittest.TestCase):
 
     def test_schema30_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
             conn.execute("PRAGMA user_version=30")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],32)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
             self.assertEqual(snapshot(conn)["accounts"],[])

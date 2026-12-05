@@ -122,6 +122,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_schema27_upgrade_defaults_stopped(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE mock_publication_slots")
             conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
@@ -129,6 +130,6 @@ class SchedulerTests(unittest.TestCase):
             conn.execute("DROP TABLE scheduler_state")
             conn.execute("PRAGMA user_version=27")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],32)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],33)
             self.assertEqual(status(conn)["state"],"stopped")
             self.assertEqual(status(conn)["revision"],0)
