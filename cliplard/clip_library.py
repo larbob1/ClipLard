@@ -7,33 +7,57 @@ import time
 from uuid import uuid4
 
 from .campaigns import get_campaign
-from .clip_candidates import load_approved_candidate
+from .clip_candidates import load_approved_candidate, _row as candidate_row, _check_candidate
 
 from .render_profiles import SOURCE, get_profile
 
 PROFILE = SOURCE
+EXPORT_LEASE_SECONDS = 300
 _COLUMNS = ("id","candidate_id","path","source_sha256","transcript_sha256",
             "reviewed_at","output_sha256","size_bytes","duration_seconds","width",
-            "height","profile","created_at","state")
+            "height","profile","created_at","state","caption_sha256","export_token","export_until","reconciled_at")
 
 
-def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=SOURCE):
+def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=SOURCE, caption_sha256=None, token=None):
     layout=get_profile(profile)
     if layout.dimensions is not None and (info.width,info.height)!=layout.dimensions:
         raise ValueError("Output dimensions do not match profile")
+    if (layout.caption_style is None)!=(caption_sha256 is None):
+        raise ValueError("Caption digest does not match profile")
+    if caption_sha256 is not None and (not isinstance(caption_sha256,str) or
+            len(caption_sha256)!=64 or any(c not in "0123456789abcdef" for c in caption_sha256)):
+        raise ValueError("Invalid caption digest")
+    if token is not None and (not isinstance(token,str) or len(token)!=32):
+        raise ValueError("Invalid export token")
     identifier=uuid4().hex
-    conn.execute("""INSERT INTO rendered_clips VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'prepared')""",
-                 (identifier,candidate["id"],str(path),candidate["source_sha256"],
-                  candidate["transcript_sha256"],candidate["reviewed_at"],digest,size,
-                  info.duration_seconds,info.width,info.height,profile,now))
+    conn.execute("""INSERT INTO rendered_clips
+        (id,candidate_id,path,source_sha256,transcript_sha256,reviewed_at,output_sha256,
+         size_bytes,duration_seconds,width,height,profile,created_at,state,caption_sha256,
+         export_token,export_until)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?,?,?)""",
+        (identifier,candidate["id"],str(path),candidate["source_sha256"],
+         candidate["transcript_sha256"],candidate["reviewed_at"],digest,size,
+         info.duration_seconds,info.width,info.height,profile,now,caption_sha256,token,
+         now+EXPORT_LEASE_SECONDS if token is not None else None))
     return identifier
 
 
-def mark_export(conn,identifier,state):
+def require_export_owner(conn,identifier,token,*,now):
+    if not conn.in_transaction:
+        raise ValueError("Export ownership check requires write transaction")
+    row=conn.execute("SELECT state,export_token,export_until FROM rendered_clips WHERE id=?",
+                     (identifier,)).fetchone()
+    if (row is None or row[0]!="prepared" or token is None or row[1]!=token or
+            row[2] is None or now>=row[2]):
+        raise ValueError("Export lease expired or ownership changed")
+
+
+def mark_export(conn,identifier,state,*,token=None):
     if state not in ("exported","failed"):
         raise ValueError("Invalid export state")
-    if conn.execute("""UPDATE rendered_clips SET state=? WHERE id=? AND state='prepared'""",
-                    (state,identifier)).rowcount!=1:
+    if conn.execute("""UPDATE rendered_clips SET state=?,export_token=NULL,export_until=NULL
+        WHERE id=? AND state='prepared' AND export_token IS ?""",
+                    (state,identifier,token)).rowcount!=1:
         raise ValueError("Export journal changed")
 
 
@@ -55,7 +79,7 @@ def list_clips(conn,campaign_id,*,limit=100):
         JOIN clip_candidates c ON c.id=r.candidate_id
         JOIN transcripts t ON t.id=c.transcript_id
         WHERE t.campaign_id=? ORDER BY r.created_at DESC,r.id LIMIT ?""",(campaign_id,limit))
-    return [dict(zip(_COLUMNS,row)) for row in rows]
+    return [{k:v for k,v in zip(_COLUMNS,row) if k!='export_token'} for row in rows]
 
 
 def _integrity(row):
@@ -116,3 +140,41 @@ def verify_clip(conn,campaign_id,clip_id,*,clock=time.time):
         raise ValueError("Library record changed")
     return {"id":clip_id,"state":row["state"],"integrity":integrity,
             "local_processing_eligible":eligible,"publishing_enabled":False}
+
+
+def reconcile_export(conn,campaign_id,clip_id,decision,*,confirmed=False,clock=time.time):
+    """Explicitly resolve a stopped/expired prepared export, without file changes.
+
+    All old-version workers must be stopped before migration/recovery.
+    Current workers are fenced under the same SQLite writer lock as linking.
+    """
+    if confirmed is not True or decision not in ("adopt","abandon"):
+        raise ValueError("Explicit recovery confirmation required")
+    if conn.in_transaction:
+        raise ValueError("Recovery requires idle connection")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row=_row(conn,campaign_id,clip_id)
+        now=int(clock())
+        if row["state"]!="prepared" or now<row["created_at"]:
+            raise ValueError("Export is not recoverable")
+        if row["export_until"] is not None and now<row["export_until"]:
+            raise ValueError("Export lease is active")
+        integrity=_integrity(row)
+        if decision=="adopt":
+            if integrity!="verified":
+                raise ValueError("Cannot adopt missing or changed output")
+            candidate=candidate_row(conn,campaign_id,row["candidate_id"])
+            if candidate["state"]!="approved" or any(candidate[k]!=row[k] for k in
+                    ("source_sha256","transcript_sha256","reviewed_at")):
+                raise ValueError("Review provenance changed")
+            _check_candidate(conn,campaign_id,candidate,clock=clock)
+            state="exported"
+        else:
+            # Never release a reservation over a present or unreadable file.
+            if integrity!="missing":
+                raise ValueError("Only a missing export can be abandoned")
+            state="failed"
+        conn.execute("""UPDATE rendered_clips SET state=?,export_token=NULL,export_until=NULL,
+            reconciled_at=? WHERE id=? AND state='prepared'""",(state,now,clip_id))
+    return {"id":clip_id,"state":state,"reconciled_at":now,"publishing_enabled":False}

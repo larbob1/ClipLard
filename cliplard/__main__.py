@@ -24,7 +24,7 @@ from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
 from .render_profiles import SOURCE, PROFILES
-from .clip_library import list_clips, verify_clip
+from .clip_library import list_clips, verify_clip, reconcile_export
 from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
@@ -159,6 +159,11 @@ def main(argv=None) -> int:
     captions.add_argument("clip_id")
     captions.add_argument("destination",type=Path)
     captions.add_argument("--mode",choices=("segments","words"),default="segments")
+    recovery = commands.add_parser("clips-reconcile",help="Explicitly reconcile an expired prepared export")
+    recovery.add_argument("campaign_id")
+    recovery.add_argument("clip_id")
+    recovery.add_argument("decision",choices=("adopt","abandon"))
+    recovery.add_argument("--confirm-no-active-render",action="store_true",required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -282,6 +287,9 @@ def main(argv=None) -> int:
                 result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
             elif args.command == "clips-verify":
                 result = verify_clip(conn,args.campaign_id,args.clip_id)
+            elif args.command == "clips-reconcile":
+                result = reconcile_export(conn,args.campaign_id,args.clip_id,args.decision,
+                                           confirmed=args.confirm_no_active_render)
             elif args.command == "captions-export":
                 result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
             else:

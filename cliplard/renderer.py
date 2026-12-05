@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from uuid import uuid4
 
 from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission
-from .clip_library import record_prepared, mark_export
+from .clip_library import record_prepared, mark_export, require_export_owner
 from .render_profiles import SOURCE, get_profile
 from .captions import build_cues
 from .caption_styles import encode_ass
@@ -136,10 +137,12 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                     raise ValueError("Candidate or permission changed during render")
                 _check_candidate(conn,campaign_id,row,clock=clock)
 
+            token=uuid4().hex
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 recheck()
-                clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()),profile=profile)
+                clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()),
+                                        profile=profile,caption_sha256=caption_digest,token=token)
             # A crash between journal commit and final commit leaves a prepared
             # record. Never retry or adopt that path automatically.
             link_attempted=False
@@ -148,17 +151,22 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 with conn:
                     conn.execute("BEGIN IMMEDIATE")
                     recheck()
+                    require_export_owner(conn,clip_id,token,now=int(clock()))
                     link_attempted=True
                     os.link(output,destination)
                     linked=True
-                    mark_export(conn,clip_id,"exported")
+                    mark_export(conn,clip_id,"exported",token=token)
             except Exception as exc:
                 # A policy failure before link, or an explicit EEXIST collision,
                 # is known not to have exported our file. Other link/commit
                 # failures stay prepared for manual reconciliation.
                 if not link_attempted or (not linked and isinstance(exc,FileExistsError)):
                     with conn:
-                        mark_export(conn,clip_id,"failed")
+                        # Recovery may already have fenced this worker.
+                        owned=conn.execute("SELECT state,export_token FROM rendered_clips WHERE id=?",
+                                           (clip_id,)).fetchone()
+                        if owned==("prepared",token):
+                            mark_export(conn,clip_id,"failed",token=token)
                 raise
             return {"clip_id":clip_id,"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
                     "media":info.to_dict(),"profile":profile,"caption_sha256":caption_digest,"publishing_enabled":False}

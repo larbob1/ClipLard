@@ -227,7 +227,7 @@ class RendererTests(unittest.TestCase):
             conn.execute("DROP TABLE rendered_clips")
             conn.execute("PRAGMA user_version=9")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],10)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],11)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
 
@@ -302,6 +302,7 @@ class RendererTests(unittest.TestCase):
         self.assertEqual(len(result["caption_sha256"]),64)
         with database(self.data) as conn:
             self.assertEqual(list_clips(conn,self.campaign)[0]["profile"],VERTICAL_CROP_CAPTIONS)
+            self.assertEqual(list_clips(conn,self.campaign)[0]["caption_sha256"],result["caption_sha256"])
         self.assertEqual(self.output.read_bytes(),b"captioned output")
 
     def test_burn_failure_no_export(self):
@@ -340,3 +341,80 @@ class RendererTests(unittest.TestCase):
                     profile=profile,clock=lambda:14)
             self.assertEqual((result["media"]["width"],result["media"]["height"]),(1080,1920))
             self.assertEqual(len(result["caption_sha256"]),64)
+
+    def interrupted(self):
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        with self.mocks(),patch("cliplard.renderer.mark_export",side_effect=RuntimeError("interrupted")),self.assertRaises(RuntimeError):
+            self.render()
+        with database(self.data) as conn:
+            return list_clips(conn,self.campaign)[0]
+
+    def test_active_lease_blocks_reconciliation(self):
+        from cliplard.clip_library import reconcile_export
+        row=self.interrupted()
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                reconcile_export(conn,self.campaign,row["id"],"adopt",confirmed=True,clock=lambda:15)
+        self.assertTrue(self.output.exists())
+
+    def test_expired_export_adoption(self):
+        from cliplard.clip_library import reconcile_export,verify_clip
+        row=self.interrupted()
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                reconcile_export(conn,self.campaign,row["id"],"adopt",clock=lambda:315)
+            result=reconcile_export(conn,self.campaign,row["id"],"adopt",confirmed=True,clock=lambda:315)
+            self.assertEqual(result["state"],"exported")
+            self.assertTrue(verify_clip(conn,self.campaign,row["id"],clock=lambda:316)["local_processing_eligible"])
+        self.assertEqual(self.output.read_bytes(),b"synthetic output")
+
+    def test_missing_export_abandon_and_stale_worker_fenced(self):
+        from cliplard.clip_library import reconcile_export,require_export_owner
+        row=self.interrupted()
+        with database(self.data) as conn:
+            token=conn.execute("SELECT export_token FROM rendered_clips WHERE id=?",(row["id"],)).fetchone()[0]
+        self.output.unlink()
+        with database(self.data) as conn:
+            result=reconcile_export(conn,self.campaign,row["id"],"abandon",confirmed=True,clock=lambda:315)
+            self.assertEqual(result["state"],"failed")
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                with self.assertRaises(ValueError):
+                    require_export_owner(conn,row["id"],token,now=316)
+        with self.mocks():
+            with database(self.data) as conn:
+                retry=render_candidate(conn,self.campaign,self.candidate,self.output,self.tool,self.tool,clock=lambda:316)
+                self.assertNotEqual(retry["clip_id"],row["id"])
+
+    def test_modified_export_cannot_be_adopted_or_abandoned(self):
+        from cliplard.clip_library import reconcile_export
+        row=self.interrupted()
+        self.output.write_bytes(b"modified")
+        with database(self.data) as conn:
+            for action in ("adopt","abandon"):
+                with self.assertRaises(ValueError):
+                    reconcile_export(conn,self.campaign,row["id"],action,confirmed=True,clock=lambda:315)
+        self.assertEqual(self.output.read_bytes(),b"modified")
+
+    def test_revoked_export_cannot_be_adopted(self):
+        from cliplard.clip_library import reconcile_export
+        row=self.interrupted()
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.campaign,self.media)
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                reconcile_export(conn,self.campaign,row["id"],"adopt",confirmed=True,clock=lambda:315)
+
+    def test_v10_upgrade_preserves_render_history(self):
+        self.prepare()
+        with self.mocks():
+            result=self.render()
+        with database(self.data) as conn:
+            for name in ("caption_sha256","export_token","export_until","reconciled_at"):
+                conn.execute("ALTER TABLE rendered_clips DROP COLUMN "+name)
+            conn.execute("PRAGMA user_version=10")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],11)
+            self.assertEqual(conn.execute("SELECT state,caption_sha256 FROM rendered_clips WHERE id=?",
+                                          (result["clip_id"],)).fetchone(),("exported",None))

@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -175,6 +175,13 @@ def migrate(conn: sqlite3.Connection) -> None:
                 WHERE state IN ('prepared','exported')""")
             conn.execute("CREATE INDEX rendered_clips_candidate ON rendered_clips(candidate_id,created_at)")
             conn.execute("PRAGMA user_version = 10")
+        if version < 11:
+            conn.execute("""ALTER TABLE rendered_clips ADD COLUMN caption_sha256 TEXT
+                CHECK(caption_sha256 IS NULL OR length(caption_sha256)=64)""")
+            conn.execute("ALTER TABLE rendered_clips ADD COLUMN export_token TEXT")
+            conn.execute("ALTER TABLE rendered_clips ADD COLUMN export_until INTEGER")
+            conn.execute("ALTER TABLE rendered_clips ADD COLUMN reconciled_at INTEGER")
+            conn.execute("PRAGMA user_version = 11")
         conn.commit()
     except BaseException:
         conn.rollback()
