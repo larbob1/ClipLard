@@ -104,3 +104,40 @@ class DatabaseHealthTests(unittest.TestCase):
         self.assertEqual(result["checks"]["quick_check"],"pass")
         self.assertNotIn("private_fixture",json.dumps(result).lower())
         self.assertEqual(self.path.read_bytes(),before)
+
+    def test_desktop_maintenance_modes_preserve_database(self):
+        from cliplard.desktop_maintenance import report as review
+        with database(self.data):
+            pass
+        before=self.path.read_bytes()
+        for mode,cutoff,expected in (("health",None,"checks_passed"),("plans",None,"complete"),("retention",100,"complete")):
+            with self.subTest(mode=mode):
+                result=review(self.data,json.dumps({"mode":mode,"before_utc":cutoff}))
+                self.assertEqual(result["report"]["status"],expected)
+                self.assertTrue(result["read_only"])
+                self.assertFalse(result["maintenance_performed"])
+                self.assertFalse(result["publishing_enabled"])
+        self.assertEqual(self.path.read_bytes(),before)
+
+    def test_desktop_maintenance_invalid_and_missing(self):
+        from cliplard.desktop_maintenance import report as review
+        for raw in ('{"mode":"health","mode":"plans","before_utc":null}',
+                    '{"mode":"retention","before_utc":true}',
+                    '{"mode":"health","before_utc":0}',
+                    '{"mode":"delete","before_utc":null}',
+                    '{"mode":"plans","before_utc":null,"sql":"SELECT 1"}',"x"*513):
+            with self.subTest(raw=raw),self.assertRaises(ValueError):
+                review(self.data,raw)
+        for mode,cutoff in (("health",None),("plans",None),("retention",0)):
+            result=review(self.data,json.dumps({"mode":mode,"before_utc":cutoff}))
+            self.assertEqual(result["report"]["status"],"missing")
+        self.assertFalse(self.data.exists())
+
+    def test_desktop_maintenance_retains_incomplete_report(self):
+        from cliplard.desktop_maintenance import report as review
+        self.data.mkdir()
+        self.path.write_bytes(b"PRIVATE_FIXTURE")
+        result=review(self.data,'{"mode":"health","before_utc":null}')
+        self.assertEqual(result["report"]["status"],"incomplete")
+        self.assertNotIn("PRIVATE_FIXTURE",json.dumps(result))
+        self.assertEqual(self.path.read_bytes(),b"PRIVATE_FIXTURE")

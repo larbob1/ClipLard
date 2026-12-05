@@ -19,3 +19,5 @@ Python runtime declares no third-party packages; the build requires setuptools >
 Before distribution: generate and review dependency lockfiles on trusted build systems; record exact transitive versions and licenses; run supported dependency audits and remediate findings; verify action pins, packaging, signing policy, capability/CSP behavior, and reproducible build provenance. Do not claim a clean vulnerability scan without evidence. License selection and external integration eligibility remain owner decisions. No new permissions or network services are authorized by this review.
 
 Cycle 136: added `backend_cost_report`, a fixed read-only local command with bounded stdin JSON, campaign/interval/mode validation and existing-schema SQLite access. No plugin permissions or remote origins added. Native enforcement and typecheck remain unverified.
+
+Cycle 137: `backend_maintenance_review` fixed health/plan/retention modes, bounded stdin, no arbitrary SQL or mutation. No additional plugin permissions or network origins; native enforcement not verified.

@@ -753,3 +753,59 @@ export async function readCampaignCost(campaignId:string,startUtc:number,endUtc:
   }
   return v as unknown as CampaignCostReport;
 }
+
+
+export type MaintenanceMode="health"|"plans"|"retention";
+type DiagnosticStatus="complete"|"checks_passed"|"issues_detected"|"incomplete"|"missing"|"incompatible";
+type DiagnosticBase={status:DiagnosticStatus;database_schema:number|null;reason:string|null};
+type HealthDiagnostic=DiagnosticBase&{expected_database_schema:number;checks:Record<"schema_inventory"|"quick_check"|"foreign_keys","pass"|"fail"|"not_run">;
+  missing_expected_tables:string[];missing_expected_indexes:string[];unexpected_object_count:number|null;foreign_key_issues_at_least:number|null;
+  logical_database_bytes:number|null;freelist_bytes:number|null};
+type PlanStep={query:string;steps:number;scan_steps:number;search_steps:number;temporary_sort_steps:number;automatic_index_steps:number;unclassified_steps:number;known_indexes:string[]};
+type RetentionGroup={group:string;age_field:string|null;matches_at_least:number;count_exact:boolean;review_only:true};
+export type MaintenanceReview={mode:"health";report:HealthDiagnostic}|{mode:"plans";report:DiagnosticBase&{plans:PlanStep[]}}|{mode:"retention";report:DiagnosticBase&{before_utc:number;groups:RetentionGroup[]}};
+const diagnosticNames=(v:unknown,max:number):v is string[]=>Array.isArray(v)&&v.length<=max&&v.every(x=>typeof x==="string"&&/^[a-z][a-z0-9_]{0,79}$/.test(x))&&new Set(v).size===v.length;
+const diagnosticCount=(v:unknown)=>v===null||count(v);
+const planKeys=["discovery_claim","discovery_history","campaign_media_tasks","media_next","inspection_history","inspection_cost","worker_runtime","cache_retention","mock_calendar"];
+const retentionKeys=["old_external_metadata","old_unlinked_external_metadata","unlinked_source_records","old_cache_entries","old_terminal_discovery_jobs","old_terminal_media_tasks","old_activity_events","old_slots_without_task_links"];
+function validPlan(v:unknown,index:number):boolean{
+  return object(v)&&v.query===planKeys[index]&&count(v.steps)&&v.steps>0&&v.steps<=128&&
+    count(v.scan_steps)&&count(v.search_steps)&&count(v.temporary_sort_steps)&&count(v.unclassified_steps)&&
+    v.scan_steps+v.search_steps+v.temporary_sort_steps+v.unclassified_steps===v.steps&&
+    count(v.automatic_index_steps)&&v.automatic_index_steps<=v.steps&&diagnosticNames(v.known_indexes,18);
+}
+function validRetention(v:unknown,index:number):boolean{
+  const age=["last_seen","last_seen",null,"last_used","created_at","created_at","timestamp","started_at"];
+  return object(v)&&v.group===retentionKeys[index]&&v.age_field===age[index]&&count(v.matches_at_least)&&
+    v.matches_at_least<=10000&&typeof v.count_exact==="boolean"&&(v.count_exact||v.matches_at_least===10000)&&v.review_only===true;
+}
+export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:number|null):Promise<MaintenanceReview>{
+  if(!["health","plans","retention"].includes(mode)||(mode==="retention"?(!count(beforeUtc)||beforeUtc>4102444800):beforeUtc!==null))throw new Error("Invalid maintenance selection");
+  const v=await invoke<unknown>("backend_maintenance_review",{payload:{mode,before_utc:beforeUtc}});
+  if(!object(v)||v.schema_version!==1||v.mode!==mode||v.read_only!==true||v.maintenance_performed!==false||v.publishing_enabled!==false||!object(v.report))throw new Error("Invalid maintenance response");
+  const r=v.report;
+  const common=["incomplete","missing","incompatible"];
+  const reasons=["database_missing","database_unavailable","unsupported_database_file","schema_version_mismatch","unsupported_database_size","schema_inventory_limit","check_budget_exceeded","database_check_unavailable","query_plan_unavailable","retention_preview_unavailable"];
+  if(r.schema_version!==1||r.read_only!==true||r.publishing_enabled!==false||!diagnosticCount(r.database_schema)||
+     (r.reason!==null&&(typeof r.reason!=="string"||!reasons.includes(r.reason))))throw new Error("Invalid diagnostic state");
+  if(mode==="health"){
+    if(![...common,"checks_passed","issues_detected"].includes(String(r.status))||r.repair_performed!==false||r.migration_performed!==false||
+      r.external_file_integrity_checked!==false||r.expected_database_schema!==39||!object(r.checks)||
+      !["pass","fail","not_run"].includes(String(r.checks.schema_inventory))||
+      !["pass","fail","not_run"].includes(String(r.checks.quick_check))||!["pass","fail","not_run"].includes(String(r.checks.foreign_keys))||
+      !diagnosticNames(r.missing_expected_tables,48)||!diagnosticNames(r.missing_expected_indexes,18)||
+      !diagnosticCount(r.unexpected_object_count)||!diagnosticCount(r.foreign_key_issues_at_least)||
+      !diagnosticCount(r.logical_database_bytes)||!diagnosticCount(r.freelist_bytes)||
+      (r.status==="checks_passed"&&(r.database_schema!==39||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
+  }else if(mode==="plans"){
+    if(![...common,"complete"].includes(String(r.status))||r.queries_executed!==false||r.index_changes!==false||r.benchmark_performed!==false||
+      !Array.isArray(r.plans)||r.plans.length>planKeys.length||!r.plans.every(validPlan)||
+      (r.status==="complete"&&(r.database_schema!==39||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
+  }else{
+    if(![...common,"complete"].includes(String(r.status))||r.before_utc!==beforeUtc||r.scope!=="all_campaigns_and_global_records"||
+      r.deletion_performed!==false||r.recovery_performed!==false||r.media_files_checked!==false||r.safe_to_delete_verified!==false||r.counts_additive!==false||
+      !Array.isArray(r.groups)||r.groups.length>retentionKeys.length||!r.groups.every(validRetention)||
+      (r.status==="complete"&&(r.database_schema!==39||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
+  }
+  return v as unknown as MaintenanceReview;
+}

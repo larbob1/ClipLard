@@ -166,3 +166,5 @@ D005 update (cycle 134): exact approved metadata and optional subtitle translati
 D005 update (cycle 135): mock calendar/attempt state summaries and retry-window review implemented; live integration and native UI remain outstanding. Accepted fixtures are never real publications. No recovery or retry authorization. CI pending.
 
 D027/D031 update (cycle 136): desktop cost scenario/read-only runtime panel and fixed IPC implemented. Native build/interaction, measured device power, complete worker coverage and attribution remain outstanding. Saved assumptions are read only; preference edits remain explicit CLI operations. CI pending.
+
+D030/D031 update (cycle 137): health, plan and retention desktop diagnostic source implemented; no repair/deletion/recovery/index operations, workload benchmarking or native UI verification. CI pending.

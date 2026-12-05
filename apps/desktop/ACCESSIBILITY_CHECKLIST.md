@@ -28,3 +28,6 @@ Record failures individually. Source review is not WCAG conformance or an access
 - Simulate delayed folder history/preview and refresh while pending; stale campaign/page responses must not reopen an old editor. Switch away from Campaigns during a delayed detail request and return; no stale editor should open.
 - Open source audit and inspection history, then close; return focus to the initiating row or panel heading. Review actions must be mutually exclusive. Check refresh during delayed candidate/permission previews and focus moved elsewhere.
 - Test StrictMode, actual keyboard and WebView behavior on Windows/Linux; all checks remain unexecuted.
+
+## Cost and maintenance panels (cycles 136–137)
+- Verify keyboard and screen-reader report form controls, busy/error/partial status announcements, retention cutoff validation and scrolling table captions. Confirm a missing or incompatible DB is visibly distinguished from a passed check. Check switching panels during a delayed read. Verify no preferences or database records change. Native tests unexecuted.
