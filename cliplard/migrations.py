@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -28,6 +28,20 @@ def migrate(conn: sqlite3.Connection) -> None:
                 value_json TEXT NOT NULL
             )""")
             conn.execute("PRAGMA user_version = 2")
+        if version < 3:
+            conn.execute("""CREATE TABLE campaigns (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                topic TEXT NOT NULL DEFAULT '',
+                automation_mode TEXT NOT NULL DEFAULT 'manual'
+                    CHECK (automation_mode IN ('manual','semi_automatic','autonomous')),
+                paused INTEGER NOT NULL DEFAULT 1 CHECK (paused IN (0,1)),
+                daily_post_limit INTEGER NOT NULL DEFAULT 1
+                    CHECK (daily_post_limit BETWEEN 1 AND 20),
+                discovery_interval_minutes INTEGER NOT NULL DEFAULT 60
+                    CHECK (discovery_interval_minutes BETWEEN 5 AND 1440)
+            )""")
+            conn.execute("PRAGMA user_version = 3")
         conn.commit()
     except BaseException:
         conn.rollback()

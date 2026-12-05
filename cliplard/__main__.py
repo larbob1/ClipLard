@@ -6,6 +6,8 @@ import sqlite3
 
 from . import __version__
 from .events import emit_event
+from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
+                        duplicate_campaign, set_paused)
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -29,6 +31,23 @@ def main(argv=None) -> int:
     restore = commands.add_parser("restore", help="Restore a trusted backup into a new data directory")
     restore.add_argument("backup_file", type=Path)
     restore.add_argument("new_data_dir", type=Path)
+    commands.add_parser("campaign-list", help="List campaign preferences")
+    create = commands.add_parser("campaign-create")
+    create.add_argument("name")
+    create.add_argument("--topic", default="")
+    update = commands.add_parser("campaign-update")
+    update.add_argument("id")
+    update.add_argument("--name")
+    update.add_argument("--topic")
+    update.add_argument("--mode", dest="automation_mode", choices=MODES)
+    update.add_argument("--daily-post-limit", type=int)
+    update.add_argument("--discovery-interval-minutes", type=int)
+    duplicate = commands.add_parser("campaign-duplicate")
+    duplicate.add_argument("id")
+    duplicate.add_argument("name")
+    for action in ("campaign-pause", "campaign-resume"):
+        command = commands.add_parser(action)
+        command.add_argument("id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -54,12 +73,26 @@ def main(argv=None) -> int:
             elif args.command == "settings-set":
                 write_setting(conn, args.key, json.loads(args.value))
                 result = read_settings(conn)
+            elif args.command == "campaign-list":
+                result = {"campaigns": [c.to_dict() for c in list_campaigns(conn)]}
+            elif args.command == "campaign-create":
+                result = create_campaign(conn, args.name, args.topic).to_dict()
+            elif args.command == "campaign-update":
+                fields = ("name", "topic", "automation_mode", "daily_post_limit", "discovery_interval_minutes")
+                changes = {key: getattr(args, key) for key in fields if getattr(args, key) is not None}
+                result = update_campaign(conn, args.id, **changes).to_dict()
+            elif args.command == "campaign-duplicate":
+                result = duplicate_campaign(conn, args.id, args.name).to_dict()
+            elif args.command in ("campaign-pause", "campaign-resume"):
+                result = set_paused(conn, args.id, args.command == "campaign-pause").to_dict()
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
             emit_event("discovery.completed", scanned=scanned)
         elif args.command == "status":
             emit_event("status.completed", source_videos=result["source_videos"])
+        elif args.command.startswith("campaign-"):
+            emit_event("campaign.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

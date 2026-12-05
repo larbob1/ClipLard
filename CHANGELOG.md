@@ -9,3 +9,4 @@
 - Added allowlisted JSON diagnostics on stderr, local and mock discovery adapters, preview-only mock publishing contract, and six regression tests.
 - Added transactional database schema version 2, legacy record preservation, typed resource preferences and five regression tests.
 - Added SQLite snapshot backup, trusted-backup restoration to a new directory, CLI commands, and six regression tests.
+- Added schema v3, persistent campaign preferences, create/list/edit/duplicate/pause/resume commands, safe manual and paused defaults, and seven regression tests.

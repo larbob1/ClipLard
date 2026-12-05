@@ -6,6 +6,7 @@ import sqlite3
 
 from .migrations import SCHEMA_VERSION
 from .settings import read_settings
+from .campaigns import list_campaigns
 
 DB_NAME = "cliplard.sqlite3"
 
@@ -18,6 +19,7 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
         raise ValueError("Database integrity check failed")
     conn.execute("SELECT path, size_bytes, mtime_ns, rights_status FROM source_videos LIMIT 0")
     read_settings(conn)
+    list_campaigns(conn)
 
 
 def _copy_snapshot(source: Path, destination: Path) -> None:

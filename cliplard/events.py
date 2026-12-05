@@ -10,6 +10,7 @@ _EVENTS = {
     "settings.completed": frozenset(),
     "backup.completed": frozenset(),
     "restore.completed": frozenset(),
+    "campaign.completed": frozenset(),
 }
 
 
