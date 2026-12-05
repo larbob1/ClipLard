@@ -38,7 +38,7 @@ from .crop_plans import generate_plan,list_plans
 from . import crop_generation
 from .resources import sample_resources,resource_status
 from .automation import tick as automation_tick,progress as automation_progress
-from . import scheduler,scheduler_config,scheduler_readiness
+from . import scheduler,scheduler_config,scheduler_readiness,queue_inspection
 from .transcription_workflow import policy as transcription_workflow_policy,configure as transcription_workflow_configure,tick as transcription_workflow_tick,list_runs as transcription_workflow_runs
 from .render_workflow import policy as render_workflow_policy,configure as render_workflow_configure,tick as render_workflow_tick,list_runs as render_workflow_runs
 from .workflow import policy as workflow_policy,set_policy as set_workflow_policy,list_runs as workflow_runs,tick as workflow_tick
@@ -100,6 +100,11 @@ def main(argv=None) -> int:
     draft_review_parser.add_argument("--target-language")
     draft_review_parser.add_argument("--translation-revision",type=int)
     draft_review_parser.add_argument("--translation-sha256")
+    queue_review=commands.add_parser("queue-inspection",help="Read-only queued media task diagnostics")
+    queue_review.add_argument("campaign_id")
+    queue_review.add_argument("--page",type=int,default=0)
+    queue_review.add_argument("--kind",choices=("all","transcribe","render"),default="all")
+    queue_review.add_argument("--device",choices=("cpu","cuda"))
     scheduler_review=commands.add_parser("scheduler-readiness",help="Read-only scheduler and queue policy review")
     scheduler_review.add_argument("campaign_id")
     scheduler_review.add_argument("--at-utc",type=int)
@@ -799,7 +804,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -824,6 +829,10 @@ def main(argv=None) -> int:
             print(json.dumps(draft_review.report(args.data_dir,args.campaign_id,args.draft_id,
                 draft_sha256=args.draft_sha256,metadata_revision=args.metadata_revision,metadata_sha256=args.metadata_sha256,
                 target_language=args.target_language,translation_revision=args.translation_revision,translation_sha256=args.translation_sha256)))
+            return 0
+        if args.command == "queue-inspection":
+            print(json.dumps(queue_inspection.report(args.data_dir,args.campaign_id,page=args.page,
+                kind=args.kind,device=args.device)))
             return 0
         if args.command == "scheduler-readiness":
             print(json.dumps(scheduler_readiness.report(args.data_dir,args.campaign_id,at_utc=args.at_utc)))

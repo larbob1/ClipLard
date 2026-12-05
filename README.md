@@ -379,3 +379,7 @@ The Accounts page and `mock-accounts` / `mock-account-change` commands use offli
 ### Synthetic analytics dashboard
 
 `synthetic-dashboard CAMPAIGN_ID --start-day UTC --end-day UTC [--compare CAMPAIGN_ID]` reads one to 31 UTC days (exclusive end) across up to two campaigns in a single snapshot. Missing days and unknown values remain null; paired-row average watch time and completion fraction use only rows with views and the corresponding numerator, with explicit denominator/coverage. Completion fraction is a synthetic proxy, not a measured retention curve. `synthetic-dashboard-csv CAMPAIGN_ID ABSOLUTE_NEW_CSV --start-day UTC --end-day UTC [--compare ID] --confirm` exclusively creates fixed-field CSV with no user-supplied names/text or formulas; unknown numeric cells are blank. Desktop Analytics accepts stored campaign IDs and date filters and displays common-scale daily views. GUI CSV destination selection and native validation remain outstanding. No real metrics or network.
+
+### Read-only queue inspection
+
+`python -m cliplard --data-dir PATH queue-inspection CAMPAIGN_ID --page 0 --kind all --device cpu` reports up to 25 queued records with recorded policy, attempts, routing and integrity blockers. Omit `--device` for both devices. No source bytes, worker admission, recovery, or task mutations; eligible-to-check is not execution authorization. The CLI requires an existing compatible database.

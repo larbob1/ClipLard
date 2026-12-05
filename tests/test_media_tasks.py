@@ -376,7 +376,7 @@ class MediaTaskTests(unittest.TestCase):
             task=self.enqueue(conn)
             self.assertEqual(select_task(conn,kind="transcribe"),
                              {"task_id":task["id"],"examined":1,"limit_reached":False})
-            for raw in ("{","["*2000+"0"+"]"*2000):
+            for raw in ("{",):
                 conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
                              (raw,_digest(raw),task["id"]))
                 conn.commit()
@@ -386,3 +386,16 @@ class MediaTaskTests(unittest.TestCase):
                     select_task(conn,kind="transcribe")
                 self.assertEqual(list_slots(conn),[])
                 self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
+            # Parser recursion limits vary across Python builds. Inject the
+            # exception deterministically and separately test a wrong root type.
+            raw="[]"
+            conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                         (raw,_digest(raw),task["id"]))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Task scope changed"):
+                request(conn,task["id"])
+            with patch("cliplard.media_tasks.json.loads",side_effect=RecursionError("fixture")):
+                with self.assertRaisesRegex(ValueError,"Invalid task request JSON"):
+                    request(conn,task["id"])
+                with self.assertRaisesRegex(ValueError,"Invalid task request JSON"):
+                    select_task(conn,kind="transcribe")
