@@ -21,6 +21,7 @@ _EVENTS = {
     "candidates.completed": frozenset(),
     "render.completed": frozenset(),
     "hardware.completed": frozenset(),
+    "resources.completed": frozenset(),
     "library.completed": frozenset(),
     "captions.completed": frozenset(),
 }

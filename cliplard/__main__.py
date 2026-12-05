@@ -24,6 +24,7 @@ from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
 from .hardware import hardware_status
+from .resources import sample_resources,resource_status
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
 from .captions import export_srt
@@ -82,7 +83,13 @@ def main(argv=None) -> int:
     enqueue = commands.add_parser("jobs-enqueue-due")
     enqueue.add_argument("--priority", type=int, default=50)
     commands.add_parser("jobs-list")
-    commands.add_parser("jobs-work-once")
+    worker = commands.add_parser("jobs-work-once")
+    worker.add_argument("--gaming",action="store_true",default=None)
+    worker.add_argument("--idle-confirmed",action="store_true",default=None)
+    resources = commands.add_parser("resources-check")
+    resources.add_argument("--nvidia-smi",type=Path)
+    resources.add_argument("--gaming",action="store_true",default=None)
+    resources.add_argument("--idle-confirmed",action="store_true",default=None)
     commands.add_parser("jobs-recover")
     cancel_job = commands.add_parser("jobs-cancel")
     cancel_job.add_argument("job_id")
@@ -184,7 +191,8 @@ def main(argv=None) -> int:
         if args.command == "jobs-work-once":
             # Commit the claim before execution so interrupted workers can be recovered.
             with database(args.data_dir.expanduser()) as conn:
-                job = claim(conn)
+                sample=sample_resources(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                job = claim(conn,resources=sample)
             if job is None:
                 result = {"job": None}
             else:
@@ -289,6 +297,11 @@ def main(argv=None) -> int:
                 result = render_candidate(conn,args.campaign_id,args.candidate_id,
                     args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
                     allow_cpu_fallback=args.allow_cpu_fallback)
+            elif args.command == "resources-check":
+                sample=sample_resources(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,
+                                        gaming=args.gaming,idle=args.idle_confirmed)
+                running=conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running' AND lease_until>?",(int(time.time()),)).fetchone()[0]
+                result=resource_status(read_settings(conn),sample,running=running)
             elif args.command == "hardware-check":
                 result = hardware_status(args.ffmpeg,test_gpu=args.test_gpu)
             elif args.command == "clips-list":
@@ -328,6 +341,8 @@ def main(argv=None) -> int:
             emit_event("render.completed")
         elif args.command == "hardware-check":
             emit_event("hardware.completed")
+        elif args.command == "resources-check":
+            emit_event("resources.completed")
         elif args.command.startswith("clips-"):
             emit_event("library.completed")
         elif args.command == "captions-export":

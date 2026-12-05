@@ -8,6 +8,8 @@ from .campaign_discovery import due_sources, get_source
 from .campaigns import get_campaign
 from .discovery import discover_local
 from .storage import register_candidate
+from .settings import read_settings
+from .resources import admission
 
 _COLUMNS = "id, source_id, state, priority, created_at, available_at, attempts, max_attempts, lease_token, lease_until"
 _KEYS = _COLUMNS.split(", ")
@@ -74,12 +76,21 @@ def recover_expired(conn, now=None):
         WHERE state='running' AND lease_until<=?""", (now, now)).rowcount
 
 
-def claim(conn, now=None, *, lease_seconds=300):
+def claim(conn, now=None, *, lease_seconds=300, resources=None):
     if type(lease_seconds) is not int or not 1 <= lease_seconds <= 3600:
         raise ValueError("Invalid lease duration")
     now = _now(now)
     _lock(conn)
     recover_expired(conn, now)
+    settings=read_settings(conn)
+    cap=min(settings["max_local_jobs"],1) if settings["resource_mode"] in ("eco","idle_only") else settings["max_local_jobs"]
+    running=conn.execute("SELECT COUNT(*) FROM jobs WHERE state='running'").fetchone()[0]
+    if running>=cap or settings["resource_mode"]=="gaming":
+        return None
+    if resources is not None and not admission(settings,resources,running=running)["allowed"]:
+        return None
+    if resources is None and settings["resource_mode"]=="idle_only":
+        return None
     row = conn.execute("""SELECT j.id FROM jobs j JOIN campaign_sources s ON s.id=j.source_id
         JOIN campaigns c ON c.id=s.campaign_id
         WHERE j.state='queued' AND j.available_at<=? AND j.attempts<j.max_attempts

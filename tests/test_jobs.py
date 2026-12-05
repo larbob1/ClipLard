@@ -46,7 +46,10 @@ class JobsTests(unittest.TestCase):
             low = enqueue_due(conn, 1000, priority=10)[0]
             self.add(conn, "higher")
             high = enqueue_due(conn, 1001, priority=90)[0]
-            self.assertEqual(claim(conn, 1001)["id"], high)
+            first=claim(conn, 1001)
+            self.assertEqual(first["id"], high)
+            self.assertIsNone(claim(conn, 1001))
+            finish(conn,high,first["lease_token"],True,1001)
             self.assertEqual(claim(conn, 1001)["id"], low)
 
     def test_retry_limits(self):
@@ -192,3 +195,36 @@ class JobsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scan_source(conn, self.source.id, 1000)
             self.assertIsNone(scan_source(conn, self.source.id, 1000, scheduled=True))
+
+    def test_worker_limit_across_connections(self):
+        from cliplard.settings import write_setting
+        with database(self.data) as conn:
+            self.add(conn,"second")
+            enqueue_due(conn,1000)
+            first=claim(conn,1000)
+        with database(self.data) as conn:
+            self.assertIsNone(claim(conn,1001))
+            write_setting(conn,"max_local_jobs",2)
+        with database(self.data) as conn:
+            second=claim(conn,1001)
+            self.assertNotEqual(first["id"],second["id"])
+
+    def test_resource_denial_does_not_consume_attempt(self):
+        from cliplard.resources import Resources,GIB
+        with database(self.data) as conn:
+            job_id=enqueue_due(conn,1000)[0]
+            self.assertIsNone(claim(conn,1000,resources=Resources(GIB,8*GIB,10)))
+            self.assertEqual(get_job(conn,job_id)["attempts"],0)
+            self.assertIsNotNone(claim(conn,1000,resources=Resources(30*GIB,8*GIB,10)))
+
+    def test_gaming_and_idle_modes(self):
+        from cliplard.settings import write_setting
+        from cliplard.resources import Resources,GIB
+        with database(self.data) as conn:
+            enqueue_due(conn,1000)
+            write_setting(conn,"resource_mode","gaming")
+            self.assertIsNone(claim(conn,1000))
+            write_setting(conn,"resource_mode","idle_only")
+            self.assertIsNone(claim(conn,1000))
+            self.assertIsNone(claim(conn,1000,resources=Resources(30*GIB,8*GIB,10,idle=False)))
+            self.assertIsNotNone(claim(conn,1000,resources=Resources(30*GIB,8*GIB,10,idle=True)))

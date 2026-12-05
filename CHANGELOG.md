@@ -29,3 +29,4 @@
 - Added fixed outline/box vertical burned-in caption profiles, bounded ASS encoding, private two-pass rendering and seven regression tests.
 - Added schema v11, persisted ASS caption digest, fenced export ownership leases and explicit prepared-export reconciliation, plus six regression tests.
 - Added encoder inventory, explicit NVENC synthetic preflight, five fixed GPU profiles, opt-in preflight CPU fallback and eight regression tests.
+- Added Linux/Windows resource telemetry, optional NVIDIA telemetry, deterministic admission checks and discovery queue concurrency enforcement; nine regression tests.
