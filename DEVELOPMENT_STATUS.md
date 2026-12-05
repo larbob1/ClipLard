@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 14e5d677f437b414efa5e45e31b10c8fe8cb4d41
+Prior baseline: 9f1e235402390e0cf6f0edea2dee7213a776d423
 
 ## Implemented
-- W033 configurable VRAM floor, explicit model configuration-bound memory estimate preview, optional internal memory and thermal admission checks, safer telemetry, desktop preference source and seven tests. No migration.
-- W032 Linux 3.12 CI 47562335880: 505 discovered, 498 passed, seven skipped; final matrix checked separately.
+- W034 schema 28 explicit queue-only supervisor, durable state and revision-controlled transitions, keyset campaign rotation, exclusive ownership, boundary stop and interrupted recovery, CLI and eight tests; migration and backup fixtures updated.
+- W033 Linux 3.12 CI 47562632852: 512 discovered, 505 passed, seven skipped; final matrix checked separately.
 
 ## Validation
-- Current CI pending. No measured model runtime memory, automatic estimate selection, real thermal/activity telemetry or desktop native validation. D024 tracks remaining hardware integration.
+- Current CI pending. Background loop, worker dispatch and native lifecycle remain D025. Supervisor stop is a dispatch boundary, not a process kill. Recovery requires confirmed stopped supervisor and does not clear downstream reservations.
 
 ## Next
-1. Verify CI and correct regressions.
-2. W034 continuous scheduler foundation.
+1. Verify schema 28 CI and correct regressions.
+2. W035 scheduler configuration.

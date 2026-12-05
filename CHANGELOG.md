@@ -106,3 +106,5 @@
 - Added desktop resource preferences page, atomic stale-save protection, admission explanations, fixed IPC commands and six backend tests.
 
 - Added configurable VRAM admission floor, explicit configuration-bound memory estimate previews, optional thermal admission checks, safer telemetry handling and seven regression tests.
+
+- Added schema 28 durable queue-only scheduler, fair campaign rotation, explicit stop/recovery controls and eight regression tests.

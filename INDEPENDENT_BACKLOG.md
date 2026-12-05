@@ -370,7 +370,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W033 — Hardware scheduling
 
-Cycle 80: persistent configurable VRAM minimum (default unchanged), typed model configuration-bound caller estimate preview, optional admission estimate and thermal gates, robust unknown telemetry conversion, bounded GPU rows, explicit temperature/activity signals, desktop VRAM control and seven tests. CI pending. No measured model memory claim or automatic per-model scheduling; real GPU temperature/activity wiring remains outstanding.
+Cycle 80: persistent configurable VRAM minimum (default unchanged), typed model configuration-bound caller estimate preview, optional admission estimate and thermal gates, robust unknown telemetry conversion, bounded GPU rows, explicit temperature/activity signals, desktop VRAM control and seven tests; Linux 3.12 CI 47562632852 passed (512 discovered, 505 passed, seven skips). No measured model memory claim or automatic per-model scheduling; real GPU temperature/activity wiring remains outstanding.
 
 - [ ] W033.1 — Explicit model memory estimate contract
 - [ ] W033.2 — GPU/CPU admission edge cases
@@ -380,6 +380,8 @@ Cycle 80: persistent configurable VRAM minimum (default unchanged), typed model 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W034 — Continuous scheduler foundation
+
+Cycle 81: schema 28 durable stopped-by-default supervisor state, explicit revision-checked start/stop/recover, one-campaign keyset rotation, exclusive tick ownership, boundary stop and interrupted ownership recovery, queue-only CLI and eight regression tests. CI pending. Persistent background loop, worker execution, service lifecycle and desktop integration remain D025.
 
 - [ ] W034.1 — Bounded supervisor tick interface
 - [ ] W034.2 — Per-campaign fair dispatch

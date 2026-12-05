@@ -53,6 +53,9 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
     conn.execute("SELECT candidate_id,revision,payload_json,payload_sha256,created_at,approved_at FROM caption_revisions LIMIT 0")
     conn.execute("SELECT clip_id,candidate_id,revision,revision_sha256 FROM export_caption_revisions LIMIT 0")
     conn.execute("SELECT campaign_id,template_id,revision,payload_json,payload_sha256,created_at FROM branding_templates LIMIT 0")
+    conn.execute("SELECT id,state,cursor,token,campaign_id,revision FROM scheduler_state LIMIT 0")
+    if conn.execute("SELECT COUNT(*) FROM scheduler_state WHERE id=1").fetchone()[0]!=1:
+        raise ValueError("Missing scheduler state")
     if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database references failed validation")
 
