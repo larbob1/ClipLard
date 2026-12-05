@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Remove duplicate stage policy scope reads while retaining independent active checks.
 - Consolidate schedule activity counts and read-only reservation diagnostics.
 - Share the bounded next-campaign rotation lookup between scheduler dispatch and readiness diagnostics.
 - Consolidate campaign progress policy flags and media task count queries.

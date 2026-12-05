@@ -933,3 +933,60 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(separate["media_tasks"]["render"]["queued"],1)
             self.assertEqual(sum(separate["media_tasks"]["transcribe"].values()),0)
             self.assertFalse(conn.in_transaction)
+
+    def test_automation_stage_policy_reads_are_scoped_and_fresh(self):
+        from cliplard.automation import tick as advance,STAGES
+        from cliplard.transcription_workflow import configure as transcription_policy
+        from cliplard.render_workflow import configure as render_policy
+        from cliplard.crop_generation import configure as crop_policy
+        with database(self.data) as conn:
+            self.enable(conn)
+            transcription_policy(conn,self.campaign,enabled=True)
+            render_policy(conn,self.campaign,enabled=True,folder=self.source.parent)
+            crop_policy(conn,self.campaign,enabled=True,model_sha256="a"*64)
+            for name,module in STAGES:
+                statements=[]
+                conn.set_trace_callback(statements.append)
+                try:
+                    self.assertEqual(module._active(conn,self.campaign),module._read_policy(conn,self.campaign))
+                finally:
+                    conn.set_trace_callback(None)
+                selects=[s for s in statements if s.lstrip().upper().startswith("SELECT")]
+                # Active check: one campaign and one policy; direct read: one policy.
+                self.assertEqual(len(selects),3,name)
+                with self.assertRaises(ValueError):
+                    module.policy(conn,"f"*32)
+            samples=[]
+            def sample(destination):
+                samples.append(destination)
+                return self.good
+            def pause_after_first(*args,**kwargs):
+                set_paused(conn,self.campaign,True)
+                conn.commit()
+                return {"task":None}
+            with patch("cliplard.transcription_workflow.tick",side_effect=pause_after_first) as first, \
+                 patch("cliplard.workflow.tick") as highlights, \
+                 patch("cliplard.crop_generation.tick") as crop, \
+                 patch("cliplard.render_workflow.tick") as render:
+                result=advance(conn,self.campaign,sample,clock=lambda:20)
+                first.assert_called_once()
+                highlights.assert_not_called()
+                crop.assert_not_called()
+                render.assert_not_called()
+            self.assertEqual(samples,[None])
+            self.assertEqual(result["stages"]["transcription"]["state"],"no_progress")
+            for name in ("highlights","crop","render"):
+                self.assertEqual(result["stages"][name],{"state":"inactive","reason":"campaign_inactive"})
+            # With a paused campaign, only the reporting flag query reads
+            # policy tables; no stage requests a resource sample.
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                result=advance(conn,self.campaign,sample,clock=lambda:21)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(samples,[None])
+            self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),16)
+            self.assertTrue(all(stage["reason"]=="campaign_inactive" for stage in result["stages"].values()))
+            self.assertEqual(list_slots(conn),[])
+            self.assertFalse(conn.in_transaction)

@@ -57,6 +57,11 @@ def _current(conn,campaign_id,data,clock):
 
 def policy(conn,campaign_id):
     get_campaign(conn,campaign_id)
+    return _read_policy(conn,campaign_id)
+
+
+def _read_policy(conn,campaign_id):
+    """Read stored policy after the caller has validated campaign scope."""
     row=conn.execute("SELECT enabled,model_sha256,interval_ms FROM crop_generation_policies WHERE campaign_id=?",
                      (campaign_id,)).fetchone()
     enabled,model,interval=row or (0,"",2000)
@@ -82,7 +87,7 @@ def configure(conn,campaign_id,*,enabled,model_sha256=None,interval_ms=2000):
 
 def _active(conn,campaign_id):
     campaign=get_campaign(conn,campaign_id)
-    configured=policy(conn,campaign_id)
+    configured=_read_policy(conn,campaign_id)
     if campaign.paused or campaign.automation_mode=="manual" or not configured["enabled"]:
         raise ResourceDeferred(("crop_workflow_disabled",))
     return configured

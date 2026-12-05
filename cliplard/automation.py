@@ -95,10 +95,10 @@ def tick(conn,campaign_id,sample_for,*,work=None,device="cpu",ffmpeg=None,ffprob
     stages={}
     for name,module in STAGES:
         campaign=get_campaign(conn,campaign_id)
-        configured=module.policy(conn,campaign_id)
         if campaign.paused or campaign.automation_mode=="manual":
             stages[name]={"state":"inactive","reason":"campaign_inactive"}
             continue
+        configured=module._read_policy(conn,campaign_id)
         if not configured["enabled"]:
             stages[name]={"state":"inactive","reason":"policy_disabled"}
             continue

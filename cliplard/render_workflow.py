@@ -14,6 +14,11 @@ from .render_profiles import VERTICAL_CROP_CAPTIONS,get_profile
 
 def policy(conn,campaign_id):
     get_campaign(conn,campaign_id)
+    return _read_policy(conn,campaign_id)
+
+
+def _read_policy(conn,campaign_id):
+    """Read stored policy after the caller has validated campaign scope."""
     row=conn.execute("SELECT enabled,folder,profile,allow_cpu_fallback FROM render_policies WHERE campaign_id=?",
                      (campaign_id,)).fetchone()
     enabled,folder,profile,fallback=row or (0,"",VERTICAL_CROP_CAPTIONS,0)
@@ -51,7 +56,7 @@ def configure(conn,campaign_id,*,enabled,folder=None,profile=VERTICAL_CROP_CAPTI
 
 def _active(conn,campaign_id):
     c=get_campaign(conn,campaign_id)
-    settings=policy(conn,campaign_id)
+    settings=_read_policy(conn,campaign_id)
     if c.paused or c.automation_mode=="manual" or not settings["enabled"]:
         raise ResourceDeferred(("render_workflow_disabled",))
     return settings

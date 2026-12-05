@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3e73c67d6094acf414597e97fd4cd1bbf7b8b24d
+Prior baseline: b397f74cc006b40e277495b29d34302b7a523e76
 
 ## Implemented
-- Cycle 173: cycle 172 Linux Python 3.13 CI job 145874444454 ran 831 tests, 822 passed, nine skipped; shared next-campaign rotation/readiness regression passed. Linux 3.12 passed, Windows pending at inspection; cycle 171 all four passed. Consolidated configured-schedule active count from four SELECT statements to one scalar-subquery statement preserving each category and strict discovery lease boundary. Added separate reservation_diagnostics aggregate (total slots, active leases, unlinked slots) replacing two readiness statements with one; admission hot path unchanged. Extended mixed-state, cross-campaign and exact lease boundary trace assertions; added empty-slot/global-lease fixture. Configured readiness uses four fewer SELECT statements, not necessarily four fewer underlying scans; wall-time improvement unmeasured. No schema/index, dependency, resource threshold, permissions, recovery, dispatch, worker or native execution changes. New CI pending.
+- Cycle 174: cycle 173 Linux Python 3.13 CI job 145874939491 ran 832 tests, 823 passed, nine skipped; reservation/lease boundary regressions passed. Linux 3.12 passed, Windows pending; cycle 172 all four passed. Extracted scoped internal policy read helpers for transcription, highlights, crop and render; public policy APIs still validate campaigns. Each active stage check now uses one campaign and one policy read rather than two campaign reads and one policy read. Automation skips inactive stage policy reads and keeps fresh campaign reads, fresh resource samples and independent transactional stage validation. Added regression for query counts, unknown public scope, mid-tick pause and inactive stages. Derived paused queue-only tick SELECT count 24->16; new CI pending. No schema, permission, resource threshold, worker or native execution changes.
 
 ## Next
-1. Verify cycle 173 CI and correct regressions.
-2. Review remaining repeated policy reads during queue-only automation stages; preserve fresh sampling and per-stage admission.
+1. Verify cycle 174 CI and correct regressions.
+2. Inspect workflow source and candidate processing for repeated task/request reads and bounded-query opportunities.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.

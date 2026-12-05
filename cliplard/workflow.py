@@ -13,6 +13,11 @@ from .transcript_reader import _load_checked
 
 def policy(conn,campaign_id):
     get_campaign(conn,campaign_id)
+    return _read_policy(conn,campaign_id)
+
+
+def _read_policy(conn,campaign_id):
+    """Read stored policy after the caller has validated campaign scope."""
     row=conn.execute("""SELECT enabled,min_ms,target_ms,max_ms,candidate_limit
         FROM workflow_policies WHERE campaign_id=?""",(campaign_id,)).fetchone()
     enabled,minimum,target,maximum,limit=row or (0,15000,30000,60000,5)
@@ -36,7 +41,7 @@ def set_policy(conn,campaign_id,*,enabled,min_ms=15000,target_ms=30000,max_ms=60
 
 def _active(conn,campaign_id):
     campaign=get_campaign(conn,campaign_id)
-    current=policy(conn,campaign_id)
+    current=_read_policy(conn,campaign_id)
     if campaign.paused or campaign.automation_mode=="manual" or not current["enabled"]:
         raise ResourceDeferred(("highlight_workflow_disabled",))
     return current

@@ -13,6 +13,11 @@ from .processing_input import _permission,DEFAULT_MAX_BYTES
 
 def policy(conn,campaign_id):
     get_campaign(conn,campaign_id)
+    return _read_policy(conn,campaign_id)
+
+
+def _read_policy(conn,campaign_id):
+    """Read stored policy after the caller has validated campaign scope."""
     row=conn.execute("SELECT enabled,seconds,device FROM transcription_policies WHERE campaign_id=?",
                      (campaign_id,)).fetchone()
     enabled,seconds,device=row or (0,600,"cpu")
@@ -38,7 +43,7 @@ def configure(conn,campaign_id,*,enabled,seconds=600,device="cpu",expected_revis
 
 def _active(conn,campaign_id):
     campaign=get_campaign(conn,campaign_id)
-    configured=policy(conn,campaign_id)
+    configured=_read_policy(conn,campaign_id)
     if campaign.paused or campaign.automation_mode=="manual" or not configured["enabled"]:
         raise ResourceDeferred(("transcription_workflow_disabled",))
     return configured
