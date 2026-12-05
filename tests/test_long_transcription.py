@@ -240,3 +240,35 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.commit()
             with self.assertRaises(ValueError):
                 long_quality(conn,self.cid,self.rid,clock=lambda:12)
+
+    def test_window_claim_snapshot_preserves_ownership_and_attempt_gates(self):
+        from cliplard.long_transcription import _check_window_claim
+        with database(self.data) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                statements=[]
+                conn.set_trace_callback(statements.append)
+                try:
+                    _check_window_claim(conn,self.cid,self.rid,0)
+                finally:
+                    conn.set_trace_callback(None)
+                self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),1)
+                with self.assertRaisesRegex(ValueError,"Window not claimable"):
+                    _check_window_claim(conn,self.cid,self.rid,2)
+                with self.assertRaisesRegex(ValueError,"Window not claimable"):
+                    _check_window_claim(conn,self.other,self.rid,0)
+                conn.execute("INSERT INTO media_slots VALUES ('fixture','transcribe',10)")
+                conn.execute("""UPDATE long_transcription_windows SET state='running',slot_id='fixture',
+                    attempts=1 WHERE run_id=? AND window_index=0""",(self.rid,))
+                for index in (0,1,2):
+                    with self.assertRaises(ResourceDeferred) as deferred:
+                        _check_window_claim(conn,self.cid,self.rid,index)
+                    self.assertEqual(deferred.exception.reasons,("run_active",))
+                conn.execute("""UPDATE long_transcription_windows SET state='queued',slot_id=NULL,
+                    attempts=3 WHERE run_id=? AND window_index=0""",(self.rid,))
+                conn.execute("DELETE FROM media_slots WHERE id='fixture'")
+                with self.assertRaisesRegex(ValueError,"Window not claimable"):
+                    _check_window_claim(conn,self.cid,self.rid,0)
+                _check_window_claim(conn,self.cid,self.rid,1)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)

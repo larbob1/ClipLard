@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 403ff2457fa76547496046092f1b20b558b68c94
+Prior baseline: ca19d92fec085f65f3155825eb845611eea0e5c6
 
 ## Implemented
-- Cycle 175: cycle 174 Linux 3.13 CI job 145875418567 ran 833 tests, 824 passed, nine skipped; policy-read and mid-tick pause regression passed. Linux 3.12 passed; Windows pending; cycle 173 matrix all four passed. Highlight source and stopped-task reconciliation decode the already fetched row, preserving repeat validation across transaction boundaries. Automatic crop selection decodes a bounded 20-row cursor rather than rereading every row, excludes exhausted attempts, guards malformed JSON and verifies exact Boolean automatic flag and typed model/interval/permission fields before selection or claim. Ambiguous routing fields reach full validation; syntactically malformed requests are not selected. Added two regressions and extended reconciliation query count. New CI pending; no scan widening, schema, permission, dependency or real media execution changes. Existing native, model and external gates remain.
+- Cycle 176: cycle 175 Linux 3.13 CI job 145875971527 ran 835 tests, 826 passed, nine skipped; crop-selection, highlight source and reconciliation regressions passed. Linux 3.12 passed; Windows pending; cycle 174 matrix all four passed. Long-transcription claim now checks existing run ownership and requested window state/attempts in one scoped SQL statement under the existing writer transaction (two statements to one, not a latency claim). Preserved run-active precedence, missing-window and exhausted-attempt rejection. Automatic crop selection explicitly requires current approved candidate state as well as exact stored candidate equality; claim checks remain unchanged. Added two synthetic regression tests; new CI pending. No schema, permissions, execution, resource thresholds or retry policy changes.
 
 ## Next
-1. Verify cycle 175 CI and correct regressions.
-2. Audit crop selection candidate-state and policy consistency and review long-transcription queue read overhead.
+1. Verify cycle 176 CI and correct regressions.
+2. Audit long-transcription status and cache validation for redundant reads and bounded metadata processing without weakening source checks.
 3. N001/native validation and existing approval gates remain outstanding.
 
 NOT RELEASE READY.

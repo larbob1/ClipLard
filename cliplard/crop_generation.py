@@ -227,7 +227,8 @@ def next_automatic_task(conn,campaign_id):
             if data.get("automatic") is not True:
                 continue
             _automatic_check(conn,campaign_id,data)
-            if _row(conn,campaign_id,task["candidate_id"])==data["candidate"]:
+            candidate=_row(conn,campaign_id,task["candidate_id"])
+            if candidate["state"]=="approved" and candidate==data["candidate"]:
                 return task["id"]
         except (ValueError,OSError):
             continue

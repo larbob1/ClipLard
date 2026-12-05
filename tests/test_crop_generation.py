@@ -298,3 +298,29 @@ class CropGenerationTests(unittest.TestCase):
             conn.execute("UPDATE crop_generation_tasks SET attempts=3 WHERE id=?",(tid,))
             conn.commit()
             self.assertIsNone(next_automatic_task(conn,self.cid))
+
+    def test_crop_selector_requires_current_approval_even_for_matching_request(self):
+        from cliplard.crop_generation import tick,next_automatic_task
+        from cliplard.crop_plans import _payload,_digest
+        with database(self.data) as conn:
+            self.enable_automatic(conn)
+            task=tick(conn,self.cid,self.good,clock=self.clock)["task"]
+            identifier=task["id"]
+            original=json.loads(conn.execute("SELECT request_json FROM crop_generation_tasks WHERE id=?",
+                                             (identifier,)).fetchone()[0])
+            self.assertEqual(next_automatic_task(conn,self.cid),identifier)
+            review_candidate(conn,self.cid,self.candidate,"rejected",clock=lambda:21)
+            conn.commit()
+            self.assertIsNone(next_automatic_task(conn,self.cid))
+            # A digest is integrity evidence, not approval. Even an internally
+            # consistent request copied from a rejected row is not selectable.
+            raw=_payload({**original,"candidate":_row(conn,self.cid,self.candidate)})
+            conn.execute("UPDATE crop_generation_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                         (raw,_digest(raw),identifier))
+            conn.commit()
+            before=conn.total_changes
+            self.assertIsNone(next_automatic_task(conn,self.cid))
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
+            self.assertEqual(conn.execute("SELECT attempts FROM crop_generation_tasks WHERE id=?",
+                                         (identifier,)).fetchone()[0],0)

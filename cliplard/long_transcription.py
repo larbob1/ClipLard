@@ -115,6 +115,19 @@ def _finish(conn,run_id,index,slot,*,payload=None,error=None):
     conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
 
 
+def _check_window_claim(conn,campaign_id,run_id,index):
+    """Check run ownership and target eligibility within the writer transaction."""
+    row=conn.execute("""SELECT EXISTS(SELECT 1 FROM long_transcription_windows active
+            WHERE active.run_id=r.id AND active.state='running'),w.state,w.attempts
+        FROM long_transcription_runs r LEFT JOIN long_transcription_windows w
+            ON w.run_id=r.id AND w.window_index=?
+        WHERE r.id=? AND r.campaign_id=?""",(index,run_id,campaign_id)).fetchone()
+    if row is not None and row[0]:
+        raise ResourceDeferred(("run_active",))
+    if row is None or row[1]!="queued" or row[2]>=3:
+        raise ValueError("Window not claimable")
+
+
 def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sha256,device,
                 confirmed=False,clock=time.time,runtime_sha256=None):
     if conn.in_transaction or confirmed is not True or type(index) is not int:
@@ -127,12 +140,7 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         windows=_plan(run)
         if not 0<=index<len(windows) or identity!=tuple(run[k] for k in ("provider","model","config_sha256","simulated","device")):
             raise ValueError("Window or provider configuration changed")
-        if conn.execute("SELECT 1 FROM long_transcription_windows WHERE run_id=? AND state='running'",(run_id,)).fetchone():
-            raise ResourceDeferred(("run_active",))
-        row=conn.execute("SELECT state,attempts FROM long_transcription_windows WHERE run_id=? AND window_index=?",
-                         (run_id,index)).fetchone()
-        if row is None or row[0]!="queued" or row[1]>=3:
-            raise ValueError("Window not claimable")
+        _check_window_claim(conn,campaign_id,run_id,index)
         _eligible(conn,run,clock)
         now=int(clock())
         decision=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=device=="cuda")

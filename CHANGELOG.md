@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Consolidate transcription-window claim checks and require current crop candidate approval at selection.
 - Reuse validated task rows and harden bounded automatic crop selection.
 - Remove duplicate stage policy scope reads while retaining independent active checks.
 - Consolidate schedule activity counts and read-only reservation diagnostics.
