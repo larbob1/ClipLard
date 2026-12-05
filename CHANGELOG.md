@@ -59,3 +59,4 @@
 - W010: schema 19 permission-bound long transcription journal, owned window reservations, explicit retry/recovery and deterministic merge/status; seven tests and migration/backup updates.
 - W011: schema 20 local model fingerprints, validated campaign preferences, package metadata diagnostics and desktop inventory; eight tests and migration/backup updates.
 - W012: schema 21 opt-in permission-bound long-window cache, integrity validation, hit/miss counts and retention preview; five tests. Correct Windows directory-entry identity comparison.
+- W013: optional measured language confidence with backward-compatible payloads, read-only timing/coverage diagnostics and normalization review; eight tests.

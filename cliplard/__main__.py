@@ -26,6 +26,7 @@ from .local_models import register_model,verify_model,inventory,set_preference,p
 from .transcript_pipeline import transcribe_local
 from .long_transcription import run_status as long_run_status
 from .transcription_cache import cache_report
+from .transcript_quality import transcript_quality,long_quality
 from .highlights import preview_highlights
 from .clip_candidates import generate_candidates, list_candidates, review_candidate
 from .renderer import render_candidate
@@ -459,6 +460,12 @@ def main(argv=None) -> int:
     tc=commands.add_parser("transcription-cache-report")
     tc.add_argument("campaign_id")
     tc.add_argument("--before",type=int)
+    quality=commands.add_parser("transcript-quality")
+    quality.add_argument("campaign_id")
+    quality.add_argument("transcript_id")
+    lq=commands.add_parser("long-transcription-quality")
+    lq.add_argument("campaign_id")
+    lq.add_argument("run_id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -592,6 +599,10 @@ def main(argv=None) -> int:
             elif args.command=="models-set-preference":
                 options={k:getattr(args,k) for k in ("device","compute_type","cpu_threads","language","beam_size")}
                 result=set_preference(conn,args.campaign_id,args.model_id,options,confirmed=args.confirm_preference)
+            elif args.command == "transcript-quality":
+                result=transcript_quality(conn,args.campaign_id,args.transcript_id)
+            elif args.command == "long-transcription-quality":
+                result=long_quality(conn,args.campaign_id,args.run_id)
             elif args.command == "transcription-cache-report":
                 result=cache_report(conn,args.campaign_id,before=args.before)
             elif args.command == "long-transcription-status":

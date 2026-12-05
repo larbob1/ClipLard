@@ -97,6 +97,8 @@ class LocalWhisper:
                     # Do not fabricate timestamps for malformed model outputs.
                     words.append(Word(_ms(word.start),_ms(word.end),word.word.strip()))
                 segments.append(Segment(start,end,text,tuple(words)))
-            return Transcript(info.language,coverage,tuple(segments))
+            # A forced language is not a measured language identification.
+            confidence = getattr(info,'language_probability',None) if self.config.language is None else None
+            return Transcript(info.language,coverage,tuple(segments),confidence)
         except Exception as exc:
             raise ValueError("Local Whisper inference failed or returned invalid timestamps") from exc

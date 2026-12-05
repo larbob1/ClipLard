@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bbd8de0d67fb0f5471493ba5a7ee4341d3b43807
+Prior baseline: 918c8ca2a8afc939511ef975f804934f60930648
 
 ## Implemented
-- W012 schema 21 internal opt-in long-window cache with scoped identity and current permission checks, validated payload reference, hit/miss accounting, non-destructive retention CLI. Five tests, migration/backup updates.
-- W011 Windows correction: direct path lstat instead of DirEntry.stat for descriptor identity comparison. Preserve regular-file, size, mtime and content checks.
+- W013 optional auto-language confidence, legacy canonical payload compatibility, read-only timing and coverage diagnostics, bounded review flags, NFC/whitespace comparison-only normalization and eligible prefix/long quality CLI. Eight tests, no migration.
+- W011 Windows correction and W012 cache verified.
 
 ## Validation
-- CI 47556180755: Linux 346 passed/four skips each; Windows 342 passed/four errors/four skips each. Latest correction awaits CI.
-- Current 355-test suite awaits CI. Native inference and desktop pending.
-- Cache requires trusted caller runtime fingerprint, not verified production runtime. Defaults off, long-window only, no cross-campaign reuse or deletion. Cache report counts stale references, not reclaimable disk bytes.
+- CI 47556505235 passed all four Windows/Linux Python 3.12/3.13 jobs: 355 discovered, 351 passed, four native skips each.
+- Current 363-test suite awaits CI. Native inference and desktop pending.
+- Timing flags are conservative review heuristics, not accuracy estimates or automatic edits. Long results do not aggregate language confidence. No desktop quality report yet, no publishing.
 
 ## Next
-1. Verify Windows correction and W012 tests.
-2. W013 transcript quality diagnostics, normalization and timing anomaly review.
-3. Continue D013 production integration after runtime verification.
+1. Verify CI, correct regressions.
+2. W014 local-only LLM adapter, loopback configuration and bounded fixture parser.
+3. Retain existing deferred items.

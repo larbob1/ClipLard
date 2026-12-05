@@ -204,3 +204,20 @@ class LongTranscriptionTests(unittest.TestCase):
                 self.work(conn,0)
             report=cache_report(conn,self.cid)
             self.assertEqual((report["entries"],report["hits"],report["misses"]),(0,0,0))
+
+
+    def test_long_quality_requires_complete_eligible_run(self):
+        from cliplard.transcript_quality import long_quality
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                long_quality(conn,self.cid,self.rid,clock=lambda:12)
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0)
+                self.work(conn,1)
+            result=long_quality(conn,self.cid,self.rid,clock=lambda:12)
+            self.assertEqual(result["segment_coverage_ms"],1600)
+            self.assertTrue(result["simulated"])
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                long_quality(conn,self.cid,self.rid,clock=lambda:12)

@@ -74,3 +74,13 @@ class WhisperAdapterTests(unittest.TestCase):
         with patch.dict(sys.modules,{"faster_whisper":None}):
             with self.assertRaises(ValueError):
                 LocalWhisper(WhisperConfig(self.model,"test")).transcribe(self.audio)
+
+
+    def test_language_confidence_measured_only_for_auto_language(self):
+        engine=Mock()
+        engine.transcribe.return_value=(iter([]),SimpleNamespace(language="en",language_probability=0.72))
+        with patch.object(LocalWhisper,"_load",return_value=engine):
+            auto=LocalWhisper(WhisperConfig(self.model,"test")).transcribe(self.audio)
+            forced=LocalWhisper(WhisperConfig(self.model,"test",language="en")).transcribe(self.audio)
+        self.assertEqual(auto.language_confidence,0.72)
+        self.assertIsNone(forced.language_confidence)

@@ -31,7 +31,7 @@ def decode_transcript(payload):
                 raise ValueError("Invalid word collection")
             words = tuple(Word(w["start_ms"], w["end_ms"], w["text"]) for w in s["words"])
             segments.append(Segment(s["start_ms"], s["end_ms"], s["text"], words))
-        return Transcript(value["language"], value["audio_ms"], tuple(segments))
+        return Transcript(value["language"], value["audio_ms"], tuple(segments), value.get("language_confidence"))
     except (KeyError, TypeError, UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("Invalid stored transcript") from exc
 

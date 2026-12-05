@@ -1,6 +1,7 @@
 """Validated local transcription contracts and a clearly labelled fixture provider."""
 from dataclasses import asdict, dataclass
 from pathlib import Path
+import math
 from typing import Protocol
 
 
@@ -50,9 +51,13 @@ class Transcript:
     language: str
     audio_ms: int
     segments: tuple[Segment, ...]
+    language_confidence: float | None = None
 
     def __post_init__(self):
         _text(self.language, 35)
+        confidence = self.language_confidence
+        if confidence is not None and (type(confidence) not in (int,float) or not math.isfinite(confidence) or not 0 <= confidence <= 1):
+            raise ValueError("Invalid language confidence")
         if type(self.audio_ms) is not int or not 1 <= self.audio_ms <= 600000:
             raise ValueError("Invalid audio coverage")
         if not isinstance(self.segments, tuple) or len(self.segments) > 10000:
@@ -65,7 +70,11 @@ class Transcript:
             previous = segment.end_ms
 
     def to_dict(self):
-        return asdict(self)
+        value = asdict(self)
+        # Preserve old canonical payload hashes when confidence was not recorded.
+        if self.language_confidence is None:
+            del value['language_confidence']
+        return value
 
 
 class TranscriptionProvider(Protocol):
