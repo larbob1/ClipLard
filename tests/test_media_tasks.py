@@ -285,13 +285,13 @@ class MediaTaskTests(unittest.TestCase):
             self.assertEqual(conn.total_changes,before)
             self.assertEqual(list_slots(conn),[])
             self.assertEqual(conn.execute("SELECT SUM(attempts) FROM media_tasks").fetchone()[0],0)
-            # The existing 200-candidate examination bound is intentionally retained.
+            # Opposite-device tasks no longer consume the 200-candidate window.
             raw=_encode({**template,"device":"cuda","seconds":200})
             conn.execute("""INSERT INTO media_tasks
                 (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
                 VALUES ('extra',?,'transcribe',?,?,'queued',99,10)""",
                 (self.campaign,raw,_digest(raw)))
-            self.assertIsNone(next_task(conn,kind="transcribe",device="cpu"))
+            self.assertEqual(next_task(conn,kind="transcribe",device="cpu"),selected["id"])
 
     def test_selection_validates_digest_and_scope_without_claiming(self):
         from cliplard.media_tasks import next_task,request,_encode,_digest
@@ -310,5 +310,58 @@ class MediaTaskTests(unittest.TestCase):
                     next_task(conn,kind="transcribe",device="cpu")
                 with self.assertRaisesRegex(ValueError,message):
                     request(conn,task["id"])
+                self.assertEqual(list_slots(conn),[])
+                self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)
+
+    def test_render_device_routing_uses_fixed_profiles_and_retains_candidate_cap(self):
+        from cliplard.media_tasks import next_task,_encode,_digest
+        from cliplard.render_profiles import SOURCE,PROFILES
+        with database(self.data) as conn:
+            for device,profile in (("cpu",SOURCE),("cuda","source-nvenc-aac-v1")):
+                opposite=tuple(name for name,p in PROFILES.items()
+                               if (p.encoder=="h264_nvenc")!=(device=="cuda"))
+                for i in range(205):
+                    raw=_encode({"campaign_id":self.campaign,"kind":"render",
+                                 "profile":opposite[i%len(opposite)],"fixture":i})
+                    conn.execute("""INSERT INTO media_tasks
+                        (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                        VALUES (?,?,'render',?,?,'queued',99,10)""",
+                        (f"opposite-{i:03d}",self.campaign,raw,_digest(raw)))
+                raw=_encode({"campaign_id":self.campaign,"kind":"render","profile":profile})
+                conn.execute("""INSERT INTO media_tasks
+                    (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                    VALUES ('selected',?,'render',?,?,'queued',1,11)""",
+                    (self.campaign,raw,_digest(raw)))
+                conn.commit()
+                self.assertEqual(next_task(conn,kind="render",device=device),"selected")
+                self.assertEqual(next_task(conn,kind="render"),"opposite-000")
+                for i in range(201):
+                    raw=_encode({"campaign_id":self.campaign,"kind":"render","profile":profile,"matching":i})
+                    conn.execute("""INSERT INTO media_tasks
+                        (id,campaign_id,kind,request_json,request_sha256,state,priority,created_at)
+                        VALUES (?,?,'render',?,?,'queued',90,10)""",
+                        (f"match-{i:03d}",self.campaign,raw,_digest(raw)))
+                with patch("cliplard.media_tasks._automatic_dynamic_policy_matches",return_value=False) as gate:
+                    self.assertIsNone(next_task(conn,kind="render",device=device))
+                    self.assertEqual(gate.call_count,200)
+                self.assertEqual(list_slots(conn),[])
+                conn.execute("DELETE FROM media_tasks")
+                conn.commit()
+
+    def test_routing_hint_never_replaces_selected_request_validation(self):
+        from cliplard.media_tasks import next_task,request,_encode,_digest
+        with database(self.data) as conn:
+            task=self.enqueue(conn)
+            original=request(conn,task["id"])
+            for raw,digest,message in (
+                    ("{","0"*64,"Task request integrity failed"),
+                    (_encode({**original,"device":"cpu"}),"0"*64,"Task request integrity failed"),
+                    (_encode({**original,"device":"unknown"}),
+                     _digest(_encode({**original,"device":"unknown"})),"Invalid task device")):
+                conn.execute("UPDATE media_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,digest,task["id"]))
+                conn.commit()
+                with self.assertRaisesRegex(ValueError,message):
+                    next_task(conn,kind="transcribe",device="cpu")
                 self.assertEqual(list_slots(conn),[])
                 self.assertEqual(list_tasks(conn,self.campaign)[0]["attempts"],0)

@@ -11,7 +11,7 @@ from .crop_plans import read_plan
 from .eligibility import local_processing_eligibility
 from .media_slots import running_count,ResourceDeferred
 from .processing_input import _permission
-from .render_profiles import SOURCE,get_profile,NVENC_FALLBACK
+from .render_profiles import SOURCE,get_profile,NVENC_FALLBACK,PROFILES
 from .clip_library import _row as clip_row,_integrity
 from .clip_candidates import _row as candidate_row,_check_candidate
 from .resources import admission
@@ -198,8 +198,25 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         raise ValueError("Invalid scheduler selection")
     if campaign_id is not None:
         get_campaign(conn,campaign_id)
-    # Decode the bounded selection cursor directly rather than looking up
-    # each candidate again. Claim still reloads and validates current state.
+    # Route known opposite-device requests out of the bounded candidate
+    # window. JSON is an untrusted routing hint, not authorization or a
+    # digest check. Malformed/unknown hints remain in the validation window.
+    routing=""
+    params=[kind,campaign_id,campaign_id,int(automatic_only)]
+    if device is not None:
+        field="device" if kind=="transcribe" else "profile"
+        opposite=("cuda" if device=="cpu" else "cpu",) if kind=="transcribe" else tuple(
+            name for name,profile in PROFILES.items()
+            if (profile.encoder=="h264_nvenc")!=(device=="cuda"))
+        marks=",".join("?" for _ in opposite)
+        routing=f""" AND CASE WHEN typeof(t.request_json)='text'
+            AND length(t.request_json)<=32768 AND json_valid(t.request_json)
+            THEN CASE WHEN json_extract(t.request_json,'$.campaign_id')=t.campaign_id
+                AND json_extract(t.request_json,'$.kind')=t.kind
+                AND json_extract(t.request_json,?) IN ({marks})
+                THEN 0 ELSE 1 END ELSE 1 END=1"""
+        params.extend(("$."+field,*opposite))
+    # Decode selected rows directly; claim reloads and validates current state.
     rows=conn.execute("""SELECT t.id,t.campaign_id,t.kind,t.request_json,t.request_sha256
         FROM media_tasks t JOIN campaigns c ON c.id=t.campaign_id
         WHERE t.state='queued' AND t.attempts<3 AND t.kind=? AND c.paused=0
@@ -212,12 +229,15 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
         AND NOT EXISTS (SELECT 1 FROM transcription_runs tr LEFT JOIN transcription_policies tp
             ON tp.campaign_id=t.campaign_id WHERE tr.task_id=t.id
             AND (COALESCE(tp.enabled,0)=0 OR c.automation_mode='manual'))
-        ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200""",(kind,campaign_id,campaign_id,int(automatic_only)))
+        """+routing+" ORDER BY t.priority DESC,t.created_at,t.id LIMIT 200",params)
     for identifier,cid,task_kind,raw,digest in rows:
         data=_decode_request({"campaign_id":cid,"kind":task_kind,
                               "request_json":raw,"request_sha256":digest})
-        if kind=="transcribe" and device is not None and data["device"]!=device:
-            continue
+        if kind=="transcribe":
+            if data.get("device") not in ("cpu","cuda"):
+                raise ValueError("Invalid task device")
+            if device is not None and data["device"]!=device:
+                continue
         if kind=="render" and not _automatic_dynamic_policy_matches(conn,identifier,data):
             continue
         if kind=="render" and device is not None:
