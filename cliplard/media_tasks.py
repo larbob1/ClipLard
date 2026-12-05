@@ -500,7 +500,7 @@ def reconcile_task(conn,task_id,decision,*,confirmed=False,clock=time.time):
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         task=_get(conn,task_id)
-        data=request(conn,task_id)
+        data=_decode_request(task)
         if task["state"]!="review_required":
             raise ValueError("Task is not awaiting review")
         if task["kind"]=="transcribe":

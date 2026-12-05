@@ -990,3 +990,22 @@ class WorkflowTests(unittest.TestCase):
             self.assertTrue(all(stage["reason"]=="campaign_inactive" for stage in result["stages"].values()))
             self.assertEqual(list_slots(conn),[])
             self.assertFalse(conn.in_transaction)
+
+    def test_highlight_source_validates_loaded_task_without_second_fetch(self):
+        from cliplard.workflow import _source
+        with database(self.data) as conn:
+            self.enable(conn)
+            identifier=self.completed(conn)
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                result=_source(conn,self.campaign,identifier,clock=lambda:14)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(result["id"],identifier)
+            self.assertEqual(sum(s.startswith("SELECT * FROM media_tasks WHERE id=") for s in statements),1)
+            conn.execute("UPDATE media_tasks SET request_sha256=? WHERE id=?",("0"*64,identifier))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Task request integrity failed"):
+                _source(conn,self.campaign,identifier,clock=lambda:14)
+            self.assertEqual(list_slots(conn),[])

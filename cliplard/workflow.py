@@ -5,7 +5,7 @@ import time
 from .campaigns import get_campaign
 from .policy_revision import check as check_revision
 from .clip_candidates import generate_candidates,_digest
-from .media_tasks import _get,request,_permission_digest
+from .media_tasks import _get,_decode_request,_permission_digest
 from .media_slots import media_slot,ResourceDeferred
 from .processing_input import _permission
 from .transcript_reader import _load_checked
@@ -49,7 +49,7 @@ def _active(conn,campaign_id):
 
 def _source(conn,campaign_id,task_id,*,clock):
     task=_get(conn,task_id)
-    data=request(conn,task_id)
+    data=_decode_request(task)
     if task["campaign_id"]!=campaign_id or task["kind"]!="transcribe" or (
             task["state"]!="completed" or not task["result_id"]):
         raise ValueError("Completed transcription required")

@@ -34,9 +34,18 @@ def _request(row):
     raw=row["request_json"]
     if not isinstance(raw,str) or len(raw)>32768 or _digest(raw)!=row["request_sha256"]:
         raise ValueError("Crop request integrity failed")
-    data=json.loads(raw)
-    if data["candidate"]["id"]!=row["candidate_id"]:
+    try:
+        data=json.loads(raw)
+    except (ValueError,RecursionError) as exc:
+        raise ValueError("Invalid crop request JSON") from exc
+    if (not isinstance(data,dict) or not isinstance(data.get("candidate"),dict)
+            or data["candidate"].get("id")!=row["candidate_id"]):
         raise ValueError("Crop request scope changed")
+    if (not _hex(data.get("model_sha256")) or type(data.get("interval_ms")) is not int
+            or not 2000<=data["interval_ms"]<=10000
+            or not _hex(data.get("permission_sha256"))
+            or ("automatic" in data and type(data["automatic"]) is not bool)):
+        raise ValueError("Invalid crop request fields")
     return data
 
 
@@ -193,17 +202,33 @@ def tick(conn,campaign_id,sample,*,clock=time.time):
 
 def next_automatic_task(conn,campaign_id):
     configured=_active(conn,campaign_id)
-    rows=conn.execute("""SELECT id FROM crop_generation_tasks WHERE campaign_id=? AND state='queued'
-        AND json_extract(request_json,'$.automatic')=1
-        AND json_extract(request_json,'$.model_sha256')=? AND json_extract(request_json,'$.interval_ms')=?
+    # JSON hints route ordinary manual and outdated tasks away from the
+    # bounded cursor. Ambiguous hints must reach Python; SQLite's first-key
+    # lookup and Python's last-key decoding need not agree.
+    rows=conn.execute("""SELECT * FROM crop_generation_tasks WHERE campaign_id=? AND state='queued'
+        AND attempts<3 AND CASE WHEN typeof(request_json)='text'
+            AND length(request_json)<=32768 AND json_valid(request_json)
+            THEN CASE WHEN (SELECT COUNT(*) FROM json_each(request_json)
+                    WHERE key IN ('automatic','model_sha256','interval_ms'))=3
+                AND json_type(request_json,'$.automatic') IN ('true','false')
+                AND json_type(request_json,'$.model_sha256')='text'
+                AND json_type(request_json,'$.interval_ms')='integer'
+                THEN json_extract(request_json,'$.automatic')=1
+                    AND json_extract(request_json,'$.model_sha256')=?
+                    AND json_extract(request_json,'$.interval_ms')=?
+                WHEN json_type(request_json,'$.automatic') IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM json_each(request_json) WHERE key='automatic')
+                THEN 0 ELSE 1 END ELSE 0 END
         ORDER BY created_at,id LIMIT 20""",(campaign_id,configured["model_sha256"],configured["interval_ms"]))
-    for (identifier,) in rows:
-        task=_get(conn,campaign_id,identifier)
+    for row in rows:
+        task=dict(zip(_COLUMNS,row))
         try:
             data=_request(task)
+            if data.get("automatic") is not True:
+                continue
             _automatic_check(conn,campaign_id,data)
             if _row(conn,campaign_id,task["candidate_id"])==data["candidate"]:
-                return identifier
+                return task["id"]
         except (ValueError,OSError):
             continue
     return None

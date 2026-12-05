@@ -265,3 +265,36 @@ class CropGenerationTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(main(prefix+["crop-tasks-list",self.cid]),0)
             self.assertEqual(json.loads(out.getvalue()),{"tasks":[]})
+
+    def test_crop_selection_validates_rows_and_ambiguous_automatic_hints(self):
+        from cliplard.crop_generation import tick,next_automatic_task
+        from cliplard.crop_plans import _payload,_digest
+        with database(self.data) as conn:
+            self.enable_automatic(conn)
+            task=tick(conn,self.cid,self.good,clock=self.clock)["task"]
+            tid=task["id"]
+            original=conn.execute("SELECT request_json FROM crop_generation_tasks WHERE id=?",(tid,)).fetchone()[0]
+            for raw,expected in (
+                    ("{",None),("[]",None),
+                    (_payload({**json.loads(original),"automatic":1}),None),
+                    (_payload({**json.loads(original),"automatic":False}),None),
+                    ('{"automatic":false,'+original[1:],tid),
+                    ('{"automatic":true,'+_payload({**json.loads(original),"automatic":False})[1:],None),
+                    (original,tid)):
+                conn.execute("UPDATE crop_generation_tasks SET request_json=?,request_sha256=? WHERE id=?",
+                             (raw,_digest(raw),tid))
+                conn.commit()
+                statements=[]
+                before=conn.total_changes
+                conn.set_trace_callback(statements.append)
+                try:
+                    self.assertEqual(next_automatic_task(conn,self.cid),expected)
+                finally:
+                    conn.set_trace_callback(None)
+                self.assertFalse(any(s.startswith("SELECT * FROM crop_generation_tasks WHERE campaign_id=")
+                                     and " AND id=" in s for s in statements))
+                self.assertEqual(conn.total_changes,before)
+                self.assertEqual(list_slots(conn),[])
+            conn.execute("UPDATE crop_generation_tasks SET attempts=3 WHERE id=?",(tid,))
+            conn.commit()
+            self.assertIsNone(next_automatic_task(conn,self.cid))

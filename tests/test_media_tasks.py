@@ -141,7 +141,14 @@ class MediaTaskTests(unittest.TestCase):
                 reconcile_task(conn,task["id"],"complete",confirmed=True)
             with self.assertRaises(ValueError):
                 reconcile_task(conn,task["id"],"abandon")
-            self.assertEqual(reconcile_task(conn,task["id"],"abandon",confirmed=True)["state"],"failed")
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                self.assertEqual(reconcile_task(conn,task["id"],"abandon",confirmed=True)["state"],"failed")
+            finally:
+                conn.set_trace_callback(None)
+            # Initial validation and final public state only.
+            self.assertEqual(sum(s.startswith("SELECT * FROM media_tasks WHERE id=") for s in statements),2)
             self.assertEqual(change_task(conn,task["id"],"retry")["state"],"queued")
 
     def test_runtime_success_and_retry_accounting(self):
