@@ -68,8 +68,13 @@ class DiagnosticSecurityTests(unittest.TestCase):
             root=Path(tmp)
             with database(root) as conn:
                 record(conn,"command.failed",clock=lambda:10)
-                # SQLite accepts a large positive integer but JS cannot represent it exactly.
+                # Model corrupted/imported data in this disposable test database only.
+                with self.assertRaises(sqlite3.IntegrityError):
+                    conn.execute("UPDATE activity_events SET sequence=?",(2**53,))
+                conn.rollback()
+                conn.execute("PRAGMA ignore_check_constraints=ON")
                 conn.execute("UPDATE activity_events SET sequence=?",(2**53,))
+                conn.execute("PRAGMA ignore_check_constraints=OFF")
                 conn.commit()
                 with self.assertRaises(ValueError):
                     page(conn)

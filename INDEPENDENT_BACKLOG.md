@@ -599,6 +599,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W052 — Database maintenance
 
+Cycle 109: corrected cycle 108 disposable diagnostic corruption fixture (schema constraint rejected it; Linux 3.13 689 tests, one fixture error, seven skips). Added W052 current-schema read-only database-health command with static inventory, bounded quick/foreign key checks, page/freelist estimates, sanitized incomplete/incompatible results, no initialization/migration/repair, six tests. Health report is not a full structural or external media integrity verification. CI pending.
+
 - [ ] W052.1 — Read-only integrity diagnostics
 - [ ] W052.2 — Migration rollback fixture matrix
 - [ ] W052.3 — Index/query plan review

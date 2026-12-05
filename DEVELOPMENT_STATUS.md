@@ -3,16 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f852f78b1039cc167b5c99f6a06c5173fe53c76e
+Prior baseline: 8c8e5d4feea45d60dcbb5cdd693031efb8c4c6d4
 
 ## Implemented
-- Cycle 108: fixed argument-error redaction, bounded event counts and stored activity sequence/timestamp checks, diagnostics use existing current-schema database only (no initialization/migration), five synthetic security tests and desktop security/dependency boundary documentation. No native security certification, dependency resolution or permission expansion; CI pending.
-- W051 prior CI 47570208443: tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): success.
-- W050 desktop preview CI 47569936835 passed all four jobs.
+- Cycle 109: corrected cycle 108 disposable diagnostic corruption fixture (schema constraint rejected it; Linux 3.13 689 tests, one fixture error, seven skips). Added W052 current-schema read-only database-health command with static inventory, bounded quick/foreign key checks, page/freelist estimates, sanitized incomplete/incompatible results, no initialization/migration/repair, six tests. Health report is not a full structural or external media integrity verification. CI pending.
+- Previous CI 47570406538: tests (ubuntu-latest, 3.12): failure; tests (windows-latest, 3.13): failure; tests (ubuntu-latest, 3.13): failure; tests (windows-latest, 3.12): in_progress.
 
 ## Validation
-- New Python CI pending; native and dependency audits unavailable.
+- New CI pending. No native execution or actual user database inspected. Read-only SQLite can coordinate WAL sidecars; health is not a repair or complete semantic audit.
 
 ## Next
-1. Verify CI; fix regressions.
-2. W052 read-only database integrity diagnostics and migration rollback tests.
+1. Verify recovery CI.
+2. W052 migration rollback fixture matrix and read-only index review.

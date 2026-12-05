@@ -1,0 +1,83 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from cliplard.__main__ import main
+from cliplard.database_health import report
+from cliplard.migrations import SCHEMA_VERSION
+from cliplard.storage import database
+
+
+class DatabaseHealthTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        self.data=self.root/"db"
+        self.path=self.data/"cliplard.sqlite3"
+
+    def test_missing_never_created(self):
+        self.assertEqual(report(self.data)["status"],"missing")
+        self.assertFalse(self.data.exists())
+
+    def test_current_schema_healthy_without_migration(self):
+        with database(self.data):
+            pass
+        before=self.path.read_bytes()
+        with patch("cliplard.storage.migrate",side_effect=AssertionError("no migration")):
+            result=report(self.data)
+        self.assertEqual(result["status"],"checks_passed")
+        self.assertEqual(result["database_schema"],SCHEMA_VERSION)
+        self.assertFalse(result["migration_performed"])
+        self.assertFalse(result["repair_performed"])
+        self.assertEqual(self.path.read_bytes(),before)
+
+    def test_incompatible_schemas_not_upgraded(self):
+        self.data.mkdir()
+        for version in (1,SCHEMA_VERSION+1):
+            with contextlib.closing(sqlite3.connect(self.path)) as conn:
+                conn.execute("PRAGMA user_version="+str(version))
+                conn.commit()
+            before=self.path.read_bytes()
+            result=report(self.data)
+            self.assertEqual(result["status"],"incompatible")
+            self.assertEqual(result["database_schema"],version)
+            self.assertEqual(self.path.read_bytes(),before)
+
+    def test_missing_index_and_private_unexpected_name(self):
+        with database(self.data) as conn:
+            conn.execute("DROP INDEX media_runtime_started")
+            conn.execute("CREATE TABLE PRIVATE_FIXTURE_NAME(value TEXT)")
+        result=report(self.data)
+        self.assertEqual(result["status"],"issues_detected")
+        self.assertIn("media_runtime_started",result["missing_expected_indexes"])
+        self.assertEqual(result["unexpected_object_count"],1)
+        self.assertNotIn("PRIVATE_FIXTURE_NAME",json.dumps(result))
+
+    def test_foreign_key_violation_aggregate_only(self):
+        with database(self.data):
+            pass
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            conn.execute("PRAGMA foreign_keys=OFF")
+            conn.execute("INSERT INTO media_runtime_attempts VALUES ('PRIVATE_FIXTURE',1,1,'running',NULL)")
+            conn.commit()
+        result=report(self.data)
+        self.assertEqual(result["status"],"issues_detected")
+        self.assertEqual(result["checks"]["foreign_keys"],"fail")
+        self.assertEqual(result["foreign_key_issues_at_least"],1)
+        self.assertNotIn("PRIVATE_FIXTURE",json.dumps(result))
+
+    def test_corrupt_and_cli_do_not_mutate_or_echo(self):
+        self.data.mkdir()
+        self.path.write_bytes(b"PRIVATE_FIXTURE")
+        with contextlib.redirect_stdout(io.StringIO()) as out,contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(main(["--data-dir",str(self.data),"database-health"]),1)
+            result=json.loads(out.getvalue())
+            self.assertEqual(result["status"],"incomplete")
+            self.assertNotIn("PRIVATE_FIXTURE",out.getvalue()+err.getvalue())
+        self.assertEqual(self.path.read_bytes(),b"PRIVATE_FIXTURE")

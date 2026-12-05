@@ -110,3 +110,5 @@ D028 update (cycle 106): read-only desktop preflight source and bounded IPC impl
 D029 (W051, recorded 2026-12-05): strict desktop JSON and lexical path checks implemented; CI pending. Native IPC/renderer trust boundary, symlink/reparse/mount and hostile race handling, dependency lockfiles and native validation remain outstanding. No sandbox claim or permission expansion.
 
 D029 update (cycle 108): diagnostic redaction and current-schema-only logging, security/dependency boundary source review documented. Native IPC enforcement, path-race mitigation, lockfile generation, resolved dependency vulnerability/license audit and native tests remain deferred. No security certification.
+
+D029 update (cycle 109): corrected diagnostic corruption fixture after schema CHECK rejected tampered test row; recovery CI pending. No production constraint change.

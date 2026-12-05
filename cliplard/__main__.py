@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup
+from . import desktop_backup,database_health
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -81,6 +81,7 @@ def main(argv=None) -> int:
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("database-health",help="Read-only database integrity and schema inventory checks")
     commands.add_parser("status", help="Show local metadata counts")
     desktop=commands.add_parser("desktop-status", help="Read aggregate desktop dashboard snapshot")
     desktop.add_argument("--page",type=int,default=0)
@@ -743,8 +744,12 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health"),**counts)
     try:
+        if args.command == "database-health":
+            result=database_health.report(args.data_dir)
+            print(json.dumps(result))
+            return 0 if result["status"]=="checks_passed" else 1
         if args.command == "desktop-backup-preview":
             raw=sys.stdin.buffer.read(desktop_backup.MAX_INPUT+1)
             if len(raw)>desktop_backup.MAX_INPUT:
