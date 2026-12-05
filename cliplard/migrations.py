@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 37
+SCHEMA_VERSION = 38
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -554,6 +554,18 @@ def migrate(conn: sqlite3.Connection) -> None:
                 PRIMARY KEY(draft_id,day_utc)
             )""")
             conn.execute("PRAGMA user_version = 37")
+        if version < 38:
+            conn.execute("""CREATE TABLE synthetic_learning_revisions (
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 1000),
+                semantic INTEGER NOT NULL CHECK(semantic BETWEEN 0 AND 100),
+                action TEXT NOT NULL CHECK(action IN ('apply','reset')),
+                evidence_json TEXT NOT NULL CHECK(length(evidence_json)<=4096),
+                evidence_sha256 TEXT NOT NULL CHECK(length(evidence_sha256)=64),
+                created_at INTEGER NOT NULL CHECK(created_at BETWEEN 0 AND 4102444800),
+                PRIMARY KEY(campaign_id,revision)
+            )""")
+            conn.execute("PRAGMA user_version = 38")
         conn.commit()
     except BaseException:
         conn.rollback()

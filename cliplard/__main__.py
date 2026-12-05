@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard
+from . import activity,mock_accounts,publication_drafts,mock_publication_schedule,mock_publication_attempts,offline_adapters,export_presets,metadata_editor,translation,synthetic_analytics,analytics_dashboard,learning_preferences
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,16 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    lp=commands.add_parser("synthetic-learning-preview")
+    la=commands.add_parser("synthetic-learning-apply")
+    lr=commands.add_parser("synthetic-learning-reset")
+    ls=commands.add_parser("synthetic-learning-status")
+    for cmd in (lp,la,lr,ls):
+        cmd.add_argument("campaign_id")
+    for cmd in (la,lr):
+        cmd.add_argument("--revision",type=int,required=True)
+        cmd.add_argument("--confirm",action="store_true",required=True)
+    la.add_argument("--proposal-sha256",required=True)
     ad=commands.add_parser("synthetic-dashboard")
     ac=commands.add_parser("synthetic-dashboard-csv")
     for ap in (ad,ac):
@@ -717,6 +727,20 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command in ("synthetic-learning-preview","synthetic-learning-apply"):
+                raw=sys.stdin.buffer.read(learning_preferences.MAX_INPUT+1)
+                if len(raw)>learning_preferences.MAX_INPUT:
+                    raise ValueError("Oversized learning fixture input")
+                if args.command=="synthetic-learning-preview":
+                    result=learning_preferences.preview(conn,args.campaign_id,raw.decode("utf-8"))
+                else:
+                    result=learning_preferences.apply(conn,args.campaign_id,raw.decode("utf-8"),
+                        expected_revision=args.revision,expected_sha256=args.proposal_sha256,confirmed=args.confirm)
+            elif args.command=="synthetic-learning-status":
+                result=learning_preferences.status(conn,args.campaign_id)
+            elif args.command=="synthetic-learning-reset":
+                result=learning_preferences.reset(conn,args.campaign_id,
+                    expected_revision=args.revision,confirmed=args.confirm)
             elif args.command in ("synthetic-dashboard","synthetic-dashboard-csv"):
                 ids=[args.campaign_id]+([args.compare] if args.compare is not None else [])
                 if args.command=="synthetic-dashboard":
