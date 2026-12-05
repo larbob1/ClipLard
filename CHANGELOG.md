@@ -61,3 +61,5 @@
 - W012: schema 21 opt-in permission-bound long-window cache, integrity validation, hit/miss counts and retention preview; five tests. Correct Windows directory-entry identity comparison.
 - W013: optional measured language confidence with backward-compatible payloads, read-only timing/coverage diagnostics and normalization review; eight tests.
 - W014: typed local scoring interface, fixture parser and fixed literal-loopback Ollama adapter with bounded structured results and sanitized errors; nine mocked tests.
+
+- Added fixture-only semantic ranking comparison with transcript segment evidence, normalized integer weights, stable ordering and deterministic heuristic fallback; six regression tests.

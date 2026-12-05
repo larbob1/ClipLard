@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3884a54d4cf2e21d5b7432957797610c04f4e71e
+Prior baseline: 95cff3d54847cda4db2cd8330db34df133b9ae0e
 
 ## Implemented
-- W014 typed local scoring interface, simulated fixture scorer, explicit trusted literal-loopback Ollama adapter, fixed structured JSON request, bounded response parser and sanitized transport errors. Nine mocked tests, no migration.
-- W013 diagnostics CI verified.
+- W015 fixture-only semantic ranking comparison, transcript segment evidence references, normalized integer weights, stable tie breaks, and deterministic whole-batch heuristic fallback. Six regression tests, no schema changes.
+- W014 CI verified.
 
 ## Validation
-- CI 47556763666 passed all four Windows/Linux Python 3.12/3.13 jobs: 363 discovered, 359 passed, four native skips each.
-- Current 372-test suite awaits CI.
-- No actual Ollama request, model downloads, automatic transcript access or semantic production workflow. Socket timeout is per blocking operation, not hard wall-clock deadline. Trusted daemon offline configuration and native inference remain unverified (D014). No publishing.
+- CI 47557101219 succeeded on all four Linux/Windows Python 3.12/3.13 configurations. Linux 3.12 log confirms 372 discovered, 368 passed and four skips.
+- W015 tests added; current CI not yet observed.
+- No actual Ollama request, model downloads, production scoring, semantic candidate generation, or publishing. D014 remains open. Existing heuristic selection is unchanged; comparison reranks the already selected windows.
 
 ## Next
 1. Verify CI, correct regressions.
-2. W015 grounded semantic evidence, normalized weights, comparison and deterministic fixture fallback.
+2. W016 highlight context quality.
 3. Continue independent backlog.

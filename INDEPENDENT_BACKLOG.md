@@ -161,7 +161,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W014 — Local LLM adapter
 
-Cycle 58 adds internal typed scoring interface, fixture scorer, explicit trusted literal-loopback Ollama configuration, fixed nonstreaming HTTP request with bounded JSON schema and strict result validation, sanitized transport errors and nine mocked tests. CI pending. No live daemon call or model download; semantic ranking integration pending W015. Daemon offline behavior and native inference require verification.
+Cycle 58 adds internal typed scoring interface, fixture scorer, explicit trusted literal-loopback Ollama configuration, fixed nonstreaming HTTP request with bounded JSON schema and strict result validation, sanitized transport errors and nine mocked tests. CI 47557101219 passed all four jobs; Linux 3.12 log confirms 372 discovered, four native skips. No live daemon call or model download; semantic ranking integration pending W015. Daemon offline behavior and native inference require verification.
 
 - [ ] W014.1 — Define local-only inference interface
 - [ ] W014.2 — Ollama loopback configuration validation
@@ -171,6 +171,8 @@ Cycle 58 adds internal typed scoring interface, fixture scorer, explicit trusted
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W015 — Semantic highlight scoring
+
+Cycle 59: internal fixture-only ranking comparison of existing nonoverlapping suggestions, segment-index/time evidence, validated integer weights, stable ties, and whole-batch heuristic fallback. Six new tests; CI pending. No production inference or persistence; D014 remains open.
 
 - [ ] W015.1 — Grounded evidence schema
 - [ ] W015.2 — Score normalization and transparent weights
