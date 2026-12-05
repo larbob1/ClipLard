@@ -18,6 +18,8 @@ from .external_store import list_external, retention_preview
 from .eligibility import (record_local_permission, revoke_local_permission,
                           local_processing_eligibility)
 from .media_tools import inspect_media
+from .whisper_adapter import WhisperConfig, LocalWhisper
+from .transcript_pipeline import transcribe_local
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -105,6 +107,17 @@ def main(argv=None) -> int:
     inspect.add_argument("campaign_id")
     inspect.add_argument("path", type=Path)
     inspect.add_argument("--ffprobe", type=Path, required=True)
+    transcribe = commands.add_parser("transcribe-local", help="Explicit local Whisper transcription of eligible media")
+    transcribe.add_argument("campaign_id")
+    transcribe.add_argument("path", type=Path)
+    transcribe.add_argument("--ffmpeg", type=Path, required=True)
+    transcribe.add_argument("--model-dir", type=Path, required=True)
+    transcribe.add_argument("--model-label", required=True)
+    transcribe.add_argument("--device", choices=("cpu","cuda"), default="cpu")
+    transcribe.add_argument("--compute-type", choices=("int8","float32","float16","int8_float16"), default="int8")
+    transcribe.add_argument("--cpu-threads", type=int, default=4)
+    transcribe.add_argument("--language")
+    transcribe.add_argument("--seconds", type=int, default=600)
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -203,6 +216,11 @@ def main(argv=None) -> int:
             elif args.command == "media-inspect":
                 result = inspect_media(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
                                        args.ffprobe).to_dict()
+            elif args.command == "transcribe-local":
+                config = WhisperConfig(args.model_dir,args.model_label,args.device,args.compute_type,
+                                       args.cpu_threads,args.language)
+                result = transcribe_local(conn,args.campaign_id,args.path.expanduser().resolve(strict=True),
+                                          args.ffmpeg,LocalWhisper(config),seconds=args.seconds)
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -221,6 +239,8 @@ def main(argv=None) -> int:
             emit_event("permission.completed")
         elif args.command == "media-inspect":
             emit_event("media.completed")
+        elif args.command == "transcribe-local":
+            emit_event("transcription.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

@@ -16,3 +16,5 @@ Recorded 2026-12-05. D002/D004 preparatory work: desktop source and configuratio
 D007 (0.1.0, high): native status bridge integration test, interpreter packaging and setup. Requires Rust/WebView and resolved frontend dependencies. Source implementation completed; runtime validation pending. No human action required while independent tasks remain.
 
 D008 (0.5.0): provider-specific retention/refresh and live API validation remain open; no real API credentials or calls. Non-destructive stale metadata preview implemented. Actual purge of existing metadata and any account setup require explicit user action; continue offline development.
+
+D009 (0.8.0): actual Faster-Whisper CPU/CUDA inference and dependency compatibility require an installed trusted package, complete local model assets and suitable runtime. No model downloads or dependency installation attempted. Mock adapter tests and explicit CLI implemented; continue independent processing tasks.

@@ -16,6 +16,7 @@ _EVENTS = {
     "metadata.completed": frozenset(),
     "permission.completed": frozenset(),
     "media.completed": frozenset(),
+    "transcription.completed": frozenset(),
 }
 
 

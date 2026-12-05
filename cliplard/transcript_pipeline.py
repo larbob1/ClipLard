@@ -25,8 +25,8 @@ def _audio_ms(path):
 def transcribe_local(conn, campaign_id, path, ffmpeg, provider, *, seconds=600, clock=time.time):
     """Persist a transcript of the extracted prefix only, with explicit provenance.
 
-    Requires an idle connection and a trusted local provider. Real inference
-    adapters are not shipped yet. Caller owns the database transaction.
+    Requires an idle connection and a trusted local provider. The optional local Whisper adapter is loaded only on explicit request.
+    Caller owns the database transaction.
     """
     if conn.in_transaction:
         raise ValueError("Transcription requires an idle connection")
