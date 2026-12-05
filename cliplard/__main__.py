@@ -588,7 +588,10 @@ def main(argv=None) -> int:
             elif args.command == "desktop-permission-check":
                 result=check_source(conn,args.campaign_id,args.source_id)
             elif args.command == "desktop-permission-change":
-                result=change_permission(conn,sys.stdin.read(MAX_REQUEST_BYTES+1))
+                raw=sys.stdin.buffer.read(MAX_REQUEST_BYTES+1)
+                if len(raw)>MAX_REQUEST_BYTES:
+                    raise ValueError("Permission request too large")
+                result=change_permission(conn,raw.decode("utf-8"))
             elif args.command == "desktop-library":
                 result=library_page(conn,view=args.view,page=args.page,state=args.state,search=args.search)
             elif args.command == "desktop-library-preview":

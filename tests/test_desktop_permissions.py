@@ -88,11 +88,11 @@ class DesktopPermissionTests(unittest.TestCase):
     def test_cli_uses_stdin_not_evidence_argument(self):
         from cliplard.__main__ import main
         from contextlib import redirect_stdout,redirect_stderr
-        from io import StringIO
+        from io import StringIO,BytesIO,TextIOWrapper
         with database(self.data) as conn:
-            payload=self.payload(conn,expires_at=None)
+            payload=self.payload(conn,expires_at=None,evidence="Reviewed local rights — café")
         out=StringIO()
-        with patch("sys.stdin",StringIO(payload)),redirect_stdout(out),redirect_stderr(StringIO()):
+        with patch("sys.stdin",TextIOWrapper(BytesIO(payload.encode("utf-8")))),redirect_stdout(out),redirect_stderr(StringIO()):
             code=main(["--data-dir",str(self.data),"desktop-permission-change"])
         self.assertEqual(code,0)
         self.assertNotIn("Reviewed local rights",out.getvalue())
