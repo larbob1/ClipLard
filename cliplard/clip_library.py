@@ -9,16 +9,16 @@ from uuid import uuid4
 from .campaigns import get_campaign
 from .clip_candidates import load_approved_candidate, _row as candidate_row, _check_candidate
 
-from .render_profiles import SOURCE, get_profile
+from .render_profiles import SOURCE, DYNAMIC, get_profile
 
 PROFILE = SOURCE
 EXPORT_LEASE_SECONDS = 300
 _COLUMNS = ("id","candidate_id","path","source_sha256","transcript_sha256",
             "reviewed_at","output_sha256","size_bytes","duration_seconds","width",
-            "height","profile","created_at","state","caption_sha256","export_token","export_until","reconciled_at")
+            "height","profile","created_at","state","caption_sha256","export_token","export_until","reconciled_at","crop_plan_sha256")
 
 
-def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=SOURCE, caption_sha256=None, token=None):
+def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=SOURCE, caption_sha256=None, token=None, crop_plan_sha256=None):
     layout=get_profile(profile)
     if layout.dimensions is not None and (info.width,info.height)!=layout.dimensions:
         raise ValueError("Output dimensions do not match profile")
@@ -29,16 +29,22 @@ def record_prepared(conn, candidate, path, digest, size, info, *, now, profile=S
         raise ValueError("Invalid caption digest")
     if token is not None and (not isinstance(token,str) or len(token)!=32):
         raise ValueError("Invalid export token")
+    if (profile==DYNAMIC)!=(crop_plan_sha256 is not None):
+        raise ValueError("Missing or unexpected crop plan digest")
+    if crop_plan_sha256 is not None and conn.execute(
+            "SELECT 1 FROM crop_plans WHERE sha256=? AND candidate_id=?",
+            (crop_plan_sha256,candidate["id"])).fetchone() is None:
+        raise ValueError("Unknown crop plan provenance")
     identifier=uuid4().hex
     conn.execute("""INSERT INTO rendered_clips
         (id,candidate_id,path,source_sha256,transcript_sha256,reviewed_at,output_sha256,
          size_bytes,duration_seconds,width,height,profile,created_at,state,caption_sha256,
-         export_token,export_until)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?,?,?)""",
+         export_token,export_until,crop_plan_sha256)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?,?,?,?)""",
         (identifier,candidate["id"],str(path),candidate["source_sha256"],
          candidate["transcript_sha256"],candidate["reviewed_at"],digest,size,
          info.duration_seconds,info.width,info.height,profile,now,caption_sha256,token,
-         now+EXPORT_LEASE_SECONDS if token is not None else None))
+         now+EXPORT_LEASE_SECONDS if token is not None else None,crop_plan_sha256))
     return identifier
 
 

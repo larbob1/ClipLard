@@ -11,7 +11,8 @@ from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
 from .processing_input import verified_input, _permission
 from .clip_library import record_prepared, mark_export, require_export_owner
-from .render_profiles import SOURCE, get_profile
+from .render_profiles import SOURCE, DYNAMIC, get_profile
+from .crop_plans import read_plan, filtergraph
 from .captions import build_cues
 from .caption_styles import encode_ass
 from .hardware import encoder_args, select_profile
@@ -27,6 +28,8 @@ def _hash(path):
 
 def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
     layout=get_profile(profile)
+    if profile==DYNAMIC:
+        raise ValueError("Dynamic profile requires validated crop plan")
     if any(type(n) is not int for n in (start_ms,end_ms)) or not (
             0<=start_ms<end_ms and 1000<=end_ms-start_ms<=120000):
         raise ValueError("Invalid clip range")
@@ -35,6 +38,20 @@ def _render(ffmpeg,snapshot,output,start_ms,end_ms,*,profile=SOURCE):
           "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
           "-vf",layout.filtergraph,*encoder_args(layout.encoder),"-c:a","aac","-b:a","128k","-ar","48000",
           "-ac","2","-movflags","+faststart","-fs",str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
+    _run(args,300,8192)
+
+
+def _render_dynamic(ffmpeg,snapshot,output,row,plan):
+    # Input seek precedes the crop filter; filter time begins at first decoded
+    # frame. Disable rotation to match coded-coordinate detector sampling.
+    graph=filtergraph(plan,row)
+    args=[_tool(ffmpeg),"-hide_banner","-v","error","-nostdin","-n",
+          "-noautorotate","-ss",f"{row['start_ms']/1000:.3f}",*_input(snapshot),
+          "-t",f"{(row['end_ms']-row['start_ms'])/1000:.3f}",
+          "-map","0:V:0","-map","0:a:0","-sn","-dn","-map_metadata","-1","-map_chapters","-1",
+          "-metadata:s:v:0","rotate=0","-vf",graph,*encoder_args("libx264"),"-c:a","aac",
+          "-b:a","128k","-ar","48000","-ac","2","-movflags","+faststart","-fs",
+          str(MAX_OUTPUT_BYTES),"-f","mp4",str(output)]
     _run(args,300,8192)
 
 
@@ -75,7 +92,7 @@ def validate_output(ffprobe,output,expected_seconds,*,profile=SOURCE):
     return info
 
 
-def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,clock=time.time):
+def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,profile=SOURCE,allow_cpu_fallback=False,crop_plan_id=None,clock=time.time):
     """Render one reviewed candidate from verified bytes and export atomically.
 
     Uses a private staging directory on the destination filesystem and an
@@ -93,6 +110,11 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
     if destination.exists() or destination.is_symlink():
         raise ValueError("Output already exists")
     row=load_approved_candidate(conn,campaign_id,candidate_id,clock=clock)
+    if (profile==DYNAMIC)!=(crop_plan_id is not None):
+        raise ValueError("Dynamic profile requires a crop plan; other profiles do not accept one")
+    crop_digest=plan=None
+    if crop_plan_id is not None:
+        crop_digest,plan=read_plan(conn,campaign_id,row,crop_plan_id)
     path=Path(conn.execute("SELECT path FROM transcripts WHERE id=? AND campaign_id=?",
                            (row["transcript_id"],campaign_id)).fetchone()[0])
     permission=_permission(conn,campaign_id,path)
@@ -109,11 +131,15 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
         source=probe_snapshot(ffprobe,snapshot)
         if not source.has_audio or row["end_ms"]/1000>source.duration_seconds:
             raise ValueError("Clip exceeds media coverage or lacks audio")
+        if plan is not None and (source.width,source.height)!=(plan["source_width"],plan["source_height"]):
+            raise ValueError("Source dimensions changed")
         with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:
             output=Path(tmp)/"clip.mp4"
             expected=(row["end_ms"]-row["start_ms"])/1000
             caption_digest=None
-            if layout.caption_style is None:
+            if plan is not None:
+                _render_dynamic(ffmpeg,snapshot,output,row,plan)
+            elif layout.caption_style is None:
                 _render(ffmpeg,snapshot,output,row["start_ms"],row["end_ms"],profile=profile)
             else:
                 base=Path(tmp)/"base.mp4"
@@ -138,13 +164,15 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                         _permission(conn,campaign_id,path)!=permission):
                     raise ValueError("Candidate or permission changed during render")
                 _check_candidate(conn,campaign_id,row,clock=clock)
+                if plan is not None and read_plan(conn,campaign_id,row,crop_plan_id)!=(crop_digest,plan):
+                    raise ValueError("Crop plan changed during rendering")
 
             token=uuid4().hex
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
                 recheck()
                 clip_id=record_prepared(conn,row,destination,digest,size,info,now=int(clock()),
-                                        profile=profile,caption_sha256=caption_digest,token=token)
+                                        profile=profile,caption_sha256=caption_digest,token=token,crop_plan_sha256=crop_digest)
             # A crash between journal commit and final commit leaves a prepared
             # record. Never retry or adopt that path automatically.
             link_attempted=False
@@ -173,4 +201,4 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
             return {"clip_id":clip_id,"candidate_id":candidate_id,"size_bytes":size,"sha256":digest,
                     "media":info.to_dict(),"profile":profile,"requested_profile":requested_profile,
                     "encoder":layout.encoder,"cpu_fallback_used":fallback_used,
-                    "caption_sha256":caption_digest,"publishing_enabled":False}
+                    "caption_sha256":caption_digest,"crop_plan_sha256":crop_digest,"publishing_enabled":False}

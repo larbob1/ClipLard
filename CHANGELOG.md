@@ -32,3 +32,4 @@
 - Added Linux/Windows resource telemetry, optional NVIDIA telemetry, deterministic admission checks and discovery queue concurrency enforcement; nine regression tests.
 - Added schema v12 shared media admission slots, volume-aware CLI checks and offline subject crop planning; ten new tests.
 - Added optional local cascade detector, verified grayscale frame sampling, crop preview CLI and seven regression tests.
+- Added schema v13 persistent crop plans, numeric dynamic crop filter, experimental subject render profile, output provenance and five regression tests.

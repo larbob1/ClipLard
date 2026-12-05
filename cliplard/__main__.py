@@ -26,6 +26,7 @@ from .renderer import render_candidate
 from .hardware import hardware_status
 from .subject_detector import LocalCascade
 from .subject_pipeline import preview_crop
+from .crop_plans import generate_plan,list_plans
 from .resources import sample_resources,resource_status
 from .media_slots import media_slot,sample_media,running_count,list_slots,clear_stopped_slot,ResourceDeferred
 from .render_profiles import get_profile
@@ -161,6 +162,7 @@ def main(argv=None) -> int:
     render.add_argument("--ffprobe",type=Path,required=True)
     render.add_argument("--profile",choices=tuple(PROFILES),default=SOURCE)
     render.add_argument("--allow-cpu-fallback",action="store_true")
+    render.add_argument("--crop-plan-id")
     hardware = commands.add_parser("hardware-check",help="Inspect trusted local FFmpeg encoders")
     hardware.add_argument("--ffmpeg",type=Path,required=True)
     hardware.add_argument("--test-gpu",action="store_true")
@@ -187,6 +189,10 @@ def main(argv=None) -> int:
     crop.add_argument("--ffprobe",type=Path,required=True)
     crop.add_argument("--cascade",type=Path,required=True)
     crop.add_argument("--interval-ms",type=int,default=2000)
+    crop.add_argument("--persist",action="store_true")
+    crop_list=commands.add_parser("crop-plans-list")
+    crop_list.add_argument("campaign_id")
+    crop_list.add_argument("candidate_id")
     for command in (inspect,transcribe,render,crop):
         command.add_argument("--nvidia-smi",type=Path)
         command.add_argument("--gaming",action="store_true",default=None)
@@ -323,12 +329,15 @@ def main(argv=None) -> int:
                 with media_slot(conn,"render",sample,requires_gpu=get_profile(args.profile).encoder=="h264_nvenc"):
                     result = render_candidate(conn,args.campaign_id,args.candidate_id,
                         args.destination,args.ffmpeg,args.ffprobe,profile=args.profile,
-                        allow_cpu_fallback=args.allow_cpu_fallback)
-            elif args.command == "crop-preview":
+                        allow_cpu_fallback=args.allow_cpu_fallback,crop_plan_id=args.crop_plan_id)
+            elif args.command in ("crop-preview","crop-plans-list"):
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
                 with media_slot(conn,"inspect",sample):
-                    result=preview_crop(conn,args.campaign_id,args.candidate_id,args.ffmpeg,args.ffprobe,
+                    action=generate_plan if args.persist else preview_crop
+                    result=action(conn,args.campaign_id,args.candidate_id,args.ffmpeg,args.ffprobe,
                                         LocalCascade(args.cascade),interval_ms=args.interval_ms)
+            elif args.command == "crop-plans-list":
+                result={"plans":list_plans(conn,args.campaign_id,args.candidate_id)}
             elif args.command == "media-slots-list":
                 result={"slots":list_slots(conn)}
             elif args.command == "media-slots-clear":

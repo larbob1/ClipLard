@@ -129,3 +129,79 @@ class SubjectTests(unittest.TestCase):
         with patch("cliplard.subject_pipeline.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)),patch("cliplard.subject_pipeline.sample_frame",return_value=bytes(480*270)):
             with self.assertRaises(ValueError):
                 self.preview(detector)
+
+    def make_plan(self):
+        from cliplard.crop_plans import generate_plan
+        with patch("cliplard.subject_pipeline.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)),patch("cliplard.subject_pipeline.sample_frame",return_value=bytes(480*270)):
+            with database(self.data) as conn:
+                return generate_plan(conn,self.campaign,self.candidate,self.tool,self.tool,self.detector(),clock=lambda:14)
+
+    def test_crop_plan_persistence_and_deduplication(self):
+        from cliplard.crop_plans import list_plans
+        self.prepare()
+        first=self.make_plan()
+        self.assertEqual(first,self.make_plan())
+        with database(self.data) as conn:
+            self.assertEqual(list_plans(conn,self.campaign,self.candidate,clock=lambda:15),[first])
+
+    def test_crop_plan_tampering_blocked(self):
+        from cliplard.crop_plans import read_plan
+        from cliplard.clip_candidates import load_approved_candidate
+        self.prepare()
+        plan=self.make_plan()
+        with database(self.data) as conn:
+            conn.execute("UPDATE crop_plans SET payload_json='{}' WHERE id=?",(plan["id"],))
+        with database(self.data) as conn:
+            row=load_approved_candidate(conn,self.campaign,self.candidate,clock=lambda:15)
+            with self.assertRaises(ValueError):
+                read_plan(conn,self.campaign,row,plan["id"])
+
+    def test_dynamic_filter_numeric_and_bounded(self):
+        from cliplard.crop_plans import FIELDS,filtergraph
+        from cliplard.clip_candidates import load_approved_candidate
+        self.prepare()
+        plan=self.make_plan()
+        plan={k:plan[k] for k in FIELDS}
+        with database(self.data) as conn:
+            row=load_approved_candidate(conn,self.campaign,self.candidate,clock=lambda:15)
+        plan["points"][0]["x"]=0
+        plan["points"][1]["x"]=600
+        graph=filtergraph(plan,row)
+        self.assertIn("clip((t-0.000)/2.000,0,1)",graph)
+        self.assertIn("scale=1080:1920",graph)
+        plan["points"][0]["x"]=99999
+        with self.assertRaises(ValueError):
+            filtergraph(plan,row)
+
+    def test_dynamic_render_records_plan_digest(self):
+        from cliplard.renderer import render_candidate
+        from cliplard.render_profiles import DYNAMIC
+        from cliplard.clip_library import list_clips
+        self.prepare()
+        plan=self.make_plan()
+        output=self.root/"result.mp4"
+        def render(tool,snapshot,destination,row,stored):
+            self.assertEqual(stored["points"],plan["points"])
+            destination.write_bytes(b"synthetic output")
+        with patch("cliplard.renderer.probe_snapshot",return_value=MediaInfo(6,1920,1080,25,True)),patch("cliplard.renderer._render_dynamic",side_effect=render),patch("cliplard.renderer.validate_output",return_value=MediaInfo(4,1080,1920,25,True)),patch("cliplard.renderer._run",return_value=b""):
+            with database(self.data) as conn:
+                result=render_candidate(conn,self.campaign,self.candidate,output,self.tool,self.tool,
+                    profile=DYNAMIC,crop_plan_id=plan["id"],clock=lambda:15)
+        self.assertEqual(result["crop_plan_sha256"],plan["sha256"])
+        with database(self.data) as conn:
+            self.assertEqual(list_clips(conn,self.campaign)[0]["crop_plan_sha256"],plan["sha256"])
+
+    def test_dynamic_requires_plan_and_current_approval(self):
+        from cliplard.renderer import render_candidate
+        from cliplard.render_profiles import DYNAMIC
+        self.prepare()
+        plan=self.make_plan()
+        output=self.root/"result.mp4"
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                render_candidate(conn,self.campaign,self.candidate,output,self.tool,self.tool,profile=DYNAMIC,clock=lambda:15)
+            review_candidate(conn,self.campaign,self.candidate,"rejected",clock=lambda:15)
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                render_candidate(conn,self.campaign,self.candidate,output,self.tool,self.tool,profile=DYNAMIC,crop_plan_id=plan["id"],clock=lambda:16)
+        self.assertFalse(output.exists())

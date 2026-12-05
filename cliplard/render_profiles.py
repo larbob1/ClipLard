@@ -12,6 +12,7 @@ class RenderProfile:
 
 
 SOURCE = "source-h264-aac-v1"
+DYNAMIC = "vertical-subject-h264-aac-v1"
 VERTICAL_CROP = "vertical-crop-h264-aac-v1"
 VERTICAL_PAD = "vertical-pad-h264-aac-v1"
 
@@ -34,6 +35,7 @@ VERTICAL_PAD_CAPTIONS = "vertical-pad-box-h264-aac-v1"
 
 _CPU = {
     **_BASE,
+    DYNAMIC: RenderProfile("",(1080,1920)),
     VERTICAL_CROP_CAPTIONS: RenderProfile(_BASE[VERTICAL_CROP].filtergraph,(1080,1920),"outline"),
     VERTICAL_PAD_CAPTIONS: RenderProfile(_BASE[VERTICAL_PAD].filtergraph,(1080,1920),"box"),
 }

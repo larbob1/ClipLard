@@ -3,21 +3,21 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 6f9f548362f48b636244fd49545dac0ea4871006
+Prior baseline: c0c24434f3e0274e88de80155df6bb29e4e6cba4
 
 ## Implemented
-- Existing local media processing, resource reservations and crop planner.
-- Optional lazy OpenCV cascade detector with explicit local model, anonymous box output and model digest; verified candidate grayscale sampling and clip-relative crop preview with provenance. Shared resource admission. Seven new tests; no schema change.
+- Existing local media pipeline, resource reservation, verified frame sampling and detector adapter.
+- Schema v13 immutable fingerprinted crop plans with review/source/transcript provenance; explicit persistence and listing; experimental CPU dynamic vertical render profile with bounded numeric interpolation and journal digest.
+- Five new synthetic regression tests, migration and backup updates.
 
 ## Validation
-- CI 47547478190 passed four Linux/Windows Python 3.12/3.13 jobs: 180 discovered, 177 passed, three native skips per job.
-- Current 187-test suite awaits CI. No native frame sampling or real detector execution claimed.
-- D011 tracks actual detector validation. Binary acceptance is not calibrated confidence, sparse samples are not identity/speaker tracking, coded orientation may differ from displayed orientation, requested seeks are not verified PTS. Sampling deadline does not interrupt native inference. Preview only, no persisted crop plan or dynamic renderer.
+- CI 47547747675 passed four Linux/Windows Python 3.12/3.13 jobs: 187 discovered, 184 passed, three native skips per job.
+- Current 192-test suite awaits CI. No full native dynamic render or real detector execution claimed.
+- Sparse requested seek timestamps, coded orientation and clip-relative first-frame PTS are limitations; native sync, rotation, dynamic crop tracking quality and inference remain unverified. CPU only; no dynamic caption profile. No arbitrary filters.
 
 ## Next
 1. Verify CI and fix regressions.
-2. Validate native synthetic frame sampling where available.
-3. Persist validated crop plans and connect dynamic crop rendering with provenance, orientation and timing checks.
-4. Continue durable media jobs, segmented transcription, resource monitoring, feature registry and desktop.
+2. Native synthetic frame sampling and dynamic crop validation, including timing and orientation.
+3. Improve caption and tracking integration, durable processing jobs, segmented transcription, feature registry and desktop.
 
-No actual media rights granted, package/model downloads or publishing.
+No actual rights grants, downloads or publishing.
