@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f52867714391c519b4f971f4e9dd01939e39d8cf
+Prior baseline: 3d860b6a4c1bf13dfc0dab866730378c00e10738
 
 ## Implemented
-- Cycle 135 (F012): bounded existing-schema mock-calendar-review merges reservations and validated attempt history, summarizes future/due, reconciliation, cooldown, retry window/exhaustion, terminal fixture and invalid/clock-regressed states; 25-row pages, daily recorded counts and account/campaign blockers. No idempotency keys, source bytes, draft text, real account access, dispatch, retry or reconciliation. Four fixture regression methods pending CI. F010 CI 4/4; F011 status below.
-- F011 CI 47575892310: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress; tests (windows-latest, 3.12): in_progress.
+- Cycle 136 (F013): desktop Analytics campaign cost panel, one-time or saved or no electricity assumptions, UTC window validation, distinct inspection estimates and journaled worker time, strict response checks, one new fixed read-only IPC handler and bounded stdin bridge to current-schema SQLite. No plugin permissions, persisted assumptions, resource sampling, native processing or schema changes. Two Python regression methods plus updated exact IPC inventory; frontend/Rust compilation and native UI unverified. F011 CI 4/4; F012 status below.
+- F012 CI 47576133675: tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.12): success; tests (windows-latest, 3.13): success.
 
 ## Validation
-- Four fixture regression methods pending CI. No native processing or live account access.
+- Two Python tests and updated static IPC guard pending CI. No native build or typecheck.
 
 ## Next
-1. Verify F011/F012 CI; correct regressions.
-2. F013 campaign cost interface.
-3. F014 database maintenance interface.
+1. Verify F012/F013 CI; resolve regressions.
+2. F014 database maintenance interface.
+3. F015 evidence and tracking consistency.

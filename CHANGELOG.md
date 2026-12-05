@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added desktop campaign cost and runtime review with read-only IPC.
 - Added read-only mock calendar and attempt state review.
 - Added revision-bound offline metadata draft compatibility review.
 - Added read-only scheduler readiness and durable ownership diagnostics.

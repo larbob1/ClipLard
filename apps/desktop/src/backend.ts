@@ -701,3 +701,55 @@ export async function readBackupPreview(payload:BackupPreviewRequest):Promise<Ba
     payload.mode==="restore"&&valid(payload.source)&&payload.trusted_source===true))throw new Error("Invalid backup selection");
   return parseBackupPreview(await invoke<unknown>("backend_backup_preview",{payload}),payload.mode);
 }
+
+
+export type CostAssumptions={low_watts:number;high_watts:number;rate_microunits_per_kwh:number;currency:string};
+export type CostMode="none"|"saved"|"inline";
+type CostEstimate=CostAssumptions&{energy_mwh_low:number;energy_mwh_high:number;cost_microunits_low:number;cost_microunits_high:number};
+type RuntimeCount={attempt_count:number;known_count:number;unknown_count:number;summed_task_ms:number|null};
+export type CampaignCostReport={campaign_id:string;start_utc:number;end_utc:number;assumptions:CostAssumptions|null;
+  assumptions_source:"not_configured"|"inline"|"saved_device_preference";assumptions_revision:number|null;
+  inspection:{run_counts:Record<"completed"|"failed"|"running",number>;zero_resolution_runs:number;known_interval_count:number;covered_wall_seconds:number;summed_wall_seconds:number;estimate:CostEstimate|null};
+  queued_workers:{by_kind:Record<"transcribe"|"render",RuntimeCount>};read_only:true;preferences_changed:false;complete_cost:false;measured_energy:false;publishing_enabled:false};
+export function validCostAssumptions(v:unknown):v is CostAssumptions{
+  return object(v)&&count(v.low_watts)&&count(v.high_watts)&&v.low_watts<=v.high_watts&&v.high_watts<=5000&&
+    count(v.rate_microunits_per_kwh)&&v.rate_microunits_per_kwh<=100000000&&typeof v.currency==="string"&&/^[A-Z]{3}$/.test(v.currency);
+}
+function validRuntime(v:unknown):boolean{
+  return object(v)&&count(v.attempt_count)&&v.attempt_count<=10000&&count(v.known_count)&&count(v.unknown_count)&&
+    v.known_count+v.unknown_count===v.attempt_count&&(v.known_count===0?v.summed_task_ms===null:count(v.summed_task_ms)&&v.summed_task_ms<=604800000*v.known_count);
+}
+export async function readCampaignCost(campaignId:string,startUtc:number,endUtc:number,mode:CostMode,assumptions:CostAssumptions|null):Promise<CampaignCostReport>{
+  if(!/^[0-9a-f]{32}$/.test(campaignId)||!count(startUtc)||!count(endUtc)||endUtc>4102444800||
+    endUtc<=startUtc||endUtc-startUtc>31*86400||!["none","saved","inline"].includes(mode)||
+    (mode==="inline"?!validCostAssumptions(assumptions):assumptions!==null))throw new Error("Invalid report selection");
+  const v=await invoke<unknown>("backend_cost_report",{payload:{campaign_id:campaignId,start_utc:startUtc,end_utc:endUtc,mode,assumptions}});
+  if(!object(v)||v.schema_version!==1||v.campaign_id!==campaignId||v.start_utc!==startUtc||v.end_utc!==endUtc||
+    v.read_only!==true||v.preferences_changed!==false||v.consistent_database_snapshot!==true||v.complete_cost!==false||
+    v.measured_energy!==false||v.publishing_enabled!==false||v.cross_campaign_additive!==false||v.guaranteed_revenue!==false||
+    v.estimated_total_device_energy_mwh!==null||v.estimated_total_device_cost_microunits!==null||
+    v.assumptions_source!==({none:"not_configured",inline:"inline",saved:"saved_device_preference"}[mode])||
+    (mode==="none"?v.assumptions!==null:!validCostAssumptions(v.assumptions))||
+    (mode==="saved"?(!count(v.assumptions_revision)||v.assumptions_revision<1):v.assumptions_revision!==null)||
+    !object(v.inspection)||!object(v.queued_workers))throw new Error("Invalid cost report");
+  if(mode==="inline"&&assumptions&&validCostAssumptions(v.assumptions)&&
+    (v.assumptions.low_watts!==assumptions.low_watts||v.assumptions.high_watts!==assumptions.high_watts||
+     v.assumptions.rate_microunits_per_kwh!==assumptions.rate_microunits_per_kwh||v.assumptions.currency!==assumptions.currency))throw new Error("Scenario changed");
+  const i=v.inspection,w=v.queued_workers,e=i.estimate;
+  if(i.coverage!=="inspection_runs_only"||i.measured_energy!==false||i.complete_cost!==false||i.publishing_enabled!==false||
+     !counts(i.run_counts,["completed","failed","running"])||!count(i.zero_resolution_runs)||!count(i.known_interval_count)||
+     !count(i.covered_wall_seconds)||i.covered_wall_seconds>endUtc-startUtc||!count(i.summed_wall_seconds)||i.summed_wall_seconds<i.covered_wall_seconds||
+     w.coverage!=="journaled_queued_media_attempts_only"||w.selection!=="admission_time"||w.overlap_deduplicated!==false||
+     w.measured_energy!==false||w.complete_cost!==false||w.publishing_enabled!==false||!object(w.by_kind)||
+     !validRuntime(w.by_kind.transcribe)||!validRuntime(w.by_kind.render))throw new Error("Invalid report coverage");
+  if(v.assumptions===null||i.known_interval_count===0){
+    if(e!==null)throw new Error("Unexpected cost estimate");
+  }else{
+    if(!validCostAssumptions(v.assumptions)||!object(e)||!validCostAssumptions(e)||
+      e.low_watts!==v.assumptions.low_watts||e.high_watts!==v.assumptions.high_watts||
+      e.currency!==v.assumptions.currency||e.rate_microunits_per_kwh!==v.assumptions.rate_microunits_per_kwh||
+      !count(e.energy_mwh_low)||!count(e.energy_mwh_high)||e.energy_mwh_low>e.energy_mwh_high||
+      !count(e.cost_microunits_low)||!count(e.cost_microunits_high)||e.cost_microunits_low>e.cost_microunits_high)throw new Error("Invalid cost estimate");
+  }
+  return v as unknown as CampaignCostReport;
+}

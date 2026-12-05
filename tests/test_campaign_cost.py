@@ -110,3 +110,32 @@ class CombinedCostTests(unittest.TestCase):
                      "--high-watts","200","--rate-microunits","150000","--currency","USD"])
             self.assertEqual(rc,0)
             self.assertEqual(json.loads(out.getvalue())["assumptions_source"],"inline")
+
+    def test_desktop_cost_report_read_only_scenario_and_saved(self):
+        from cliplard.desktop_cost import report
+        with database(self.data) as conn:
+            self.inspection(conn,self.cid,"i",0,3600)
+            conn.commit()
+            save(conn,self.a,expected_revision=0,confirmed=True)
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        req={"campaign_id":self.cid,"start_utc":0,"end_utc":3600,"mode":"inline",
+             "assumptions":{"low_watts":100,"high_watts":200,"rate_microunits_per_kwh":150000,"currency":"USD"}}
+        result=report(self.data,json.dumps(req))
+        self.assertEqual(result["inspection"]["estimate"]["cost_microunits_low"],15000)
+        self.assertTrue(result["read_only"])
+        self.assertFalse(result["preferences_changed"])
+        self.assertEqual(report(self.data,json.dumps({**req,"mode":"saved","assumptions":None}))["assumptions_revision"],1)
+        self.assertIsNone(report(self.data,json.dumps({**req,"mode":"none","assumptions":None}))["inspection"]["estimate"])
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_desktop_cost_invalid_request_does_not_initialize(self):
+        from cliplard.desktop_cost import report
+        missing=self.root/"absent"
+        req={"campaign_id":self.cid,"start_utc":0,"end_utc":10,"mode":"none","assumptions":None}
+        for raw in ('{"mode":"none","mode":"saved"}',json.dumps({**req,"mode":"saved","assumptions":{}}),
+                    json.dumps({**req,"mode":"inline","assumptions":None}),"x"*2049):
+            with self.assertRaises(ValueError):
+                report(missing,raw)
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(req))
+        self.assertFalse(missing.exists())

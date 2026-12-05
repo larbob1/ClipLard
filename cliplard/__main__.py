@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -82,6 +82,7 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    commands.add_parser("desktop-cost-report",help="Read-only cost report from bounded stdin JSON")
     calendar_review_parser=commands.add_parser("mock-calendar-review",help="Read-only offline reservation and attempt summary")
     calendar_review_parser.add_argument("campaign_id")
     calendar_review_parser.add_argument("--page",type=int,default=0)
@@ -794,8 +795,14 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","metadata-draft-review","mock-calendar-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","metadata-draft-review","mock-calendar-review","desktop-cost-report"),**counts)
     try:
+        if args.command == "desktop-cost-report":
+            raw=sys.stdin.buffer.read(desktop_cost.MAX_INPUT+1)
+            if len(raw)>desktop_cost.MAX_INPUT:
+                raise ValueError("Oversized cost report request")
+            print(json.dumps(desktop_cost.report(args.data_dir,raw.decode("utf-8"))))
+            return 0
         if args.command == "mock-calendar-review":
             print(json.dumps(calendar_review.report(args.data_dir,args.campaign_id,page=args.page,at_utc=args.at_utc)))
             return 0

@@ -374,6 +374,29 @@ async fn backend_analytics(campaign_id:String,compare:Option<String>,start_day:u
 }
 
 #[tauri::command]
+async fn backend_cost_report(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid cost report request.")?;
+    if obj.len()!=5||!["campaign_id","start_utc","end_utc","mode","assumptions"].iter().all(|k|obj.contains_key(*k)){
+        return Err("Invalid cost report fields.".into());
+    }
+    let cid=obj["campaign_id"].as_str().ok_or("Invalid campaign.")?;
+    let start=obj["start_utc"].as_u64().ok_or("Invalid start.")?;
+    let end=obj["end_utc"].as_u64().ok_or("Invalid end.")?;
+    if !hex_id(cid,32)||end>4102444800||end<=start||end-start>31*86400{
+        return Err("Invalid cost report selection.".into());
+    }
+    match obj["mode"].as_str(){
+        Some("none"|"saved") if obj["assumptions"].is_null()=>{},
+        Some("inline") if obj["assumptions"].is_object()=>{},
+        _=>return Err("Invalid cost scenario.".into()),
+    }
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid cost report request.")?;
+    if bytes.len()>2048{return Err("Cost report request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-cost-report"],Some(bytes)))
+        .await.map_err(|_|"Cost report unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid backup preview request.")?;
     if obj.len()!=4||!["mode","destination","source","trusted_source"].iter().all(|k|obj.contains_key(*k)){
@@ -396,7 +419,7 @@ async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::V
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_backup_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_backup_preview])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
