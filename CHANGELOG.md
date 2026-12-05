@@ -83,3 +83,5 @@
 - Added fixed vertical interview split-screen and blurred-background render profiles, matching NVENC fallback, strict composite source/output checks and four regression tests.
 
 - Added schema 24 non-destructive timeline edit revisions, bounded trim and crop keyframe validation, stale-save and provenance checks, and eight regression tests.
+
+- Added bounded local PNG thumbnail generation, scoped opaque handles, integrity and provenance checks, expiring in-memory cache and eight regression tests.

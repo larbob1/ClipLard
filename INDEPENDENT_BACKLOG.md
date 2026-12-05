@@ -260,7 +260,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W023 — Timeline editor foundation
 
-Cycle 69: schema 24 append-only timeline revisions, source-relative manual trim within approved candidate, verified base crop geometry and trim-relative bounded keyframes, stale-save checks with review/permission binding, historical revision metadata and eight tests. CI pending. Internal API only; edited rendering and desktop controls deferred D017.
+Cycle 69: schema 24 append-only timeline revisions, source-relative manual trim within approved candidate, verified base crop geometry and trim-relative bounded keyframes, stale-save checks with review/permission binding, historical revision metadata and eight tests. CI 47559823527 passed all four jobs. Internal API only; edited rendering and desktop controls deferred D017.
 
 - [ ] W023.1 — Non-destructive edit decision schema
 - [ ] W023.2 — Validated manual trim controls
@@ -270,6 +270,8 @@ Cycle 69: schema 24 append-only timeline revisions, source-relative manual trim 
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W024 — Preview and thumbnails
+
+Cycle 70: fixed 320x180 local PNG thumbnail contract, verified snapshot and approved interval, resource admission, opaque scoped tokens, process-local bounded LRU/TTL cache, digest and permission checks on retrieval; eight synthetic tests, CI pending. Full-motion preview and desktop transport remain D018.
 
 - [ ] W024.1 — Bounded local preview contract
 - [ ] W024.2 — Synthetic thumbnail generation fixtures
