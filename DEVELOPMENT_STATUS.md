@@ -3,23 +3,23 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 181150964f7e898fb16bdcf63caad58d1a7fbd91
+Prior baseline: 219a6e0b7ca074c65c402e3fe0033f96b4d2db8b
 
 ## Implemented
-- Existing local discovery, eligibility, transcription, highlights, review, H.264/AAC render and durable clip library foundations.
-- Fixed versioned source/vertical crop/vertical pad profiles; CLI selection, exact 1080x1920 square-pixel output validation and render journal provenance. No schema change.
-- Five additional tests including conditional native vertical integration.
+- Existing local campaign/discovery/queue, eligibility, transcription, candidate review, H.264/AAC render, vertical profiles and persistent clip library.
+- Clip-relative SRT cues using complete segments or grouped actual word timestamps, coverage and overlap validation, plain-text sanitization and bounded UTF-8 output.
+- Explicit captions-export CLI with integrity, permission and review recheck, exclusive no-overwrite export and returned provenance/digest. Nine new tests. No schema change.
 
 ## Validation
-- CI 47545439053 passed all four Linux/Windows Python 3.12/3.13 jobs; individual logs show 126 discovered, 125 passed and one native test skipped per job.
-- New 131-test suite awaits CI (two conditional native tests).
-- Linux FFmpeg 7.1.5 command-level smoke on a generated 320x180/25 FPS two-second video: one-second crop and pad outputs were both 1080x1920, SAR 1:1, H.264/yuv420p + AAC, duration 1.000 s and decoded without error. Crop 137924 bytes; pad 163355 bytes. Not a full Python integration test.
-- Crop is fixed center, not subject tracking; layouts assume square coded input pixels. Tiny or extreme dimensions may fail. No captions, NVENC, full-duration inference, native desktop or publishing. Export reconciliation remains outstanding.
+- CI 47545705718 passed all four Linux/Windows Python 3.12/3.13 jobs; logs confirm 131 discovered, 129 passed and two native tests skipped per job.
+- New 140-test suite awaits CI. No local execution claimed.
+- SRT only, no burned-in/animated captions, style editor, translation or caption sidecar database journal. Word grouping is not language-aware; partial un-timed segments omitted, long segments not wrapped. Same-filesystem hard links required. Native Python decoder integration, actual model inference and desktop remain unverified.
+- Export reconciliation and source aspect ratio handling remain open.
 
 ## Next
-1. Verify CI and native skip status.
-2. Add timestamped clip-relative SRT captions and safe export with provenance.
-3. Add explicit prepared-export reconciliation, subject tracking contracts and GPU profile research.
-4. Continue segmented transcription, semantic highlights, scheduler/resource control, external providers, feature registry and desktop validation.
+1. Verify CI and resolve failures.
+2. Implement explicit prepared-export reconciliation (no deletion or automatic adoption).
+3. Add safe caption styling and burn-in render profile with provenance, plus local native integration evidence.
+4. Continue subject tracking, segmented transcription, semantic highlights, resource controls, external providers, feature registry and desktop validation.
 
-No real rights grants, downloads, model inference or publishing.
+No real media rights granted, downloads, model inference or publishing.

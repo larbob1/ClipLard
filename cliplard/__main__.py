@@ -25,6 +25,7 @@ from .clip_candidates import generate_candidates, list_candidates, review_candid
 from .renderer import render_candidate
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip
+from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -153,6 +154,11 @@ def main(argv=None) -> int:
     verify = commands.add_parser("clips-verify",help="Check exported file and current local eligibility")
     verify.add_argument("campaign_id")
     verify.add_argument("clip_id")
+    captions = commands.add_parser("captions-export",help="Export local SRT for a verified rendered clip")
+    captions.add_argument("campaign_id")
+    captions.add_argument("clip_id")
+    captions.add_argument("destination",type=Path)
+    captions.add_argument("--mode",choices=("segments","words"),default="segments")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -276,6 +282,8 @@ def main(argv=None) -> int:
                 result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
             elif args.command == "clips-verify":
                 result = verify_clip(conn,args.campaign_id,args.clip_id)
+            elif args.command == "captions-export":
+                result = export_srt(conn,args.campaign_id,args.clip_id,args.destination,mode=args.mode)
             else:
                 result = dashboard_status(conn)
         if args.command == "discover":
@@ -304,6 +312,8 @@ def main(argv=None) -> int:
             emit_event("render.completed")
         elif args.command.startswith("clips-"):
             emit_event("library.completed")
+        elif args.command == "captions-export":
+            emit_event("captions.completed")
         else:
             emit_event("settings.completed")
         print(json.dumps(result))

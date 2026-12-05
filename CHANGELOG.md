@@ -25,3 +25,4 @@
 - Added approved-candidate H.264/AAC MP4 rendering, codec/duration/decoding validation, exclusive output export, and eight renderer tests including conditional native synthetic smoke.
 - Added schema v10 persistent rendered clip library, prepared/exported/failed journal, output integrity and eligibility checks, listing and verification CLI, and six regression tests.
 - Added fixed 1080x1920 center-crop and letterbox render profiles, vertical QC, profile provenance and five regression tests including conditional native integration.
+- Added clip-relative segment/word-group SRT captions, safe no-overwrite sidecar export, final eligibility checks and nine regression tests.
