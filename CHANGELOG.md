@@ -75,3 +75,5 @@
 - Fixed crop-plan list dispatch; added opt-in invalid-plan reporting, linked crop provenance rechecks for export/library/recovery, orientation guards and four regression tests.
 
 - Added opt-in dynamic automatic rendering from existing verified crop plans, pinned provenance, policy fencing and four tests. Automatic plan-generation jobs remain pending.
+
+- Added schema 22 persistent explicit crop-generation tasks, pinned cascade asset digest, resource ownership, atomic plan/task completion, stopped-worker recovery and seven tests.

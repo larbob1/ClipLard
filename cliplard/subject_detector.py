@@ -12,10 +12,14 @@ class LocalCascade:
     name="opencv-cascade-v1"
     simulated=False
 
-    def __init__(self,model):
+    def __init__(self,model,*,expected_sha256=None):
         model=Path(model)
         if not model.is_absolute() or model.suffix.lower()!=".xml" or not model.is_file():
             raise ValueError("Expected trusted absolute cascade XML")
+        if expected_sha256 is not None and (not isinstance(expected_sha256,str) or len(expected_sha256)!=64
+                or any(c not in "0123456789abcdef" for c in expected_sha256)):
+            raise ValueError("Invalid cascade digest")
+        self.expected_sha256=expected_sha256
         self.model=model
         self.model_sha256=None
         self._engine=None
@@ -27,6 +31,9 @@ class LocalCascade:
                 payload=source.read(MAX_MODEL_BYTES+1)
             if not payload or len(payload)>MAX_MODEL_BYTES:
                 raise ValueError("Invalid cascade asset size")
+            digest=hashlib.sha256(payload).hexdigest()
+            if self.expected_sha256 is not None and digest!=self.expected_sha256:
+                raise ValueError("Cascade asset changed")
             import cv2
             import numpy
             with tempfile.TemporaryDirectory(prefix="cliplard-cascade-") as tmp:
@@ -35,7 +42,7 @@ class LocalCascade:
                 engine=cv2.CascadeClassifier(str(snapshot))
                 if engine.empty():
                     raise ValueError("Invalid cascade model")
-            self.model_sha256=hashlib.sha256(payload).hexdigest()
+            self.model_sha256=digest
             self._numpy=numpy
             self._engine=engine
         except Exception as exc:

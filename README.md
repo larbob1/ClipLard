@@ -262,3 +262,7 @@ Internal `crop_tracking.preview_tracking` consumes simulated anonymous associate
 ### Automatic rendering using existing crop plans
 
 Explicitly enable a dynamic render profile with `render-workflow-configure CAMPAIGN_ID enabled --folder ABSOLUTE_FOLDER --profile vertical-subject-h264-aac-v1 --use-existing-crop-plan`. The scheduler requires an approved eligible candidate and its latest persisted valid crop plan, pins the plan ID/digest, and blocks missing or invalid plans without substituting a fixed layout. This opt-in authorizes use of existing plans, not automated generation. Queued dynamic automatic tasks are fenced when profile, folder or CPU fallback changes. An NVENC profile may explicitly opt into compatible CPU encoder fallback. A persistent crop-generation worker is still outstanding (D016).
+
+### Persistent crop generation (schema 22)
+
+Internal `crop_generation.enqueue` pins an approved candidate, permission digest, expected cascade SHA-256 and sample interval. `work` reserves an inspect slot and validates model bytes before initializing the local detector; the persisted plan and completion commit atomically. `list_tasks` and `change_task` support bounded history, queued cancellation, explicit retry and confirmed stopped-worker recovery. Existing explicit crop commands and automatic existing-plan rendering remain unchanged. No CLI/desktop task controls or automatic campaign generation dispatch yet. Back up existing databases before migration; restore requires matching schema. Native detector validation remains D011/D016.

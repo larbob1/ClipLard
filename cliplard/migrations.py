@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -367,6 +367,25 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("CREATE INDEX transcription_cache_retention ON transcription_cache(campaign_id,last_used)")
             conn.execute("PRAGMA user_version = 21")
+        if version < 22:
+            conn.execute("""CREATE TABLE crop_generation_tasks (
+                id TEXT PRIMARY KEY,
+                campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+                candidate_id TEXT NOT NULL REFERENCES clip_candidates(id),
+                request_json TEXT NOT NULL,
+                request_sha256 TEXT NOT NULL CHECK(length(request_sha256)=64),
+                state TEXT NOT NULL CHECK(state IN ('queued','running','completed','failed','cancelled')),
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 3),
+                slot_id TEXT UNIQUE REFERENCES media_slots(id),
+                plan_id TEXT REFERENCES crop_plans(id),
+                created_at INTEGER NOT NULL,
+                CHECK((state='running')=(slot_id IS NOT NULL)),
+                CHECK((state='completed')=(plan_id IS NOT NULL))
+            )""")
+            conn.execute("""CREATE UNIQUE INDEX crop_generation_active_request ON crop_generation_tasks(request_sha256)
+                WHERE state IN ('queued','running','completed')""")
+            conn.execute("CREATE INDEX crop_generation_schedule ON crop_generation_tasks(campaign_id,state,created_at,id)")
+            conn.execute("PRAGMA user_version = 22")
         conn.commit()
     except BaseException:
         conn.rollback()

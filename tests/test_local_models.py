@@ -96,13 +96,14 @@ class LocalModelTests(unittest.TestCase):
 
     def test_schema19_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE crop_generation_tasks")
             conn.execute("DROP TABLE transcription_cache")
             conn.execute("DROP TABLE transcription_cache_stats")
             conn.execute("DROP TABLE campaign_model_preferences")
             conn.execute("DROP TABLE local_models")
             conn.execute("PRAGMA user_version=19")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],21)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],22)
             self.assertEqual(inventory(conn)["total"],0)
             self.assertIsNone(preference(conn,self.cid)["preference"])
 
