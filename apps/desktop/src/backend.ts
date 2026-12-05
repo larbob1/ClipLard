@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {validInspectionCoverage,costEstimateMatches} from "./costContract";
 import {validPermissionRecord,validDiagnosticState,strictEnum} from "./reviewContract";
 import {validSchedulerConsistency,validCalendarConsistency} from "./scheduleConsistency";
+import {fixedClipProfiles,validClipConsistency} from "./clipConsistency";
 
 export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
 export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
@@ -911,7 +912,7 @@ type ClipReviewOptions=Record<string,string|number|boolean|null>;
 export type ClipReviewRequest={mode:ClipReviewMode;campaign_id:string;target_id:string;options:ClipReviewOptions};
 type ReviewValue=string|number|boolean|null|number[];
 export type ClipReviewResult={summary:Record<string,ReviewValue>;notes:string[];source_bytes_checked:boolean};
-export const clipReviewProfiles=["source","vertical-subject","vertical-subject-outline","vertical-subject-box","vertical-crop","vertical-pad","vertical-crop-loudnorm","vertical-split","vertical-blur","vertical-crop-outline","vertical-pad-box","vertical-crop-word-highlight","vertical-crop-word-pop"].flatMap(p=>[p+"-h264-aac-v1",p+"-nvenc-aac-v1"]);
+export const clipReviewProfiles=fixedClipProfiles;
 const reviewHash=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{64}$/.test(v);
 const reviewRevision=(v:unknown)=>count(v)&&v>=1&&v<=10000;
 const exactFields=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
@@ -966,5 +967,6 @@ export async function readClipReview(request:ClipReviewRequest):Promise<ClipRevi
       !strictEnum(s.integrity,["not_checked","verified","changed","missing","unavailable"])||
       ((!o.verify_bytes||s.state!=="exported")&&s.integrity!=="not_checked")||s.decoded_qc!=="not_recorded")throw new Error("Invalid export summary");
   }
+  if(!validClipConsistency(request.mode,o,s,v.notes))throw new Error("Inconsistent clip review summary");
   return {summary:s as Record<string,ReviewValue>,notes:v.notes,source_bytes_checked:v.source_bytes_checked as boolean};
 }

@@ -10,7 +10,8 @@
     "check:source": "node scripts/check-source.mjs",
     "test:cost-contract": "node scripts/test-cost-contract.mjs",
     "test:review-contract": "node scripts/test-review-contract.mjs",
-    "test:schedule-consistency": "node scripts/test-schedule-consistency.mjs"
+    "test:schedule-consistency": "node scripts/test-schedule-consistency.mjs",
+    "test:clip-consistency": "node scripts/test-clip-consistency.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

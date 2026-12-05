@@ -211,3 +211,22 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("!validCalendarConsistency(r)",backend)
         self.assertTrue((DESKTOP/"src"/"scheduleConsistency.ts").is_file())
         self.assertTrue((DESKTOP/"scripts"/"test-schedule-consistency.mjs").is_file())
+
+    def test_clip_consistency_profile_inventory_and_wiring(self):
+        from cliplard.render_profiles import PROFILES
+        frontend=read_json(DESKTOP/"package.json")
+        self.assertEqual(frontend["scripts"]["test:clip-consistency"],"node scripts/test-clip-consistency.mjs")
+        backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertIn("!validClipConsistency(request.mode,o,s,v.notes)",backend)
+        self.assertIn("export const clipReviewProfiles=fixedClipProfiles;",backend)
+        helper=(DESKTOP/"src"/"clipConsistency.ts").read_text(encoding="utf-8")
+        layout=helper.split("const layouts:Record<string,string|null>={",1)[1].split("};",1)[0]
+        entries=re.findall(r"(?:'([^']+)'|(source))\s*:\s*(null|'[^']+')",layout)
+        actual={}
+        for quoted,bare,style in entries:
+            stem=quoted or bare
+            for suffix in ("h264","nvenc"):
+                actual[f"{stem}-{suffix}-aac-v1"]=None if style=="null" else style.strip("'")
+        self.assertEqual(len(entries)*2,len(actual))
+        self.assertEqual(actual,{name:p.caption_style for name,p in PROFILES.items()})
+        self.assertTrue((DESKTOP/"scripts"/"test-clip-consistency.mjs").is_file())
