@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import ts from "typescript";
+import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/reviewContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);

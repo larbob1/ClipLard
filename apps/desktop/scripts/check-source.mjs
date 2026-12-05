@@ -1,6 +1,6 @@
 // Offline source parser using the already installed TypeScript dependency.
 // Does not install anything, start Vite, invoke native code or typecheck React.
-import ts from "typescript";
+import ts from "./typescript-loader.mjs";
 import {readdirSync,readFileSync} from "node:fs";
 import {dirname,join,resolve,relative} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -56,6 +56,6 @@ for(const [path,source] of sources){
     }
   }
 }
-console.log(JSON.stringify({source_files:files.length,local_imports:imports,errors,
+console.log(JSON.stringify({compiler_version:ts.version,source_files:files.length,local_imports:imports,errors,
   syntax_checked:true,react_typecheck_performed:false,native_build_performed:false},null,2));
 if(errors.length||files.length===0)process.exitCode=1;

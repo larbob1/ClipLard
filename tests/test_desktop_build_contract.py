@@ -140,7 +140,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         frontend=read_json(DESKTOP/"package.json")
         self.assertEqual(frontend["scripts"]["check:source"],"node scripts/check-source.mjs")
         script=(DESKTOP/"scripts"/"check-source.mjs").read_text(encoding="utf-8")
-        self.assertIn('import ts from "typescript"',script)
+        self.assertIn('import ts from "./typescript-loader.mjs"',script)
         self.assertIn("ts.createSourceFile",script)
         self.assertIn("source.parseDiagnostics",script)
 

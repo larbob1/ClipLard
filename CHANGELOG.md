@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Run offline desktop source and contract checks during regression discovery when an installed TypeScript compiler is available.
 - Enforce fixed clip profile and read-only integrity report consistency in the desktop frontend.
 - Validate scheduler ownership/admission and mock calendar retry and aggregate consistency in desktop reports.
 - Reject non-string IPC enum values without coercion; extend bounded desktop review regression coverage.

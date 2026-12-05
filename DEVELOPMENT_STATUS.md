@@ -3,15 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 71c51cfe77090408f44f63ab122fb6f4ec2adbb4
+Prior baseline: c9bd0334fc2148094d3baea017f02724118e23a1
 
 ## Implemented
-- Cycle 148: cycle 147 Linux Python 3.13 CI job 145860036441 ran 789 tests, 782 passed, seven skipped; all four matrix jobs passed. Added fixed profile-bound frontend timeline encoder/dimension/keyframe/style and required blocker validation, composition trim/style/branding consistency, and export warning/hash-state cross-checks. Explicitly preserves valid output hash plus revoked permission and diagnostic-only status. Isolated exact TypeScript helper compiled under strict ES2022 (5.8.3), repository test script executed locally with Node 22.16.0: 123 behavior assertions passed; source blobs a8cc204f05e1f18c0db6ad33a2f01e3dd3c99805 and 25cb5029c69fe7b2f1218f1f3f31ded7c394b687. Added Python static profile/style inventory and wiring regression; full frontend/native build unverified. No backend/schema/permissions/API changes.
-- Cycle 146 CI 47579123723: all four jobs passed.
+- Cycle 149: N001 local full checkout remains blocked (git ls-remote DNS failure; public pinned archive download unavailable; connector tree lists the complete frontend but cannot directly materialize it into sandbox; attempted batched source scan exceeded connector call limit). Added a development-only compiler loader and optional installed-compiler test to existing Python regression discovery, running the source checker and four TypeScript contract scripts without dependency installation or workflow/permission changes. Source checker now reports compiler version. Local two-file synthetic TS/TSX fixture passed and deliberately missing named export was rejected (Node 22.16.0, TypeScript 5.8.3); exact checker and loader blob hashes recorded after fixture. Full source check and all contract scripts on actual checkout await CI; unavailable installed compiler yields explicit skip. No native build or React typecheck.
+- Cycle 148 CI 47579617717: both Linux jobs and Windows Python 3.13 passed; Windows 3.12 was pending at initial review.
 
 ## Next
-1. Verify cycle 147/148 CI; correct failures first.
-2. Review feasibility of complete trusted source checkout through available repository connector, then run N001 parser if possible; otherwise preserve blocker.
-3. Review outstanding release acceptance requirements and native validation dependencies.
+1. Verify cycle 148/149 CI, including compiler version, full source parser output and contract scripts if installed; fix actual failures.
+2. N001 remains pending until actual complete-source evidence is observed. Native validation and external requirements remain deferred.
 
 NOT RELEASE READY.
