@@ -156,3 +156,5 @@ D013 update (cycle 129): initial readiness CI encountered five fixture setup err
 D017 update (cycle 130): exact saved timeline revision preflight implemented; no render request accepted by existing worker. Native geometry/encoder checks, trim-relative caption handling, keyframe interpolation policy, durable revision-bound render execution and desktop editor remain open. CI pending.
 
 D019/D020 update (cycle 131): advisory composition timing and current branding/logo validation implemented; native glyph/layout, logo compositing, durable render integration and desktop controls outstanding. CI pending.
+
+D023 update (cycle 132): recorded export quality/lineage review and explicit output hash implemented; persistent decoded QC, full source eligibility, timeline/branding export linkage, native inspection and publication integration remain outstanding. CI pending.

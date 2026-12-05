@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -82,6 +82,10 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    export_review_parser=commands.add_parser("export-quality-review",help="Read-only recorded export lineage and metadata review")
+    export_review_parser.add_argument("campaign_id")
+    export_review_parser.add_argument("clip_id")
+    export_review_parser.add_argument("--verify-bytes",action="store_true")
     composition=commands.add_parser("composition-preflight",help="Read-only caption and branding timeline compatibility")
     composition.add_argument("campaign_id")
     composition.add_argument("candidate_id")
@@ -774,8 +778,11 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review"),**counts)
     try:
+        if args.command == "export-quality-review":
+            print(json.dumps(export_review.report(args.data_dir,args.campaign_id,args.clip_id,verify_bytes=args.verify_bytes)))
+            return 0
         if args.command == "composition-preflight":
             print(json.dumps(composition_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
                 revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile,

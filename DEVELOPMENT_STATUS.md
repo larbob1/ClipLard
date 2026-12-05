@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: e1520153ae71082ee44a31274edac74e561f4c10
+Prior baseline: 4dcd1abd2d71667aaf285c49adb7a5433d8d64fe
 
 ## Implemented
-- Cycle 131 (F008): composition preflight binds exact timeline and approved caption head in one read snapshot, rebases whole cues within trim, rejects partial/rounded-away cues, validates fixed profile/style and optional current branding/logo fingerprint, compiles private ASS in memory and emits only timing/counts/digests/geometry. Four new regression methods. No output or worker creation, raw caption or logo bytes returned, native font/layout or branding render claim. F006 corrective CI 4/4; F007 CI status below.
-- F007 CI 47574922697: tests (windows-latest, 3.13): in_progress; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success.
+- Cycle 132 (F009): existing-schema read-only export-quality-review CLI with campaign-scoped candidate/review and recorded permission/source digest comparisons, profile/metadata checks, stored crop/caption payload fingerprint and approval metadata status, candidate lineage counts and capped duplicate record counts. Optional explicit output-only hash for finalized bounded exports, no decoder, source hash, caption recompile, recovery, publication or task creation. Decoded QC not recorded persistently; timeline/branding export links unavailable. Four new regression methods pending CI. F007 CI 4/4; F008 CI status below.
+- F008 CI 47575151778: tests (windows-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success.
 
 ## Validation
-- Four fixture tests pending CI. No native rendering or user database access.
+- Four new Python regression methods pending CI. No native decoding, user database access or schema changes.
 
 ## Next
-1. Verify F007/F008 CI and correct regressions.
-2. F009 export QC and lineage summaries.
-3. F010 scheduler readiness diagnostics.
+1. Verify F008/F009 CI and correct regressions.
+2. F010 scheduler readiness diagnostics.
+3. F011 metadata revision draft preview.

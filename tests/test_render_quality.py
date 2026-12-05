@@ -141,3 +141,70 @@ class QualityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.inspect(conn,after=revoke)
             self.assertEqual(list_slots(conn),[])
+
+    def test_lineage_review_is_read_only_and_distinguishes_hash_from_qc(self):
+        from cliplard.export_review import preview
+        with database(self.data) as conn:
+            self.export(conn,self.root/"missing.mp4","exported")
+            self.export(conn,self.root/"prepared.mp4","prepared")
+            before=conn.total_changes
+            with patch("cliplard.export_review._integrity",side_effect=AssertionError("explicit only")), \
+                 patch("subprocess.Popen",side_effect=AssertionError("no decode")):
+                result=preview(conn,self.cid,self.clip,clock=self.clock)
+            self.assertEqual(result["integrity"],"not_checked")
+            self.assertEqual(result["decoded_qc"],"not_recorded")
+            self.assertEqual(result["candidate_export_counts"],{"prepared":1,"exported":2,"failed":0})
+            self.assertEqual(result["duplicate_records_at_least"],1)
+            self.assertTrue(result["candidate_review_matches"])
+            self.assertTrue(result["source_record_digest_matches"])
+            self.assertFalse(result["source_bytes_checked"])
+            self.assertFalse(result["local_processing_eligibility_verified"])
+            self.assertNotIn(str(self.root),json.dumps(result))
+            self.assertEqual(preview(conn,self.cid,self.clip,verify_bytes=True,clock=self.clock)["integrity"],"verified")
+            self.assertEqual(conn.total_changes,before)
+            self.assertEqual(list_slots(conn),[])
+
+    def test_lineage_review_flags_changed_missing_and_revoked(self):
+        from cliplard.export_review import preview
+        with database(self.data) as conn:
+            self.output.write_bytes(b"changed data")
+            result=preview(conn,self.cid,self.clip,verify_bytes=True,clock=self.clock)
+            self.assertEqual(result["integrity"],"changed")
+            self.output.unlink()
+            self.assertEqual(preview(conn,self.cid,self.clip,verify_bytes=True,clock=self.clock)["integrity"],"missing")
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            result=preview(conn,self.cid,self.clip,clock=self.clock)
+            self.assertIn("permission_revoked",result["warnings"])
+            self.assertFalse(result["publishing_enabled"])
+
+    def test_lineage_review_rejects_scope_and_does_not_adopt_prepared(self):
+        from cliplard.export_review import preview
+        with database(self.data) as conn:
+            prepared=self.export(conn,self.root/"prepared.mp4","prepared")
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            with self.assertRaises(ValueError):
+                preview(conn,other,self.clip)
+            with patch("cliplard.export_review._integrity",side_effect=AssertionError("not finalized")):
+                result=preview(conn,self.cid,prepared,verify_bytes=True,clock=self.clock)
+            self.assertEqual(result["integrity"],"not_checked")
+            self.assertIn("export_not_finalized",result["warnings"])
+            self.assertEqual(conn.execute("SELECT state FROM rendered_clips WHERE id=?",(prepared,)).fetchone()[0],"prepared")
+
+    def test_lineage_review_cli_does_not_initialize_database(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        missing=self.root/"absent"
+        args=["export-quality-review",self.cid,self.clip]
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(missing),*args]),1)
+        self.assertFalse(missing.exists())
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(self.data),*args,"--verify-bytes"]),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result["integrity"],"verified")
+        self.assertEqual(result["decoded_qc"],"not_recorded")
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)

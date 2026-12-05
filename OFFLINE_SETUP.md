@@ -54,3 +54,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Composition review
 
 `composition-preflight` uses the same campaign, candidate, timeline revision/hash and fixed caption-compatible profile as `timeline-render-preflight`, plus `--caption-revision` and `--caption-sha256`. Optional branding requires all of `--template-id`, `--template-revision`, `--template-sha256`. Whole captions within trim are rebased; partial or centisecond-rounded-away cues are rejected. Outside cues are counted, not exported. The report contains timing and hashes, not subtitle text or logo bytes. Reads source and optional bounded logo bytes; no native render, font verification, file creation or launch permission.
+
+## Export quality and lineage review
+
+`python -m cliplard --data-dir <existing-data-dir> export-quality-review <campaign-id> <clip-id>` summarizes recorded export lineage, approval, permission status, metadata and duplicates. Optional `--verify-bytes` hashes only the selected finalized output within the existing 256 MiB limit. Stored crop/caption payload matches do not establish rendered geometry or subtitle correctness. Decoded QC is not stored by the existing inspector, and timeline/branding export links are not supported. No decoder, source-byte check, task, recovery, publication or migration. Exit 0 indicates a report, not approval or quality certification.
