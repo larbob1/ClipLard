@@ -52,3 +52,5 @@ D020 (W028): branding template persistence and private preview compilation imple
 D021 (W029): optional single-pass loudnorm profile and bounded stereo sample diagnostics implemented; CI pending. Native A/V test, measured integrated loudness and true-peak verification, real-media silence quality and desktop integration remain outstanding. Trim recommendations are review-only and do not change source/caption/export timing. No owner action needed for independent development.
 
 D022 (W030): bounded subprocess capture, direct child cancellation/timeout and POSIX group failure cleanup, snapshot/staging disk preflight implemented; CI pending. Windows descendant lifecycle, end-to-end render cancellation, native FFmpeg timing and resource stress validation remain outstanding. Trusted tools must not spawn detached workers. No owner action needed.
+
+D023 (W031): explicit export QC contract implemented; CI pending. Native FFmpeg sample accuracy and real-media quality thresholds, desktop reporting and publication workflow integration remain outstanding. No quality status grants permission or triggers publication.

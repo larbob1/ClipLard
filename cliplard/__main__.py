@@ -45,7 +45,7 @@ from .media_slots import media_slot,sample_media,running_count,list_slots,clear_
 from .render_profiles import get_profile
 from .render_profiles import SOURCE, PROFILES
 from .clip_library import list_clips, verify_clip, reconcile_export
-from . import library_details,caption_editor,audio_analysis
+from . import library_details,caption_editor,audio_analysis,render_quality
 from .captions import export_srt
 from .backup import backup_database, restore_database
 from .providers import LocalDiscoveryProvider
@@ -240,6 +240,13 @@ def main(argv=None) -> int:
     verify = commands.add_parser("clips-verify",help="Check exported file and current local eligibility")
     verify.add_argument("campaign_id")
     verify.add_argument("clip_id")
+    qc=commands.add_parser("clips-quality")
+    qc.add_argument("campaign_id")
+    qc.add_argument("clip_id")
+    qc.add_argument("--ffmpeg",type=Path,required=True)
+    qc.add_argument("--ffprobe",type=Path,required=True)
+    qc.add_argument("--gaming",action="store_true",default=None)
+    qc.add_argument("--idle-confirmed",action="store_true",default=None)
     detail=commands.add_parser("clips-detail")
     detail.add_argument("campaign_id")
     detail.add_argument("clip_id")
@@ -845,6 +852,9 @@ def main(argv=None) -> int:
                 result = {"clips":list_clips(conn,args.campaign_id,limit=args.limit)}
             elif args.command == "clips-verify":
                 result = verify_clip(conn,args.campaign_id,args.clip_id)
+            elif args.command == "clips-quality":
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=render_quality.inspect_export(conn,args.campaign_id,args.clip_id,sample,args.ffmpeg,args.ffprobe)
             elif args.command == "clips-detail":
                 result=library_details.detail(conn,args.campaign_id,args.clip_id)
             elif args.command == "clips-lineage":

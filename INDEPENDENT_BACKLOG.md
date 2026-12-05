@@ -348,6 +348,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W031 — Render quality control
 
+Cycle 78: explicit finalized-export QC, verified bounded copy, profile/duration checks, full decode status, sampled black frames, stereo PCM coverage and peak diagnostics, recorded exact-byte duplicate hints, CLI and seven synthetic tests. CI pending. Native detector accuracy and publishing integration remain outstanding.
+
 - [ ] W031.1 — Black-frame detection fixtures
 - [ ] W031.2 — Duration and dimension checks by profile
 - [ ] W031.3 — Audio-stream and decode quality summaries

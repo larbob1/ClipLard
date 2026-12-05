@@ -310,3 +310,7 @@ Use `vertical-crop-loudnorm-h264-aac-v1` (or matching NVENC profile) for an opti
 ### Media subprocess robustness
 
 Trusted tool stdout is read incrementally with a per-call limit (maximum 32 MiB), discarded stderr and timeout. Optional cooperative cancellation is available to internal callers; direct children are killed/reaped on failure and POSIX failure cleanup signals the dedicated process group. Windows detached descendant cleanup and user-facing render cancellation are not implemented. Snapshot copying checks expected byte count and available disk space; render staging reserves one 256 MiB output cap (two for caption passes) plus 64 MiB free-space margin. These are point-in-time preflights, not OS disk quotas. Existing FFmpeg output caps and final output validation still apply.
+
+### Export quality inspection
+
+`clips-quality CAMPAIGN_ID CLIP_ID --ffmpeg ABSOLUTE_TOOL --ffprobe ABSOLUTE_TOOL` inspects a currently eligible finalized export using a private hash-verified bounded snapshot and a resource slot. Reports profile metadata, full selected-stream decode status, 2 fps 64×64 grayscale black-frame samples (98% of pixels at or below 20), bounded stereo PCM diagnostics and recorded same-campaign exact-digest/size matches. Matches are historical hints, not verified other files; sampling can miss short black intervals or classify intentional dark scenes. No automatic rejection, deletion, modification or publishing. Native accuracy and UI integration remain outstanding.

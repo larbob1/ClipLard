@@ -100,3 +100,5 @@
  Seven regression tests include a conditional native synthetic A/V timing check.
 
 - Added bounded incremental media stdout capture, child cleanup and cancellation predicate, disk-space preflight and six lifecycle/space tests.
+
+- Added explicit export quality inspection with verified snapshots, decoder status, sampled black-frame and audio diagnostics, duplicate hints, CLI and seven tests.
