@@ -14,6 +14,7 @@ from .campaign_discovery import (add_source, list_sources, enable_source, due_so
                                  scan_source, history)
 from .jobs import enqueue_due, list_jobs, claim, execute_claimed, recover_expired, cancel
 from .offline_import import import_file
+from .metadata_workflow import preview_import,apply_import,metadata_page,campaign_retention
 from .metadata import MetadataFilter
 from .external_store import list_external, retention_preview
 from .eligibility import (record_local_permission, revoke_local_permission,
@@ -132,6 +133,29 @@ def main(argv=None) -> int:
     metadata_import.add_argument("--min-duration", type=int)
     metadata_import.add_argument("--max-duration", type=int)
     metadata_import.add_argument("--limit", type=int, default=100)
+    for action in ("metadata-preview","metadata-apply"):
+        mp=commands.add_parser(action)
+        mp.add_argument("campaign_id")
+        mp.add_argument("provider",choices=("youtube","rss"))
+        mp.add_argument("file",type=Path)
+        mp.add_argument("--feed-id")
+        mp.add_argument("--include",action="append",default=[])
+        mp.add_argument("--exclude",action="append",default=[])
+        mp.add_argument("--min-duration",type=int)
+        mp.add_argument("--max-duration",type=int)
+        mp.add_argument("--limit",type=int,default=100)
+        if action=="metadata-apply":
+            mp.add_argument("--revision",required=True)
+    mpage=commands.add_parser("metadata-page")
+    mpage.add_argument("campaign_id")
+    mpage.add_argument("--page",type=int,default=0)
+    mpage.add_argument("--provider",choices=("all","youtube","rss"),default="all")
+    mpage.add_argument("--creator",default="")
+    mpage.add_argument("--search",default="")
+    mr=commands.add_parser("metadata-campaign-retention-preview")
+    mr.add_argument("campaign_id")
+    mr.add_argument("--before",type=int,required=True)
+    mr.add_argument("--provider",choices=("all","youtube","rss"),default="all")
     metadata_list = commands.add_parser("metadata-list")
     metadata_list.add_argument("campaign_id")
     retention = commands.add_parser("metadata-retention-preview")
@@ -452,6 +476,20 @@ def main(argv=None) -> int:
             elif args.command == "jobs-cancel":
                 cancel(conn, args.job_id)
                 result = {"cancelled": True}
+            elif args.command in ("metadata-preview","metadata-apply"):
+                filters=MetadataFilter(include=tuple(args.include),exclude=tuple(args.exclude),
+                    min_duration=args.min_duration,max_duration=args.max_duration)
+                options={"feed_id":args.feed_id,"limit":args.limit}
+                if args.command=="metadata-preview":
+                    result=preview_import(conn,args.campaign_id,args.provider,args.file,filters,**options)
+                else:
+                    result=apply_import(conn,args.campaign_id,args.provider,args.file,filters,
+                        revision=args.revision,now=int(time.time()),**options)
+            elif args.command == "metadata-page":
+                result=metadata_page(conn,args.campaign_id,page=args.page,provider=args.provider,
+                                     creator=args.creator,search=args.search)
+            elif args.command == "metadata-campaign-retention-preview":
+                result=campaign_retention(conn,args.campaign_id,before=args.before,provider=args.provider)
             elif args.command == "metadata-import":
                 filters = MetadataFilter(include=tuple(args.include), exclude=tuple(args.exclude),
                                          min_duration=args.min_duration,max_duration=args.max_duration)

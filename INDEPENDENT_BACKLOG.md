@@ -40,7 +40,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W003 — Discovery queue UI
 
-Implementation committed in cycle 46; seven Python tests await CI, native desktop remains pending. No automatic recovery or worker termination from the UI.
+Implementation at 75b5726; backend validation passed CI 47553497116 (284 passed, four native skips each). Native desktop remains pending. No automatic recovery or worker termination from the UI.
 
 - [ ] W003.1 — Paginated discovery job history
 - [ ] W003.2 — Campaign and state filters
@@ -50,6 +50,8 @@ Implementation committed in cycle 46; seven Python tests await CI, native deskto
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W004 — Discovery metadata imports
+
+Cycle 47 implements CLI preview/apply, bounded request and file validation, scoped metadata pages and retention previews; eight regression tests await CI. Desktop import/list UI remains future work. Existing legacy CLI commands remain compatible.
 
 - [ ] W004.1 — Bounded import request validation
 - [ ] W004.2 — Offline import dry-run and duplicate summary
