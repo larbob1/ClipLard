@@ -67,3 +67,5 @@
 - Added permission-gated internal highlight context review with sentence-boundary signals, opening hook cues, evidence and seven regression tests.
 
 - Fixed W016 test import; added deterministic duplicate-aware highlight selection, configurable thresholds, synthetic pair fixtures and seven regression tests.
+
+- Added simulated anonymous speaker/scene timeline, turn coverage diagnostics, speaker-associated crop preview and seven regression tests.

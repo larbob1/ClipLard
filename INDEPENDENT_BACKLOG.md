@@ -183,7 +183,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W016 — Highlight context quality
 
-Cycle 60 adds deterministic context diagnostics, possible sentence-boundary and missing-context signals, opening hook cues and exact transcript segment evidence; internal permission-gated preview, seven regression tests. Existing selection unchanged; CI 47557544413 failed on a test-module import error. Cycle 61 corrects the import; replacement CI pending. Linguistic accuracy and engagement prediction are not verified.
+Cycle 60 adds deterministic context diagnostics, possible sentence-boundary and missing-context signals, opening hook cues and exact transcript segment evidence; internal permission-gated preview, seven regression tests. Existing selection unchanged; CI 47557544413 failed on a test-module import error. Cycle 61 corrects the import; CI 47557670556 passed all four jobs. Linguistic accuracy and engagement prediction are not verified.
 
 - [ ] W016.1 — Incomplete sentence detector
 - [ ] W016.2 — Standalone context boundary rules
@@ -194,7 +194,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W017 — Highlight diversity
 
-Cycle 61 adds deterministic bounded window selection, validated minimum score/overlap/duplicate thresholds, lexical Jaccard similarity, synthetic pair fixtures and permission-gated preview. Seven regression tests; CI pending. Existing selection unchanged; no production semantic inference or UI policy editor.
+Cycle 61 adds deterministic bounded window selection, validated minimum score/overlap/duplicate thresholds, lexical Jaccard similarity, synthetic pair fixtures and permission-gated preview. Seven regression tests; CI 47557765513 passed all four jobs. Existing selection unchanged; no production semantic inference or UI policy editor.
 
 - [ ] W017.1 — Semantic duplicate adapter fixtures
 - [ ] W017.2 — Overlap and topic diversity rules
@@ -204,6 +204,8 @@ Cycle 61 adds deterministic bounded window selection, validated minimum score/ov
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W018 — Speaker and scene analysis
+
+Cycle 62: simulated anonymous diarization timeline, validated scene boundaries, union/overlap speech quality metrics, speaker-associated crop fixtures using existing bounded smoothing and conservative hold on missing/ambiguous speaker. Seven tests; CI pending. Actual diarization, audio-to-box association and scene detection deferred D015; scene reset W019.
 
 - [ ] W018.1 — Local diarization interface with mock fixtures
 - [ ] W018.2 — Scene boundary representation

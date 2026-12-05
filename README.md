@@ -246,3 +246,7 @@ Internal `highlight_context.preview_context` uses the existing permission-gated 
 ### Duplicate-aware highlight review
 
 Internal `highlight_diversity.select_diverse` ranks up to 50 same-transcript whole-segment windows by score and timestamps. A validated policy limits selected count, minimum score, overlap as a percentage of the shorter window, and lexical Jaccard similarity. Optional synthetic pair scores are labeled simulated. `preview_diversity` uses the existing permission gate and nonoverlapping suggestions; it does not generate additional overlapping candidates or alter stored clips. Lexical similarity is a topic proxy, not semantic understanding. No CLI or desktop controls yet.
+
+### Offline speaker and scene fixtures
+
+Internal `speaker_scene` validates clip-relative anonymous speaker turns and scene boundaries, measures speech union/overlap/silence, and selects a supplied associated box for the sole active speaker. The existing crop planner handles geometry and smoothing; ambiguity or missing observations hold the current crop (center initially). All timelines are simulated; no real diarization, identity recognition, scene detection, audio-to-box association, render integration or scene reset is enabled. See D015 and W019.

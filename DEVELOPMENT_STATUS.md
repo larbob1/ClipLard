@@ -3,18 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d966309787917a422f2c42da92d2d60e67e26c60
+Prior baseline: 8a957864e38c96369601030f24beb4c5ed692361
 
 ## Implemented
-- W016 test module import corrected in d966309787917a422f2c42da92d2d60e67e26c60.
-- W017 bounded deterministic duplicate-aware window selection, lexical similarity and synthetic pair fixtures, validated policy and permission-gated preview. Seven new tests, no migration.
+- W018 fixture-only anonymous speaker timelines and scene boundaries, turn quality metrics and speaker-associated crop preview. Seven new tests, no migration or production integration.
+- W016 corrected CI 47557670556 and W017 CI 47557765513 passed all four jobs; Linux Python 3.12 W017: 392 discovered, 388 passed, four skips.
 
 ## Validation
-- W016 CI 47557544413 failed all four jobs due to incorrect SimpleNamespace test import. Corrected; replacement CI not yet verified.
-- W017 CI not yet observed. No real semantic similarity inference, production selection integration, UI settings or publishing.
-- Last verified successful baseline: W015, CI 47557350670 (four jobs passed; Linux Python 3.12: 378 discovered, 374 passed, four skips).
+- W018 CI pending. No actual diarization, scene detection, audiovisual association, media processing or identity recognition. D015 records native model and association validation. Scene reset remains W019.
 
 ## Next
-1. Verify correction and W017 CI; fix regressions.
-2. W018 speaker and scene analysis.
+1. Verify CI and correct regressions.
+2. W019 advanced crop tracking.
 3. Continue independent backlog.
