@@ -75,3 +75,5 @@ Latest reviewed Python matrix: [47572428626](https://github.com/larbob1/ClipLard
 Every original W001.1–W055.4 checklist identifier remains in the backlog. Cross-cutting assignments use one primary milestone to avoid double counting; associated milestones still retain their acceptance gates. Roadmap 0.3.0, 0.19.0 and other baseline scopes can have earlier work outside the 55-package queue. A mapping row does not prove every original requirement is implemented or validated.
 
 Next: compare actual checklist requirements with source/test anchors and the latest evidence, then group overlaps by shared acceptance dependency without deleting identifiers or historical notes. Track independent follow-up work separately. D006 remains unresolved until the original inventory is available; do not fabricate missing entries.
+
+See [WORK_PACKAGE_EVIDENCE.md](WORK_PACKAGE_EVIDENCE.md) for the reconciled package-level test anchors and evidence boundaries. Historical notes remain unchanged.

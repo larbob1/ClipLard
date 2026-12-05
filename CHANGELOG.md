@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Reconciled work-package evidence against observed regression test modules while preserving outstanding gates.
 - Mapped the independent work packages to roadmap scopes and updated completed fixture CI evidence.
 - Consolidated commit-scoped release evidence and outstanding acceptance gates.
 - Added disposable offline end-to-end workflow, simulated-input and revocation regression tests.
