@@ -11,7 +11,7 @@ Prior baseline: ddf070a85e736a839495ac828572a8c6574961a1
 - Previous CI 47546005322 passed all four jobs: 140 discovered, 138 passed and two native tests skipped per job.
 
 ## Validation
-- New 147-test suite awaits CI; three conditional native tests. Linux sandbox has FFmpeg/libass installed; full native validation evidence tracked separately.
+- New 147-test suite awaits CI; three conditional native tests. Linux sandbox native command smoke: generated two-second blue source, trimmed one-second 1080x1920 crop intermediate, then separately burned both fixed ASS styles. Both output files H.264/AAC, SAR 1:1, 1.000 s and full decode passed. Outline 28361 bytes, 9404 bright-white pixels in midpoint frame; box 25552 bytes, 7790 bright-white pixels. This confirms rendered text on the synthetic background, not exact typography or full Python/native pad pipeline integration.
 - Two-pass encoding incurs extra compute/quality cost; fonts vary by system, visual caption layout not exhaustively verified; overlong captions fail closed. No animation, free-form style editor, subtitle sidecar journal, inference or publishing.
 - Explicit prepared-export reconciliation remains open: must distinguish active exports from interrupted exports before releasing or adopting reserved paths.
 
