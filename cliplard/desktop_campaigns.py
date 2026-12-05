@@ -1,6 +1,7 @@
 """Narrow desktop campaign preferences interface with optimistic edit checks."""
 import hashlib
 import json
+from .desktop_validation import parse_request, safe_text
 import re
 from dataclasses import replace
 from .campaigns import get_campaign,create_campaign,update_campaign,duplicate_campaign
@@ -28,8 +29,7 @@ def campaign_detail(conn,campaign_id):
 
 
 def _text(value,limit,*,required=False):
-    if (not isinstance(value,str) or len(value)>limit or
-        any(ord(ch)<32 or 0xD800<=ord(ch)<=0xDFFF or ord(ch)==127 for ch in value) or
+    if (not safe_text(value,limit) or
         (required and not value.strip())):
         raise ValueError("Invalid campaign text")
     return value.strip() if required else value
@@ -37,12 +37,9 @@ def _text(value,limit,*,required=False):
 
 def save_campaign(conn,payload):
     """Accept a bounded JSON object; no arbitrary field or command execution."""
-    if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_REQUEST_BYTES:
+    if conn.in_transaction:
         raise ValueError("Invalid campaign request")
-    try:
-        data=json.loads(payload)
-    except (ValueError,RecursionError) as exc:
-        raise ValueError("Invalid campaign JSON") from exc
+    data=parse_request(payload,MAX_REQUEST_BYTES)
     if not isinstance(data,dict):
         raise ValueError("Expected campaign object")
     action=data.get("action")

@@ -106,3 +106,5 @@ D028 (W050, recorded 2026-12-05): backup/restore preflight CLI implemented; CI p
 D028 update (cycle 105): confirmed non-overwriting CLI workflow and copied-manifest check implemented; CI pending. Native picker/IPC, desktop confirmation display, separate activation/recovery review, hostile path race hardening and native testing remain outstanding. Advisory digest is not authenticity proof; use trusted local paths and sources.
 
 D028 update (cycle 106): read-only desktop preflight source and bounded IPC implemented; CI pending. Native picker, desktop write controls, separate activation, path-race and mount hardening and native build/GUI tests remain outstanding. Confirmed execution stays CLI-only.
+
+D029 (W051, recorded 2026-12-05): strict desktop JSON and lexical path checks implemented; CI pending. Native IPC/renderer trust boundary, symlink/reparse/mount and hostile race handling, dependency lockfiles and native validation remain outstanding. No sandbox claim or permission expansion.

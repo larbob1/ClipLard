@@ -1,5 +1,6 @@
 """Offline fixture accounts. No real identity, tokens, OAuth or network access."""
 import json
+from .desktop_validation import parse_request
 import re
 import time
 from uuid import uuid4
@@ -70,12 +71,9 @@ def snapshot(conn,*,clock=time.time):
 
 
 def change(conn,payload,*,clock=time.time):
-    if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_INPUT:
+    if conn.in_transaction:
         raise ValueError("Invalid fixture request")
-    try:
-        data=json.loads(payload)
-    except (ValueError,RecursionError) as exc:
-        raise ValueError("Invalid fixture JSON") from exc
+    data=parse_request(payload,MAX_INPUT)
     if not isinstance(data,dict) or data.get("confirmed") is not True:
         raise ValueError("Explicit fixture confirmation required")
     action=data.get("action")

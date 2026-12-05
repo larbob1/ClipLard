@@ -1,6 +1,7 @@
 """Typed desktop preferences and point-in-time admission diagnostics."""
 import hashlib
 import json
+from .desktop_validation import parse_request
 import time
 
 from .settings import DEFAULTS,read_settings,write_setting,validate
@@ -24,9 +25,9 @@ def snapshot(conn,sample,*,clock=time.time):
                 "publishing_enabled":False}
 
 def save(conn,payload):
-    if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_INPUT:
+    if conn.in_transaction:
         raise ValueError("Invalid settings request")
-    request=json.loads(payload)
+    request=parse_request(payload,MAX_INPUT)
     if not isinstance(request,dict) or set(request)!={"revision","settings"}:
         raise ValueError("Invalid settings request")
     values=request["settings"]

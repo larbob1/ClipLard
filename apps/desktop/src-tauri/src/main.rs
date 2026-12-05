@@ -97,12 +97,12 @@ async fn backend_campaign_save(payload: serde_json::Value) -> Result<serde_json:
     if !payload.is_object() {
         return Err("Invalid campaign request.".into());
     }
-    let json = serde_json::to_string(&payload).map_err(|_| "Invalid campaign request.")?;
-    if json.len() > 8192 {
+    let bytes = serde_json::to_vec(&payload).map_err(|_| "Invalid campaign request.")?;
+    if bytes.len() > 8192 {
         return Err("Campaign request too large.".into());
     }
-    // The JSON is a single data argument, never a command, path or shell string.
-    tauri::async_runtime::spawn_blocking(move || run_backend(&["desktop-campaign-save", &json]))
+    // Bounded stdin keeps campaign text out of process arguments.
+    tauri::async_runtime::spawn_blocking(move || run_backend_input(&["desktop-campaign-save"],Some(bytes)))
         .await.map_err(|_| "Campaign save task failed.".to_string())?
 }
 

@@ -85,7 +85,7 @@ def main(argv=None) -> int:
     detail=commands.add_parser("desktop-campaign-detail")
     detail.add_argument("id")
     save=commands.add_parser("desktop-campaign-save")
-    save.add_argument("payload")
+    save.add_argument("payload",nargs="?")
     discover = commands.add_parser("discover", help="Register local video candidates")
     discover.add_argument("folder", type=Path)
     dw=commands.add_parser("desktop-workflows")
@@ -1303,7 +1303,13 @@ def main(argv=None) -> int:
             elif args.command == "desktop-campaign-detail":
                 result=campaign_detail(conn,args.id)
             elif args.command == "desktop-campaign-save":
-                result=save_campaign(conn,args.payload)
+                payload=args.payload
+                if payload is None:
+                    raw=sys.stdin.buffer.read(8193)
+                    if len(raw)>8192:
+                        raise ValueError("Oversized campaign request")
+                    payload=raw.decode("utf-8")
+                result=save_campaign(conn,payload)
             elif args.command == "desktop-campaign-state":
                 result=change_campaign_state(conn,args.id,paused=args.state=="paused",expected_mode=args.expected_mode)
             else:

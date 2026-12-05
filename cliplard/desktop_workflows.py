@@ -1,5 +1,6 @@
 """Narrow desktop policy editors and non-mutating workflow preview."""
 import json
+from .desktop_validation import parse_request, local_path, safe_text
 import re
 import time
 
@@ -45,12 +46,9 @@ def snapshot(conn,campaign_id,*,clock=time.time):
 
 
 def save(conn,payload):
-    if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_INPUT:
+    if conn.in_transaction:
         raise ValueError("Invalid workflow request")
-    try:
-        data=json.loads(payload)
-    except (ValueError,RecursionError) as exc:
-        raise ValueError("Invalid workflow JSON") from exc
+    data=parse_request(payload,MAX_INPUT)
     if not isinstance(data,dict) or set(data)!={"campaign_id","stage","revision","settings","confirmed"} or data["confirmed"] is not True:
         raise ValueError("Explicit workflow confirmation required")
     campaign_id=_campaign(data["campaign_id"])
@@ -67,8 +65,10 @@ def save(conn,payload):
         result=workflow.set_policy(conn,campaign_id,expected_revision=expected,**values)
     else:
         folder=values["folder"]
-        if not isinstance(folder,str) or len(folder)>2048 or any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in folder):
+        if not safe_text(folder,2048):
             raise ValueError("Invalid output folder")
+        if values["enabled"] is True:
+            local_path(folder)
         layout=get_profile(values["profile"])
         result=render_workflow.configure(conn,campaign_id,expected_revision=expected,
             use_existing_crop_plan=layout.dynamic,**values)

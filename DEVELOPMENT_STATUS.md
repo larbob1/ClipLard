@@ -3,15 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: ef8611006dceaea226a756ca17197e63dc77e8f2
+Prior baseline: 195a6a59db3724b1bb90f7bd01b2f53fbc5cb217
 
 ## Implemented
-- Cycle 106: read-only Settings backup/restore preview panel, strict typed Rust/TS bridge and bounded stdin backend request, explicit trusted-source acknowledgement for restore preview, aggregate coverage/space/worker blockers and four Python tests. No execution token, write IPC or new plugin permissions. Native file picker and native validation deferred; absolute path entry rejects obvious UNC/device/control/traversal paths but local mounts and hostile path races are not fully resolved. CI pending.
-- Confirmed backup CI 47569718073: tests (ubuntu-latest, 3.13): success; tests (windows-latest, 3.13): success; tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.12): success.
+- Cycle 107: strict shared bounded JSON parser across seven desktop request handlers, duplicate/nonfinite/surrogate/depth/node rejection, lexical local path rules for backup/discovery/enabled render and cross-platform Windows reserved names, text validation for campaign/discovery/render, campaign native stdin migration (legacy explicit CLI argument retained), five regression tests. No permission expansion, no filesystem sandbox or native validation claim. CI pending.
+- W050 desktop preview CI 47569936835: tests (windows-latest, 3.12): success; tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success; tests (windows-latest, 3.13): in_progress.
 
 ## Validation
-- New Python CI pending. Native frontend/Rust build and GUI smoke unavailable; no actual user backup or restore.
+- New Python CI pending. Native frontend/Rust compilation and hostile-filesystem validation unavailable.
 
 ## Next
-1. Verify CI and fix regressions.
-2. W051 strict IPC contract and path/security audit; remaining W050 native controls tracked in D028.
+1. Verify regression CI; fix failures.
+2. Continue W051 IPC/diagnostic redaction audit and dependency/permission documentation.
+3. W052 database maintenance.

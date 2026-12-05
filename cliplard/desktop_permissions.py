@@ -1,6 +1,7 @@
 """Explicit, campaign-scoped permission management for registered source IDs."""
 import hashlib
 import json
+from .desktop_validation import parse_request
 from pathlib import Path
 import re
 import time
@@ -58,12 +59,9 @@ def source_detail(conn,campaign_id,source_id):
 
 
 def change_permission(conn,payload,*,clock=time.time):
-    if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_REQUEST_BYTES:
+    if conn.in_transaction:
         raise ValueError("Invalid permission request")
-    try:
-        data=json.loads(payload)
-    except (ValueError,RecursionError) as exc:
-        raise ValueError("Invalid permission request") from exc
+    data=parse_request(payload,MAX_REQUEST_BYTES)
     base={"action","campaign_id","source_id","revision","confirmed"}
     if not isinstance(data,dict) or data.get("confirmed") is not True:
         raise ValueError("Explicit permission review required")

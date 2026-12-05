@@ -1,6 +1,7 @@
 """Desktop management of explicitly registered local discovery folders."""
 import hashlib
 import json
+from .desktop_validation import parse_request, local_path, safe_text
 from pathlib import Path
 import re
 import sqlite3
@@ -60,19 +61,13 @@ def folder_detail(conn,campaign_id,source_id):
 
 def _keywords(values):
     terms=_terms(values)
-    if any(len(v)>100 or any(ord(ch)<32 or ord(ch)==127 or 0xD800<=ord(ch)<=0xDFFF for ch in v)
-           for v in terms):
+    if any(not safe_text(v,100) for v in terms):
         raise ValueError("Invalid keyword")
     return terms
 
 
 def _folder(value):
-    if (not isinstance(value,str) or len(value)>4096 or not value or
-            any(ord(ch)<32 or 0xD800<=ord(ch)<=0xDFFF for ch in value)):
-        raise ValueError("Invalid folder")
-    folder=Path(value)
-    if not folder.is_absolute():
-        raise ValueError("An absolute folder path is required")
+    folder=local_path(value)
     canonical=folder.resolve(strict=True)
     if not canonical.is_dir() or canonical==canonical.parent:
         raise ValueError("Select an existing dedicated folder, not a filesystem root")
@@ -80,12 +75,9 @@ def _folder(value):
 
 
 def save_folder(conn,payload):
-    if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_INPUT:
+    if conn.in_transaction:
         raise ValueError("Invalid folder request")
-    try:
-        data=json.loads(payload)
-    except (ValueError,RecursionError) as exc:
-        raise ValueError("Invalid folder request") from exc
+    data=parse_request(payload,MAX_INPUT)
     base={"action","campaign_id","confirmed"}
     fields={"add":base|{"folder","include","exclude"},
             "edit":base|{"id","revision","include","exclude"},
