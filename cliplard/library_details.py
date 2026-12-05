@@ -6,7 +6,7 @@ Re-rendering uses the original candidate, never an existing output or draft.
 from pathlib import Path
 import time
 
-from .clip_library import _row as export_row, verify_clip, caption_link
+from .clip_library import _row as export_row, _COLUMNS as EXPORT_COLUMNS, verify_clip, caption_link
 from .clip_candidates import _row as candidate_row
 from .campaigns import get_campaign
 from .crop_plans import _digest,_payload,_hex,read_plan
@@ -39,13 +39,17 @@ def detail(conn,campaign_id,clip_id,*,clock=time.time):
         transcript=conn.execute("""SELECT id,path,provider,model,audio_ms,created_at FROM transcripts
             WHERE campaign_id=? AND id=?""",(campaign_id,candidate["transcript_id"])).fetchone()
         revision=None
-        try:
-            current,base=_base(conn,campaign_id,candidate["id"],clock)
-            if export["state"]=="exported" and all(current[k]==export[k] for k in
-                    ("source_sha256","transcript_sha256","reviewed_at")):
-                revision=_revision(export,base)
-        except (OSError,ValueError):
-            pass
+        # Historical or stale exports cannot yield a repeat-render reference.
+        # Avoid expensive source verification when recorded state already blocks it.
+        keys=("source_sha256","transcript_sha256","reviewed_at")
+        if (export["state"]=="exported" and candidate["state"]=="approved"
+                and all(candidate[k]==export[k] for k in keys)):
+            try:
+                current,base=_base(conn,campaign_id,candidate["id"],clock)
+                if all(current[k]==export[k] for k in keys):
+                    revision=_revision(export,base)
+            except (OSError,ValueError):
+                pass
         return {"campaign_id":campaign_id,"export":_public(export),
                 "candidate":{k:candidate[k] for k in
                     ("id","state","start_ms","end_ms","score","reviewed_at","transcript_id")},
@@ -64,10 +68,16 @@ def lineage(conn,campaign_id,candidate_id,*,page=0):
         total=conn.execute("SELECT COUNT(*) FROM rendered_clips WHERE candidate_id=?",
                            (candidate_id,)).fetchone()[0]
         page=min(page,max(0,(total-1)//PAGE_SIZE))
-        ids=[r[0] for r in conn.execute("""SELECT id FROM rendered_clips WHERE candidate_id=?
-            ORDER BY created_at DESC,id LIMIT ? OFFSET ?""",(candidate_id,PAGE_SIZE,page*PAGE_SIZE))]
+        # The candidate scope was verified in this same read transaction.
+        # Fetch the bounded page in one query instead of one lookup per export.
+        rows=conn.execute("""SELECT r.* FROM rendered_clips r
+            JOIN clip_candidates c ON c.id=r.candidate_id
+            JOIN transcripts t ON t.id=c.transcript_id
+            WHERE r.candidate_id=? AND t.campaign_id=?
+            ORDER BY r.created_at DESC,r.id LIMIT ? OFFSET ?""",
+            (candidate_id,campaign_id,PAGE_SIZE,page*PAGE_SIZE)).fetchall()
         return {"candidate_id":candidate_id,"page":page,"page_size":PAGE_SIZE,"total":total,
-                "exports":[_public(export_row(conn,campaign_id,i)) for i in ids],
+                "exports":[_public(dict(zip(EXPORT_COLUMNS,row))) for row in rows],
                 "integrity":"not_checked","publishing_enabled":False}
 
 

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Reduce clip history queries and skip unnecessary source verification for ineligible historical export details.
 - Bound source fingerprint and snapshot reads against observed size; reject oversized processing inputs before hashing.
 - Bound historical export verification by canonical digest and renderer size limits; retain invalid prepared reservations.
 - Expand offline frontend source validation to nested modules, missing stylesheets and symbolic links.

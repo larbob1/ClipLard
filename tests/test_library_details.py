@@ -168,3 +168,42 @@ class LibraryDetailsTests(unittest.TestCase):
             self.assertIn("output_verification_not_attempted",report["warnings"])
             self.assertEqual(conn.execute("SELECT state FROM rendered_clips WHERE id=?",
                                           (prepared,)).fetchone()[0],"prepared")
+
+    def test_lineage_page_uses_constant_queries_and_preserves_order(self):
+        from cliplard.clip_library import _row as export_row
+        from cliplard.library_details import _public
+        with database(self.data) as conn:
+            for i in range(26):
+                self.export(conn,self.root/("history"+str(i)+".mp4"),"failed")
+            expected=[_public(export_row(conn,self.cid,i[0])) for i in conn.execute(
+                "SELECT id FROM rendered_clips WHERE candidate_id=? ORDER BY created_at DESC,id",
+                (self.candidate,))]
+            for page,wanted in ((0,expected[:25]),(1,expected[25:]),(99,expected[25:])):
+                statements=[]
+                conn.set_trace_callback(statements.append)
+                try:
+                    with patch("cliplard.library_details.export_row",side_effect=AssertionError("per-row query")):
+                        report=lineage(conn,self.cid,self.candidate,page=page)
+                finally:
+                    conn.set_trace_callback(None)
+                self.assertEqual(report["exports"],wanted)
+                self.assertEqual(report["total"],27)
+                self.assertEqual(sum(s.lstrip().upper().startswith("SELECT") for s in statements),3)
+                self.assertFalse(conn.in_transaction)
+                self.assertNotIn(str(self.root),json.dumps(report))
+
+    def test_ineligible_historical_details_skip_source_verification(self):
+        with database(self.data) as conn:
+            failed=self.export(conn,self.root/"failed.mp4","failed")
+            prepared=self.export(conn,self.root/"prepared.mp4","prepared")
+            with patch("cliplard.library_details._base",side_effect=AssertionError("unneeded source verification")):
+                for identifier in (failed,prepared):
+                    report=detail(conn,self.cid,identifier,clock=self.clock)
+                    self.assertIsNone(report["rerender_revision"])
+                    self.assertEqual(report["integrity"],"not_checked")
+                review_candidate(conn,self.cid,self.candidate,"approved",clock=lambda:21)
+                conn.commit()
+                report=detail(conn,self.cid,self.clip,clock=lambda:22)
+                self.assertIsNone(report["rerender_revision"])
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_tasks").fetchone()[0],0)
