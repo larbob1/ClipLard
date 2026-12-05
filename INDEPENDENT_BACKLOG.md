@@ -150,7 +150,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W013 — Transcription quality
 
-Cycle 57: read-only coverage/timing diagnostics, optional measured language confidence preserving legacy hashes, NFC/whitespace normalization fixtures, bounded review indicators and permission-gated prefix/long quality CLI. Eight regression tests await CI. No automatic text rewrite or accuracy claims; desktop report view pending.
+Cycle 57: read-only coverage/timing diagnostics, optional measured language confidence preserving legacy hashes, NFC/whitespace normalization fixtures, bounded review indicators and permission-gated prefix/long quality CLI. Eight regression tests passed CI 47556763666 (359 passed, four skips each). No automatic text rewrite or accuracy claims; desktop report view pending.
 
 - [ ] W013.1 — Timestamp and coverage diagnostics
 - [ ] W013.2 — Language confidence metadata contract
@@ -160,6 +160,8 @@ Cycle 57: read-only coverage/timing diagnostics, optional measured language conf
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W014 — Local LLM adapter
+
+Cycle 58 adds internal typed scoring interface, fixture scorer, explicit trusted literal-loopback Ollama configuration, fixed nonstreaming HTTP request with bounded JSON schema and strict result validation, sanitized transport errors and nine mocked tests. CI pending. No live daemon call or model download; semantic ranking integration pending W015. Daemon offline behavior and native inference require verification.
 
 - [ ] W014.1 — Define local-only inference interface
 - [ ] W014.2 — Ollama loopback configuration validation

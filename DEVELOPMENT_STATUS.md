@@ -3,18 +3,18 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 918c8ca2a8afc939511ef975f804934f60930648
+Prior baseline: 3884a54d4cf2e21d5b7432957797610c04f4e71e
 
 ## Implemented
-- W013 optional auto-language confidence, legacy canonical payload compatibility, read-only timing and coverage diagnostics, bounded review flags, NFC/whitespace comparison-only normalization and eligible prefix/long quality CLI. Eight tests, no migration.
-- W011 Windows correction and W012 cache verified.
+- W014 typed local scoring interface, simulated fixture scorer, explicit trusted literal-loopback Ollama adapter, fixed structured JSON request, bounded response parser and sanitized transport errors. Nine mocked tests, no migration.
+- W013 diagnostics CI verified.
 
 ## Validation
-- CI 47556505235 passed all four Windows/Linux Python 3.12/3.13 jobs: 355 discovered, 351 passed, four native skips each.
-- Current 363-test suite awaits CI. Native inference and desktop pending.
-- Timing flags are conservative review heuristics, not accuracy estimates or automatic edits. Long results do not aggregate language confidence. No desktop quality report yet, no publishing.
+- CI 47556763666 passed all four Windows/Linux Python 3.12/3.13 jobs: 363 discovered, 359 passed, four native skips each.
+- Current 372-test suite awaits CI.
+- No actual Ollama request, model downloads, automatic transcript access or semantic production workflow. Socket timeout is per blocking operation, not hard wall-clock deadline. Trusted daemon offline configuration and native inference remain unverified (D014). No publishing.
 
 ## Next
 1. Verify CI, correct regressions.
-2. W014 local-only LLM adapter, loopback configuration and bounded fixture parser.
-3. Retain existing deferred items.
+2. W015 grounded semantic evidence, normalized weights, comparison and deterministic fixture fallback.
+3. Continue independent backlog.

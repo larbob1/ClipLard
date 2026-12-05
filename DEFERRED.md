@@ -26,3 +26,5 @@ D011 (0.11.0): actual OpenCV cascade inference and subject-tracking quality vali
 D012 (W008): desktop inspection execution and interrupted-run reconciliation require safe long-running process lifecycle, slot-to-run ownership and explicit stopped-worker recovery. Current short-deadline bridge exposes history only; actual native FFprobe smoke requires a trusted installed executable and synthetic eligible media. Continue W009 independently.
 
 D013 (W010): production long-transcription create/work CLI and desktop progress, verified model asset/config identity (W011), native audio alignment/inference (D009), and downstream long transcript integration. Internal durable worker accepts caller-pinned config digest; fixture output labelled simulated and not inserted into legacy production transcripts. Continue W011.
+
+D014 (W014): actual trusted offline-configured Ollama daemon and installed local model validation, runtime identity and resource admission before production semantic inference. Adapter tests mock HTTP; no daemon access or downloads attempted. Loopback alone does not verify offline daemon behavior. Continue W015 with fixtures.
