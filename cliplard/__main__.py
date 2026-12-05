@@ -52,7 +52,7 @@ from .captions import export_srt
 from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -82,6 +82,12 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", type=Path, default=default_data_dir())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
+    timeline=commands.add_parser("timeline-render-preflight",help="Read-only exact timeline revision review")
+    timeline.add_argument("campaign_id")
+    timeline.add_argument("candidate_id")
+    timeline.add_argument("--revision",type=int,required=True)
+    timeline.add_argument("--revision-sha256",required=True)
+    timeline.add_argument("--profile",required=True)
     readiness=commands.add_parser("long-transcription-readiness",help="Read-only advisory long transcription plan")
     readiness.add_argument("campaign_id")
     readiness.add_argument("source_id")
@@ -757,8 +763,12 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight"),**counts)
     try:
+        if args.command == "timeline-render-preflight":
+            print(json.dumps(timeline_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
+                revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile)))
+            return 0
         if args.command == "long-transcription-readiness":
             print(json.dumps(long_readiness.report(args.data_dir,args.campaign_id,args.source_id,
                 total_ms=args.total_ms,core_ms=args.core_ms,context_ms=args.context_ms,

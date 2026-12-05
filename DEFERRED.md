@@ -152,3 +152,5 @@ D012/D031 update (cycle 127): read-only permission warnings, related-record coun
 D013 update (cycle 128): bounded read-only long transcription planning/preference/optional asset verification and advisory admission implemented; CI pending. Actual source duration/byte check, native runtime identity, production cache use, long worker CLI and downstream integration remain outstanding. No run or worker started.
 
 D013 update (cycle 129): initial readiness CI encountered five fixture setup errors; corrected fixture transaction ownership, retained production guard. Corrective CI pending; native inference/worker integration remains outstanding.
+
+D017 update (cycle 130): exact saved timeline revision preflight implemented; no render request accepted by existing worker. Native geometry/encoder checks, trim-relative caption handling, keyframe interpolation policy, durable revision-bound render execution and desktop editor remain open. CI pending.

@@ -175,3 +175,88 @@ class TimelineTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(self.open(conn)["revision"],0)
+
+    def preflight(self,conn,session,profile="source-h264-aac-v1",**options):
+        from cliplard.timeline_preflight import preview
+        return preview(conn,self.cid,self.candidate,**{
+            "revision":session["revision"],"revision_sha256":session["revision_sha256"],
+            "profile":profile,"clock":self.clock,**options})
+
+    def test_preflight_binds_trim_and_profile_without_rendering(self):
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            session=self.open(conn)
+            saved=self.save(conn,session,{**session["decision"],"start_ms":1500,"end_ms":4500})
+            before=conn.total_changes
+            with patch("subprocess.Popen",side_effect=AssertionError("no native execution")):
+                result=self.preflight(conn,saved)
+                self.assertEqual(result,self.preflight(conn,saved))
+                alternate=self.preflight(conn,saved,"vertical-pad-h264-aac-v1")
+            self.assertEqual(result["duration_ms"],3000)
+            self.assertEqual((result["start_ms"],result["end_ms"]),(1500,4500))
+            self.assertNotEqual(result["review_sha256"],alternate["review_sha256"])
+            self.assertTrue(result["source_bytes_checked"])
+            self.assertFalse(result["launch_authorized"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertEqual(conn.total_changes,before)
+            for table in ("rendered_clips","media_tasks","media_slots"):
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+
+    def test_preflight_crop_and_profile_compatibility(self):
+        with database(self.data) as conn:
+            digest=self.crop(conn)
+            session=self.open(conn)
+            saved=self.save(conn,session,{**session["decision"],"start_ms":2000,
+                "crop_plan_id":"plan","crop_plan_sha256":digest,
+                "keyframes":[{"time_ms":0,"x":0,"y":0},{"time_ms":2999,"x":1326,"y":24}]})
+            with self.assertRaises(ValueError):
+                self.preflight(conn,saved)
+            result=self.preflight(conn,saved,"vertical-subject-outline-h264-aac-v1")
+            self.assertEqual(result["crop"]["time_basis"],"trim_relative_ms")
+            self.assertEqual(result["crop"]["width"],594)
+            self.assertIn("manual_keyframe_render_semantics_unverified",result["blockers"])
+            self.assertIn("trim_relative_caption_compatibility_unverified",result["blockers"])
+            conn.execute("UPDATE crop_plans SET payload_json='{}'")
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.preflight(conn,saved,"vertical-subject-outline-h264-aac-v1")
+
+    def test_preflight_stale_revision_permission_and_scope(self):
+        from cliplard.timeline_preflight import preview
+        with database(self.data) as conn:
+            session=self.open(conn)
+            first=self.save(conn,session,session["decision"])
+            second=self.save(conn,first,{**first["decision"],"start_ms":2000})
+            with self.assertRaises(ValueError):
+                self.preflight(conn,first)
+            with self.assertRaises(ValueError):
+                self.preflight(conn,second,revision_sha256="a"*64)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            with self.assertRaises(ValueError):
+                preview(conn,other,self.candidate,revision=second["revision"],
+                        revision_sha256=second["revision_sha256"],profile="source-h264-aac-v1",clock=self.clock)
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.preflight(conn,second)
+
+    def test_preflight_cli_does_not_initialize_or_mutate(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        with database(self.data) as conn:
+            session=self.open(conn)
+            saved=self.save(conn,session,session["decision"])
+        missing=self.data.parent/"absent"
+        args=["timeline-render-preflight",self.cid,self.candidate,"--revision",str(saved["revision"]),
+              "--revision-sha256",saved["revision_sha256"],"--profile","source-h264-aac-v1"]
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(missing),*args]),1)
+        self.assertFalse(missing.exists())
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(self.data),*args]),0)
+        result=json.loads(out.getvalue())
+        self.assertFalse(result["rendering_enabled"])
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)

@@ -3,16 +3,16 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 1846df72a41643894ac0b39eb53154e2de576577
+Prior baseline: 058732c63018cf042c4ef3566ebc980a05a001ea
 
 ## Implemented
-- Cycle 129 (F006 corrective validation): run 47574549687 failed five LongReadinessTests during setUp because registration requires an idle connection and the fixture still owned a source-registration transaction. Separated fixture transactions, preserving explicit model registration confirmation and production guard. Linux 3.13 reported 740 tests, five setup errors, seven native skips. No preflight production changes; corrective CI pending. F007 deferred to the next independent cycle until regression results are reviewed.
-- Initial CI 47574549687: tests (ubuntu-latest, 3.13): failure; tests (windows-latest, 3.13): in_progress; tests (ubuntu-latest, 3.12): failure; tests (windows-latest, 3.12): in_progress.
+- Cycle 130 (F007): existing-schema read-only timeline render preflight for exact latest saved revision/hash, current approved candidate/permission/source bytes, trim bounds, crop geometry and fixed profile compatibility. Deterministic review fingerprint binds inputs but cannot authorize a worker. Four new fixture regression methods cover trim/profile binding, crop tampering, stale/revoked/cross-campaign state and no initialization/mutation. Native geometry, caption alignment, manual keyframe render semantics and actual timeline worker remain deferred. CI pending.
+- F006 corrective CI 47574722317: tests (windows-latest, 3.13): in_progress; tests (windows-latest, 3.12): in_progress; tests (ubuntu-latest, 3.13): success; tests (ubuntu-latest, 3.12): success.
 
 ## Validation
-- Linux job logs verified fixture errors. Corrected tests pending CI; no production code changed.
+- Four new fixture regression methods pending CI. No native render, worker execution, schema or IPC change.
 
 ## Next
-1. Check corrective CI and resolve any remaining failures.
-2. F007 timeline revision render preflight.
-3. F008 caption and branding compatibility.
+1. Verify F006/F007 CI; resolve regressions.
+2. F008 caption and branding compatibility.
+3. F009 export QC and lineage summaries.

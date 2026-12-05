@@ -46,3 +46,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Long transcription preparation
 
 `python -m cliplard --data-dir <existing-data-dir> long-transcription-readiness <campaign-id> <source-id> --total-ms <duration-ms> --ram-bytes <estimate> --vram-bytes <estimate>` reviews a current-schema database and caller duration/memory assumptions. CPU configurations require zero VRAM estimate. Optional `--verify-assets` reads registered local model bytes (up to 16 GiB); use only a trusted local model directory. No model load, media-byte read, resource sampling, subprocess, job creation or permission grant. Unknown CLI resource measurements intentionally block admission. Report exit 0 means a report was produced, not readiness to launch. Actual duration, trusted runtime identity, source permissions and measured resource admission must be rechecked at execution; production integration is still deferred.
+
+## Timeline render review
+
+`python -m cliplard --data-dir <existing-data-dir> timeline-render-preflight <campaign-id> <candidate-id> --revision <revision> --revision-sha256 <digest> --profile <fixed-profile>` checks the latest saved timeline against current local processing permission and reads source bytes for eligibility. No media decoder, encoder, output creation or worker reservation. Review fingerprint is not a launch token. Exit 0 means advisory report produced, not that the edited timeline can be rendered. Native media geometry, edited captions and keyframe application remain unverified.
