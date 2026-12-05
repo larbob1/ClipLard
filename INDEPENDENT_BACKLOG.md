@@ -304,7 +304,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W027 — Animated captions
 
-Cycle 74: fixed word-highlight and word-pop styles, actual word cue selection with complete segment fallback, bounded trusted 80 ms scale-in transform, fixed lower safe-zone margins, compatible CPU/NVENC profiles, six regression tests including conditional native libass synthetic fixture. CI pending. No fabricated word timing or freeform ASS. Native font/layout and platform overlay validation remain outstanding.
+Cycle 74: fixed word-highlight and word-pop styles, actual word cue selection with complete segment fallback, bounded trusted 80 ms scale-in transform, fixed lower safe-zone margins, compatible CPU/NVENC profiles, six regression tests including conditional native libass synthetic fixture. CI 47561080376 passed all four jobs (472 discovered, 466 passed, six skips Linux 3.12). No fabricated word timing or freeform ASS. Native font/layout and platform overlay validation remain outstanding.
 
 - [ ] W027.1 — Bounded word emphasis styles
 - [ ] W027.2 — ASS animation syntax from trusted templates
@@ -314,6 +314,8 @@ Cycle 74: fixed word-highlight and word-pop styles, actual word cue selection wi
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W028 — Branding and templates
+
+Cycle 75: schema 27 versioned campaign branding templates, immutable revision and digest checks, explicit local PNG logo-use confirmation, bounded strict PNG subset and asset fingerprint validation, fixed font whitelist and hex colors, trusted ASS preview compilation and fixed logo overlay geometry. Seven synthetic tests; CI pending. Actual compositing/render queue linkage and desktop controls remain D020.
 
 - [ ] W028.1 — Versioned branding template schema
 - [ ] W028.2 — Validated local logo reference model

@@ -93,3 +93,5 @@
 - Added schema 26 approved caption revision-to-render linkage, export provenance, historical verification and sidecar handling, explicit CLI controls and four regression tests.
 
 - Added fixed word-highlight and word-pop caption styles, actual word timing selection, bounded animation and safe-zone presets, CPU/NVENC profiles and six regression tests.
+
+- Added schema 27 versioned campaign branding templates, validated static PNG references, fixed font/color presets, trusted ASS preview compilation, logo geometry and seven tests.

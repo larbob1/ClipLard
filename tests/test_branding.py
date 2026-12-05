@@ -1,0 +1,114 @@
+import struct
+import tempfile
+from pathlib import Path
+import unittest
+import zlib
+
+from cliplard.branding import save,load,compile_preview,read_logo,_png_info
+from cliplard.campaigns import create_campaign
+from cliplard.captions import Cue
+from cliplard.storage import database
+
+
+def png(w=4,h=2,color=b"\xff\x00\x00",*,extra=b"",raw=None):
+    def chunk(kind,data):
+        return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+
+            extra+chunk(b"IDAT",zlib.compress(raw if raw is not None else (b"\0"+color*w)*h))+
+            chunk(b"IEND",b""))
+
+
+class BrandingTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name).resolve()
+        self.data=self.root/"db"
+        self.logo=self.root/"logo.png"
+        self.logo.write_bytes(png())
+        with database(self.data) as conn:
+            self.cid=create_campaign(conn,"Brand").id
+            self.other=create_campaign(conn,"Other").id
+
+    def save(self,conn,**options):
+        return save(conn,self.cid,**({"name":"Example","font":"sans","color":"#12AB34",
+            "caption_style":"outline","clock":lambda:20}|options))
+
+    def preview(self,conn,ref):
+        return compile_preview(conn,self.cid,ref["template_id"],ref["revision"],ref["sha256"],
+                               (Cue(0,1000,"Example"),),duration_ms=1000)
+
+    def test_persistence_and_trusted_style(self):
+        with database(self.data) as conn:
+            ref=self.save(conn,font="mono")
+        with database(self.data) as conn:
+            config=load(conn,self.cid,ref["template_id"],ref["revision"],ref["sha256"])
+            self.assertEqual(config["schema_version"],1)
+            p=self.preview(conn,ref)
+            self.assertIn(b"Style: Default,DejaVu Sans Mono,64,&H0034AB12,&H0034AB12",p["ass"])
+            self.assertIn(b"Example",p["ass"])
+            self.assertTrue(p["simulated"])
+            self.assertIsNone(p["logo_png"])
+
+    def test_logo_confirmation_and_fixed_geometry(self):
+        self.logo.write_bytes(png(300,150))
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                self.save(conn,logo_path=self.logo)
+            ref=self.save(conn,logo_path=self.logo,logo_confirmed=True)
+            p=self.preview(conn,ref)
+            self.assertEqual(p["logo_png"],self.logo.read_bytes())
+            self.assertEqual(p["logo_geometry"],{"x":96,"y":160,"width":144,"height":72})
+            self.assertNotIn(str(self.logo),str(ref))
+
+    def test_changed_logo_fails_closed_and_can_be_replaced(self):
+        with database(self.data) as conn:
+            ref=self.save(conn,logo_path=self.logo,logo_confirmed=True)
+            self.logo.write_bytes(png(color=b"\x00\x00\xff"))
+            with self.assertRaises(ValueError):
+                self.preview(conn,ref)
+            newer=self.save(conn,template_id=ref["template_id"],expected_revision=1)
+            self.assertIsNone(self.preview(conn,newer)["logo_png"])
+
+    def test_revision_scope_and_stale_save(self):
+        with database(self.data) as conn:
+            ref=self.save(conn)
+            newer=self.save(conn,template_id=ref["template_id"],expected_revision=1,color="#FFFFFF")
+            with self.assertRaises(ValueError):
+                self.preview(conn,ref)
+            with self.assertRaises(ValueError):
+                self.save(conn,template_id=ref["template_id"],expected_revision=1)
+            with self.assertRaises(ValueError):
+                load(conn,self.other,newer["template_id"],2,newer["sha256"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM branding_templates").fetchone()[0],2)
+
+    def test_invalid_presets_and_paths(self):
+        with database(self.data) as conn:
+            for bad in ({"font":"x,1"},{"color":"#abcdef"},{"color":"#FFFFFF\n"},
+                        {"caption_style":"raw"},{"name":"x\nStyle:"},{"logo_path":Path("logo.png"),"logo_confirmed":True}):
+                with self.subTest(bad=bad),self.assertRaises(ValueError):
+                    self.save(conn,**bad)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM branding_templates").fetchone()[0],0)
+
+    def test_png_subset_validation(self):
+        self.assertEqual(_png_info(png()),(4,2))
+        for payload in (b"not PNG",png()[:-1],png()+b"trailing",png(1025,1),
+                        png(raw=b"\x05"+b"\0"*12+b"\0"*13),
+                        png(raw=b"\0"*1000)):
+            with self.subTest(length=len(payload)),self.assertRaises(ValueError):
+                _png_info(payload)
+        self.logo.write_bytes(b"not PNG")
+        with self.assertRaises(ValueError):
+            read_logo(self.logo)
+
+    def test_tampered_revision_and_schema26_upgrade(self):
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE branding_templates")
+            conn.execute("PRAGMA user_version=26")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],27)
+            ref=self.save(conn)
+            conn.execute("UPDATE branding_templates SET payload_json='{}'")
+            conn.commit()
+            with self.assertRaises(ValueError):
+                self.preview(conn,ref)

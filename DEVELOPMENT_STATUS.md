@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0e6ea1ea7f4d7c9ce6a14e59ce0b14daa5f9f4ae
+Prior baseline: d641c91f659f3dee9decf63b1ea2bd96b27912e1
 
 ## Implemented
-- W027 fixed word-highlight and word-pop styles, actual transcript word cues, bounded trusted animation and lower safe-zone margins, CPU/NVENC profiles, six regression tests including conditional native libass fixture. No migration.
-- W026 schema 26 CI 47560872618 Linux Python 3.12: 466 discovered, 461 passed, five skips; final matrix checked separately.
+- W028 schema 27 campaign-scoped branding template revisions, bounded static PNG references with fingerprint and explicit use confirmation, fixed font and RGB color presets, trusted ASS preview compiler and fixed logo overlay geometry; seven tests and migration fixtures.
+- W027 CI 47561080376 passed all four jobs; Linux Python 3.12: 472 discovered, 466 passed, six skips.
 
 ## Validation
-- Current CI pending. Native libass fixture is conditional on installed tools; no native success claimed. Font metrics, platform overlay clearance, desktop and GPU validation remain outstanding (D019). Existing styles unchanged.
+- Current CI pending. Synthetic preview assets only; actual compositing, render linkage, desktop controls and native fonts remain D020. Existing render profiles unchanged.
 
 ## Next
-1. Verify CI and correct regressions.
-2. W028 branding and templates.
+1. Verify schema 27 CI and correct regressions.
+2. W029 audio processing.
