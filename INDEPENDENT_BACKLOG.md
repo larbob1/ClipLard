@@ -631,6 +631,8 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W054 — Release preparation
 
+Cycle 117: native build configuration source audit, six static regression tests covering aligned versions, strict local frontend build, capability/Cargo inventory, CSP, 33 fixed IPC commands and read-only Python CI. Added native build/release evidence checklist. No lockfiles fabricated, dependency install, native compilation, permission or packaging change. Prior setup CI status recorded; new tests pending.
+
 Cycle 116: offline setup-diagnostics CLI with fixed PATH inventory, optional package metadata, Python/SQLite and desktop interpreter configuration state; five regression tests and offline setup/troubleshooting documentation. No subprocesses, installation, database, network or GPU/model execution. Corrected stale README entry-point status; native build and dependency audit still deferred. CI pending.
 
 - [ ] W054.1 — Offline setup and prerequisite diagnostics

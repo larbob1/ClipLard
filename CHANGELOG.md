@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Added static desktop build configuration guards and native release evidence checklist.
 - Added offline prerequisite inventory and setup troubleshooting with five regression tests.
 - Added shared inline confirmation focus handling and remaining discovery table/status improvements.
 - Improved desktop table captions, keyboard scrolling, form validation explanations and status feedback.

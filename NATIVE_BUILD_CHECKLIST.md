@@ -1,0 +1,39 @@
+# Native build and release evidence checklist
+
+Baseline: development v0.1.0, Python v0.1.0.dev0, schema 39. Source configuration reviewed on 2026-12-05. This is not a release or permission to install dependencies, distribute artifacts, sign packages or publish content.
+
+## Source configuration findings
+
+| Area | Observed source | Remaining evidence |
+|---|---|---|
+| Version alignment | Python 0.1.0.dev0; npm, Cargo and Tauri 0.1.0 | Verify installed binary and backend version |
+| Frontend | Node 22 documented, Vite local-only development host, strict TypeScript/noEmit | Actual TypeScript and production build |
+| Native | Tauri 2 and Rust edition 2021, 33 fixed custom IPC names | Actual Linux/Windows native build and IPC smoke |
+| Permissions | Empty main capability permission list, no plugin dependencies in Cargo | Runtime capability, navigation and CSP enforcement |
+| Launcher | Absolute configured interpreter, isolated Python mode, fixed command dispatch | Trusted installed interpreter identity, timeout/process lifecycle smoke |
+| Packaging | bundle.active=false; no reviewed installer icons/config | Packaging design, signing decision, installer/uninstaller and upgrade evidence |
+| Lockfiles | package-lock.json and Cargo.lock absent from baseline | Review resolved transitive dependencies, generate lockfiles on approved trusted build environment |
+| CI | Python regression matrix, read-only contents and pinned action SHAs | Native matrix, action runtime review (Node 20 deprecation reported in CI), exact toolchain provenance |
+| License | No project license selected | Owner decision, third-party attribution, distribution eligibility |
+
+Static contract tests in tests/test_desktop_build_contract.py detect unreviewed drift in the existing development configuration. A passing check is not native compilation, a vulnerability assessment or proof of isolation. Changes to command inventory, CSP, dependencies or bundling must receive explicit review; do not simply relax the guard.
+
+## Required evidence before a reproducible native build
+
+- [ ] Identify exact commit, OS/version/architecture, compiler, Node/npm, Rust/Cargo, Python/SQLite and WebView versions; use trusted environments.
+- [ ] Record exact resolved npm/Cargo/build dependencies, licenses, provenance and vulnerability review; retain reviewed lockfiles and local caches. No lockfile is fabricated from manifest ranges.
+- [ ] Establish separate approved Windows and Linux build environments. On Linux verify Tauri system libraries and graphics/display stack; on Windows verify required native compiler/SDK/WebView components.
+- [ ] Build a non-editable Python package from the reviewed source and install in a dedicated trusted environment using reviewed local artifacts. Confirm isolated Python import and setup-diagnostics without using real data.
+- [ ] With reviewed lockfiles and dependency caches, run the documented frontend typecheck/build and native compilation. Verify offline behavior separately; cached builds are not automatically reproducible.
+- [ ] Retain sanitized logs and artifact SHA-256 digests. Repeat clean builds, record any nondeterminism, and do not claim byte-for-byte reproducibility unless measured.
+
+## Required native acceptance
+
+- [ ] Start with a disposable fixture data directory and no real credentials; verify initial status, error handling, version compatibility and all typed bridge commands.
+- [ ] Exercise timeout, invalid/malformed input, refresh after uncertain mutation, permission boundaries and recovery behavior. Verify no implicit live publishing or provider network calls.
+- [ ] Complete apps/desktop/ACCESSIBILITY_CHECKLIST.md on each target platform.
+- [ ] Validate optional FFmpeg, local model and GPU workloads separately; report actual output/latency rather than tool detection.
+- [ ] Validate trusted backup and non-overwriting restore, scheduler stop/recovery and migration smoke without using the only copy of any real data.
+- [ ] Only after packaging, license, dependency and signing decisions are approved: validate install, uninstall, upgrade and artifact distribution on disposable systems.
+
+Evidence record: commit, platform, tool versions, command/test identifier, pass/fail/skipped, sanitized log or artifact reference, unresolved defect, owner decision where required. All unchecked entries are outstanding. Existing Python CI is evidence for backend tests only.

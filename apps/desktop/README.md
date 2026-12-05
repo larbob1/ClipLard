@@ -49,3 +49,5 @@ Settings includes a read-only database backup/restore preflight using bounded ty
 W053 adds keyboard skip navigation, page-heading focus, visible focus/reflow foundations and queue table semantics. See ACCESSIBILITY_CHECKLIST.md for required native acceptance evidence; frontend build and assistive technology checks remain outstanding.
 
 Before preparing a native environment, run `python -m cliplard setup-diagnostics` from the repository root. It reports detection only, never executes or installs tools. See ../../OFFLINE_SETUP.md. No reproducible native offline build or dependency lockfile validation is claimed.
+
+See ../../NATIVE_BUILD_CHECKLIST.md for source configuration review, static guards and required native/reproducibility evidence. Packaging remains disabled; lockfiles and native execution are outstanding.
