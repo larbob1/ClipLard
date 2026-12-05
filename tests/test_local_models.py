@@ -122,3 +122,19 @@ class LocalModelTests(unittest.TestCase):
             code=main(["--data-dir",str(self.data),"models-list"])
         self.assertEqual(code,0)
         self.assertEqual(json.loads(out.getvalue())["total"],0)
+
+    def test_memory_preview_is_bound_to_recorded_configuration(self):
+        from cliplard.local_models import memory_preview
+        from cliplard.resources import Resources,GIB
+        with database(self.data) as conn:
+            model=self.register(conn)
+            pref=set_preference(conn,self.cid,model["id"],self.options,confirmed=True)
+            sample=Resources(30*GIB,8*GIB,10)
+            result=memory_preview(conn,self.cid,sample,ram_bytes=9*GIB,vram_bytes=0)
+            self.assertEqual(result["estimate"]["config_sha256"],pref["preference"]["config_sha256"])
+            self.assertEqual(result["admission"]["reasons"],["ram_low"])
+            self.assertFalse(result["assets_verified"])
+            self.assertFalse(result["runtime_verified"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+            with self.assertRaises(ValueError):
+                memory_preview(conn,self.other,sample,ram_bytes=GIB,vram_bytes=0)

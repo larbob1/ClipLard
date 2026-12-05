@@ -31,3 +31,5 @@ Source/Permissions views now support exact registered-source detail, explicit re
 Source records expose Inspection history: fixed read-only IPC, 25-item pages, stored probe metadata and sanitized failures. Probe execution and recovery remain CLI-only/deferred. Native validation pending.
 
 The Settings page now includes resource mode, worker cap, disk/RAM minimums, GPU utilization threshold and pause-on-reported-gaming controls. Refresh reads current backend settings and admission reasons; saves require a matching revision. GPU and idle/gaming measurements are intentionally unknown in the desktop snapshot. No native build or interactive test is claimed.
+
+W033 adds a configurable minimum free VRAM preference and a temperature display (unknown without telemetry). The desktop does not infer gaming, idle state or actual GPU temperature, and native validation remains outstanding.

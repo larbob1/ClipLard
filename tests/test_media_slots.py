@@ -82,3 +82,14 @@ class SlotTests(unittest.TestCase):
                 "cliplard.media_slots.shutil.disk_usage",side_effect=[SimpleNamespace(free=25*GIB),SimpleNamespace(free=2*GIB)]):
             sample=sample_media(self.root,destination=self.root/"clip.mp4")
         self.assertEqual(sample.free_disk_bytes,2*GIB)
+
+    def test_memory_estimate_and_thermal_gate_before_reservation(self):
+        from cliplard.resources import ModelMemoryEstimate
+        estimate=ModelMemoryEstimate("a"*64,"cuda",GIB,3*GIB)
+        with database(self.data) as conn:
+            with self.assertRaises(ResourceDeferred) as error:
+                with media_slot(conn,"transcribe",self.good,requires_gpu=True,
+                                memory_estimate=estimate,max_gpu_temperature_c=85):
+                    self.fail("Should defer")
+            self.assertEqual(set(error.exception.reasons),{"vram_low","temperature_unknown"})
+            self.assertEqual(list_slots(conn),[])

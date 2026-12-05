@@ -56,3 +56,5 @@ D022 (W030): bounded subprocess capture, direct child cancellation/timeout and P
 D023 (W031): explicit export QC contract implemented; CI pending. Native FFmpeg sample accuracy and real-media quality thresholds, desktop reporting and publication workflow integration remain outstanding. No quality status grants permission or triggers publication.
 
 D007 update (cycle 79): typed resource settings UI and fixed Tauri bridge source implemented; backend regression CI pending. Native desktop compilation and interactive validation remain outstanding. Desktop GPU tool configuration, real gaming/idle signal and configurable VRAM requirements remain future W033 work. No arbitrary command execution exposed.
+
+D024 (W033): configurable VRAM floor, model-memory planning estimate contract, optional internal estimate/thermal checks and desktop preference source implemented; CI pending. Automatic model-specific estimate selection and runtime memory calibration, native GPU thermal/activity sampling, desktop GPU telemetry and interactive testing remain outstanding. No model loading or downloads. Continue W034 independent scheduler foundation.

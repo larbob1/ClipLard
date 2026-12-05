@@ -23,8 +23,8 @@ def running_count(conn,now):
                          (now,)).fetchone()[0])
 
 
-def sample_media(data_dir,*,destination=None,nvidia_smi=None,gaming=None,idle=None):
-    sample=sample_resources(data_dir,nvidia_smi=nvidia_smi,gaming=gaming,idle=idle)
+def sample_media(data_dir,*,destination=None,nvidia_smi=None,gaming=None,idle=None,gpu_temperature_c=None):
+    sample=sample_resources(data_dir,nvidia_smi=nvidia_smi,gaming=gaming,idle=idle,gpu_temperature_c=gpu_temperature_c)
     free=[sample.free_disk_bytes]
     volumes=[Path(tempfile.gettempdir())]
     if destination is not None:
@@ -38,7 +38,7 @@ def sample_media(data_dir,*,destination=None,nvidia_smi=None,gaming=None,idle=No
 
 
 @contextmanager
-def media_slot(conn,kind,sample,*,requires_gpu=False,clock=time.time):
+def media_slot(conn,kind,sample,*,requires_gpu=False,memory_estimate=None,max_gpu_temperature_c=None,clock=time.time):
     """Reserve before work and release after transaction completion.
 
     No expiry: a stopped process can leave a slot until explicit recovery.
@@ -52,7 +52,8 @@ def media_slot(conn,kind,sample,*,requires_gpu=False,clock=time.time):
         conn.execute("BEGIN IMMEDIATE")
         now=int(clock())
         result=admission(read_settings(conn),sample,running=running_count(conn,now),
-                         requires_gpu=requires_gpu)
+                         requires_gpu=requires_gpu,memory_estimate=memory_estimate,
+                         max_gpu_temperature_c=max_gpu_temperature_c)
         if not result["allowed"]:
             raise ResourceDeferred(result["reasons"])
         conn.execute("INSERT INTO media_slots VALUES (?,?,?)",(token,kind,now))

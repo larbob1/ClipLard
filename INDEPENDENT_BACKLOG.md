@@ -359,7 +359,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W032 — Resource settings UI
 
-Cycle 79: desktop Settings page, existing validated preferences and mode controls, atomic revision-checked save, CPU/GPU admission reasons, refresh and resource measurements, fixed Tauri commands and six backend tests. CI pending. Native desktop build/interactive smoke remain D002/D007; GPU telemetry unavailable through desktop snapshot until trusted tool configuration is wired; VRAM floor remains fixed. No worker started or stopped.
+Cycle 79: desktop Settings page, existing validated preferences and mode controls, atomic revision-checked save, CPU/GPU admission reasons, refresh and resource measurements, fixed Tauri commands and six backend tests; Linux 3.12 CI 47562335880 passed (505 discovered, 498 passed, seven skips). Native desktop build/interactive smoke remain D002/D007; GPU telemetry unavailable through desktop snapshot until trusted tool configuration is wired; VRAM floor remains fixed. No worker started or stopped.
 
 - [ ] W032.1 — Expose validated resource modes
 - [ ] W032.2 — RAM/disk/GPU preference controls
@@ -369,6 +369,8 @@ Cycle 79: desktop Settings page, existing validated preferences and mode control
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W033 — Hardware scheduling
+
+Cycle 80: persistent configurable VRAM minimum (default unchanged), typed model configuration-bound caller estimate preview, optional admission estimate and thermal gates, robust unknown telemetry conversion, bounded GPU rows, explicit temperature/activity signals, desktop VRAM control and seven tests. CI pending. No measured model memory claim or automatic per-model scheduling; real GPU temperature/activity wiring remains outstanding.
 
 - [ ] W033.1 — Explicit model memory estimate contract
 - [ ] W033.2 — GPU/CPU admission edge cases

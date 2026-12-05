@@ -227,3 +227,31 @@ def verified_preference(conn,campaign_id):
             or preference(conn,campaign_id)["preference"]!=before or _row(conn,row[0])!=row):
         raise ValueError("Model preference or assets changed")
     return config,digest
+
+def memory_preview(conn,campaign_id,sample,*,ram_bytes,vram_bytes,max_gpu_temperature_c=None):
+    """Bind an explicit planning estimate to the recorded model configuration.
+
+    Validates stored identity only; does not hash assets, load a model or reserve work.
+    """
+    from .resources import ModelMemoryEstimate,admission
+    from .settings import read_settings
+    from .media_slots import running_count
+    if conn.in_transaction:
+        raise ValueError("Memory preview requires idle connection")
+    with conn:
+        conn.execute("BEGIN")
+        selected=preference(conn,campaign_id)["preference"]
+        if selected is None:
+            raise ValueError("No model preference")
+        row=_row(conn,selected["model_id"])
+        _manifest(row)
+        config,digest=_config(row,selected["options"])
+        if digest!=selected["config_sha256"]:
+            raise ValueError("Model preference changed")
+        estimate=ModelMemoryEstimate(digest,config.device,ram_bytes,vram_bytes)
+        result=admission(read_settings(conn),sample,running=running_count(conn,int(time.time())),
+                         requires_gpu=config.device=="cuda",memory_estimate=estimate,
+                         max_gpu_temperature_c=max_gpu_temperature_c)
+        return {"model_id":row[0],"estimate":asdict(estimate),"admission":result,
+                "estimate_source":"caller_supplied","assets_verified":False,
+                "runtime_verified":False,"publishing_enabled":False}

@@ -88,3 +88,13 @@ class DesktopResourcesTests(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue())["settings"]["gpu_busy_percent"],60)
         with database(self.root) as conn:
             self.assertEqual(read_settings(conn)["gpu_busy_percent"],60)
+
+    def test_vram_setting_persists_and_changes_admission(self):
+        with database(self.root) as conn:
+            save(conn,self.request(conn,min_free_vram_gb=5))
+        with database(self.root) as conn:
+            result=snapshot(conn,self.good,clock=lambda:20)
+            self.assertEqual(result["settings"]["min_free_vram_gb"],5)
+            self.assertEqual(result["gpu_admission"]["reasons"],["vram_low"])
+            self.assertTrue(result["cpu_admission"]["allowed"])
+            self.assertIsNone(result["measurements"]["gpu_temperature_c"])

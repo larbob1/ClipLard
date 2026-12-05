@@ -219,7 +219,7 @@ def next_task(conn,*,kind,device=None,campaign_id=None,automatic_only=False):
     return None
 
 
-def claim_task(conn,task_id,sample,*,clock=time.time):
+def claim_task(conn,task_id,sample,*,clock=time.time,memory_estimate=None,max_gpu_temperature_c=None):
     if conn.in_transaction:
         raise ValueError("Claim requires idle connection")
     with conn:
@@ -250,7 +250,8 @@ def claim_task(conn,task_id,sample,*,clock=time.time):
         gpu=(data["device"]=="cuda" if row["kind"]=="transcribe"
              else get_profile(data["profile"]).encoder=="h264_nvenc")
         now=int(clock())
-        check=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=gpu)
+        check=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=gpu,
+                        memory_estimate=memory_estimate,max_gpu_temperature_c=max_gpu_temperature_c)
         if not check["allowed"]:
             raise ResourceDeferred(check["reasons"])
         slot=uuid4().hex

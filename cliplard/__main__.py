@@ -85,6 +85,13 @@ def main(argv=None) -> int:
     discover.add_argument("folder", type=Path)
     commands.add_parser("desktop-resources")
     commands.add_parser("desktop-resources-save")
+    memory=commands.add_parser("models-memory-preview")
+    memory.add_argument("campaign_id")
+    memory.add_argument("--ram-mib",type=int,required=True)
+    memory.add_argument("--vram-mib",type=int,required=True)
+    memory.add_argument("--nvidia-smi",type=Path)
+    memory.add_argument("--gaming",action="store_true",default=None)
+    memory.add_argument("--idle-confirmed",action="store_true",default=None)
     commands.add_parser("settings-show", help="Show resource preferences")
     setting = commands.add_parser("settings-set", help="Save a resource preference as JSON")
     setting.add_argument("key", choices=sorted(DEFAULTS))
@@ -694,6 +701,12 @@ def main(argv=None) -> int:
                 result=register_model(conn,args.directory,args.label,confirmed=args.confirm_trusted)
             elif args.command=="models-verify":
                 result=verify_model(conn,args.model_id)
+            elif args.command=="models-memory-preview":
+                from .local_models import memory_preview
+                sample=sample_media(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,
+                                    gaming=args.gaming,idle=args.idle_confirmed)
+                result=memory_preview(conn,args.campaign_id,sample,ram_bytes=args.ram_mib*1024**2,
+                                      vram_bytes=args.vram_mib*1024**2)
             elif args.command=="models-preference":
                 result=preference(conn,args.campaign_id)
             elif args.command=="models-set-preference":

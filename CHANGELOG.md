@@ -104,3 +104,5 @@
 - Added explicit export quality inspection with verified snapshots, decoder status, sampled black-frame and audio diagnostics, duplicate hints, CLI and seven tests.
 
 - Added desktop resource preferences page, atomic stale-save protection, admission explanations, fixed IPC commands and six backend tests.
+
+- Added configurable VRAM admission floor, explicit configuration-bound memory estimate previews, optional thermal admission checks, safer telemetry handling and seven regression tests.

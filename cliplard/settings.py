@@ -8,6 +8,7 @@ DEFAULTS = {
     "min_free_disk_gb": 20,
     "min_free_ram_gb": 4,
     "gpu_busy_percent": 75,
+    "min_free_vram_gb": 1,
     "pause_while_gaming": True,
 }
 
@@ -25,6 +26,7 @@ def validate(key: str, value: object) -> None:
             "min_free_disk_gb": (1, 10000),
             "min_free_ram_gb": (1, 1024),
             "gpu_busy_percent": (1, 100),
+            "min_free_vram_gb": (1, 128),
         }[key]
         valid = type(value) is int and low <= value <= high
     if not valid:

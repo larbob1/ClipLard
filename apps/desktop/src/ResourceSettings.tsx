@@ -8,10 +8,10 @@ const reasons:Record<string,string>={
   idle_not_confirmed:"Idle status has not been confirmed.",disk_unknown:"Free disk space is unknown.",disk_low:"Free disk space is below your minimum.",
   ram_unknown:"Available RAM is unknown.",ram_low:"Available RAM is below your minimum.",cpu_unknown:"CPU utilization is unknown.",
   cpu_busy:"CPU utilization is above the mode limit.",gpu_unknown:"GPU utilization is unknown.",gpu_busy:"GPU utilization is above your threshold.",
-  vram_unknown:"Available GPU memory is unknown.",vram_low:"Available GPU memory is below 1 GiB."
+  vram_unknown:"Available GPU memory is unknown.",vram_low:"Available GPU memory is below the configured minimum.",temperature_unknown:"GPU temperature is unknown.",temperature_high:"GPU temperature is above the requested limit."
 };
 const fields=[["max_local_jobs","Maximum local workers"],["min_free_disk_gb","Minimum free disk (GiB)"],
-  ["min_free_ram_gb","Minimum free RAM (GiB)"],["gpu_busy_percent","GPU busy threshold (%)"]] as const;
+  ["min_free_ram_gb","Minimum free RAM (GiB)"],["gpu_busy_percent","GPU busy threshold (%)"],["min_free_vram_gb","Minimum free VRAM (GiB)"]] as const;
 const gib=(v:number|null)=>v===null?"Unknown":(v/1073741824).toFixed(2)+" GiB";
 const pct=(v:number|null)=>v===null?"Unknown":v.toFixed(1)+"%";
 export function ResourceSettingsPanel(){
@@ -37,7 +37,7 @@ export function ResourceSettingsPanel(){
     finally{setRefresh(n=>n+1);}
   }
   return <><section className="panel"><h2>Local processing preferences</h2>
-    <p>Changes affect future job admission. Running work is not stopped. GPU memory has a fixed 1 GiB admission floor; GPU telemetry requires separately configured trusted tooling. This page does not infer gaming or idle activity.</p>
+    <p>Changes affect future job admission. Running work is not stopped. GPU memory has a configurable admission floor; GPU telemetry requires separately configured trusted tooling. This page does not infer gaming or idle activity.</p>
     {notice&&<p role="status">{notice}</p>}
     <div className="toolbar"><button disabled={busy||dirty} onClick={()=>{setNotice("");setBusy(true);setRefresh(n=>n+1);}}>Refresh settings and resources</button>
       {dirty&&<button disabled={busy} onClick={()=>data&&setDraft({...data.settings})}>Discard unsaved changes</button>}</div>
@@ -57,6 +57,7 @@ export function ResourceSettingsPanel(){
       <dt>CPU load</dt><dd>{pct(data.measurements.cpu_percent)}</dd>
       <dt>GPU load</dt><dd>{pct(data.measurements.gpu_percent)}</dd>
       <dt>Free VRAM</dt><dd>{gib(data.measurements.gpu_free_vram_bytes)}</dd>
+      <dt>GPU temperature</dt><dd>{data.measurements.gpu_temperature_c===null?"Unknown":data.measurements.gpu_temperature_c.toFixed(1)+" °C"}</dd>
       <dt>Active reservations</dt><dd>{data.running}</dd>
     </dl>{(["cpu","gpu"] as const).map(k=>{const a=k==="cpu"?data.cpu_admission:data.gpu_admission;return <div className="campaign" key={k}><h3>{k.toUpperCase()} — {a.allowed?"Eligible for admission":"Deferred"}</h3>
       <p>Effective worker limit: {a.worker_limit}</p>{a.reasons.length>0&&<ul>{a.reasons.map(r=><li key={r}>{reasons[r]??"Unknown reason"}</li>)}</ul>}</div>;})}</>:<p>Resource snapshot unavailable.</p>}

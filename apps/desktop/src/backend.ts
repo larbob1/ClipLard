@@ -419,14 +419,15 @@ export type ResourceSettings={
   min_free_disk_gb:number;
   min_free_ram_gb:number;
   gpu_busy_percent:number;
+  min_free_vram_gb:number;
   pause_while_gaming:boolean;
 };
 export const resourceRanges={
-  max_local_jobs:[1,8],min_free_disk_gb:[1,10000],min_free_ram_gb:[1,1024],gpu_busy_percent:[1,100],
+  max_local_jobs:[1,8],min_free_disk_gb:[1,10000],min_free_ram_gb:[1,1024],gpu_busy_percent:[1,100],min_free_vram_gb:[1,128],
 } as const;
 type NumericResourceKey=keyof typeof resourceRanges;
 export function validResourceSettings(value:unknown):value is ResourceSettings{
-  if(!object(value)||Object.keys(value).length!==6||typeof value.resource_mode!=="string"||
+  if(!object(value)||Object.keys(value).length!==7||typeof value.resource_mode!=="string"||
      !resourceModes.includes(value.resource_mode as ResourceSettings["resource_mode"])||typeof value.pause_while_gaming!=="boolean")return false;
   return (Object.keys(resourceRanges) as NumericResourceKey[]).every(k=>{
     const v=value[k];const [low,high]=resourceRanges[k];return count(v)&&v>=low&&v<=high;
@@ -436,11 +437,11 @@ type Admission={allowed:boolean;reasons:string[];worker_limit:number};
 export type ResourceSnapshot={
   schema_version:1;settings:ResourceSettings;revision:string;running:number;
   measurements:{free_disk_bytes:number|null;free_ram_bytes:number|null;cpu_percent:number|null;
-    gpu_percent:number|null;gpu_free_vram_bytes:number|null;gaming:boolean|null;idle:boolean|null};
+    gpu_percent:number|null;gpu_free_vram_bytes:number|null;gaming:boolean|null;idle:boolean|null;gpu_temperature_c:number|null};
   cpu_admission:Admission;gpu_admission:Admission;publishing_enabled:false;
 };
 const resourceReasons=["worker_limit","gaming","idle_not_confirmed","disk_unknown","disk_low","ram_unknown","ram_low",
-  "cpu_unknown","cpu_busy","gpu_unknown","gpu_busy","vram_unknown","vram_low"];
+  "cpu_unknown","cpu_busy","gpu_unknown","gpu_busy","vram_unknown","vram_low","temperature_unknown","temperature_high"];
 function validAdmission(v:unknown):v is Admission{
   return object(v)&&typeof v.allowed==="boolean"&&Array.isArray(v.reasons)&&v.reasons.length<=resourceReasons.length&&
     v.reasons.every(r=>typeof r==="string"&&resourceReasons.includes(r))&&new Set(v.reasons).size===v.reasons.length&&
@@ -457,6 +458,7 @@ export function parseResourceSnapshot(value:unknown):ResourceSnapshot{
   const m=value.measurements;
   for(const k of ["free_disk_bytes","free_ram_bytes","gpu_free_vram_bytes"])if(m[k]!==null&&!count(m[k]))throw new Error("Invalid resource bytes");
   for(const k of ["cpu_percent","gpu_percent"]){const v=m[k];if(v!==null&&(typeof v!=="number"||!Number.isFinite(v)||v<0||v>100))throw new Error("Invalid utilization");}
+  const temp=m.gpu_temperature_c;if(temp!==null&&(typeof temp!=="number"||!Number.isFinite(temp)||temp<0||temp>150))throw new Error("Invalid temperature");
   for(const k of ["gaming","idle"])if(m[k]!==null&&typeof m[k]!=="boolean")throw new Error("Invalid activity");
   return value as unknown as ResourceSnapshot;
 }
