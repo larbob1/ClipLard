@@ -425,7 +425,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W038 — Account capability groundwork
 
-Cycle 85: schema 31 bounded offline mock accounts, fixed platform fixture capabilities, simulated authorization/expiry/refresh/disconnect/revocation, optimistic state checks, credential-free desktop Accounts panel and CLI, eight tests. CI pending. No network connection, real account identity, token storage, eligibility grant or live publishing. Native UI validation D007; live integrations D005 remain gated.
+Cycle 85: schema 31 bounded offline mock accounts, fixed platform fixture capabilities, simulated authorization/expiry/refresh/disconnect/revocation, optimistic state checks, credential-free desktop Accounts panel and CLI, eight tests; Linux 3.12 CI 47564702711 passed (550 discovered, 543 passed, seven skips). No network connection, real account identity, token storage, eligibility grant or live publishing. Native UI validation D007; live integrations D005 remain gated.
 
 - [ ] W038.1 — Offline account capability schema
 - [ ] W038.2 — Mock account health states
@@ -435,6 +435,8 @@ Cycle 85: schema 31 bounded offline mock accounts, fixed platform fixture capabi
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W039 — Publishing draft infrastructure
+
+Cycle 86: schema 32 immutable offline drafts, duplicate clip/account prevention, campaign and exact export/permission provenance checks, conservative fixture metadata limits, explicit CLI creation and desktop dry-run preview, eight tests. CI pending. Desktop draft creation/selection and native validation remain D007. Local eligibility is not publication permission; no live upload or account access.
 
 - [ ] W039.1 — Persistent draft schema with publishing disabled
 - [ ] W039.2 — Rights and export provenance checks

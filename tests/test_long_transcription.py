@@ -127,6 +127,7 @@ class LongTranscriptionTests(unittest.TestCase):
 
     def test_schema18_upgrade_preserves_existing_records(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
             conn.execute("DROP TABLE scheduler_campaign_schedules")
@@ -145,7 +146,7 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.execute("DROP TABLE long_transcription_runs")
             conn.execute("PRAGMA user_version=18")
         with database(self.data) as conn:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],31)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],32)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_transcription_runs").fetchone()[0],0)
 

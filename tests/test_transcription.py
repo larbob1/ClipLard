@@ -106,6 +106,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_v7_upgrade_preserves_permission(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE publication_drafts")
             conn.execute("DROP TABLE mock_accounts")
             conn.execute("DROP TABLE activity_events")
             conn.execute("DROP TABLE scheduler_campaign_schedules")

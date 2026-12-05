@@ -589,3 +589,21 @@ export async function changeMockAccount(payload:MockAccountChange){
       throw new Error("Mock change unverified");
   return v;
 }
+
+export type MockDraftPreview={draft:{id:string;campaign_id:string;clip_id:string;account_id:string;platform:MockPlatform;
+  metadata:{title:string;description:string};payload_sha256:string;created_at:number;simulated:true;publishing_enabled:false};
+  mock_ready:boolean;reasons:string[];local_check_only:true;publication_permission_verified:false;published:false;publishing_enabled:false};
+export async function readMockDraftPreview(campaignId:string,draftId:string):Promise<MockDraftPreview>{
+  if(!validId(campaignId)||!validId(draftId))throw new Error("Invalid draft ID");
+  const v=await invoke<unknown>("backend_mock_draft_preview",{campaignId,draftId});
+  if(!object(v)||!object(v.draft)||v.draft.id!==draftId||v.draft.campaign_id!==campaignId||
+      !validId(v.draft.clip_id)||!validId(v.draft.account_id)||!mockPlatforms.includes(v.draft.platform as MockPlatform)||
+      !object(v.draft.metadata)||typeof v.draft.metadata.title!=="string"||v.draft.metadata.title.length>200||
+      typeof v.draft.metadata.description!=="string"||v.draft.metadata.description.length>10000||
+      !revisionId(v.draft.payload_sha256)||!count(v.draft.created_at)||v.draft.simulated!==true||
+      v.draft.publishing_enabled!==false||typeof v.mock_ready!=="boolean"||!Array.isArray(v.reasons)||
+      !v.reasons.every(r=>["mock_account_not_ready","provenance_changed","local_eligibility_or_integrity_failed"].includes(r))||
+      v.mock_ready!==(v.reasons.length===0)||v.local_check_only!==true||v.publication_permission_verified!==false||
+      v.published!==false||v.publishing_enabled!==false)throw new Error("Invalid mock preview");
+  return v as unknown as MockDraftPreview;
+}

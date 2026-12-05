@@ -39,3 +39,5 @@ Campaign cards now expose per-stage transcription, highlight and render policy e
 Logs now displays the bounded local activity ring with severity/category filters, refresh and older-event navigation. Diagnostic JSON export is CLI-only; no arbitrary file write exposed through IPC. Native desktop validation remains deferred.
 
 Accounts displays offline mock fixtures with explicit simulated authorization, expiry, refresh, disconnect and revocation controls. No real account login or credential inputs. Native build/interaction validation remains outstanding.
+
+Publishing exposes an explicit offline preview for a stored campaign/draft ID. Draft creation is CLI-only; the preview never publishes or establishes publication permission. Native testing remains outstanding.

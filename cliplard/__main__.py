@@ -8,7 +8,7 @@ import time
 
 from . import __version__
 from .events import emit_event
-from . import activity,mock_accounts
+from . import activity,mock_accounts,publication_drafts
 from .campaigns import (MODES, create_campaign, list_campaigns, update_campaign,
                         duplicate_campaign, set_paused)
 from .campaign_discovery import (add_source, list_sources, enable_source, due_sources,
@@ -88,6 +88,12 @@ def main(argv=None) -> int:
     dw=commands.add_parser("desktop-workflows")
     dw.add_argument("campaign_id")
     commands.add_parser("desktop-workflow-save")
+    commands.add_parser("mock-draft-create")
+    dl=commands.add_parser("mock-drafts")
+    dl.add_argument("campaign_id")
+    dp=commands.add_parser("mock-draft-preview")
+    dp.add_argument("campaign_id")
+    dp.add_argument("draft_id")
     commands.add_parser("mock-accounts")
     commands.add_parser("mock-account-change")
     al=commands.add_parser("activity-list")
@@ -632,6 +638,15 @@ def main(argv=None) -> int:
                     register_candidate(conn, candidate.local_path)
                     scanned += 1
                 result = {"scanned": scanned, "publishing_enabled": False}
+            elif args.command == "mock-draft-create":
+                raw=sys.stdin.buffer.read(publication_drafts.MAX_INPUT+1)
+                if len(raw)>publication_drafts.MAX_INPUT:
+                    raise ValueError("Oversized draft input")
+                result=publication_drafts.create(conn,raw.decode("utf-8"))
+            elif args.command == "mock-drafts":
+                result=publication_drafts.list_drafts(conn,args.campaign_id)
+            elif args.command == "mock-draft-preview":
+                result=publication_drafts.preview(conn,args.campaign_id,args.draft_id)
             elif args.command == "mock-accounts":
                 result=mock_accounts.snapshot(conn)
             elif args.command == "mock-account-change":

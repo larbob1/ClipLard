@@ -1,0 +1,145 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from cliplard.campaigns import create_campaign,set_paused
+from cliplard.clip_candidates import generate_candidates,review_candidate,_row
+from cliplard.clip_library import record_prepared,mark_export
+from cliplard.eligibility import record_local_permission,revoke_local_permission
+from cliplard.media_tools import MediaInfo
+from cliplard.storage import database,register_candidate
+from cliplard.transcription import Transcript,Segment
+from cliplard.mock_accounts import change
+from cliplard.publication_drafts import create,preview,list_drafts
+
+
+class DraftTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name).resolve()
+        self.data=self.root/"db"
+        self.source=self.root/"source.mp4"
+        self.source.write_bytes(b"synthetic")
+        self.output=self.root/"export.mp4"
+        self.output.write_bytes(b"export bytes")
+        self.clock=lambda:20
+        with database(self.data) as conn:
+            self.cid=create_campaign(conn,"Library").id
+            set_paused(conn,self.cid,False)
+            register_candidate(conn,self.source)
+            conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.cid,str(self.source)))
+            record_local_permission(conn,self.cid,self.source,"Synthetic",now=10)
+            sha=conn.execute("SELECT sha256 FROM local_permissions").fetchone()[0]
+            t=Transcript("en",6000,(Segment(1000,5000,"Example."),))
+            conn.execute("INSERT INTO transcripts VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("t",self.cid,str(self.source),sha,"fixture-test","test",0,6000,11,json.dumps(t.to_dict())))
+        with database(self.data) as conn:
+            self.candidate=generate_candidates(conn,self.cid,"t",clock=lambda:12,
+                min_ms=1000,max_ms=6000,target_ms=4000)[0]["id"]
+        with database(self.data) as conn:
+            review_candidate(conn,self.cid,self.candidate,"approved",clock=lambda:13)
+        with database(self.data) as conn:
+            self.clip=self.export(conn,self.output,"exported")
+
+    def export(self,conn,path,state):
+        row=_row(conn,self.cid,self.candidate)
+        payload=b"export bytes"
+        identifier=record_prepared(conn,row,path,hashlib.sha256(payload).hexdigest(),len(payload),
+                                   MediaInfo(4,320,180,25,True),now=15)
+        if state!="prepared":
+            mark_export(conn,identifier,state)
+        conn.commit()
+        return identifier
+
+
+    def account(self,conn,platform="youtube"):
+        a=change(conn,json.dumps({"action":"create","platform":platform,"confirmed":True}),clock=lambda:16)
+        return change(conn,json.dumps({"action":"authorize","id":a["id"],"revision":a["revision"],"confirmed":True}),clock=lambda:17)
+
+    def request(self,account,**overrides):
+        return json.dumps({"campaign_id":self.cid,"clip_id":self.clip,"account_id":account["id"],
+                           "metadata":{"title":"Example clip","description":"Offline fixture"},
+                           "confirmed":True,**overrides})
+
+    def draft(self,conn):
+        return create(conn,self.request(self.account(conn)),clock=self.clock)
+
+    def test_persistence_and_preview(self):
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        with database(self.data) as conn:
+            self.assertEqual(list_drafts(conn,self.cid)["items"],[draft])
+            result=preview(conn,self.cid,draft["id"],clock=self.clock)
+            self.assertTrue(result["mock_ready"])
+            self.assertFalse(result["publication_permission_verified"])
+            self.assertFalse(result["published"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertNotIn(str(self.root),json.dumps(result))
+
+    def test_duplicate_and_invalid_metadata(self):
+        with database(self.data) as conn:
+            account=self.account(conn,"snapchat")
+            for metadata in ({"title":"x"*81,"description":""},{"title":"","description":"x"},
+                             {"title":"x\u0000","description":""},{"title":"x","description":"x"*251},
+                             {"title":"x","description":"","token":"bad"}):
+                with self.assertRaises(ValueError):
+                    create(conn,self.request(account,metadata=metadata),clock=self.clock)
+            create(conn,self.request(account),clock=self.clock)
+            with self.assertRaises(ValueError):
+                create(conn,self.request(account),clock=self.clock)
+            self.assertEqual(len(list_drafts(conn,self.cid)["items"]),1)
+
+    def test_changed_export_blocks_preview(self):
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            self.output.write_bytes(b"changed")
+            result=preview(conn,self.cid,draft["id"],clock=self.clock)
+            self.assertFalse(result["mock_ready"])
+            self.assertIn("local_eligibility_or_integrity_failed",result["reasons"])
+
+    def test_revoked_permission_blocks_preview(self):
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            result=preview(conn,self.cid,draft["id"],clock=self.clock)
+            self.assertFalse(result["mock_ready"])
+
+    def test_expired_mock_account_and_pause(self):
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            self.assertIn("mock_account_not_ready",preview(conn,self.cid,draft["id"],clock=lambda:3617)["reasons"])
+            set_paused(conn,self.cid,True)
+            conn.commit()
+            self.assertFalse(preview(conn,self.cid,draft["id"],clock=self.clock)["mock_ready"])
+
+    def test_campaign_scope_and_confirmation(self):
+        with database(self.data) as conn:
+            account=self.account(conn)
+            with self.assertRaises(ValueError):
+                create(conn,self.request(account,confirmed=False),clock=self.clock)
+            draft=create(conn,self.request(account),clock=self.clock)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            self.assertEqual(list_drafts(conn,other)["items"],[])
+            with self.assertRaises(ValueError):
+                preview(conn,other,draft["id"],clock=self.clock)
+
+    def test_tampered_metadata_rejected(self):
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            conn.execute("UPDATE publication_drafts SET payload_json='{}' WHERE id=?",(draft["id"],))
+            conn.commit()
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,draft["id"],clock=self.clock)
+
+    def test_schema31_upgrade(self):
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE publication_drafts")
+            conn.execute("PRAGMA user_version=31")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],32)
+            self.assertEqual(list_drafts(conn,self.cid)["items"],[])

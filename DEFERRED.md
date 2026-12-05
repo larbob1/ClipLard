@@ -68,3 +68,5 @@ D007 update (cycle 83): source-level desktop transcription/highlight/render poli
 D007 update (cycle 84): source-level desktop Logs viewer and fixed read-only activity bridge implemented; CI pending. Native desktop validation and GUI diagnostic export destination workflow remain outstanding. CLI export is exclusive-create. Diagnostic command outcomes are not task-level success evidence.
 
 D005/D007 update (cycle 85): offline simulated account lifecycle and source-level Accounts UI implemented; CI pending. No actual OAuth, credential storage, eligible account verification, live posting or native desktop validation performed. Real platform capabilities and authorization require separate verification and approval.
+
+D005/D007 update (cycle 86): immutable offline draft backend and source-level read-only desktop preview implemented; CI pending. Desktop draft creation/selection, native validation, real publication permissions and official live platform integration remain outstanding. No upload or network access.

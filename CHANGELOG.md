@@ -116,3 +116,5 @@
 - Added schema 30 bounded allowlisted activity diagnostics, severity/category filters, desktop Logs view, non-overwriting JSON report and seven tests.
 
 - Added schema 31 credential-free mock account capability and lifecycle records, Accounts panel, CLI and eight regression tests.
+
+- Added schema 32 offline publication drafts, provenance and duplicate checks, fixture metadata validation, CLI and desktop preview, eight tests.
