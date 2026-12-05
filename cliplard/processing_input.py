@@ -6,6 +6,7 @@ permission before committing derived outputs. No media decoder is invoked here.
 """
 from contextlib import contextmanager
 import hashlib
+import shutil
 from pathlib import Path
 import tempfile
 import time
@@ -15,6 +16,18 @@ from .eligibility import local_processing_eligibility
 from .discovery import VIDEO_SUFFIXES
 
 DEFAULT_MAX_BYTES = 2 * 1024**3
+DISK_RESERVE_BYTES = 64 * 1024**2
+
+
+def require_disk_space(directory,required_bytes):
+    if type(required_bytes) is not int or required_bytes<0:
+        raise ValueError("Invalid disk-space requirement")
+    try:
+        free=shutil.disk_usage(directory).free
+    except OSError as exc:
+        raise ValueError("Media disk space unavailable") from exc
+    if free<required_bytes+DISK_RESERVE_BYTES:
+        raise ValueError("Insufficient media disk space")
 
 
 def _permission(conn, campaign_id, path):
@@ -44,20 +57,22 @@ def verified_input(conn, campaign_id, path, *, max_bytes=DEFAULT_MAX_BYTES, cloc
     permission = _permission(conn,campaign_id,path)
     if permission is None or permission[3]:
         raise ValueError("Permission unavailable")
-    if path.stat().st_size > max_bytes:
+    expected_size=path.stat().st_size
+    if expected_size > max_bytes:
         raise ValueError("Media exceeds input size limit")
     with tempfile.TemporaryDirectory(prefix="cliplard-input-") as directory:
+        require_disk_space(directory,expected_size)
         snapshot = Path(directory) / ("input" + path.suffix.lower())
         digest = hashlib.sha256()
         copied = 0
         with path.open("rb") as source, snapshot.open("xb") as output:
             while chunk := source.read(1024 * 1024):
                 copied += len(chunk)
-                if copied > max_bytes:
+                if copied > max_bytes or copied > expected_size:
                     raise ValueError("Media exceeds input size limit")
                 digest.update(chunk)
                 output.write(chunk)
-        if digest.hexdigest() != permission[0]:
+        if copied!=expected_size or digest.hexdigest() != permission[0]:
             raise ValueError("Copied media does not match recorded permission")
         if (get_campaign(conn,campaign_id).paused or
                 local_processing_eligibility(conn,campaign_id,path,now=int(clock())) != "eligible" or

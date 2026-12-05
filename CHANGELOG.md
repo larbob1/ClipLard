@@ -98,3 +98,5 @@
 
 - Added optional fixed loudness-normalized vertical render profile and stereo audio diagnostics with review-only silence trim suggestions.
  Seven regression tests include a conditional native synthetic A/V timing check.
+
+- Added bounded incremental media stdout capture, child cleanup and cancellation predicate, disk-space preflight and six lifecycle/space tests.

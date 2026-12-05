@@ -6,6 +6,9 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import os
+import signal
+import threading
 import tempfile
 import time
 import wave
@@ -41,16 +44,93 @@ def _input(path):
     return args + ["-i", str(path)]
 
 
-def _run(args, timeout, max_output, *, cwd=None):
-    """Run fixed arguments, with no shell, stdin or raw diagnostic output."""
+MAX_CAPTURE_BYTES=32*1024*1024
+
+
+def _run(args, timeout, max_output, *, cwd=None, cancelled=None):
+    """Bound stdout while running; reap the trusted child on every exit.
+
+    POSIX failures also signal the dedicated process group. Windows cleanup
+    covers the direct child only; trusted tools must not spawn detached workers.
+    Cancellation is cooperative via a caller-supplied nonblocking predicate.
+    """
+    if (type(timeout) not in (int,float) or not math.isfinite(timeout) or not 0<timeout<=600
+            or type(max_output) is not int or not 0<=max_output<=MAX_CAPTURE_BYTES
+            or (cancelled is not None and not callable(cancelled))):
+        raise ValueError("Invalid media execution bounds")
+    if cancelled is not None and cancelled():
+        raise ValueError("Media tool cancelled")
+    deadline=time.monotonic()+timeout
     try:
-        result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, timeout=timeout, check=True, cwd=cwd)
-    except (subprocess.SubprocessError, OSError) as exc:
+        child=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL,cwd=cwd,bufsize=0,
+                               start_new_session=(os.name=="posix"))
+    except OSError as exc:
         raise ValueError("Media tool failed or timed out") from exc
-    if len(result.stdout) > max_output:
-        raise ValueError("Media tool output exceeded limit")
-    return result.stdout
+    capture=bytearray()
+    done=threading.Event()
+    failed=threading.Event()
+    overflow=threading.Event()
+
+    def read():
+        try:
+            with child.stdout as stream:
+                while True:
+                    chunk=stream.read(min(65536,max_output-len(capture)+1))
+                    if not chunk:
+                        break
+                    if len(capture)+len(chunk)>max_output:
+                        overflow.set()
+                        break
+                    capture.extend(chunk)
+        except Exception:
+            failed.set()
+        finally:
+            done.set()
+
+    reader=threading.Thread(target=read,name="cliplard-media-reader",daemon=True)
+    success=False
+    started=False
+    try:
+        reader.start()
+        started=True
+        while True:
+            if overflow.is_set():
+                raise ValueError("Media tool output exceeded limit")
+            if failed.is_set():
+                raise ValueError("Media tool output read failed")
+            if cancelled is not None and cancelled():
+                raise ValueError("Media tool cancelled")
+            remaining=deadline-time.monotonic()
+            if remaining<=0:
+                raise ValueError("Media tool failed or timed out")
+            if done.is_set() and child.poll() is not None:
+                if child.returncode!=0:
+                    raise ValueError("Media tool failed or timed out")
+                success=True
+                return bytes(capture)
+            if not done.is_set():
+                done.wait(min(.05,remaining))
+            else:
+                time.sleep(min(.05,remaining))
+    finally:
+        if not success:
+            if os.name=="posix":
+                try:
+                    os.killpg(child.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except OSError:
+                    if child.poll() is None:
+                        child.kill()
+            elif child.poll() is None:
+                child.kill()
+        # The direct process must be reaped before releasing media ownership.
+        child.wait()
+        if started:
+            reader.join(timeout=2)
+        else:
+            child.stdout.close()
 
 
 @dataclass(frozen=True)

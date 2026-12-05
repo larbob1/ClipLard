@@ -306,3 +306,7 @@ Internal `branding.save`, `load` and `compile_preview` support immutable campaig
 ### Audio processing
 
 Use `vertical-crop-loudnorm-h264-aac-v1` (or matching NVENC profile) for an optional fixed single-pass FFmpeg loudnorm target of -16 LUFS, -1.5 dBTP, LRA 11 and 48 kHz resampling. Targets are not verified achieved measurements. The profile enforces output stream timing. `audio-analyze CAMPAIGN_ID CANDIDATE_ID --ffmpeg ABSOLUTE_TOOL --ffprobe ABSOLUTE_TOOL` provides bounded stereo 16 kHz sample peak/RMS and full-scale sample counts, and quiet spans using a -45 dBFS peak threshold over complete 100 ms windows. Edge-only trim suggestions preserve 200 ms and at least one second of clip coverage; no automatic changes to video, audio, captions or approval. Resampled sample peaks are not true peaks or original-source clipping proof.
+
+### Media subprocess robustness
+
+Trusted tool stdout is read incrementally with a per-call limit (maximum 32 MiB), discarded stderr and timeout. Optional cooperative cancellation is available to internal callers; direct children are killed/reaped on failure and POSIX failure cleanup signals the dedicated process group. Windows detached descendant cleanup and user-facing render cancellation are not implemented. Snapshot copying checks expected byte count and available disk space; render staging reserves one 256 MiB output cap (two for caption passes) plus 64 MiB free-space margin. These are point-in-time preflights, not OS disk quotas. Existing FFmpeg output caps and final output validation still apply.

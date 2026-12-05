@@ -52,27 +52,27 @@ class MediaToolsTests(unittest.TestCase):
             parse_probe(b'{"streams":[]}')
 
     def test_probe_fixed_local_command(self):
-        with patch("cliplard.media_tools.subprocess.run") as run:
-            run.return_value.stdout = json.dumps(fixture()).encode()
+        with patch("cliplard.media_tools._run") as run:
+            run.return_value = json.dumps(fixture()).encode()
             self.assertTrue(probe_snapshot(self.tool,self.media).has_audio)
             args = run.call_args.args[0]
             self.assertEqual(args[0],str(self.tool))
             self.assertEqual(args[args.index("-protocol_whitelist")+1],"file")
             self.assertEqual(args[args.index("-enable_drefs")+1],"0")
-            self.assertEqual(run.call_args.kwargs["timeout"],30)
+            self.assertEqual(run.call_args.args[1],30)
             self.assertNotIn("shell",run.call_args.kwargs)
 
     def test_invalid_tool_and_timeout(self):
         with self.assertRaises(ValueError):
             probe_snapshot(Path("ffprobe"),self.media)
-        with patch("cliplard.media_tools.subprocess.run",side_effect=subprocess.TimeoutExpired("fixture",30)):
+        with patch("cliplard.media_tools._run",side_effect=ValueError("Media tool failed or timed out")):
             with self.assertRaisesRegex(ValueError,"timed out"):
                 probe_snapshot(self.tool,self.media)
 
     def test_audio_pcm_format_and_cleanup(self):
-        with patch("cliplard.media_tools.subprocess.run") as run:
+        with patch("cliplard.media_tools._run") as run:
             # Bytes below are a deterministic one-second synthetic PCM stream.
-            run.return_value.stdout = bytes(32000)
+            run.return_value = bytes(32000)
             with extract_audio(self.tool,self.media,seconds=1) as output:
                 with wave.open(str(output),"rb") as audio:
                     self.assertEqual((audio.getnchannels(),audio.getframerate(),audio.getsampwidth(),audio.getnframes()),
@@ -82,8 +82,8 @@ class MediaToolsTests(unittest.TestCase):
     def test_audio_size_and_duration_limits(self):
         with self.assertRaises(ValueError), extract_audio(self.tool,self.media,seconds=601):
             self.fail("Unexpected extraction")
-        with patch("cliplard.media_tools.subprocess.run") as run:
-            run.return_value.stdout = bytes(32002)
+        with patch("cliplard.media_tools._run") as run:
+            run.side_effect = ValueError("Media tool output exceeded limit")
             with self.assertRaises(ValueError), extract_audio(self.tool,self.media,seconds=1):
                 self.fail("Oversized audio")
 

@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from .clip_candidates import load_approved_candidate, _row, _check_candidate
 from .media_tools import _input, _tool, _run, parse_probe, probe_snapshot
-from .processing_input import verified_input, _permission
+from .processing_input import verified_input, _permission, require_disk_space
 from .clip_library import record_prepared, mark_export, require_export_owner
 from .render_profiles import SOURCE, DYNAMIC, get_profile, LOUDNORM_FILTER
 from .crop_plans import read_plan, filtergraph
@@ -207,6 +207,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
             validate_dynamic_source(ffprobe,snapshot,{"source_width":source.width,"source_height":source.height})
         if plan is not None:
             validate_dynamic_source(ffprobe,snapshot,plan)
+        require_disk_space(destination.parent,MAX_OUTPUT_BYTES*(2 if layout.caption_style is not None else 1))
         with tempfile.TemporaryDirectory(prefix=".cliplard-render-",dir=destination.parent) as tmp:
             output=Path(tmp)/"clip.mp4"
             expected=(row["end_ms"]-row["start_ms"])/1000
@@ -223,6 +224,7 @@ def render_candidate(conn,campaign_id,candidate_id,destination,ffmpeg,ffprobe,*,
                 base=Path(tmp)/"base.mp4"
                 render_base(base)
                 base_info=validate_output(ffprobe,base,expected,profile=profile)
+                require_disk_space(destination.parent,MAX_OUTPUT_BYTES)
                 stored=_check_candidate(conn,campaign_id,row,clock=clock)
                 duration=min(row["end_ms"]-row["start_ms"],int(base_info.duration_seconds*1000))
                 if edited_payload is not None:

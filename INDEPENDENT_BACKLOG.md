@@ -326,7 +326,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W029 — Audio processing
 
-Cycle 76: fixed optional single-pass loudnorm profile, compatible NVENC fallback, stream timing validation, bounded stereo PCM sample-peak/RMS/full-scale and silence diagnostics, conservative review-only edge trim suggestions, scoped CLI analysis and seven regression tests including conditional native A/V fixture. CI pending; true peak/LUFS measurement and native validation separate.
+Cycle 76: fixed optional single-pass loudnorm profile, compatible NVENC fallback, stream timing validation, bounded stereo PCM sample-peak/RMS/full-scale and silence diagnostics, conservative review-only edge trim suggestions, scoped CLI analysis and seven regression tests including conditional native A/V fixture. CI 47561622710 passed all four jobs (486 discovered, 479 passed, seven skips Linux 3.12); true peak/LUFS measurement and native validation separate.
 
 - [ ] W029.1 — Loudness normalization profile
 - [ ] W029.2 — Silence analysis and safe trimming rules
@@ -336,6 +336,8 @@ Cycle 76: fixed optional single-pass loudnorm profile, compatible NVENC fallback
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W030 — Render robustness
+
+Cycle 77: incremental bounded stdout capture, direct child timeout/overflow/cancellation cleanup and POSIX process group on failure, source snapshot and destination disk preflight with reserve, existing output caps retained, six real Python child/space tests. CI pending. Windows descendant lifecycle, render-level cancellation wiring and native FFmpeg checks remain outstanding.
 
 - [ ] W030.1 — Bound subprocess output capture
 - [ ] W030.2 — Cancellation and child lifecycle design
