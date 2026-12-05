@@ -73,7 +73,7 @@ Acceptance: commit reviewable changes and focused regression evidence; record un
 
 ### W006 — Source library quality
 
-Cycle 49: campaign-scoped read-only audit with stable ordering, recorded fingerprint groups, missing/changed metadata indicators and explicit page refresh. Six tests await CI; native desktop pending. Actual byte deduplication and full-directory rescan remain distinct from this preview.
+Cycle 49: campaign-scoped read-only audit with stable ordering, recorded fingerprint groups, missing/changed metadata indicators and explicit page refresh. Six tests passed CI 47554409122 (306 passed, four skips each across four jobs); native desktop pending. Actual byte deduplication and full-directory rescan remain distinct from this preview.
 
 - [ ] W006.1 — Scoped source pagination and stable sorting
 - [ ] W006.2 — Duplicate content candidate grouping
@@ -83,6 +83,8 @@ Cycle 49: campaign-scoped read-only audit with stable ordering, recorded fingerp
 Acceptance: commit reviewable changes and focused regression evidence; record unavailable validation separately. Do not mark complete on source changes alone.
 
 ### W007 — Permission lifecycle
+
+Cycle 50: structured evidence accepted through existing confirmed stdin contract; scoped warning/impact and local export manifest CLI reports. Six backend tests await CI. Desktop structured editor and report views pending. No migration, file changes or authorization grants.
 
 - [ ] W007.1 — Structured local evidence reference options
 - [ ] W007.2 — Expiration warning counts

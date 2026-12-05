@@ -9,6 +9,7 @@ from .campaigns import get_campaign
 from .eligibility import _candidate,record_local_permission,revoke_local_permission,local_processing_eligibility
 from .processing_input import _permission,DEFAULT_MAX_BYTES
 from .discovery import VIDEO_SUFFIXES
+from .permission_evidence import encode_evidence
 
 MAX_SOURCE_LOOKUP=100000
 MAX_REQUEST_BYTES=16384
@@ -85,6 +86,8 @@ def change_permission(conn,payload,*,clock=time.time):
             raise ValueError("Source or permission changed; refresh")
         if action=="record":
             evidence=data["evidence"]
+            if isinstance(evidence,dict):
+                evidence=encode_evidence(evidence)
             if (not isinstance(evidence,str) or not evidence.strip() or len(evidence)>2000
                     or any(ord(c)<32 or ord(c)==127 or 0xD800<=ord(c)<=0xDFFF for c in evidence)):
                 raise ValueError("Documented permission reference required")

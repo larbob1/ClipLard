@@ -50,6 +50,7 @@ from .desktop_tasks import list_desktop_tasks,control_desktop_task
 from .desktop_library import library_page,candidate_preview,desktop_review,desktop_verify
 from .source_quality import source_audit
 from .desktop_permissions import source_detail,change_permission,check_source,MAX_REQUEST_BYTES
+from .permission_lifecycle import permission_warnings,revocation_impact,export_manifest
 from .desktop_discovery import list_folders,folder_detail,save_folder,MAX_INPUT as MAX_FOLDER_INPUT
 from .bounded_discovery import bounded_scan,scan_history
 from .desktop_discovery_jobs import list_discovery_jobs,cancel_discovery_job
@@ -409,6 +410,15 @@ def main(argv=None) -> int:
     audit.add_argument("--page",type=int,default=0)
     audit.add_argument("--sort",choices=("path","size","modified"),default="path")
     audit.add_argument("--search",default="")
+    pw=commands.add_parser("permission-warnings")
+    pw.add_argument("campaign_id")
+    pw.add_argument("--days",type=int,default=30)
+    ri=commands.add_parser("permission-revocation-impact")
+    ri.add_argument("campaign_id")
+    ri.add_argument("source_id")
+    mf=commands.add_parser("permission-export-manifest")
+    mf.add_argument("campaign_id")
+    mf.add_argument("clip_id")
     args = parser.parse_args(argv)
     try:
         if args.command == "backup":
@@ -678,6 +688,12 @@ def main(argv=None) -> int:
                 if len(raw)>MAX_FOLDER_INPUT:
                     raise ValueError("Folder request too large")
                 result=save_folder(conn,raw.decode("utf-8"))
+            elif args.command == "permission-warnings":
+                result=permission_warnings(conn,args.campaign_id,days=args.days)
+            elif args.command == "permission-revocation-impact":
+                result=revocation_impact(conn,args.campaign_id,args.source_id)
+            elif args.command == "permission-export-manifest":
+                result=export_manifest(conn,args.campaign_id,args.clip_id)
             elif args.command == "desktop-permission-detail":
                 result=source_detail(conn,args.campaign_id,args.source_id)
             elif args.command == "desktop-permission-check":
