@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bc9d126e2afcfb5bdffafa4e0104da4e7b384d89
+Prior baseline: 4163fa22b306c7a50031108a1de13902c7f2bb16
 
 ## Implemented
-- Cycle 214: cycles 211 and 212 all four CI jobs passed; cycle 213 both Linux jobs passed, Windows pending at inspection. Added bounded read-only advisory history IPC with validated campaign/page arguments and exact desktop response parsing. Explicit saved lineage browser opens from selected long-run campaign history, including empty campaigns, mutually exclusive with live review panels. Displays historical UTC save timestamps, source and clip-local intervals, counts and fingerprints; supports refresh and clamped paging, rejects stale async results. Pages are separate snapshots, not a stable cross-page snapshot. Static handler and UI guards updated. Source verification only; full compiler/native/interactive checks pending. No desktop save or production conversion route.
-- Prior cycle: save/history validators and concurrent-save/paging regressions.
+- Cycle 215: cycle 212 all four CI jobs passed; cycle 213 three jobs passed with one Windows pending; cycle 214 both Linux jobs passed, Windows pending. Added fixed confirmed advisory lineage save IPC and validated frontend request/receipt, explicit checkbox and click-only save child, synchronous duplicate-submit lock, confirmed created/existing receipt and uncertain outcome guidance to inspect historical records or explicitly retry the same digest. No automatic retry or save on mount. Unmount does not cancel an in-flight backend write; receipt may be lost and history is the reconciliation path. Static inventory and UI guards updated. Source verification only; CI, compiler, native and interactive validation pending. No production conversion, rendering or publishing route.
+- Prior cycle: read-only desktop historical lineage browser.
 
 ## Next
-1. Verify current CI and resolve failures; obtain compiler-backed checks where available.
-2. Add explicit advisory save desktop route and confirmation/receipt UI with reconciliation after ambiguous errors.
-3. Native validation and production conversion remain gated.
+1. Verify CI and resolve failures; obtain compiler-backed checks.
+2. Add exact single-record historical lookup for efficient uncertain-save reconciliation, with strict response validation.
+3. Audit save workflow and downstream lineage design; native validation and production conversion remain gated.
 
 NOT RELEASE READY.

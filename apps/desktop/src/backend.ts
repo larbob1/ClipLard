@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1031,4 +1031,22 @@ export async function readLongClipLineage(review:LongHighlightReview,settings:Lo
 export async function readAdvisoryLineageHistory(campaignId:string,page:number):Promise<AdvisoryLineageHistory>{
   validateAdvisoryHistorySelection(campaignId,page);
   return parseAdvisoryLineageHistory(await invoke<unknown>("backend_advisory_lineage_history",{campaignId,page}),campaignId,page);
+}
+
+export async function saveAdvisoryLineage(review:LongHighlightReview,settings:LongHighlightSettings,
+  proposalSha256:string,configSha256:string,lineage:LongClipLineage,confirmed:boolean):Promise<AdvisoryLineageSave>{
+  if(confirmed!==true)throw Error("Explicit advisory save confirmation required");
+  const requested={min_ms:settings.min_ms,target_ms:settings.target_ms,max_ms:settings.max_ms,limit:settings.limit};
+  const snapshot=structuredClone(review);
+  const checked=parseLongHighlightReview(snapshot,snapshot.campaign_id,snapshot.run_id,requested,
+    snapshot.expected_review_matched?snapshot.review_sha256:null);
+  const projection=structuredClone(lineage);
+  const validated=parseLongClipLineage(projection,checked,proposalSha256,configSha256,
+    projection.expected_lineage_matched?projection.lineage_sha256:null);
+  // The backend reconstructs and compares the exact manifest under its writer lock.
+  return parseAdvisoryLineageSave(await invoke<unknown>("backend_advisory_lineage_save",{
+    campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
+    maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256,
+    expectedLineage:validated.lineage_sha256,confirmed:true
+  }),validated);
 }

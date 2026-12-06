@@ -1,11 +1,12 @@
 import {useEffect,useId,useState} from "react";
 import {readLongClipLineage} from "./backend";
+import {AdvisoryLineageSavePanel} from "./AdvisoryLineageSavePanel";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import {type LongHighlightReview,type LongHighlightSettings,type LongClipLineage} from "./longHighlightContract";
 
 type Query={expected:string|null};
 type Outcome={query:Query;review:LongHighlightReview;settings:LongHighlightSettings;proposalSha256:string;configSha256:string;result:LongClipLineage|null};
-/** Explicit read-only inspection; parent remounts on proposal selection changes. */
+/** Explicit inspection; saving requires a separate confirmed action. */
 export function LongClipLineagePanel({review,settings,proposalSha256,configSha256}:{review:LongHighlightReview;settings:LongHighlightSettings;proposalSha256:string;configSha256:string}){
   const heading=useId();
   const [query,setQuery]=useState<Query>({expected:null});
@@ -31,6 +32,7 @@ export function LongClipLineagePanel({review,settings,proposalSha256,configSha25
         <dt>Projected transcript</dt><dd>{result.segment_count} segments · {result.word_count} words</dd>
       </dl>
       <button type="button" onClick={()=>setQuery({expected:result.lineage_sha256})}>Recheck exact lineage</button>
+      <AdvisoryLineageSavePanel key={result.lineage_sha256} review={review} settings={settings} proposalSha256={proposalSha256} configSha256={configSha256} lineage={result}/>
       <details><summary>Lineage fingerprints</summary>
         <p>Lineage <code>{result.lineage_sha256}</code></p><p>Clip transcript <code>{result.clip_transcript_sha256}</code></p>
         <p>Configuration <code>{result.config_sha256}</code></p><p>Permission record <code>{result.permission_sha256}</code></p>

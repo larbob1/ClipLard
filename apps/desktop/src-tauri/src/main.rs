@@ -241,6 +241,22 @@ async fn backend_advisory_lineage_history(campaign_id:String,page:u32)->Result<s
 }
 
 #[tauri::command]
+async fn backend_advisory_lineage_save(campaign_id:String,run_id:String,min_ms:u32,target_ms:u32,max_ms:u32,limit:u32,expected:String,proposal_sha256:String,expected_lineage:String,confirmed:bool)->Result<serde_json::Value,String>{
+    if !confirmed||!hex_id(&campaign_id,32)||!hex_id(&run_id,32)||!hex_id(&expected,64)||
+        !hex_id(&proposal_sha256,64)||!hex_id(&expected_lineage,64)||
+        min_ms<1000||min_ms>target_ms||target_ms>max_ms||max_ms>120000||!(1..=50).contains(&limit){
+        return Err("Invalid confirmed advisory save selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let (min_ms,target_ms,max_ms,limit)=(min_ms.to_string(),target_ms.to_string(),max_ms.to_string(),limit.to_string());
+        run_backend(&["long-transcription-lineage-save",campaign_id.as_str(),run_id.as_str(),
+            "--min-ms",min_ms.as_str(),"--target-ms",target_ms.as_str(),"--max-ms",max_ms.as_str(),"--limit",limit.as_str(),
+            "--expected-review-sha256",expected.as_str(),"--proposal-sha256",proposal_sha256.as_str(),
+            "--expected-lineage-sha256",expected_lineage.as_str(),"--confirm-advisory-save"])
+    }).await.map_err(|_|"Advisory save outcome unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_task_control(task_id: String, action: String, attempts: u32) -> Result<serde_json::Value,String> {
     if task_id.len()!=32 || !task_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) ||
         !matches!(action.as_str(),"cancel"|"retry") || attempts>3 {
@@ -590,7 +606,7 @@ async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::V
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
