@@ -984,3 +984,50 @@ class TranslationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 admission.prepare(conn,"subtitle",json.dumps(approval),now=20)
             self.assertEqual(journal.inspect(conn)["subtitle"],admitted)
+
+    def test_unresolved_subtitle_intent_blocks_ordinary_desktop_and_legacy_writers(self):
+        from cliplard import local_write_recovery as journal
+        from cliplard.desktop_subtitle_editor import report
+        scope={"campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        with database(self.data) as conn:
+            first=self.edit(conn)
+            ref={**scope,"mode":"approve","revision":first["revision"],"sha256":first["sha256"],
+                 "base_sha256":self.read(conn)["base_sha256"]}
+            initial=journal.inspect(conn)
+            admitted=journal.admit(conn,"subtitle",ref,expected_generation=initial["subtitle"]["generation"],admitted_at=20)
+        approval={**scope,"mode":"approve","confirmed":True,"expected_revision":ref["revision"],
+                  "expected_base_sha256":ref["base_sha256"],"expected_head_sha256":ref["sha256"]}
+        request={**scope,"mode":"prepare","expected_revision":ref["revision"],
+                 "expected_base_sha256":ref["base_sha256"],"expected_head_sha256":ref["sha256"],**{"texts":["Second fixture"]}}
+        prepared=report(self.data,json.dumps(request),clock=self.clock)
+        save_request={**request,"mode":"save","confirmed":True,"plan_sha256":prepared["plan"]["plan_sha256"]}
+        for phase in ("ready","spent"):
+            for payload in (approval,save_request):
+                with self.assertRaisesRegex(ValueError,"Local recovery slot unavailable"):
+                    report(self.data,json.dumps(payload),clock=self.clock)
+            with database(self.data) as conn:
+                for call in (lambda:self.edit(conn,["Second fixture"],origin="manual"),lambda:self.review(conn,first)):
+                    with self.assertRaisesRegex(ValueError,"Local recovery slot unavailable"):
+                        call()
+                    self.assertFalse(conn.in_transaction)
+                self.assertEqual(conn.execute("SELECT revision,approved_at FROM translation_revisions").fetchall(),[(1,None)])
+                self.assertEqual(journal.inspect(conn)["subtitle"]["phase"],phase)
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    journal.require_idle_writer_locked(conn,"metadata")
+                if phase=="ready":
+                    with journal.fenced_database_write(conn,"subtitle",ref,generation=admitted["generation"],admitted_at=20):
+                        pass
+        with database(self.data) as conn:
+            review=journal.review_intent(conn,"subtitle",now=20)
+            journal.acknowledge_intent(conn,"subtitle",generation=review["generation"],reviewed_at=20,
+                review_sha256=review["review_sha256"],confirmed=True,now=20)
+        self.assertTrue(report(self.data,json.dumps(approval),clock=self.clock)["current"]["approved"])
+        with database(self.data) as conn:
+            # Even an unrelated malformed slot blocks the ordinary writer.
+            conn.execute("DELETE FROM local_write_recovery WHERE kind=?",("metadata",))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Incomplete local recovery inventory"):
+                self.edit(conn,["Second fixture"],origin="manual")
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM translation_revisions").fetchone()[0],1)

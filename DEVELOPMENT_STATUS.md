@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0c9c3644993497037e5f408adaaedb0bd52265fe
+Prior baseline: 90dfdf42db43e0a382c5ca88fb52b8ecfd4e81ac
 
 ## Implemented
+- Cycle 468: cycle 467 both Linux jobs in Python CI 47670515895 passed; Windows pending; cycle 466 three Python jobs passed at inspection. Ordinary desktop and legacy domain metadata/translation save/approve now validate the complete two-slot journal and require their kind idle under the same BEGIN IMMEDIATE transaction as mutation. Read-only editor routes and other valid idle kind remain available. Two synthetic regression methods cover ready/spent exclusion, both writer routes, recovery acknowledgement, independent idle kind and malformed unrelated slot; prior approval-drift fixture uses deliberate SQL to isolate evidence checks. New CI pending. Production admission remains disabled; this is ordinary writer exclusion, not all-writer durability or raw SQL protection.
 - Cycle 467: cycle 466 desktop CI 47670195878 and both Linux Python jobs 47670195863 passed; Windows pending; cycle 465 three Python jobs passed at inspection. Extracted shared confirmed-plan and approval validation from metadata/translation writers, added isolated read-only two-kind preparation deriving canonical minimal reference and idle journal generation from a single checked database snapshot, and added two synthetic parity tests (actual existing save, stale request, confirmation, digest, approval and occupied slot). Production write paths still do not admit intents; legacy coverage, fenced revalidation and startup/receipt integration remain outstanding. New CI pending; no schema or permission change.
 - Cycle 466: cycle 465 desktop offline CI 47669922530 and both Linux Python jobs in 47669922540 passed; Windows pending at inspection. Cycle 464 full Python matrix passed (47669671944). Journal review now presents expected/recorded base and payload digests, journal generation and digest identities, recorded candidate/export state, target/head creation and approval times including epoch zero, and explicit absence. Added isolated projection and static wiring regressions. Unexpected non-success acknowledgement settlement explicitly requires refresh. New CI pending; no production admission, schema, native validation or authority changes.
 - Cycle 465: cycle 464 corrective desktop and both Linux Python jobs passed, Windows pending at inspection; cycle 463 full Python matrix failed as recorded. Added app-owned persistent journal recovery panel with manual two-kind inventory, exact historical evidence, confirmation tied to reviewed object, single in-flight action, stale completion rejection and explicit refresh after acknowledgement or uncertainty. Added isolated state-transition assertions and static UI ownership test. New CI pending; native UI and production write admission not enabled, schema 47 unchanged.
@@ -82,8 +83,8 @@ Prior baseline: 0c9c3644993497037e5f408adaaedb0bd52265fe
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 467 CI and remaining cycle 466 Windows jobs; correct failures first.
-2. R016 design and implement legacy writer exclusion/coverage and fenced revalidation using staged trusted references before production admission.
+1. Verify cycle 468 CI and remaining cycle 467 Windows jobs; correct failures first.
+2. R016 implement fenced reference revalidation and bounded receipt handling for staged writer bodies before production admission.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

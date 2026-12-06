@@ -189,6 +189,9 @@ def report(data_dir,raw,*,clock=time.time):
     with opener(data_dir) as conn:
         with conn:
             conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if write:
+                from .local_write_recovery import require_idle_writer_locked
+                require_idle_writer_locked(conn,"metadata")
             base,texts,current=_snapshot(conn,cid,identifier,platform,now)
             if mode in ("history","suggest"):
                 _browse_scope(request,base,current)

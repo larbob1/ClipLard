@@ -144,6 +144,8 @@ def save(conn,cid,clip,target,payload,*,expected_revision,expected_base_sha256,c
         raise ValueError("Invalid translation fields")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_idle_writer_locked
+        require_idle_writer_locked(conn,"subtitle")
         source,cues,duration,base=_source(conn,cid,clip,target,clock)
         head=_head(conn,clip,target)
         if expected_revision!=(head[0] if head else 0) or expected_base_sha256!=base:
@@ -169,6 +171,8 @@ def approve(conn,cid,clip,target,revision,digest,*,confirmed=False,clock=time.ti
         raise ValueError("Explicit translation review required")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_idle_writer_locked
+        require_idle_writer_locked(conn,"subtitle")
         source,cues,duration,base=_source(conn,cid,clip,target,clock)
         head=_head(conn,clip,target)
         if head is None or (head[0],head[2])!=(revision,digest):

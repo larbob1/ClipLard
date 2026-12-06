@@ -1,7 +1,8 @@
 """Staged durable intent storage primitive for metadata and translation.
 
-Installed by migrations 46–47; not invoked by any production mutation path.
-Acknowledgement is exposed through a bounded local recovery command; no writer or desktop UI wiring.
+Installed by migrations 46–47. Ordinary metadata/translation writers check
+for unresolved intents, but do not admit new ones. Acknowledgement is exposed
+through the bounded local recovery command and desktop review interface.
 """
 from contextlib import contextmanager
 import uuid
@@ -85,6 +86,19 @@ def read_locked(conn):
     if not conn.in_transaction:
         raise ValueError("Journal inventory requires active transaction")
     return read_state(conn)
+
+
+def require_idle_writer_locked(conn,kind):
+    """Reject ordinary writes while a supported intent remains unresolved.
+
+    Caller must already own BEGIN IMMEDIATE and retain it through the
+    mutation. Validate both slots, even when the other kind is requested.
+    This is exclusion only, not durable admission or a receipt.
+    """
+    if kind not in KINDS:
+        raise ValueError("Unsupported local recovery writer")
+    if read_locked(conn)[kind]["phase"]!="idle":
+        raise ValueError("Local recovery slot unavailable; review unresolved intent")
 
 
 def read_state(conn):

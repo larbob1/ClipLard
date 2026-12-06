@@ -120,6 +120,8 @@ def save(conn,cid,identifier,platform,payload,*,expected_revision,expected_base_
         raise ValueError("Invalid metadata origin")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_idle_writer_locked
+        require_idle_writer_locked(conn,"metadata")
         base,texts=_context(conn,cid,identifier,platform,clock)
         head=_head(conn,identifier,platform)
         if expected_revision!=(head[0] if head else 0) or expected_base_sha256!=base:
@@ -144,6 +146,8 @@ def approve(conn,cid,identifier,platform,revision,digest,*,confirmed=False,clock
         raise ValueError("Explicit metadata review required")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_idle_writer_locked
+        require_idle_writer_locked(conn,"metadata")
         base,texts=_context(conn,cid,identifier,platform,clock)
         head=_head(conn,identifier,platform)
         if not head or (head[0],head[2])!=(revision,digest):
