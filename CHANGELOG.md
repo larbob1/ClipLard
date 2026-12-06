@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Define a bounded canonical private advisory caption revision record with exact replay validation and persistence/privacy boundaries.
 - Add explicit transient desktop caption text editing with per-cue reset, revision-pinned pagination, bounded patch construction and stale-response fencing.
 - Connect fixed read-only native advisory caption page and correction preview routes; preserve private text in bounded UTF-8 stdin and await frontend digest verification.
 - Add strict desktop advisory caption page and correction contracts with independent revision and unchanged cue digest verification.

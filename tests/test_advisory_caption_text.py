@@ -117,3 +117,67 @@ class AdvisoryCaptionTextTests(unittest.TestCase):
                 "replacements":[self.patch(0,"\ud800")]})):
             with self.assertRaises(ValueError):
                 parse_correction_request(raw)
+
+    def test_private_revision_record_exact_round_trip(self):
+        from cliplard.advisory_caption_revision import build,decode,replay
+        patches=[self.patch(1,"Corrected 😀 café.")]
+        base=self.base["base_sha256"]
+        result=self.render(replacements=patches,expected_base_sha256=base)
+        args=dict(expected_base_sha256=base,expected_revision_sha256=result["revision_sha256"],replacements=patches)
+        raw,digest=build(self.recipe,self.digest,self.compatibility,self.cues,**args)
+        record=decode(raw,digest)
+        self.assertEqual(record["replacements"],patches)
+        self.assertEqual(record["draft_sha256"],self.digest)
+        self.assertEqual(record["srt_sha256"],result["srt_sha256"])
+        self.assertEqual(replay(raw,digest,self.recipe,self.digest,self.compatibility,self.cues),result)
+        self.assertEqual(build(self.recipe,self.digest,self.compatibility,self.cues,**args),(raw,digest))
+        self.assertFalse(result["persisted"])
+        self.assertFalse(result["caption_export_authorized"])
+        patches[0]["text"]="Different"
+        self.assertEqual(decode(raw,digest)["replacements"][0]["text"],"Corrected 😀 café.")
+        with self.assertRaises(ValueError):
+            build(self.recipe,self.digest,self.compatibility,self.cues,**args)
+
+    def test_private_revision_record_rejects_corruption_and_stale_review(self):
+        from cliplard.advisory_caption_revision import build,decode,encode,replay
+        patches=[self.patch(0,"New.")]
+        base=self.base["base_sha256"]
+        result=self.render(replacements=patches,expected_base_sha256=base)
+        args=dict(expected_base_sha256=base,expected_revision_sha256=result["revision_sha256"],replacements=patches)
+        raw,digest=build(self.recipe,self.digest,self.compatibility,self.cues,**args)
+        record=decode(raw,digest)
+        for change in ({"expected_base_sha256":"0"*64},{"expected_revision_sha256":"0"*64},
+                       {"replacements":[]},{"replacements":[self.patch(0,"First.")]},
+                       {"replacements":[self.patch(0,"<tag>")]}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                build(self.recipe,self.digest,self.compatibility,self.cues,**{**args,**change})
+        for change in ({"cue_count":True},{"cue_count":0},{"duration_ms":999},{"srt_bytes":0},
+                       {"schema_version":True},{"extra":"private"},{"revision_sha256":"0"*64}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                encode({**record,**change})
+        for payload in (raw+" ",raw.replace('"schema_version":1','"schema_version":1,"schema_version":1')):
+            with self.assertRaises(ValueError):
+                decode(payload,_hash(payload))
+        with self.assertRaises(ValueError):
+            decode(raw,"0"*64)
+        # A recomputed record digest is not proof of reconstructed evidence.
+        for change in ({"campaign_id":"0"*32},{"lineage_sha256":"0"*64},{"draft_sha256":"0"*64},
+                       {"compatibility_sha256":"0"*64},{"srt_sha256":"0"*64},{"srt_bytes":record["srt_bytes"]+1}):
+            tampered,hashed=encode({**record,**change})
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                replay(tampered,hashed,self.recipe,self.digest,self.compatibility,self.cues)
+
+    def test_private_revision_record_reserves_transport_budget(self):
+        from cliplard.advisory_caption_revision import encode
+        from cliplard.advisory_caption_pages import MAX_INPUT
+        patches=[{"index":i,"expected_cue_sha256":"a"*64,"text":"😀"*500} for i in range(10)]
+        base="b"*64
+        revision=_hash(_encode({"schema_version":1,"kind":"advisory-caption-text-revision-v1",
+                               "base_sha256":base,"replacements":patches}))
+        record={"schema_version":1,"kind":"advisory-caption-revision-record-v1","campaign_id":"a"*32,
+            "lineage_sha256":"a"*64,"draft_sha256":"a"*64,"compatibility_sha256":"a"*64,
+            "base_sha256":base,"revision_sha256":revision,"replacements":patches,"cue_count":10,
+            "duration_ms":2000,"srt_sha256":"a"*64,"srt_bytes":100}
+        self.assertGreater(len(_encode(patches).encode("utf-8")),MAX_INPUT)
+        with self.assertRaises(ValueError):
+            encode(record)
