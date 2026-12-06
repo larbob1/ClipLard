@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add explicit desktop conversion prerequisite review for original or saved corrected captions with exact prior comparison.
 - Connect fixed read-only native conversion review transport and validated frontend wrapper.
 - Verify exact advisory conversion review fingerprints and disabled production flags in TypeScript.
 - Expose a fixed read-only advisory conversion review CLI with mandatory exact caption selection and fingerprint checks.

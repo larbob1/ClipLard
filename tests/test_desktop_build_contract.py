@@ -683,6 +683,33 @@ class DesktopBuildContractTests(unittest.TestCase):
         for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console.","textarea"):
             self.assertNotIn(forbidden,panel)
 
+    def test_advisory_conversion_panel_is_explicit_scope_fenced_and_read_only(self):
+        panel=(DESKTOP/"src"/"AdvisoryConversionReviewPanel.tsx").read_text(encoding="utf-8")
+        history=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("useState<Query|null>(null)",panel)
+        self.assertIn("q.parent===parent&&q.draft===draft&&q.choice===choice",panel)
+        self.assertIn("outcome?.query===active",panel)
+        self.assertIn("if(!active)return;",panel)
+        self.assertIn("return ()=>{cancelled=true;}",panel)
+        self.assertIn("replayAdvisoryDraft(active!.parent,active!.draft)",panel)
+        self.assertIn("page:await readAdvisoryCaptionPage(replay,0)",panel)
+        self.assertIn("readAdvisoryConversionReview(replay,selection,active!.expected)",panel)
+        self.assertIn("setOutcome(null);setQuery({parent,draft,choice,expected})",panel)
+        self.assertIn("setCheckpoint({query:active!,digest:reviewed.review_sha256})",panel)
+        self.assertIn("request(prior)",panel)
+        self.assertIn("if(expected===null)setCheckpoint(null)",panel)
+        self.assertIn("result.blockers.map",panel)
+        self.assertIn("Production conversion remains unavailable",panel)
+        self.assertIn("not verified media duration",panel)
+        self.assertIn("conversion.outcome===visible&&!removalActive",history)
+        self.assertIn("request.outcome===visible&&!removalActive&&!conversionActive",history)
+        self.assertIn("setRequest(null);setRecovered(null);setConversion({outcome:visible,choice})",history)
+        self.assertIn('openConversion({kind:"original"})',history)
+        self.assertIn('openConversion({kind:"saved_revision",item})',history)
+        self.assertIn("onClose={()=>setConversion(null)}",history)
+        for forbidden in ("invoke<","localStorage","sessionStorage","console.","dangerouslySetInnerHTML","cue.text","textarea","confirmAdvisoryCaptionRemoval","saveAdvisoryCaptionRevision"):
+            self.assertNotIn(forbidden,panel)
+
     def test_advisory_conversion_bridge_is_exact_and_read_only(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")

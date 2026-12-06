@@ -1,5 +1,6 @@
 import {useEffect,useId,useState} from "react";
 import {AdvisoryCaptionRemovalPanel} from "./AdvisoryCaptionRemovalPanel";
+import {AdvisoryConversionReviewPanel,type AdvisoryConversionChoice} from "./AdvisoryConversionReviewPanel";
 import {readAdvisoryCaptionRevisionHistory,readAdvisoryCaptionRevisionLookup,replayAdvisoryDraft,recoverAdvisoryCaptionRevision} from "./backend";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import type {AdvisoryLineageItem,AdvisoryDraftItem,AdvisoryCaptionRevisionItem,AdvisoryCaptionRevisionHistory,
@@ -11,6 +12,7 @@ type Outcome={parent:AdvisoryLineageItem;draft:AdvisoryDraftItem;query:Query;res
 type RecoveryRequest={outcome:Outcome;item:AdvisoryCaptionRevisionItem;page:number};
 type RecoveryOutcome={request:RecoveryRequest;result:AdvisoryCaptionRevisionRecovery|null};
 type RemovalRequest={outcome:Outcome;item:AdvisoryCaptionRevisionItem};
+type ConversionRequest={outcome:Outcome;choice:AdvisoryConversionChoice};
 const validDigest=(s:string)=>s.length===64&&!/[^0-9a-f]/.test(s);
 
 /** Metadata browsing needs no current source access. Each text page is a new
@@ -23,6 +25,7 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
   const [request,setRequest]=useState<RecoveryRequest|null>(null);
   const [recovered,setRecovered]=useState<RecoveryOutcome|null>(null);
   const [removal,setRemoval]=useState<RemovalRequest|null>(null);
+  const [conversion,setConversion]=useState<ConversionRequest|null>(null);
   useEffect(()=>{
     let cancelled=false;
     const finish=(result:Result|null)=>{if(!cancelled)setOutcome({parent,draft,query,result});};
@@ -35,7 +38,8 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
   const visible=outcome?.parent===parent&&outcome?.draft===draft&&outcome?.query===query?outcome:null;
   const result=visible?.result;
   const removalActive=removal&&removal.outcome===visible?removal:null;
-  const active=request&&request.outcome===visible&&!removalActive?request:null;
+  const conversionActive=conversion&&conversion.outcome===visible&&!removalActive?conversion:null;
+  const active=request&&request.outcome===visible&&!removalActive&&!conversionActive?request:null;
   useEffect(()=>{
     if(!active)return;
     let cancelled=false;
@@ -49,22 +53,29 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
   const recovery=recovered?.request===active?recovered:null;
   const page=recovery?.result?.caption_page??null;
   function navigate(next:Query){
-    setRemoval(null);setRequest(null);setRecovered(null);setOutcome(null);setQuery(next);
+    setConversion(null);setRemoval(null);setRequest(null);setRecovered(null);setOutcome(null);setQuery(next);
   }
   function open(item:AdvisoryCaptionRevisionItem,target=0){
-    if(!visible?.result||removalActive)return;
+    if(!visible?.result||removalActive||conversionActive)return;
     setRecovered(null);setRequest({outcome:visible,item,page:target});
   }
   function openRemoval(item:AdvisoryCaptionRevisionItem){
-    if(!visible?.result||removalActive)return;
+    if(!visible?.result||removalActive||conversionActive)return;
     setRequest(null);setRecovered(null);setRemoval({outcome:visible,item});
+  }
+  function openConversion(choice:AdvisoryConversionChoice){
+    if(!visible?.result||removalActive||conversionActive)return;
+    setRequest(null);setRecovered(null);setConversion({outcome:visible,choice});
   }
   const items=result?.kind==="page"?result.value.items:result?.kind==="lookup"&&result.value.item?[result.value.item]:[];
   return <section className="panel" aria-labelledby={heading}>
     <h5 id={heading}>Saved caption revisions</h5>
     <p>Draft <code>{draft.draft_sha256}</code>. Historical metadata only; current permission is checked separately before caption text is shown. Saved replacement text is unencrypted in the local database and its backups.</p>
     {removalActive?<AdvisoryCaptionRemovalPanel key={removalActive.item.record_sha256} parent={removalActive.outcome.parent}
-      draft={removalActive.outcome.draft} item={removalActive.item} onRefresh={()=>navigate({kind:"page",page:0})}/>:<>
+      draft={removalActive.outcome.draft} item={removalActive.item} onRefresh={()=>navigate({kind:"page",page:0})}/>:conversionActive?
+      <AdvisoryConversionReviewPanel key={conversionActive.choice.kind==="original"?"original":conversionActive.choice.item.record_sha256}
+        parent={conversionActive.outcome.parent} draft={conversionActive.outcome.draft} choice={conversionActive.choice}
+        onClose={()=>setConversion(null)}/>:<>
     <button type="button" onClick={()=>navigate({kind:"page",page:0})}>Refresh revision history</button>
     <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();if(validDigest(digest))navigate({kind:"lookup",digest});}}>
       <label>Exact record fingerprint<input value={digest} maxLength={64} pattern="[0-9a-f]{64}" required onChange={e=>setDigest(e.target.value)}/></label>
@@ -80,6 +91,7 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
         </div>
         {items.length===0&&<p>No saved caption revisions for this draft.</p>}
       </>:<p role="status">{result.value.found?"Exact revision found.":"No matching revision at lookup time. This does not prove an earlier save failed."}</p>}
+      <button type="button" onClick={()=>openConversion({kind:"original"})}>Review conversion prerequisites with original captions</button>
       {items.length>0&&<div className="table-wrap" role="region" tabIndex={0} aria-label="Saved caption revision metadata (scrollable)">
         <table><caption>Saved revision metadata</caption><thead><tr><th scope="col">Saved at (UTC)</th><th scope="col">Corrections</th><th scope="col">Details and recovery</th></tr></thead>
           <tbody>{items.map(item=><tr key={item.record_sha256}>
@@ -92,6 +104,7 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
               <dt>Subtitle digest</dt><dd><code>{item.srt_sha256}</code></dd>
             </dl></details>
             <button type="button" onClick={()=>open(item)}>Recover saved caption text</button>
+            <button type="button" onClick={()=>openConversion({kind:"saved_revision",item})}>Review conversion prerequisites for this revision</button>
             <button type="button" onClick={()=>openRemoval(item)}>Review logical removal</button></td>
           </tr>)}</tbody>
         </table>
