@@ -436,6 +436,14 @@ def main(argv=None) -> int:
         highlights.add_argument("--target-ms",type=int,default=30000)
         highlights.add_argument("--keyword",action="append",default=[])
         highlights.add_argument("--limit",type=int,default=5)
+    long_highlights=commands.add_parser("long-transcription-highlights",help="Advisory highlights from a complete long transcription journal")
+    long_highlights.add_argument("campaign_id")
+    long_highlights.add_argument("run_id")
+    long_highlights.add_argument("--min-ms",type=int,default=15000)
+    long_highlights.add_argument("--max-ms",type=int,default=60000)
+    long_highlights.add_argument("--target-ms",type=int,default=30000)
+    long_highlights.add_argument("--keyword",action="append",default=[])
+    long_highlights.add_argument("--limit",type=int,default=5)
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -853,7 +861,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-highlights","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -898,6 +906,12 @@ def main(argv=None) -> int:
         if args.command == "timeline-render-preflight":
             print(json.dumps(timeline_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
                 revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile)))
+            return 0
+        if args.command == "long-transcription-highlights":
+            from .highlights import long_highlights_report
+            print(json.dumps(long_highlights_report(args.data_dir,args.campaign_id,args.run_id,
+                min_ms=args.min_ms,max_ms=args.max_ms,target_ms=args.target_ms,
+                keywords=tuple(args.keyword),limit=args.limit)))
             return 0
         if args.command == "long-transcription-runtime-review":
             from .transcription_runtime_review import review

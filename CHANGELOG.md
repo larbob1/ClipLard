@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct Windows executable stat comparison and add read-only long-transcription highlight previews.
 - Add explicitly confirmed experimental configured single-window transcription worker with runtime/model checks and no cache.
 - Add bounded transcription executable-byte and package-metadata review with optional preflight comparison.
 - Add opt-in single-window decoded PCM sample-count checks to configured long-transcription preflight.

@@ -588,3 +588,49 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertIsNone(conn.execute("SELECT payload_json FROM long_transcription_windows WHERE run_id=? AND window_index=1",
                 (rid,)).fetchone()[0])
+
+    def test_long_highlight_preview_preserves_absolute_offsets_and_simulation(self):
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000,"limit":5}
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=601000,core_ms=300000,context_ms=0,
+                provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                confirmed=True,clock=lambda:10)["id"]
+            with self.assertRaises(ValueError):
+                preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            # Synthetic journal fixtures, not model inference.
+            for index,t in enumerate((Transcript("en",300000,()),
+                    Transcript("en",300000,(Segment(299000,300000,"Earlier."),)),
+                    Transcript("en",1000,(Segment(0,1000,"Final keyword."),)))):
+                payload=_encode(t.to_dict())
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",
+                    (payload,_hash(payload),rid,index))
+            conn.commit()
+            result=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,keywords=("keyword",),**settings)
+            self.assertTrue(result["simulated"])
+            self.assertEqual(result["audio_ms"],601000)
+            self.assertEqual((result["candidates"][0]["start_ms"],result["candidates"][0]["end_ms"]),(600000,601000))
+            self.assertFalse(result["candidate_creation_authorized"])
+            self.assertFalse(result["runtime_verified"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertNotIn("Final keyword.",json.dumps(result))
+            with self.assertRaises(ValueError):
+                preview_long_highlights(conn,self.other,rid,clock=lambda:12,**settings)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            code=main(["--data-dir",str(self.data),"long-transcription-highlights",self.cid,rid,
+                "--min-ms","1000","--target-ms","1000","--max-ms","2000","--keyword","keyword"])
+        self.assertEqual(code,0)
+        self.assertEqual(json.loads(out.getvalue()),result)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.path)
+            with self.assertRaises(ValueError):
+                preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)

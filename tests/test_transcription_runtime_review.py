@@ -68,3 +68,16 @@ class RuntimeReviewTests(unittest.TestCase):
             self.assertEqual(main(args),0)
             self.assertFalse(json.loads(out.getvalue())["runtime_verified"])
         self.assertFalse(missing.exists())
+
+    def test_windows_cross_api_stat_comparison_retains_size_and_mtime_checks(self):
+        from types import SimpleNamespace
+        from cliplard.transcription_runtime_review import _same_opened_file
+        path=SimpleNamespace(st_dev=10,st_ino=20,st_size=30,st_mtime_ns=40,st_ctime_ns=50)
+        descriptor=SimpleNamespace(st_dev=0,st_ino=0,st_size=30,st_mtime_ns=40,st_ctime_ns=60)
+        self.assertTrue(_same_opened_file(path,descriptor,windows=True))
+        self.assertFalse(_same_opened_file(path,descriptor,windows=False))
+        descriptor.st_size=31
+        self.assertFalse(_same_opened_file(path,descriptor,windows=True))
+        descriptor.st_size=30
+        descriptor.st_mtime_ns=41
+        self.assertFalse(_same_opened_file(path,descriptor,windows=True))

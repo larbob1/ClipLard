@@ -30,6 +30,12 @@ def suggest_highlights(transcript, *, min_ms=15000, max_ms=60000,
     """
     if not isinstance(transcript,Transcript):
         raise ValueError("Expected validated transcript")
+    return _suggest_segments(transcript.segments,min_ms=min_ms,max_ms=max_ms,
+                             target_ms=target_ms,keywords=keywords,limit=limit)
+
+
+def _suggest_segments(segments,*,min_ms=15000,max_ms=60000,target_ms=30000,keywords=(),limit=5):
+    # Private shared scorer. Callers must supply validated ordered segments.
     if any(type(n) is not int for n in (min_ms,max_ms,target_ms,limit)) or not (
             1000 <= min_ms <= target_ms <= max_ms <= 120000 and 1 <= limit <= 50):
         raise ValueError("Invalid highlight settings")
@@ -37,7 +43,6 @@ def suggest_highlights(transcript, *, min_ms=15000, max_ms=60000,
         not isinstance(k,str) or not k.strip() or len(k)>100 for k in keywords):
         raise ValueError("Invalid keywords")
     terms = tuple(dict.fromkeys(k.strip().casefold() for k in keywords))
-    segments = transcript.segments
     # Precompute keyword matches once; cap each window at 64 segments.
     masks = [sum(1 << i for i,term in enumerate(terms) if term in s.text.casefold())
              for s in segments]
@@ -84,3 +89,42 @@ def preview_highlights(conn,campaign_id,transcript_id,*,clock=time.time,**settin
     return {"transcript_id":stored.id,"audio_ms":stored.transcript.audio_ms,
             "method":"heuristic-v1","candidates":[c.to_dict() for c in
                 suggest_highlights(stored.transcript,**settings)]}
+
+
+def preview_long_highlights(conn,campaign_id,run_id,*,clock=time.time,**settings):
+    """Advisory source-relative suggestions from a complete verified journal.
+
+    Simulation labels stay visible. No conversion to legacy transcripts,
+    persisted candidates, approval or permission grant.
+    """
+    from .long_transcription import merged_run
+    result=merged_run(conn,campaign_id,run_id,clock=clock)
+    merged=result["merged"]
+    suggestions=_suggest_segments(merged.segments,**settings)
+    return {"schema_version":1,"run_id":run_id,"campaign_id":campaign_id,
+            "audio_ms":merged.audio_ms,"simulated":result["simulated"],
+            "method":"heuristic-v1","context_segments_discarded":merged.context_segments_discarded,
+            "overlapping_segments_discarded":merged.overlapping_segments_discarded,
+            "candidates":[item.to_dict() for item in suggestions],
+            "candidate_creation_authorized":False,"runtime_verified":False,
+            "publishing_enabled":False}
+
+
+def long_highlights_report(data_dir,campaign_id,run_id,**settings):
+    from contextlib import closing
+    from pathlib import Path
+    import sqlite3
+    import stat
+    from .backup import DB_NAME
+    from .database_health import MAX_BYTES
+    from .migrations import SCHEMA_VERSION
+    path=Path(data_dir).expanduser()/DB_NAME
+    info=path.lstat()
+    if not stat.S_ISREG(info.st_mode) or not 0<info.st_size<=MAX_BYTES:
+        raise ValueError("Unsupported database file")
+    with closing(sqlite3.connect(path.resolve(strict=True).as_uri()+"?mode=ro",uri=True,timeout=1)) as conn:
+        conn.execute("PRAGMA trusted_schema=OFF")
+        conn.execute("PRAGMA query_only=ON")
+        if conn.execute("PRAGMA user_version").fetchone()[0]!=SCHEMA_VERSION:
+            raise ValueError("Incompatible database schema")
+        return preview_long_highlights(conn,campaign_id,run_id,**settings)

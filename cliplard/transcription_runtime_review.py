@@ -20,6 +20,16 @@ def _signature(info):
     return info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns
 
 
+def _same_opened_file(before,opened,*,windows):
+    # Windows path and descriptor stat can expose different file-ID and
+    # creation/change-time representations (notably for running executables).
+    # Compare common size/mtime across APIs; retain full within-API comparisons
+    # before/after hashing. This is not protection from a hostile path swap.
+    if windows:
+        return (before.st_size,before.st_mtime_ns)==(opened.st_size,opened.st_mtime_ns)
+    return _signature(before)==_signature(opened)
+
+
 def _fingerprint(path):
     path=Path(path)
     if not path.is_absolute():
@@ -31,7 +41,7 @@ def _fingerprint(path):
     flags=os.O_RDONLY|getattr(os,"O_BINARY",0)|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0)
     with os.fdopen(os.open(target,flags),"rb") as stream:
         initial=os.fstat(stream.fileno())
-        if not stat.S_ISREG(initial.st_mode) or _signature(initial)!=_signature(before):
+        if not stat.S_ISREG(initial.st_mode) or not _same_opened_file(before,initial,windows=sys.platform=="win32"):
             raise ValueError("Executable changed")
         remaining=before.st_size
         digest=hashlib.sha256()
@@ -41,7 +51,7 @@ def _fingerprint(path):
                 raise ValueError("Executable changed")
             digest.update(chunk)
             remaining-=len(chunk)
-        if stream.read(1) or _signature(os.fstat(stream.fileno()))!=_signature(before):
+        if stream.read(1) or _signature(os.fstat(stream.fileno()))!=_signature(initial):
             raise ValueError("Executable changed")
     if path.resolve(strict=True)!=target or _signature(target.lstat())!=_signature(before):
         raise ValueError("Executable changed")
