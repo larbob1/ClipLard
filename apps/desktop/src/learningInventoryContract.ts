@@ -297,5 +297,5 @@ export function settleLearningRecovery(owner:LearningWriteSession,current:Learni
 }
 export function acknowledgeLearningRecovery(owner:LearningWriteSession,recovery:LearningRecoverySession,ack:boolean):LearningWriteSession{
   if(owner.state==="verified")return dismissLearningWrite(owner,ack);
-  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true&&validLearningRecoveryReference(recovery.observation.reference)&&canonicalLearningValue(recovery.observation.reference)===canonicalLearningValue(owner.reference)&&int(recovery.observation.observed_at,owner.reference.reviewed_at,4102444800)?{state:"idle"}:owner;
 }

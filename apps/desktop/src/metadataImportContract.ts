@@ -196,13 +196,21 @@ export function beginImportRecovery(owner:ImportWriteSession,previous:ImportReco
   }
   return {state:"checking",owner,batches};
 }
+function completeRecoveryResults(batches:ImportRecoveryRequest[],results:ImportRecoveryResult[]|null):results is ImportRecoveryResult[]{
+  return Array.isArray(results)&&results.length===batches.length&&batches.every((batch,i)=>{
+    const result=results[i];
+    return !!result&&validImportRecoveryRequest(result.reference)&&sameRecoveryRequest(result.reference,batch);
+  });
+}
 export function settleImportRecovery(owner:ImportWriteSession,current:ImportRecoverySession,checking:ImportRecoverySession,results:ImportRecoveryResult[]|null):ImportRecoverySession{
   if(current!==checking||checking.state!=="checking"||owner!==checking.owner||owner.state!=="uncertain")return current;
-  if(!results||results.length!==checking.batches.length||results.some((r,i)=>!sameRecoveryRequest(r.reference,checking.batches[i])))
+  if(!completeRecoveryResults(checking.batches,results))
     return {state:"unavailable",owner};
   return {state:"observed",owner,results};
 }
 export function dismissImportSession(owner:ImportWriteSession,recovery:ImportRecoverySession,acknowledged:boolean):ImportWriteSession{
   if(owner.state==="verified")return dismissVerifiedImport(owner,acknowledged);
-  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&acknowledged===true?{state:"idle"}:owner;
+  if(owner.state!=="uncertain"||recovery.state!=="observed"||recovery.owner!==owner||acknowledged!==true)return owner;
+  const expected=beginImportRecovery(owner,{state:"idle"});
+  return expected?.state==="checking"&&completeRecoveryResults(expected.batches,recovery.results)?{state:"idle"}:owner;
 }

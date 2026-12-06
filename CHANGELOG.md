@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Revalidate exact recovery observation identity at all remaining uncertain-session dismissal boundaries; reject incomplete or sparse import recovery batches.
 - Retain exact draft and slot recovery request identity through observation settlement and acknowledgement.
 - Require owned read-only observations and explicit acknowledgement before resetting uncertain mock draft or reservation sessions.
 - Harden metadata stored schema/base validation and sparse hashtag rejection; add historical revision chronology parity regressions.

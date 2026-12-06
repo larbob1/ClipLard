@@ -101,3 +101,6 @@ for(const patch of [{srt_sha256:base},{srt_bytes:preview.srt_bytes+1}]){
   await assert.rejects(()=>verify({...pr,plan:forged},prepare,hash),/SRT diagnostic mismatch/);
 }
 console.log("Independent SRT byte and digest parity, forged plan and monotonic preparation assertions passed");
+
+assert.equal(dismissSession(uncertain,{...observed,result:{...observed.result,reference:{...observed.result.reference,revision:0}}},true),uncertain);
+assert.equal(dismissSession(uncertain,{...observed,result:{...observed.result,reference:null}},true),uncertain);

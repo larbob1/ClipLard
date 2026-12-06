@@ -372,7 +372,10 @@ export function settleSubtitleExportRecovery(owner:SubtitleExportSession,current
 }
 export function acknowledgeSubtitleExport(owner:SubtitleExportSession,recovery:SubtitleExportRecovery,ack:boolean):SubtitleExportSession{
   if(owner.state==="verified")return dismissSubtitleExport(owner,ack);
-  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+  if(owner.state!=="uncertain"||recovery.state!=="observed"||recovery.owner!==owner||ack!==true)return owner;
+  const reference=subtitleExportRecoveryReference(owner),observation=recovery.observation;
+  return reference&&validSubtitleExportRecoveryReference(observation.reference)&&canonicalSubtitleValue(reference)===canonicalSubtitleValue(observation.reference)&&
+    canonicalSubtitleValue(owner.reference.destination)===canonicalSubtitleValue(observation.destination)&&int(observation.observed_at,reference.prepared_at,epoch)?{state:"idle"}:owner;
 }
 
 // Historical observation contains no subtitle text or current eligibility verdict.

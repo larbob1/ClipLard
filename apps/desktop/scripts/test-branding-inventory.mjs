@@ -116,3 +116,6 @@ assert.equal(settleRecovery(uncertain,checking,checking,null).state,"unavailable
 assert.equal(settleRecovery(idle,checking,checking,observedResult),checking);
 assert.deepEqual(dismissSession(verified,idle,true),idle);
 console.log("Branding historical recovery classification and explicit acknowledgement assertions passed");
+
+assert.equal(dismissSession(uncertain,{...observedSession,result:{...observedSession.result,reference:{...observedSession.result.reference,revision:0}}},true),uncertain);
+assert.equal(dismissSession(uncertain,{...observedSession,result:{...observedSession.result,reference:null}},true),uncertain);

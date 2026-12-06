@@ -92,3 +92,6 @@ assert.deepEqual(DS(uncertain,recovery,true),idle);
 assert.equal(DS(uncertain,{state:"unavailable",owner:uncertain},true),uncertain);
 assert.equal(DS(uncertain,check,true),uncertain);
 console.log("Timeline historical recovery and acknowledgement assertions passed");
+
+assert.equal(DS(uncertain,{...recovery,result:{...recovery.result,reference:{...recovery.result.reference,revision:0}}},true),uncertain);
+assert.equal(DS(uncertain,{...recovery,result:{...recovery.result,reference:null}},true),uncertain);

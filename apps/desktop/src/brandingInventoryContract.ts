@@ -205,5 +205,5 @@ export function settleBrandingRecovery(owner:BrandingWriteSession,current:Brandi
 }
 export function dismissBrandingSession(owner:BrandingWriteSession,recovery:BrandingRecoverySession,ack:boolean):BrandingWriteSession{
   if(owner.state==="verified")return dismissBrandingWrite(owner,ack);
-  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true&&validBrandingRecoveryReference(recovery.result.reference)&&canonicalBrandingValue(recovery.result.reference)===canonicalBrandingValue(owner.reference)?{state:"idle"}:owner;
 }

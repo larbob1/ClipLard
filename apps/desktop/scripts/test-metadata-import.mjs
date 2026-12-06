@@ -104,3 +104,9 @@ assert.throws(()=>P({...raw,plan:{...plan,items:[item,item],selected_count:2,dup
 assert.equal(V({...r,include:["😀".repeat(100)]}),true);
 assert.equal(V({...r,include:["😀".repeat(101)]}),false);
 console.log("Shared metadata import plan fingerprint and sparse/duplicate/Unicode assertions passed");
+
+assert.equal(DR(uncertain,{...observed,results:[]},true),uncertain);
+assert.equal(DR(uncertain,{...observed,results:new Array(1)},true),uncertain);
+assert.equal(DR(uncertain,{...observed,results:[{...observation,reference:{...ref,plan_sha256:"0".repeat(64)}}]},true),uncertain);
+assert.equal(SR(uncertain,checking,checking,new Array(1)).state,"unavailable");
+assert.equal(DR(big,{state:"observed",owner:big,results:[observation]},true),big);

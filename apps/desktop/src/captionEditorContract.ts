@@ -241,5 +241,5 @@ export function settleCaptionRecovery(owner:CaptionWriteSession,current:CaptionR
 }
 export function dismissCaptionSession(owner:CaptionWriteSession,recovery:CaptionRecoverySession,ack:boolean):CaptionWriteSession{
   if(owner.state==="verified")return dismissCaptionWrite(owner,ack);
-  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true&&validCaptionRecoveryReference(recovery.result.reference)&&canonicalCaptionValue(recovery.result.reference)===canonicalCaptionValue(owner.reference)?{state:"idle"}:owner;
 }

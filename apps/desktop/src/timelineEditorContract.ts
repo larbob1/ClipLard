@@ -221,5 +221,5 @@ export function settleTimelineRecovery(owner:TimelineWriteSession,current:Timeli
 }
 export function dismissTimelineSession(owner:TimelineWriteSession,recovery:TimelineRecoverySession,ack:boolean):TimelineWriteSession{
   if(owner.state==="verified")return dismissTimelineWrite(owner,ack);
-  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true&&validTimelineRecoveryReference(recovery.result.reference)&&canonicalTimelineValue(recovery.result.reference)===canonicalTimelineValue(owner.reference)?{state:"idle"}:owner;
 }

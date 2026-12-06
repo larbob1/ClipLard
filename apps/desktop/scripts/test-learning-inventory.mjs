@@ -220,3 +220,8 @@ for(const base of golden.baselines){
 }
 assert.equal(hash(canonical(goldenResetPlans)),golden.reset_sha256,"cross-language reset golden fingerprint");
 console.log("Shared Python-generated golden fingerprints: 210 proposal records, 21 reset plans");
+
+assert.equal(ackRecovery(uncertainWrite,{...observedRecovery,observation:{...observedRecovery.observation,reference:{...observedRecovery.observation.reference,revision:0}}},true),uncertainWrite);
+assert.equal(ackRecovery(uncertainWrite,{...observedRecovery,observation:{...observedRecovery.observation,reference:null}},true),uncertainWrite);
+
+assert.equal(ackRecovery(uncertainWrite,{...observedRecovery,observation:{...recoveryObservation,observed_at:0}},true),uncertainWrite);

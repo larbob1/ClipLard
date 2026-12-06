@@ -205,3 +205,7 @@ assert.throws(()=>S([{start_ms:0,end_ms:1,text:"\u3000"}],["ok"],1));
 assert.equal(validParityTexts(["😀".repeat(500)]),true);
 assert.equal(validParityTexts(["😀".repeat(501)]),false);
 console.log("Shared SRT/VTT byte parity, Python whitespace, sparse array and scalar length assertions passed");
+
+assert.equal(acknowledgeExport(uncertainExport,{...observedExport,observation:{...parsedObservation,reference:{...recoveryRef,plan_sha256:base}}},true),uncertainExport);
+assert.equal(acknowledgeExport(uncertainExport,{...observedExport,observation:{...parsedObservation,destination:{...parsedObservation.destination,filename:"different.srt"}}},true),uncertainExport);
+assert.equal(acknowledgeExport(uncertainExport,{...observedExport,observation:{...parsedObservation,observed_at:0}},true),uncertainExport);
