@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseExportInventory:I,selectedExport:E,makeDraftSelection:S,validDraftSelection:V,canonicalMetadata:M,parseDraftPlan:P,matchesDraftPlan:B,parseCreatedDraft:C}=await loadContract(new URL("../src/draftCreateContract.ts",import.meta.url));
+const {parseExportInventory:I,selectedExport:E,makeDraftSelection:S,validDraftSelection:V,canonicalMetadata:M,parseDraftPlan:P,matchesDraftPlan:B,parseCreatedDraft:C,draftMetadataLimits:L,sameDraftSelection:Q,draftConfirmationReady:R}=await loadContract(new URL("../src/draftCreateContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64);
 const clip={id:a,candidate_id:c,output_sha256:h,size_bytes:12,duration_ms:4000,width:320,height:180,profile:"source-h264-aac-v1",created_at:15};
 const raw={schema_version:1,campaign_id:b,page:0,page_size:25,total:1,capacity:10000,truncated:false,items:[clip],read_only:true,recorded_only:true,media_integrity_checked:false,local_eligibility_checked:false,publication_permission_verified:false,publishing_enabled:false};
@@ -30,3 +30,20 @@ const receipt={schema_version:1,draft,plan_sha256:h,draft_written:true,simulated
 assert.equal(C(receipt,s,p,digest).draft.id,a);
 for(const bad of [{...receipt,published:true},{...receipt,plan_sha256:"b".repeat(64)},{...receipt,draft:{...draft,account_id:b}},{...receipt,draft:{...draft,metadata:{title:"Changed",description:""}}},{...receipt,draft:{...draft,payload_sha256:h}},{...receipt,draft:{...draft,extra:"path"}}])assert.throws(()=>C(bad,s,p,digest));
 console.log("Draft creation and export inventory contract assertions passed");
+
+assert.deepEqual(L("youtube"),{title:100,description:5000});
+assert.deepEqual(L("snapchat"),{title:80,description:250});
+assert.throws(()=>L("unknown"));
+assert.equal(Q(s,{...s,metadata:{...s.metadata}}),true);
+assert.equal(Q(s,null),false);
+assert.equal(Q(s,{...s,metadata:{...s.metadata,title:"Changed"}}),false);
+assert.equal(Q(s,{...s,account_revision:3}),false);
+assert.equal(R(s,s,p,true,false),true);
+assert.equal(R(s,s,p,false,false),false);
+assert.equal(R(s,s,p,true,true),false);
+assert.equal(R(s,null,p,true,false),false);
+assert.equal(R(s,s,null,true,false),false);
+assert.equal(R({...s,output_sha256:"b".repeat(64)},s,p,true,false),false);
+assert.equal(R({...s,metadata:{title:"Changed",description:""}},s,p,true,false),false);
+assert.equal(R(s,s,{...p,plan_sha256:"bad"},true,false),false);
+console.log("15 explicit draft confirmation and selection assertions passed");

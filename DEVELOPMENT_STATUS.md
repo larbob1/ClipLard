@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2e8720c5f95eba9509286c774fa004ee8028b93e
+Prior baseline: 516e7316e8edc03387f14110e1d33ae1b0cbd3f6
 
 ## Implemented
-- Cycle 347: cycle 345 full Python matrix passed; cycle 346 Python CI 47624895340 both Linux jobs passed, Windows pending at inspection. R001 adds recorded export digest/account revision/platform fencing to desktop prepare/create, two fixed bounded native routes and strict frontend inventory/plan/receipt validation with independently computed canonical metadata SHA-256. Isolated tests and extended Python fixtures; new CI pending. UI not exposed, native/Web Crypto runtime unverified. No schema or publication authority changes.
+- Cycle 348: cycle 347 desktop CI 47625196386 and both Linux Python CI 47625196351 jobs passed (1163 discovered, 1141 passed, 22 skipped on Linux 3.13); Windows pending at inspection. R001 desktop source integration: campaign/export inventory pages, ready fixture selection, reviewed metadata, exact preparation and separate confirmation, stale-result clearing, verified receipt and pinned review, uncertain-write manual review/reset. Fifteen isolated confirmation assertions added; new CI pending. No new IPC, schema or publication authority. Native interaction and Web Crypto availability unverified.
 
 ## Next
-1. Verify cycle 347 Python and desktop CI, correct regressions first.
-2. R001: explicit desktop creation interface, with campaign-scoped export pages, mock account selection, metadata entry, preparation and separate confirmation; clear stale plans and handle uncertain receipt by refreshing inventory, never automatically retry.
-3. Native acceptance remains deferred; continue R002–R006 independently.
+1. Verify cycle 348 desktop CI and fix regressions first.
+2. Audit R001 uncertain-write recovery and cross-panel scope behavior, then start R002 offline reservation preparation/confirmation.
+3. Native acceptance remains deferred; continue R003–R006 independently.
 
 NOT RELEASE READY.

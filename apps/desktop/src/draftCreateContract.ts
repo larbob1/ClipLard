@@ -83,3 +83,16 @@ export function parseCreatedDraft(v:unknown,s:DraftSelection,p:DraftPlan,metadat
     !metadataValid(v.draft.metadata,s.platform)||v.draft.metadata.title!==s.metadata.title||v.draft.metadata.description!==s.metadata.description)throw Error("Unverified draft creation result");
   return {draft:{id:v.draft.id,campaign_id:s.campaign_id,clip_id:s.clip_id,account_id:s.account_id,platform:s.platform,metadata:{...s.metadata},payload_sha256:metadataDigest,created_at:v.draft.created_at},plan_sha256:p.plan_sha256};
 }
+
+export function draftMetadataLimits(p:Platform):{title:number;description:number}{
+  if(!platform(p))throw Error("Invalid fixture platform");
+  return {title:bounds[p][0],description:bounds[p][1]};
+}
+export function sameDraftSelection(a:DraftSelection|null,b:DraftSelection|null):boolean{
+  return a!==null&&b!==null&&validDraftSelection(a)&&validDraftSelection(b)&&
+    scopeKeys.every(k=>a[k]===b[k])&&a.metadata.title===b.metadata.title&&a.metadata.description===b.metadata.description;
+}
+export function draftConfirmationReady(current:DraftSelection|null,prepared:DraftSelection|null,plan:DraftPlan|null,confirmed:boolean,blocked:boolean):boolean{
+  return !blocked&&confirmed===true&&current!==null&&plan!==null&&sameDraftSelection(current,prepared)&&
+    matchesDraftPlan(current,plan,plan.metadata_sha256);
+}

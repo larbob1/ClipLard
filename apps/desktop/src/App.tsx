@@ -14,6 +14,7 @@ import { WorkflowPanel } from "./WorkflowPanel";
 import { ActivityPanel } from "./ActivityPanel";
 import { MockAccountsPanel } from "./MockAccountsPanel";
 import { MockDraftPanel } from "./MockDraftPanel";
+import { DraftCreatePanel } from "./DraftCreatePanel";
 import { ScheduleReviewPanel } from "./ScheduleReviewPanel";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { CampaignCostPanel } from "./CampaignCostPanel";
@@ -30,7 +31,7 @@ const sections = [
   ["Clips", "Review generated clips, captions, framing and exports."],
   ["Processing", "Manage local AI jobs and resource limits."],
   ["Schedule", "Review recorded scheduler readiness and simulated publication slots."],
-  ["Publishing", "Inspect publication outcomes and retry status."],
+  ["Publishing", "Prepare local simulated drafts and inspect recorded publication reviews."],
   ["Accounts", "Review simulated account records; live integrations are not enabled."],
   ["Local AI", "Configure transcription, inference and hardware resources."],
   ["Analytics", "Review stored synthetic metrics and local cost estimates."],
@@ -242,7 +243,7 @@ export function App() {
             <h2>Media processing queue</h2>
             {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
             <p>Running records can include interrupted workers awaiting recovery.</p>
-          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key={"scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key={"schedule-scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/><ScheduleReviewPanel key={"schedule-calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Analytics" ? <><AnalyticsPanel key={request}/><CampaignCostPanel key={reviewKey} source={reviewSource}/></> : active==="Publishing" ? <><MockDraftPanel key={"draft:"+reviewKey} source={reviewSource}/><ScheduleReviewPanel key={"calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={"clip:"+reviewKey} source={reviewSource}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key={"scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key={"schedule-scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/><ScheduleReviewPanel key={"schedule-calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Analytics" ? <><AnalyticsPanel key={request}/><CampaignCostPanel key={reviewKey} source={reviewSource}/></> : active==="Publishing" ? <><DraftCreatePanel key={"create:"+reviewKey} source={reviewSource}/><MockDraftPanel key={"draft:"+reviewKey} source={reviewSource}/><ScheduleReviewPanel key={"calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={"clip:"+reviewKey} source={reviewSource}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>
