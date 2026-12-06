@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Fence eight legacy list readers to the requested clamped page, dense rows and explicit task/library/discovery filters.
 - Reject duplicate native backend JSON response keys, including nested and escape-equivalent keys, before returning a result to frontend validators.
 - Correct fixed stdin route static assertion and enforce bounded object response envelopes before per-command desktop validation.
 - Require complete backend stdin delivery before accepting native command receipts, with global size guard and deadline-bounded confirmation.

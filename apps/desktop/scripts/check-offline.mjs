@@ -35,6 +35,7 @@ const scripts=[
   "test-caption-editor.mjs",
   "test-branding-inventory.mjs",
   "test-learning-inventory.mjs",
+  "test-legacy-page-contract.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",

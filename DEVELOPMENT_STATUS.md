@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bcd44e8461eccc5e8cf0d7e006c9ead261714120
+Prior baseline: d11dfc8fb9923688d5617074fa0290223e5e18eb
 
 ## Implemented
+- Cycle 434: cycle 432 Python matrix 47661686154 all four passed; cycle 433 desktop CI 47661933666 and both Linux Python jobs 47661933644 passed, Windows pending at inspection. Hardened eight legacy list routes against unrelated but internally consistent returned pages, preserving Python's last-page clamping; dense rows guard, task kind/state and library/discovery state filter checks. Added isolated pagination contract regression and static wiring checks; new CI pending. Search text cannot always be rechecked from redacted response fields. Native and broader response audit remain unverified.
 - Cycle 433: cycle 432 desktop CI 47661686146 and both Linux Python jobs 47661686154 passed, confirming cycle 431's static assertion correction; Windows pending at inspection. Added bounded native duplicate response-key rejection using existing serde_json validation followed by original-byte object-scope inspection and parser-decoded key equality, including nested objects and escaped equivalent names. No new dependency; ordinary repeated keys in separate objects and JSON-like text inside string values remain valid. Native Rust fixtures and static guards staged; native compile/test and new CI pending. Legacy frontend validators remain next.
 - Cycle 432: cycle 431 desktop CI 47661385762 passed; both Linux Python jobs 47661385742 failed on one newly added static assertion (valid fixed stdin routes with typed arguments were rejected); Windows pending at inspection. Corrected the assertion to permit only fixed flags and typed argument references, matched all 44 actual stdin routes using the revised pattern. Added native shared bounded object response envelope check, rejecting invalid JSON/nonobject envelopes before frontend per-command validation, with Rust fixture and static guard. No native compile/run evidence. New CI pending; duplicate response-key semantics and broader per-route review remain open.
 - Cycle 431: cycle 430 desktop CI 47661111796 and both Linux Python jobs 47661111301 passed; Windows pending at inspection. Audited static fixed IPC dispatch inventory: 95 handlers, 44 stdin routes with explicit per-route caps, 51 typed argument routes. Shared launcher previously ignored stdin write errors. Added global 32 KiB/nonempty guard, explicit write/flush result channel and deadline-bounded delivery verification before parsing a receipt; missing pipe cleanup and native short-write fixture staged. Existing process deadline/output cap and per-route limits retained. Static regression added; native Rust compile/test unverified, new CI pending. Malformed response and broader per-route review remain open.
@@ -48,8 +49,8 @@ Prior baseline: bcd44e8461eccc5e8cf0d7e006c9ead261714120
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 433 CI and remaining prior jobs; correct failures first.
-2. R013 legacy frontend response validators, scoped count/identity and malformed collection checks.
+1. Verify cycle 434 CI and remaining prior jobs; correct failures first.
+2. R013 keyboard navigation and focus/source accessibility audit; retain further legacy validator defects in reliability queue.
 3. R013 source accessibility/error-state audit; no native acceptance claim.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

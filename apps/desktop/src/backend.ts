@@ -1,3 +1,4 @@
+import {matchesClampedPage,densePageRows} from "./legacyPageContract";
 import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,expectedLearningChangePlan,verifyLearningChange,validLearningRecoveryReference,parseLearningRecovery,type LearningWriteReference,type LearningRecoveryObservation,type LearningChangeRequest,type LearningChangeResult,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
 import {validBrandingInventoryRequest,parseBrandingInventory,validBrandingEditorRequest,verifyBrandingEditor,validBrandingRecoveryReference,parseBrandingRecovery,type BrandingInventoryRequest,type BrandingInventory,type BrandingEditorRequest,type BrandingEditorResult,type BrandingWriteReference,type BrandingRecoveryResult} from "./brandingInventoryContract";
 import {validCaptionRequest,verifyCaptionResult,validCaptionRecoveryReference,parseCaptionRecovery,type CaptionRequest,type CaptionResult,type CaptionWriteReference,type CaptionRecoveryResult} from "./captionEditorContract";
@@ -104,7 +105,7 @@ export function parseBackendStatus(value: unknown): BackendStatus {
       !count(value.source_videos) || !count(value.permission_records) || !count(value.production_transcripts) ||
       !count(value.campaign_count) || !counts(value.discovery_jobs, jobStates) ||
       !counts(value.candidates, candidateStates) || !media(value.media_tasks) || !counts(value.clips, clipStates) ||
-      !Array.isArray(value.campaigns) || value.campaigns.length > 25 ||
+      !Array.isArray(value.campaigns) || !densePageRows(value.campaigns) || value.campaigns.length > 25 ||
       value.page > Math.max(0, Math.floor((value.campaign_count - 1) / 25)) ||
       value.campaigns.length !== Math.max(0, Math.min(value.campaign_count - value.page * 25, 25)) || !value.campaigns.every(campaign) ||
       new Set(value.campaigns.map(c => c.id)).size !== value.campaigns.length ||
@@ -115,7 +116,9 @@ export function parseBackendStatus(value: unknown): BackendStatus {
 }
 
 export async function readBackendStatus(page = 0): Promise<BackendStatus> {
-  return parseBackendStatus(await invoke<unknown>("backend_status", {page}));
+  const result=parseBackendStatus(await invoke<unknown>("backend_status", {page}));
+  if(!matchesClampedPage(page,result.page,result.campaign_count,result.page_size))throw Error("Unexpected campaign page");
+  return result;
 }
 
 export async function changeCampaignState(c: CampaignStatus, paused: boolean): Promise<void> {
@@ -197,8 +200,8 @@ function taskRecord(v:unknown):boolean {
 export async function readTasks(page:number,filters:TaskFilters):Promise<TaskPage> {
   const v=await invoke<unknown>("backend_tasks",{page,...filters});
   if (!object(v) || v.schema_version!==1 || !count(v.page) || v.page>40000 || v.page_size!==25 ||
-      !count(v.total) || v.page>Math.max(0,Math.floor((v.total-1)/25)) || !Array.isArray(v.tasks) ||
-      v.tasks.length!==Math.max(0,Math.min(25,v.total-v.page*25)) || !v.tasks.every(taskRecord) ||
+      !count(v.total) || v.page>Math.max(0,Math.floor((v.total-1)/25)) || !Array.isArray(v.tasks)||!densePageRows(v.tasks)||!matchesClampedPage(page,v.page,v.total,v.page_size) ||
+      v.tasks.length!==Math.max(0,Math.min(25,v.total-v.page*25)) || !v.tasks.every(t=>taskRecord(t)&&(filters.kind==="all"||t.kind===filters.kind)&&(filters.state==="all"||t.state===filters.state)) ||
       new Set(v.tasks.map(t=>t.id)).size!==v.tasks.length || v.publishing_enabled!==false) {
     throw new Error("Invalid task page");
   }
@@ -236,8 +239,8 @@ function libraryItem(v:unknown,view:LibraryView):boolean {
 export async function readLibrary(view:LibraryView,page:number,state:string,search:string):Promise<LibraryPage>{
   const v=await invoke<unknown>("backend_library",{view,page,state,search});
   if(!object(v)||v.schema_version!==1||v.view!==view||!count(v.page)||v.page>40000||v.page_size!==25||
-      !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||!Array.isArray(v.items)||
-      v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||!v.items.every(i=>libraryItem(i,view))||
+      !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||!Array.isArray(v.items)||!densePageRows(v.items)||!matchesClampedPage(page,v.page,v.total,v.page_size)||
+      v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||!v.items.every(i=>libraryItem(i,view)&&(state==="all"||i.state===state))||
       new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false) throw new Error("Invalid library page");
   return v as unknown as LibraryPage;
 }
@@ -325,7 +328,7 @@ export async function readDiscoveryFolders(campaignId:string,page:number):Promis
   const v=await invoke<unknown>("backend_discovery_folders",{campaignId,page});
   if(!object(v)||v.schema_version!==1||v.campaign_id!==campaignId||typeof v.campaign_paused!=="boolean"||
     !count(v.page)||v.page>40000||v.page_size!==25||!count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
-    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !Array.isArray(v.items)||!densePageRows(v.items)||!matchesClampedPage(page,v.page,v.total,v.page_size)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
     !v.items.every(i=>object(i)&&validId(i.id)&&typeof i.name==="string"&&i.name.length<=510&&typeof i.enabled==="boolean")||
     new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false)throw new Error("Invalid folder page");
   return v as unknown as DiscoveryFolderPage;
@@ -388,8 +391,8 @@ export async function readDiscoveryJobs(page:number,state:DiscoveryJobState|"all
   const v=await invoke<unknown>("backend_discovery_jobs",{page,state,search});
   if(!object(v)||v.schema_version!==1||!count(v.page)||v.page>40000||v.page_size!==25||
     !count(v.total)||!count(v.observed_at)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
-    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
-    !v.items.every(validDiscoveryJob)||new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false)
+    !Array.isArray(v.items)||!densePageRows(v.items)||!matchesClampedPage(page,v.page,v.total,v.page_size)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !v.items.every(i=>validDiscoveryJob(i)&&(state==="all"||i.state===state))||new Set(v.items.map(i=>i.id)).size!==v.items.length||v.publishing_enabled!==false)
     throw new Error("Invalid discovery job page");
   return v as unknown as DiscoveryJobPage;
 }
@@ -412,7 +415,7 @@ export async function readSourceAudit(campaignId:string,page:number,sort:SourceA
   const v=await invoke<unknown>("backend_source_audit",{campaignId,page,sort,search});
   if(!object(v)||v.schema_version!==1||v.campaign_id!==campaignId||typeof v.campaign_name!=="string"||v.campaign_name.length>200||
     !count(v.page)||v.page>40000||v.page_size!==25||!count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
-    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !Array.isArray(v.items)||!densePageRows(v.items)||!matchesClampedPage(page,v.page,v.total,v.page_size)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
     !v.items.every(validAuditItem)||new Set(v.items.map(i=>i.id)).size!==v.items.length||
     !object(v.counts)||v.changed_records!==0||v.deleted!==0||v.publishing_enabled!==false)throw new Error("Invalid source audit");
   const counts=v.counts;
@@ -445,7 +448,7 @@ export async function readInspectionHistory(source:LibrarySource,page:number):Pr
   const v=await invoke<unknown>("backend_inspection_history",{campaignId:source.campaign_id,sourceId:source.id,page});
   if(!object(v)||v.source_id!==source.id||!count(v.page)||v.page>40000||v.page_size!==25||
     !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||
-    !Array.isArray(v.items)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
+    !Array.isArray(v.items)||!densePageRows(v.items)||!matchesClampedPage(page,v.page,v.total,v.page_size)||v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
     !v.items.every(validInspection)||new Set(v.items.map(i=>i.id)).size!==v.items.length||
     !object(v.state_counts)||Object.keys(v.state_counts).length!==3||!count(v.state_counts.running)||!count(v.state_counts.completed)||!count(v.state_counts.failed)||
     v.state_counts.running+v.state_counts.completed+v.state_counts.failed!==v.total||
@@ -459,7 +462,7 @@ export interface LocalModelsPage {schema_version:1;page:number;page_size:25;tota
 export async function readModels(page:number):Promise<LocalModelsPage>{
   const v=await invoke<unknown>("backend_models_list",{page});
   if(!object(v)||v.schema_version!==1||!count(v.page)||v.page>40000||v.page_size!==25||
-    !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||!Array.isArray(v.items)||
+    !count(v.total)||v.page>Math.max(0,Math.floor((v.total-1)/25))||!Array.isArray(v.items)||!densePageRows(v.items)||!matchesClampedPage(page,v.page,v.total,v.page_size)||
     v.items.length!==Math.max(0,Math.min(25,v.total-v.page*25))||
     !v.items.every(i=>object(i)&&validId(i.id)&&typeof i.label==="string"&&/^[A-Za-z0-9_.-]{1,100}$/.test(i.label)&&
       typeof i.assets_sha256==="string"&&/^[0-9a-f]{64}$/.test(i.assets_sha256)&&count(i.file_count)&&i.file_count>=4&&i.file_count<=64&&

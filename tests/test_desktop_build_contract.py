@@ -268,6 +268,22 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_editor.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_recovery.MAX_INPUT)",cli)
 
+    def test_legacy_paginated_response_scope_guards(self):
+        backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertIn("matchesClampedPage(page,result.page,result.campaign_count,result.page_size)",backend)
+        self.assertIn("densePageRows(value.campaigns)",backend)
+        for name,collection in (("readTasks","tasks"),("readLibrary","items"),("readDiscoveryFolders","items"),
+                ("readDiscoveryJobs","items"),("readSourceAudit","items"),("readInspectionHistory","items"),("readModels","items")):
+            with self.subTest(route=name):
+                block=backend.split("export async function "+name+"(",1)[1].split("\n}",1)[0]
+                self.assertIn("matchesClampedPage(page,v.page,v.total,v.page_size)",block)
+                self.assertIn("densePageRows(v."+collection+")",block)
+        self.assertIn('filters.kind==="all"||t.kind===filters.kind',backend)
+        self.assertIn('filters.state==="all"||t.state===filters.state',backend)
+        self.assertEqual(backend.count('state==="all"||i.state===state'),2)
+        runner=(DESKTOP/"scripts"/"check-offline.mjs").read_text(encoding="utf-8")
+        self.assertIn('"test-legacy-page-contract.mjs"',runner)
+
     def test_shared_backend_input_delivery_and_route_caps(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         launcher=rust.split("fn run_backend_input(",1)[1].split("#[cfg(test)]",1)[0]
