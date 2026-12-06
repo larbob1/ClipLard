@@ -176,31 +176,55 @@ def report(data_dir,raw,*,clock=time.time):
             if write:
                 from .local_write_recovery import require_authoring_writer_locked
                 require_authoring_writer_locked(conn,"timeline")
-            row,base,head,status,current,history,truncated,geometry,invalid,crop_truncated,active=_snapshot(conn,cid,candidate,now)
-            plan=None
-            if mode!="open":
-                plan=_plan(conn,r,row,base,head)
-            if write:
-                if plan["plan_sha256"]!=r["plan_sha256"]:
-                    raise ValueError("Timeline preparation changed; prepare again")
-                saved=editor._save_locked(conn,cid,candidate,plan["decision"],
-                    expected_revision=plan["expected_revision"],expected_base_sha256=base,clock=lambda:now)
-                if (saved["revision"]!=plan["next_revision"] or saved["revision_sha256"]!=plan["payload_sha256"]
-                        or saved["base_sha256"]!=base or saved["decision"]!=plan["decision"]):
-                    raise ValueError("Timeline save receipt mismatch")
-                head,current=_head(conn,candidate,now)
-                if head["sha256"]!=plan["payload_sha256"] or current!=plan["decision"]:
-                    raise ValueError("Timeline recorded receipt mismatch")
-                status="current"
-                active=plan["geometry"]
-                history,truncated=_history(conn,cid,candidate,now)
-            result={"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":candidate,"observed_at":now,
-                    "candidate_start_ms":row["start_ms"],"candidate_end_ms":row["end_ms"],"base_sha256":base,
-                    "head":head,"status":status,"decision":current,"history":history,"history_truncated":truncated,
-                    "crop_plans":geometry,"invalid_crop_plans":invalid,"crop_plans_truncated":crop_truncated,
-                    "active_geometry":active,"plan":plan,"read_only":not write,"source_and_permission_checked":True,
-                    "revision_written":write,"source_modified":False,"approval_modified":False,
-                    "media_rendered":False,"rendering_enabled":False,"launch_authorized":False,"publishing_enabled":False}
-            if len(json.dumps(result).encode("ascii"))+1>MAX_RESPONSE:
-                raise ValueError("Timeline editor response too large")
-            return result
+            return _report_locked(conn,r,now)
+
+
+def _report_locked(conn,r,now,*,reference_only=False,expected_reference=None):
+    """Trusted caller owns the transaction; reference-only never mutates."""
+    if not conn.in_transaction:
+        raise ValueError("Authoring operation requires active transaction")
+    _epoch(now)
+    cid,candidate,mode=(r[k] for k in ("campaign_id","candidate_id","mode"))
+    write=mode=="save"
+    if (reference_only or expected_reference is not None) and not write:
+        raise ValueError("Confirmed authoring write required")
+    row,base,head,status,current,history,truncated,geometry,invalid,crop_truncated,active=_snapshot(conn,cid,candidate,now)
+    plan=None
+    if mode!="open":
+        plan=_plan(conn,r,row,base,head)
+    if write:
+        if plan["plan_sha256"]!=r["plan_sha256"]:
+            raise ValueError("Timeline preparation changed; prepare again")
+        reference={"campaign_id":cid,"candidate_id":candidate,"revision":plan["next_revision"],
+                   "sha256":plan["payload_sha256"],"base_sha256":base,"plan_sha256":plan["plan_sha256"]}
+        if reference_only:
+            return reference
+        if expected_reference is not None and reference!=expected_reference:
+            raise ValueError("Timeline admission reference changed")
+        saved=editor._save_locked(conn,cid,candidate,plan["decision"],
+            expected_revision=plan["expected_revision"],expected_base_sha256=base,clock=lambda:now)
+        if (saved["revision"]!=plan["next_revision"] or saved["revision_sha256"]!=plan["payload_sha256"]
+                or saved["base_sha256"]!=base or saved["decision"]!=plan["decision"]):
+            raise ValueError("Timeline save receipt mismatch")
+        head,current=_head(conn,candidate,now)
+        if (head is None or head["revision"]!=reference["revision"] or
+                head["sha256"]!=reference["sha256"] or head["base_sha256"]!=base or
+                head["created_at"]!=now or current!=plan["decision"]):
+            raise ValueError("Timeline recorded receipt mismatch")
+        status="current"
+        active=plan["geometry"]
+        history,truncated=_history(conn,cid,candidate,now)
+    result={"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":candidate,"observed_at":now,
+            "candidate_start_ms":row["start_ms"],"candidate_end_ms":row["end_ms"],"base_sha256":base,
+            "head":head,"status":status,"decision":current,"history":history,"history_truncated":truncated,
+            "crop_plans":geometry,"invalid_crop_plans":invalid,"crop_plans_truncated":crop_truncated,
+            "active_geometry":active,"plan":plan,"read_only":not write,"source_and_permission_checked":True,
+            "revision_written":write,"source_modified":False,"approval_modified":False,
+            "media_rendered":False,"rendering_enabled":False,"launch_authorized":False,"publishing_enabled":False}
+    if len(json.dumps(result).encode("ascii"))+1>MAX_RESPONSE:
+        raise ValueError("Timeline editor response too large")
+    return result
+
+
+def _write_reference(conn,r,now):
+    return _report_locked(conn,r,now,reference_only=True)

@@ -757,3 +757,80 @@ class CaptionEditorTests(unittest.TestCase):
             self.assertTrue(ack(fresh,21)["acknowledged"])
             self.assertEqual(journal.inspect(conn,six_kind=True)["caption"]["phase"],"idle")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],1)
+
+    def test_fenced_caption_body_reference_rollback_and_receipt(self):
+        from cliplard import desktop_caption_editor as editor,local_write_recovery as journal
+        from unittest.mock import patch
+        request={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"caption_mode":"segments"}
+        opened=editor.report(self.data,json.dumps(request),clock=self.clock)
+        prepared={**request,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                  "expected_approved_at":None,"expected_base_sha256":opened["base_sha256"],"cues":opened["cues"]}
+        plan=editor.report(self.data,json.dumps(prepared),clock=self.clock)["plan"]
+        request=editor._request(json.dumps({**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}))
+        with database(self.data) as conn:
+            with self.assertRaisesRegex(ValueError,"active transaction"):
+                editor._write_reference(conn,request,20)
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                reference=editor._write_reference(conn,request,20)
+                self.assertEqual(reference["sha256"],plan["payload_sha256"])
+                self.assertEqual(reference["revision"],1)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],0)
+            def admit(ref):
+                return journal.admit(conn,"caption",ref,expected_generation=journal.inspect(conn)["caption"]["generation"],admitted_at=20)
+            def fence(record):
+                return journal.fenced_database_write(conn,"caption",record["reference"],
+                    generation=record["generation"],admitted_at=20)
+            def clear():
+                review=journal.review_intent(conn,"caption",now=20)
+                journal.acknowledge_intent(conn,"caption",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+            wrong=admit({**reference,"sha256":"0"*64})
+            with self.assertRaisesRegex(ValueError,"admission reference changed"):
+                with fence(wrong):
+                    editor._report_locked(conn,request,20,expected_reference=wrong["reference"])
+            self.assertEqual(journal.inspect(conn)["caption"]["phase"],"spent")
+            clear()
+            record=admit(reference)
+            with patch.object(editor,"MAX_RESPONSE",1):
+                with self.assertRaisesRegex(ValueError,"response too large"):
+                    with fence(record):
+                        editor._report_locked(conn,request,20,expected_reference=reference)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],0)
+            with self.assertRaises(ValueError),fence(record):
+                self.fail("Spent authoring intent replayed")
+            clear()
+            record=admit(reference)
+            with fence(record):
+                result=editor._report_locked(conn,request,20,expected_reference=reference)
+                self.assertTrue(result["revision_written"])
+                self.assertFalse(result["publishing_enabled"])
+                evidence=journal._review_locked(conn,"caption",20)["observation"]
+                self.assertEqual(evidence["status"],"matching")
+                self.assertEqual(evidence["target"],evidence["head"])
+                self.assertTrue(conn.in_transaction)
+            self.assertEqual(journal.inspect(conn)["caption"]["phase"],"spent")
+            clear()
+            approval=editor._request(json.dumps({"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,
+                "expected_revision":1,"expected_head_sha256":reference["sha256"],"expected_base_sha256":reference["base_sha256"],
+                "expected_approved_at":None,"confirmed":True}))
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                approved_ref=editor._write_reference(conn,approval,20)
+                self.assertEqual(approved_ref["operation"],"approve")
+                self.assertIsNone(approved_ref["plan_sha256"])
+                self.assertIsNone(conn.execute("SELECT approved_at FROM caption_revisions").fetchone()[0])
+            record=admit(approved_ref)
+            with patch.object(editor,"MAX_RESPONSE",1):
+                with self.assertRaisesRegex(ValueError,"response too large"):
+                    with fence(record):
+                        editor._report_locked(conn,approval,20,expected_reference=approved_ref)
+            self.assertIsNone(conn.execute("SELECT approved_at FROM caption_revisions").fetchone()[0])
+            clear()
+            record=admit(approved_ref)
+            with fence(record):
+                result=editor._report_locked(conn,approval,20,expected_reference=approved_ref)
+                self.assertTrue(result["approval_written"])
+                self.assertEqual(journal._review_locked(conn,"caption",20)["observation"]["approval_status"],"recorded_approved")
+            clear()
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],1)

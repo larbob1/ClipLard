@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: cd4979dc155c076b0708c514e7751c699052daad
+Prior baseline: 2416b77eb4066b7b7cff019c3ffea1117a6536f8
 
 ## Implemented
+- Cycle 489: cycle 488 desktop CI 47675969611 and both Linux Python jobs 47675969680 passed; Windows pending. Extracted transaction-owned timeline/caption report bodies with reference-only confirmed plan/approval validation, exact expected recovery references, stronger recorded receipt chronology and preserved bounded response checks. Extended internal fence to all six installed slots. Two synthetic regression methods cover wrong reference, oversized response rollback, spent replay refusal, successful matching evidence and caption approval rollback/receipt. Live timeline/caption routes remain ordinary idle-guarded; fresh durable admission and app lifecycle not activated. New CI pending.
 - Cycle 488: cycle 487 both Linux Python jobs 47675616382 passed at inspection; Windows pending. Coordinated schema 49 source activation: current six-kind journal readers, generation migration, health, backup/restore, fixed native and desktop review/acknowledgement, full historical timeline/caption evidence projections and schema-pinned fixtures. Existing four durable writers validate all six slots; timeline/caption writes remain ordinary idle-guarded. No owner database migration or native acceptance performed; new CI pending.
 - Cycle 487: cycle 486 desktop CI 47675355095 passed; cycle 485 three Python jobs passed at inspection, Windows 3.12 pending. Staged explicit internal schema 49 health and snapshot/restore validation paths and full schema-48 prefix migration fault regression. Three synthetic tests cover preserved ordinary records, version update rollback, six-kind backup/restore rotation, missing-slot rejection and read-only health without journal disclosure. Public migration, health, backup and desktop defaults remain schema 48. New CI pending.
 - Cycle 486: cycle 485 both Linux Python jobs 47675093879 passed; Windows pending; cycle 484 full Python matrix 47674835354 passed. Staged exact six-kind desktop inventory and acknowledgement contracts, timeline/caption historical review validation via existing strict parsers, canonical reference/review digest binding and complete evidence projection. Aligned live standalone timeline/caption chronology checks with backend. Added isolated offline contract suite for absent/matching/conflicting evidence, authority flags, chronology, digests and acknowledgement. Schema 48 and four live journal kinds unchanged; new desktop/Python CI pending.
@@ -103,8 +104,8 @@ Prior baseline: cd4979dc155c076b0708c514e7751c699052daad
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 488 CI and remaining cycle 487 jobs; correct failures first.
-2. R016 prepare transaction-owned confirmed timeline/caption mutation bodies, exact reference and receipt checks, then fresh durable admission. Keep live authoring admission inactive until the shared desktop lifecycle is ready.
+1. Verify cycle 489 CI and remaining cycle 488 jobs; correct failures first.
+2. R016 implement fresh atomic timeline/caption admission, bounded receipt/evidence cross-checks and lock-time clocks. Keep live authoring admission inactive until shared desktop lifecycle is ready.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

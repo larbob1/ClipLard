@@ -156,49 +156,81 @@ def report(data_dir,raw,*,clock=time.time):
             if write:
                 from .local_write_recovery import require_authoring_writer_locked
                 require_authoring_writer_locked(conn,"caption")
-            # Scope before any candidate-specific payload inspection.
-            editor._base(conn,cid,candidate,lambda:now)
-            session,head,history,truncated=_snapshot(conn,cid,candidate,r.get("caption_mode","segments"),now)
-            plan=None
-            if mode!="open":
-                _fence(r,session,head)
-            if mode in ("prepare","save"):
-                cues=_cues(r["cues"],session["duration_ms"],r["caption_mode"])
-                payload=_payload({"base_sha256":session["base_sha256"],"mode":r["caption_mode"],"cues":[asdict(c) for c in cues]})
-                plan={"campaign_id":cid,"candidate_id":candidate,"base_sha256":session["base_sha256"],
-                      "expected_revision":r["expected_revision"],"expected_head_sha256":r["expected_head_sha256"],
-                      "expected_approved_at":r["expected_approved_at"],"next_revision":r["expected_revision"]+1,
-                      "caption_mode":r["caption_mode"],"duration_ms":session["duration_ms"],
-                      "cues":[asdict(c) for c in cues],"payload_sha256":_digest(payload),
-                      "preview":_preview(cues,session["duration_ms"])}
-                plan={**plan,"plan_sha256":_digest(_payload(plan))}
-                if mode=="save":
-                    if plan["plan_sha256"]!=r["plan_sha256"]:
-                        raise ValueError("Caption preparation changed")
-                    saved=editor._save_locked(conn,cid,candidate,plan["cues"],mode=r["caption_mode"],
-                        expected_revision=r["expected_revision"],expected_base_sha256=session["base_sha256"],clock=lambda:now)
-                    session,head,history,truncated=_snapshot(conn,cid,candidate,r["caption_mode"],now)
-                    if (saved["revision"]!=plan["next_revision"] or saved["sha256"]!=plan["payload_sha256"]
-                            or head["sha256"]!=plan["payload_sha256"] or head["revision"]!=plan["next_revision"]
-                            or head["approved_at"] is not None or session["cues"]!=plan["cues"]):
-                        raise ValueError("Caption save receipt mismatch")
-            elif mode=="approve":
-                if session["status"]!="current" or head is None or head["approved_at"] is not None:
-                    raise ValueError("Current unapproved caption revision required")
-                editor._approve_locked(conn,cid,candidate,head["revision"],head["sha256"],clock=lambda:now)
-                session,head,history,truncated=_snapshot(conn,cid,candidate,session["mode"],now)
-                if (head["revision"]!=r["expected_revision"] or head["sha256"]!=r["expected_head_sha256"]
-                        or head["approved_at"]!=now or not session["approved"]):
-                    raise ValueError("Caption approval receipt mismatch")
-            result={"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":candidate,
-                    "observed_at":now,"duration_ms":session["duration_ms"],"base_sha256":session["base_sha256"],
-                    "status":session["status"],"caption_mode":session["mode"],"cues":session["cues"],
-                    "head":head,"history":history,"history_truncated":truncated,"plan":plan,
-                    "read_only":not write,"source_and_permission_checked":True,
-                    "revision_written":mode=="save","approval_written":mode=="approve",
-                    "source_modified":False,"transcript_modified":False,"candidate_approval_modified":False,
-                    "style_saved":False,"media_rendered":False,"rendering_enabled":False,
-                    "launch_authorized":False,"publishing_enabled":False}
-            if len(json.dumps(result).encode("ascii"))+1>MAX_RESPONSE:
-                raise ValueError("Caption editor response too large; use existing local CLI")
-            return result
+            return _report_locked(conn,r,now)
+
+
+def _report_locked(conn,r,now,*,reference_only=False,expected_reference=None):
+    """Trusted caller owns the transaction; reference-only never mutates."""
+    if not conn.in_transaction:
+        raise ValueError("Authoring operation requires active transaction")
+    _epoch(now)
+    cid,candidate,mode=(r[k] for k in ("campaign_id","candidate_id","mode"))
+    write=mode in ("save","approve")
+    if (reference_only or expected_reference is not None) and not write:
+        raise ValueError("Confirmed authoring write required")
+    # Scope before any candidate-specific payload inspection.
+    editor._base(conn,cid,candidate,lambda:now)
+    session,head,history,truncated=_snapshot(conn,cid,candidate,r.get("caption_mode","segments"),now)
+    plan=None
+    if mode!="open":
+        _fence(r,session,head)
+    if mode in ("prepare","save"):
+        cues=_cues(r["cues"],session["duration_ms"],r["caption_mode"])
+        payload=_payload({"base_sha256":session["base_sha256"],"mode":r["caption_mode"],"cues":[asdict(c) for c in cues]})
+        plan={"campaign_id":cid,"candidate_id":candidate,"base_sha256":session["base_sha256"],
+              "expected_revision":r["expected_revision"],"expected_head_sha256":r["expected_head_sha256"],
+              "expected_approved_at":r["expected_approved_at"],"next_revision":r["expected_revision"]+1,
+              "caption_mode":r["caption_mode"],"duration_ms":session["duration_ms"],
+              "cues":[asdict(c) for c in cues],"payload_sha256":_digest(payload),
+              "preview":_preview(cues,session["duration_ms"])}
+        plan={**plan,"plan_sha256":_digest(_payload(plan))}
+        if mode=="save":
+            if plan["plan_sha256"]!=r["plan_sha256"]:
+                raise ValueError("Caption preparation changed")
+            reference={"campaign_id":cid,"candidate_id":candidate,"operation":"save",
+                       "revision":plan["next_revision"],"sha256":plan["payload_sha256"],
+                       "base_sha256":plan["base_sha256"],"plan_sha256":plan["plan_sha256"]}
+            if reference_only:
+                return reference
+            if expected_reference is not None and reference!=expected_reference:
+                raise ValueError("Caption admission reference changed")
+            saved=editor._save_locked(conn,cid,candidate,plan["cues"],mode=r["caption_mode"],
+                expected_revision=r["expected_revision"],expected_base_sha256=session["base_sha256"],clock=lambda:now)
+            session,head,history,truncated=_snapshot(conn,cid,candidate,r["caption_mode"],now)
+            if (saved["revision"]!=plan["next_revision"] or saved["sha256"]!=plan["payload_sha256"]
+                    or head["sha256"]!=plan["payload_sha256"] or head["revision"]!=plan["next_revision"]
+                    or head["approved_at"] is not None or head["created_at"]!=now
+                    or head["base_sha256"]!=reference["base_sha256"] or session["cues"]!=plan["cues"]):
+                raise ValueError("Caption save receipt mismatch")
+    elif mode=="approve":
+        if session["status"]!="current" or head is None or head["approved_at"] is not None:
+            raise ValueError("Current unapproved caption revision required")
+        reference={"campaign_id":cid,"candidate_id":candidate,"operation":"approve",
+                   "revision":head["revision"],"sha256":head["sha256"],
+                   "base_sha256":session["base_sha256"],"plan_sha256":None}
+        if reference_only:
+            return reference
+        if expected_reference is not None and reference!=expected_reference:
+            raise ValueError("Caption admission reference changed")
+        editor._approve_locked(conn,cid,candidate,head["revision"],head["sha256"],clock=lambda:now)
+        session,head,history,truncated=_snapshot(conn,cid,candidate,session["mode"],now)
+        if (head["revision"]!=r["expected_revision"] or head["sha256"]!=r["expected_head_sha256"]
+                or head["base_sha256"]!=reference["base_sha256"]
+                or head["approved_at"]!=now or not session["approved"]):
+            raise ValueError("Caption approval receipt mismatch")
+    result={"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":candidate,
+            "observed_at":now,"duration_ms":session["duration_ms"],"base_sha256":session["base_sha256"],
+            "status":session["status"],"caption_mode":session["mode"],"cues":session["cues"],
+            "head":head,"history":history,"history_truncated":truncated,"plan":plan,
+            "read_only":not write,"source_and_permission_checked":True,
+            "revision_written":mode=="save","approval_written":mode=="approve",
+            "source_modified":False,"transcript_modified":False,"candidate_approval_modified":False,
+            "style_saved":False,"media_rendered":False,"rendering_enabled":False,
+            "launch_authorized":False,"publishing_enabled":False}
+    if len(json.dumps(result).encode("ascii"))+1>MAX_RESPONSE:
+        raise ValueError("Caption editor response too large; use existing local CLI")
+    return result
+
+
+def _write_reference(conn,r,now):
+    return _report_locked(conn,r,now,reference_only=True)

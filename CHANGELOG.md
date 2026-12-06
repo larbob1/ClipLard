@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Prepare transaction-owned timeline/caption reference and mutation bodies with exact fenced receipt checks; live authoring admission unchanged.
 - Activate schema 49 six-kind journal storage and historical recovery; timeline/caption writers remain idle-guarded pending durable admission.
 - Stage six-kind schema 49 health and snapshot/restore validation and full-prefix migration rollback tests; public schema remains 48.
 - Stage six-kind desktop recovery contracts and historical authoring evidence projections; align standalone chronology validation with backend.
