@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5efa7733dd5994988b629a8f1f92ad164aa5a391
+Prior baseline: a028945f624d18eda4afb68dd21003799d6dbb2b
 
 ## Implemented
+- Cycle 401: cycle 400 Python matrix in progress at inspection. Added fixed 512-byte branding inventory native route, strict frontend scope/page/order/flags and preset metadata validation, Clips recorded-head browsing with refresh and pagination. No logo paths or bytes, file selection, writes or rendered preview. Added isolated contract and static route/UI checks. New CI pending.
 - Cycle 400: cycle 399 desktop CI 47653844863 passed; both Linux Python jobs 47653844973 passed, Windows pending at inspection. Recorded R009 native acceptance and deferred boundaries. Started R010 with existing-schema-only scoped branding template head inventory, stable bounded pages and exact stored canonical digest/metadata validation; logo geometry/digest only, no path disclosure or asset I/O, write, rendering or publishing. Added CLI and three fixture regression methods. New Python CI pending; native bridge and editor not exposed.
 - Cycle 399: cycle 398 desktop CI 47653628833 passed and both Linux Python jobs 47653628861 passed; Windows pending at inspection. Independently verify prepared SRT bytes and SHA-256 with Python-compatible text normalization, exact timestamps and UTF-8 byte count; reject self-consistent forged plan diagnostics and backward observation time. Clarified ASS rounding/style diagnostics and composition limits. Added synthetic desktop save/approve/composition handoff regression and matching Unicode golden SRT fixtures; composition already rejects stale/unapproved references, intersecting cues and lost trim-relative timing. No native render or actual media verification. New CI pending.
 - Cycle 398: cycle 396 Python matrix 47649610017 and cycle 397 matrix 47649820228 passed all four jobs each. Added fixed 1 KiB native historical caption recovery route, exact frontend reference/response validation and independent classification, app-owned read-only inspection with explicit observation acknowledgement. Matching records and approvals are not write attribution; absent is not proof of failure. No automatic retry, current eligibility claim, source or payload disclosure, rendering or publishing. Added runtime contract and static routing/UI regressions. Restart durability and native execution remain deferred; new CI pending.
@@ -16,9 +17,8 @@ Prior baseline: 5efa7733dd5994988b629a8f1f92ad164aa5a391
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 400 Python CI and remaining cycle 398/399 jobs; correct failures first.
-2. R010 fixed desktop branding inventory route, frontend response validation and recorded-only browsing.
-3. R010 bounded metadata-only revision preparation and explicit save; defer native logo selection and rendering.
+1. Verify cycle 401 Python/desktop CI and prior pending jobs; correct failures first.
+2. R010 bounded metadata-only revision preparation and explicit save; defer native logo selection and rendering.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

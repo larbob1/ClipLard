@@ -1,3 +1,4 @@
+import {validBrandingInventoryRequest,parseBrandingInventory,type BrandingInventoryRequest,type BrandingInventory} from "./brandingInventoryContract";
 import {validCaptionRequest,verifyCaptionResult,validCaptionRecoveryReference,parseCaptionRecovery,type CaptionRequest,type CaptionResult,type CaptionWriteReference,type CaptionRecoveryResult} from "./captionEditorContract";
 import {validTimelineRequest,parseTimelineResult,canonicalTimelineRevision,canonicalTimelinePlan,validTimelineRecoveryReference,parseTimelineRecovery,type TimelineRequest,type TimelineResult,type TimelineWriteReference,type TimelineRecoveryResult} from "./timelineEditorContract";
 import {validMetadataLibraryRequest,parseMetadataLibrary,type MetadataLibraryRequest,type MetadataLibraryResult} from "./metadataLibraryContract";
@@ -740,6 +741,11 @@ export async function readMetadataImportRecovery(reference:ImportRecoveryRequest
   const r=structuredClone(reference);
   if(!validImportRecoveryRequest(r))throw Error("Invalid metadata recovery reference");
   return parseImportRecovery(await invoke<unknown>("backend_metadata_import_recovery",{payload:r}),r);
+}
+export async function readBrandingInventory(request:BrandingInventoryRequest):Promise<BrandingInventory>{
+  const r=structuredClone(request);
+  if(!validBrandingInventoryRequest(r))throw Error("Invalid branding inventory request");
+  return parseBrandingInventory(await invoke<unknown>("backend_branding_inventory",{payload:r}),r);
 }
 export async function readMetadataLibrary(request:MetadataLibraryRequest):Promise<MetadataLibraryResult>{
   const r=structuredClone(request);

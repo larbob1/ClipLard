@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect recorded branding head inventory to fixed native IPC and strict frontend validation, with campaign-scoped Clips browsing and pagination; no asset reads, editing or rendering.
 - Record short-caption native acceptance requirements and start R010 branding template inventory with bounded campaign-scoped recorded head verification, no logo reads/path disclosure and three fixture regressions.
 - Independently validate caption preparation SRT bytes and digest, clarify ASS rounding and style limits, and exercise exact desktop save/approval to read-only composition handoff in synthetic regressions.
 - Connect historical caption revision and approval observations to fixed native IPC and app-session recovery review; validate exact scope, classifications and flags, require explicit acknowledgement and fresh editor load, never retry automatically.
