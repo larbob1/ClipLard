@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage read-only exact historical short-caption revision and approval recovery with scoped canonical payload checks, independent approval observation, no cue disclosure or write attribution, and three regression methods.
 - Add interactive Clips short-caption cue editor, approved-candidate selection, schematic style samples, exact preparation and separate confirmed save/approval with app-session uncertainty lock; historical recovery and native validation remain pending.
 - Add fixed frontend short-caption editor caller with exact request, snapshot, plan and receipt validation, canonical digest checks and synthetic contract tests; repair native/frontend inventory mismatch without weakening test.
 - Register fixed bounded native short-candidate caption editor IPC with exact operation fields, revision and approval references, cue timing limits and explicit save/approval confirmation; static bridge regression, no UI or native runtime validation yet.

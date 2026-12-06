@@ -473,3 +473,77 @@ class CaptionEditorTests(unittest.TestCase):
         with self.assertRaises(OSError):
             report(missing,json.dumps(req),clock=self.clock)
         self.assertFalse(missing.exists())
+
+    def test_desktop_caption_recovery_historical_after_revocation(self):
+        from cliplard.desktop_caption_recovery import report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            first=self.save(conn,self.open(conn),[{"start_ms":0,"end_ms":1000,"text":"PRIVATE_CAPTION"}])
+            ref={"campaign_id":self.cid,"candidate_id":self.candidate,"operation":"save",
+                 "revision":first["revision"],"sha256":first["sha256"],"base_sha256":first["base_sha256"],
+                 "plan_sha256":"a"*64}
+            self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock)["approval_status"],"recorded_unapproved")
+            self.approve(conn,first)
+            second=self.save(conn,self.open(conn))
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        self.source.unlink()
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("cliplard.caption_editor._base",side_effect=AssertionError("eligibility must not be checked")):
+            result=report(self.data,json.dumps(ref),clock=self.clock)
+            self.assertEqual(result["status"],"matching")
+            self.assertEqual(result["approval_status"],"recorded_approved")
+            self.assertEqual(result["head"]["revision"],second["revision"])
+            self.assertEqual(result["target"]["revision"],first["revision"])
+            self.assertFalse(result["write_attempt_verified"])
+            self.assertFalse(result["current_eligibility_checked"])
+            self.assertNotIn("PRIVATE_CAPTION",json.dumps(result))
+            approval={**ref,"operation":"approve","plan_sha256":None}
+            self.assertEqual(report(self.data,json.dumps(approval),clock=self.clock)["approval_status"],"recorded_approved")
+            wrong=report(self.data,json.dumps({**ref,"sha256":"0"*64}),clock=self.clock)
+            self.assertEqual((wrong["status"],wrong["approval_status"]),("conflicting","unknown"))
+            missing=report(self.data,json.dumps({**ref,"revision":3}),clock=self.clock)
+            self.assertEqual((missing["status"],missing["approval_status"]),("absent","unknown"))
+            self.assertFalse(missing["absence_proves_failure"])
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_caption_recovery_scope_and_integrity(self):
+        from cliplard.desktop_caption_recovery import report
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        with database(self.data) as conn:
+            rev=self.save(conn,self.open(conn))
+        ref={"campaign_id":self.cid,"candidate_id":self.candidate,"operation":"approve",
+             "revision":rev["revision"],"sha256":rev["sha256"],"base_sha256":rev["base_sha256"],"plan_sha256":None}
+        for changes in ({"campaign_id":"0"*32},{"revision":True},{"operation":"save"},
+                        {"plan_sha256":"a"*64},{"extra":True},{"base_sha256":"bad"}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                report(self.data,json.dumps({**ref,**changes}),clock=self.clock)
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(ref).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-caption-recovery"]),0)
+            self.assertEqual(json.loads(out.getvalue())["status"],"matching")
+        with database(self.data) as conn:
+            conn.execute("UPDATE caption_revisions SET payload_json='{}'")
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref),clock=self.clock)
+        missing=self.data.parent/"missing-recovery"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(ref),clock=self.clock)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_caption_recovery_accepts_larger_legacy_head(self):
+        from cliplard.desktop_caption_recovery import report
+        with database(self.data) as conn:
+            first=self.save(conn,self.open(conn))
+            many=[{"start_ms":i*10,"end_ms":i*10+10,"text":"x"} for i in range(101)]
+            second=self.save(conn,self.open(conn),many)
+        ref={"campaign_id":self.cid,"candidate_id":self.candidate,"operation":"save",
+             "revision":first["revision"],"sha256":first["sha256"],"base_sha256":first["base_sha256"],"plan_sha256":"a"*64}
+        result=report(self.data,json.dumps(ref),clock=self.clock)
+        self.assertEqual(result["status"],"matching")
+        self.assertEqual(result["head"]["sha256"],second["sha256"])
