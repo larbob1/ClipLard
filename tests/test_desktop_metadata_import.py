@@ -235,3 +235,87 @@ class DesktopMetadataImportTests(unittest.TestCase):
         self.assertEqual(result["receipt"]["applied_count"],1)
         self.assertTrue(result["metadata_written"])
         self.assertFalse(result["source_registered"])
+
+    def recovery_reference(self,plan):
+        fields=("source_id","entry_sha256","prior_sha256","prior_last_seen","already_linked")
+        return {"campaign_id":plan["campaign_id"],"provider":plan["provider"],
+                "plan_sha256":plan["plan_sha256"],"file_sha256":plan["file_sha256"],
+                "items":[{key:row[key] for key in fields} for row in plan["items"]]}
+
+    def test_recovery_observes_before_after_and_later_changes_without_file(self):
+        from cliplard.desktop_metadata_import_recovery import report as recover
+        self.write([("a","Example updated"),("b","Example new")])
+        with database(self.data) as conn:
+            import_metadata(conn,self.cid,FixtureMetadataProvider((VideoMetadata("youtube","a","creator","Old"),)),
+                            MetadataFilter(),now=10)
+        plan=self.preview()["plan"]
+        ref=self.recovery_reference(plan)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        first=recover(self.data,json.dumps(ref),clock=lambda:20)
+        self.assertEqual(first["counts"],{"matching":0,"unchanged":1,"conflicting":0,"absent":1})
+        self.assertEqual(first["items"][0]["record"]["stored_sha256"],plan["items"][0]["prior_sha256"])
+        self.assertEqual(db.read_bytes(),before)
+        result=report(self.data,json.dumps({**self.request,"mode":"apply","confirmed":True,
+                      "plan_sha256":plan["plan_sha256"]}),clock=lambda:21)
+        # The recovery path does not read or require the original file.
+        self.file.unlink()
+        after=db.read_bytes()
+        observed=recover(self.data,json.dumps(ref),clock=lambda:22)
+        self.assertEqual(observed["counts"],{"matching":2,"unchanged":0,"conflicting":0,"absent":0})
+        self.assertFalse(observed["import_attempt_verified"])
+        self.assertFalse(observed["absence_proves_failure"])
+        self.assertFalse(observed["file_checked"])
+        self.assertFalse(observed["metadata_written"])
+        self.assertNotIn("PRIVATE-DESCRIPTION",json.dumps(observed))
+        self.assertNotIn(str(self.file),json.dumps(observed))
+        self.assertEqual(observed["items"][0]["record"]["stored_sha256"],result["receipt"]["items"][0]["stored_sha256"])
+        self.assertEqual(db.read_bytes(),after)
+        with database(self.data) as conn:
+            import_metadata(conn,self.cid,FixtureMetadataProvider((VideoMetadata("youtube","a","creator","Later"),)),
+                            MetadataFilter(),now=23)
+            set_paused(conn,self.cid,True)
+        later=recover(self.data,json.dumps(ref),clock=lambda:24)
+        self.assertEqual(later["counts"],{"matching":1,"unchanged":0,"conflicting":1,"absent":0})
+
+    def test_recovery_matching_content_requires_link_and_advanced_time(self):
+        from cliplard.desktop_metadata_import_recovery import report as recover
+        self.write([("a","Example")])
+        entry=VideoMetadata("youtube","a","creator","Example","PRIVATE-DESCRIPTION",5)
+        with database(self.data) as conn:
+            other=create_campaign(conn,"Other").id
+            set_paused(conn,other,False)
+            import_metadata(conn,other,FixtureMetadataProvider((entry,)),MetadataFilter(),now=10)
+        plan=self.preview()["plan"]
+        ref=self.recovery_reference(plan)
+        self.assertEqual(recover(self.data,json.dumps(ref),clock=lambda:20)["items"][0]["state"],"unchanged")
+        with database(self.data) as conn:
+            conn.execute("INSERT INTO campaign_external_candidates VALUES (?,?,?)",(self.cid,"youtube","a"))
+            conn.commit()
+        self.assertEqual(recover(self.data,json.dumps(ref),clock=lambda:20)["items"][0]["state"],"conflicting")
+        with database(self.data) as conn:
+            import_metadata(conn,self.cid,FixtureMetadataProvider((entry,)),MetadataFilter(),now=21)
+        self.assertEqual(recover(self.data,json.dumps(ref),clock=lambda:22)["items"][0]["state"],"matching")
+
+    def test_recovery_cli_bounds_scope_and_corrupt_record(self):
+        from cliplard.__main__ import main
+        from cliplard.desktop_metadata_import_recovery import report as recover
+        self.write([("a","Example")])
+        plan=self.preview()["plan"]
+        ref=self.recovery_reference(plan)
+        item=ref["items"][0]
+        for changes in ({"items":[]},{"items":[item]*11},{"items":[item,item]},
+                        {"items":[{**item,"already_linked":True}]},{"items":[{**item,"prior_last_seen":True}]},
+                        {"items":[{**item,"source_id":"x"*257}]},{"items":[{**item,"entry_sha256":"bad"}]},
+                        {"campaign_id":"b"*32},{"provider":"rss"},{"confirmed":True},{"path":str(self.file)}):
+            with self.assertRaises(ValueError):
+                recover(self.data,json.dumps({**ref,**changes}),clock=lambda:20)
+        with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+            stdin.buffer=io.BytesIO(json.dumps(ref).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-metadata-import-recovery"]),0)
+        self.assertEqual(json.loads(out.getvalue())["counts"]["absent"],1)
+        with database(self.data) as conn:
+            import_metadata(conn,self.cid,FixtureMetadataProvider((VideoMetadata("youtube","a","creator","Example","x"*20001),)),
+                            MetadataFilter(),now=10)
+        with self.assertRaises(ValueError):
+            recover(self.data,json.dumps(ref),clock=lambda:20)

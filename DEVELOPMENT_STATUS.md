@@ -2,14 +2,15 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4b0a4509dbacf10ba66ae0bf96bff03fbcdba1c6
+Prior baseline: 2e2ac05c56f41570ef2aceb2e164e540d12c0885
 
 ## Implemented
-- Cycle 382: cycle 380 Python CI 47633898895 all four passed; cycle 381 push workflows not visible at inspection. R006 Discovery form with manual local file path, format and filter selection, exact preview table, shared metadata update disclosure, separate confirmation, invalidation on edit/page/navigation, app-owned pending/verified/uncertain guard and verified receipt acknowledgement. Added pure selection/session assertions. Uncertain state intentionally cannot be dismissed until read-only recovery is available; guard not restart durable. No new native dialog, schema, media acquisition, rights grant or publication changes. New CI pending, native and full compiler acceptance unverified.
+- Cycle 383: cycle 382 desktop CI 47636992464 passed; cycle 381 push workflow not visible. R006 read-only recorded metadata recovery CLI with ten-record bounded batches, exact campaign/provider/identity/prior references, bounded stored text reads, independent current entry and stored digest comparison, campaign link and time checks, matching/unchanged/conflicting/absent counts, explicit no-causality and no-failure-proof flags. Three new synthetic regression methods including CLI, paused campaign, no original file, changed state and malformed record. New Python CI pending. No write/retry, schema, native route or recovery UI yet.
 
 ## Next
-1. Verify cycle 381/382 CI; correct regressions first.
-2. R006 scoped read-only recorded metadata reconciliation using bounded retained references; explicit acknowledgement, never infer write causality or retry automatically.
-3. Native build/IPC, actual model/media acceptance and restart durability remain deferred.
+1. Verify cycle 383 Python CI and correct regressions first.
+2. R006 fixed native recovery bridge, strict batch receipt validation and app-session inspection/acknowledgement across all bounded batches (not a single atomic snapshot).
+3. Audit independent backlog and choose next dependency-ready work package.
+4. Native build/IPC, actual model/media acceptance and restart durability remain deferred.
 
 NOT RELEASE READY.
