@@ -75,3 +75,27 @@ export function parseReservationReceipt(v:unknown,s:ReservationSelection,d:Draft
     slot.spacing_seconds!==s.spacing_seconds||!int(slot.created_at,p.observed_at,s.scheduled_at)||slot.simulated!==true||slot.published!==false||slot.publishing_enabled!==false)throw Error("Unverified reservation receipt");
   return {slot:{draft_id:s.draft_id,campaign_id:s.campaign_id,account_id:p.account_id,scheduled_at:s.scheduled_at,timezone:s.timezone,local_time:p.local_time,spacing_seconds:s.spacing_seconds,created_at:slot.created_at},draft_sha256:s.draft_sha256,plan_sha256:p.plan_sha256};
 }
+
+export type ReservationSessionReference=ReservationSelection&{account_id:string;platform:Platform;account_revision:number;local_time:string;plan_sha256:string};
+export type ReservationSession={state:"idle"}|{state:"pending"|"uncertain";reference:ReservationSessionReference}|{state:"saved";reference:ReservationSessionReference;created_at:number};
+export function reservationConfirmationReady(s:ReservationSelection|null,d:DraftReviewIdentity,p:ReservationPlan|null,confirmed:boolean,blocked:boolean):boolean{
+  return !blocked&&confirmed===true&&s!==null&&p!==null&&matchesReservationPlan(s,d,p);
+}
+export function beginReservationSession(current:ReservationSession,s:ReservationSelection,d:DraftReviewIdentity,p:ReservationPlan,confirmed:boolean):ReservationSession|null{
+  if(current.state!=="idle"||!reservationConfirmationReady(s,d,p,confirmed,false))return null;
+  const reference={...s,account_id:p.account_id,platform:p.platform,account_revision:p.account_revision,local_time:p.local_time,plan_sha256:p.plan_sha256};
+  return {state:"pending",reference};
+}
+export function settleReservationSession(current:ReservationSession,expected:ReservationSession,receipt:ReservationReceipt|null):ReservationSession{
+  if(current!==expected||current.state!=="pending")return current;
+  const r=current.reference,s=receipt?.slot;
+  if(!receipt||!s||receipt.draft_sha256!==r.draft_sha256||receipt.plan_sha256!==r.plan_sha256||
+    s.campaign_id!==r.campaign_id||s.draft_id!==r.draft_id||s.account_id!==r.account_id||s.scheduled_at!==r.scheduled_at||
+    s.timezone!==r.timezone||s.spacing_seconds!==r.spacing_seconds||s.local_time!==r.local_time||!int(s.created_at,0,r.scheduled_at))
+    return {state:"uncertain",reference:r};
+  return {state:"saved",reference:r,created_at:s.created_at};
+}
+export function resetReservationSession(current:ReservationSession,reviewed:boolean):ReservationSession{
+  if(current.state==="pending"||(current.state==="uncertain"&&reviewed!==true))return current;
+  return {state:"idle"};
+}

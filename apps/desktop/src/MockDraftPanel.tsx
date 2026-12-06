@@ -1,13 +1,15 @@
 import {useState,useRef,useId} from "react";
 import {DraftCompatibilityPanel} from "./DraftCompatibilityPanel";
 import {ExportCompatibilityPanel} from "./ExportCompatibilityPanel";
+import {ReservationPanel} from "./ReservationPanel";
+import type {ReservationController} from "./useReservationSession";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,reviewSelection} from "./campaignReviewSelection";
 import {readMockDraftPreview,readDraftInventory,type MockDraftPreview} from "./backend";
 import {selectedDraft,matchesDraftIdentity,matchesCalendarDraft,type CalendarDraftTarget,type DraftInventory} from "./draftInventoryContract";
 
-type DraftProps={source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:CalendarDraftTarget};
-export function MockDraftPanel({source,pinned}:DraftProps){
+type DraftProps=({source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:CalendarDraftTarget})&{reservation?:ReservationController};
+export function MockDraftPanel({source,pinned,reservation}:DraftProps){
   const [campaign,setCampaign]=useState(pinned?.campaign_id??"");
   const [draft,setDraft]=useState(pinned?.id??"");
   const [inventory,setInventory]=useState<DraftInventory|null>(null);
@@ -47,7 +49,7 @@ export function MockDraftPanel({source,pinned}:DraftProps){
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel"><h2>Offline publication draft preview</h2>
-    <p>Create drafts using the local CLI, then explicitly inspect a stored draft here. No media is uploaded. Local processing eligibility is not publication permission.</p>
+    <p>Create drafts in Publishing or using the local CLI, then explicitly inspect a stored draft here. No media is uploaded. Local processing eligibility is not publication permission.</p>
     <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void check();}}>
       {pinned?<><p>Calendar campaign: <code>{campaign}</code></p><p>Selected draft: <code>{draft}</code> · {pinned.platform}</p><p>Recorded reservation identity only. No posting or retry authorization.</p></>:source&&<>
       <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{setCampaign(id);clearSelection();}}/>
@@ -74,6 +76,7 @@ export function MockDraftPanel({source,pinned}:DraftProps){
       <p>Platform fixture: {result.draft.platform}</p><p>{result.mock_ready?"Local mock checks passed at preview time":"Mock review required at preview time"}</p>
       {result.reasons.map(r=><p key={r}>{r.replaceAll("_"," ")}</p>)}
       <p>Publication permission not verified. Live publishing disabled.</p></article>}
+    {result&&reservation&&!pinned&&<ReservationPanel key={"reservation:"+result.draft.campaign_id+":"+result.draft.id+":"+result.draft.payload_sha256} draft={result.draft} controller={reservation} ready={result.mock_ready}/>}
     {result&&<DraftCompatibilityPanel key={"metadata:"+result.draft.campaign_id+":"+result.draft.id+":"+result.draft.payload_sha256} draft={result.draft}/>}
     {result&&<ExportCompatibilityPanel key={"export:"+result.draft.campaign_id+":"+result.draft.id+":"+result.draft.payload_sha256} draft={result.draft}/>}
 
