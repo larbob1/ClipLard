@@ -49,3 +49,27 @@ export function usableBrandingReference(v:ClipReferences|null,campaign:string,ca
   if(!v||mode!=="composition"||v.candidate_state!=="approved"||v.campaign_id!==campaign||v.candidate_id!==candidate)return null;
   return v.branding.find(item=>item.template_id===template)??null;
 }
+
+export type RecordedReferenceConflict="scope_changed"|"candidate_not_approved"|"timeline_reference_mismatch"|"caption_reference_mismatch"|"branding_reference_mismatch";
+const matches=(ref:RevisionReference|null,revision:unknown,digest:unknown)=>ref!==null&&ref.revision===revision&&ref.sha256===digest;
+// A loaded snapshot may disprove a selection, never certify it. No lookup is
+// required for manual entry. An omitted template beyond a truncated prefix is
+// unknown, not a mismatch; the final backend still validates exact references.
+export function recordedReferenceConflicts(v:ClipReferences|null,campaign:string,candidate:string,mode:string,options:Record<string,unknown>):RecordedReferenceConflict[]{
+  if(!v||mode==="export")return [];
+  if(v.campaign_id!==campaign||v.candidate_id!==candidate||!(mode==="timeline"||mode==="composition"))return ["scope_changed"];
+  if(v.candidate_state!=="approved")return ["candidate_not_approved"];
+  const conflicts:RecordedReferenceConflict[]=[];
+  if(!matches(v.timeline,options.revision,options.revision_sha256))conflicts.push("timeline_reference_mismatch");
+  if(mode==="composition"){
+    if(v.caption?.approved_at==null||!matches(v.caption,options.caption_revision,options.caption_sha256))conflicts.push("caption_reference_mismatch");
+    if(options.template_id!==null){
+      const template=options.template_id;
+      const known=v.branding.find(item=>item.template_id===template);
+      const last=v.branding[v.branding.length-1];
+      const omitted=id(template,32)&&v.branding_truncated&&last!==undefined&&template>last.template_id;
+      if(known?!matches(known,options.template_revision,options.template_sha256):!omitted)conflicts.push("branding_reference_mismatch");
+    }
+  }
+  return conflicts;
+}

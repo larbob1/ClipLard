@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3e694476aa20ec30527a2018e1392a1d0ed3b7a2
+Prior baseline: 70a3052037e318c74922afbd9b3dfd2544bd2476
 
 ## Implemented
-- Cycle 329: cycle 328 desktop CI 47620844572 and both Linux Python CI 47620844585 jobs passed; Windows pending at inspection. Cycle 327 Python matrix all four passed. Composition offers only 12 caption-enabled profiles; timeline retains 26. Clear incompatible profile on mode change, share mode/profile request validation, and display layout/caption/encoder/crop requirements with explicit unverified compatibility. 215 additional pure assertions added; new CI pending. No database schema, IPC or launch authority change.
+- Cycle 330: cycle 329 desktop CI 47621021400 passed; cycle 328 Python matrix 47620844585 all four passed (Linux 3.13: 1145 discovered, 1123 passed, 22 skipped). Snapshot conflict checks now block known stale timeline, caption and branding references and mismatched scope/approval. Failed reference refresh clears revision fields; successful refresh retains values for explicit correction. Bounded branding list preserves manual entry for unknown IDs beyond truncated prefix. 18 additional pure assertions; new CI pending. No schema, IPC, permissions or execution changes.
 
 ## Next
-1. Verify cycle 329 desktop CI and fix regressions first.
-2. Audit reference refresh and form scope consistency, then improve another independent desktop review workflow.
+1. Verify cycle 330 desktop CI and fix regressions first.
+2. Audit remaining read-only review workflows for independent usability improvements, particularly mock publication draft selection.
 3. Native desktop/media acceptance, inference and production admission remain deferred.
 
 NOT RELEASE READY.

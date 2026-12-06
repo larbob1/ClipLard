@@ -1,10 +1,17 @@
 import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,matchesLibraryReviewTarget,type LibraryReviewTarget} from "./campaignReviewSelection";
-import {usableClipReferences,usableBrandingReference,type ClipReferences} from "./clipReferenceContract";
+import {usableClipReferences,usableBrandingReference,recordedReferenceConflicts,type ClipReferences,type RecordedReferenceConflict} from "./clipReferenceContract";
 import {describeClipProfile,profilesForClipReview,retainClipReviewProfile} from "./clipConsistency";
 import {readClipReferences,readClipReview,validClipReviewRequest,type ClipReviewMode,type ClipReviewRequest,type ClipReviewResult} from "./backend";
 const human=(s:string)=>s.replaceAll("_"," ");
+const referenceMessages:Record<RecordedReferenceConflict,string>={
+  scope_changed:"Recorded references belong to a different selection. Load the selected candidate again.",
+  candidate_not_approved:"The recorded candidate is not approved. Refresh after a separate candidate review.",
+  timeline_reference_mismatch:"Timeline reference does not match the recorded latest revision. Use the latest recorded reference if available.",
+  caption_reference_mismatch:"Caption reference does not match a recorded approved latest revision. Use the latest approved reference if available.",
+  branding_reference_mismatch:"Branding reference does not match a recorded current template. Select a matching template or omit branding."
+};
 type ReviewProps={source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:LibraryReviewTarget};
 export function ClipReviewPanel({source,pinned}:ReviewProps){
   const [mode,setMode]=useState<ClipReviewMode>(pinned?.kind==="export"?"export":"timeline");
@@ -26,23 +33,28 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
     caption_revision:Number(caption),caption_sha256:captionDigest,template_id:brand?template:null,
     template_revision:brand?Number(templateRevision):null,template_sha256:brand?templateDigest:null}:{})}};
   const scoped=pinned?matchesLibraryReviewTarget(pinned,mode,campaign,target):!!source&&validScopedReviewTarget(source.status,source.loading,campaign,target);
-  const valid=scoped&&validClipReviewRequest(req);
+  const conflicts=recordedReferenceConflicts(references,campaign,target,mode,req.options);
+  const valid=scoped&&conflicts.length===0&&validClipReviewRequest(req);
   const usable=usableClipReferences(references,campaign,target,mode);
   const blocked=busy||lookup;
   const chosenBrand=usableBrandingReference(references,campaign,target,mode,brandChoice);
   const availableProfiles=profilesForClipReview(mode);
   const profileInfo=describeClipProfile(profile);
+  function clearRevisionFields(){
+    setRevision("");setDigest("");setCaption("");setCaptionDigest("");
+    setTemplate("");setTemplateRevision("");setTemplateDigest("");setBrandChoice("");
+  }
   function clearReferences(){
-    setReferences(null);setLookupError("");setBrandChoice("");
-    if(!pinned)setTarget("");setRevision("");setDigest("");setCaption("");setCaptionDigest("");
-    setBrand(false);setTemplate("");setTemplateRevision("");setTemplateDigest("");setVerify(false);clear();
+    setReferences(null);setLookupError("");clearRevisionFields();
+    if(!pinned)setTarget("");
+    setBrand(false);setVerify(false);clear();
   }
   const field=(label:string,value:string,set:(v:string)=>void,max:number)=><label>{label}<input required maxLength={max} value={value} disabled={blocked} onChange={e=>{set(e.target.value);clear();}}/></label>;
   async function loadReferences(){
     if(lock.current||!scoped||mode==="export")return;
     lock.current=true;setLookup(true);setReferences(null);setLookupError("");setBrandChoice("");clear();
     try{setReferences(await readClipReferences(campaign,target));}
-    catch{setLookupError("Recorded references unavailable. Check the selected candidate or use exact saved references manually.");}
+    catch{clearRevisionFields();setLookupError("Recorded references unavailable. Previous revision fields were cleared. Retry or enter exact saved references manually.");}
     finally{lock.current=false;setLookup(false);}
   }
   async function load(){
@@ -95,7 +107,11 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
           <p>{references.branding.length===0?"No recorded templates.":references.branding_truncated?"First 25 template IDs shown. Enter other exact references manually.":"All recorded template IDs shown."}</p>
         </div>}{field("Template ID",template,setTemplate,32)}{field("Template revision",templateRevision,setTemplateRevision,5)}{field("Template SHA-256",templateDigest,setTemplateDigest,64)}</>}</>}
       {mode==="export"&&<label><input type="checkbox" checked={verify} disabled={blocked} onChange={e=>{setVerify(e.target.checked);clear();}}/>Verify selected finalized export bytes</label>}
-      <p id={hint}>{valid?"Ready to submit read-only review (not verified).":!scoped?"Select a campaign and target.":mode!=="export"&&!availableProfiles.includes(profile)?"Select a compatible fixed render profile.":"Enter the required exact saved revision references."}</p>
+      {conflicts.length>0&&<div className="campaign" role="status"><h3>Recorded reference conflicts</h3>
+        <ul>{conflicts.map(code=><li key={code}>{referenceMessages[code]}</li>)}</ul>
+        <p>These checks use the last loaded snapshot only. The final review independently verifies current records and eligibility.</p>
+      </div>}
+      <p id={hint}>{valid?"Ready to submit read-only review (not verified).":!scoped?"Select a campaign and target.":mode!=="export"&&!availableProfiles.includes(profile)?"Select a compatible fixed render profile.":conflicts.length?"Resolve the recorded reference conflicts before submitting.":"Enter the required exact saved revision references."}</p>
       <button aria-describedby={hint} disabled={blocked||!valid} type="submit">{busy?"Checking…":"Review clip"}</button>
     </form>
     <p role="status">{busy?"Checking local records…":error||(result?"Review loaded.":"")}</p>
