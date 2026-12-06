@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash,webcrypto} from "node:crypto";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR,verifyAdvisoryCaptionRemovalPreview:MP,parseAdvisoryCaptionRemovalResult:MR,parseAdvisoryCaptionRemovalReceipt:ML}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR,verifyAdvisoryCaptionRemovalPreview:MP,parseAdvisoryCaptionRemovalResult:MR,parseAdvisoryCaptionRemovalReceipt:ML}=await loadContract(new URL("../src/longHighlightContract.ts",import.meta.url));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};

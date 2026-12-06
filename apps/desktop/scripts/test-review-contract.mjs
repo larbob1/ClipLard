@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/reviewContract.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {validPermissionRecord,validDiagnosticState,strictEnum}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {validPermissionRecord,validDiagnosticState,strictEnum}=await loadContract(new URL("../src/reviewContract.ts",import.meta.url));
 const permission={permission_exists:true,revoked:false,globally_revoked:false,recorded_at:10,expires_at:100,review_summary:{observed_at:100,campaign_total:1,campaign_counts:{expired:1}}};
 assert.equal(validPermissionRecord(permission),true);
 for(const p of [{...permission,permission_exists:false},{...permission,recorded_at:null},{...permission,expires_at:10},{...permission,revoked:true},{...permission,review_summary:{...permission.review_summary,campaign_total:0}}])assert.equal(validPermissionRecord(p),false);

@@ -1,4 +1,4 @@
-name: Desktop offline source validation
+name: Desktop offline contract validation
 
 on:
   push:
@@ -24,15 +24,19 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Run source-only checks with the runner's installed compiler
+      - name: Run runtime contracts, plus compiler checks if available
         shell: bash
         run: |
           set -euo pipefail
           node --version
           compiler="$(npm root -g)/typescript/lib/typescript.js"
-          if [[ ! -f "$compiler" ]]; then
-            echo "::error::Installed TypeScript compiler unavailable; source validation not performed. No dependency installation attempted."
-            exit 1
+          if [[ -f "$compiler" ]]; then
+            export CLIPLARD_TYPESCRIPT_MODULE="$compiler"
+            node scripts/check-offline.mjs
+            echo "Compiler source and runtime contract suites passed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Installed TypeScript compiler unavailable. Source and strict backend typechecks remain blocked; running nine runtime contracts only."
+            echo "Compiler source and strict backend typechecks: BLOCKED (compiler unavailable)." >> "$GITHUB_STEP_SUMMARY"
+            node scripts/check-offline.mjs --contracts-only
+            echo "Nine runtime contract suites passed; no compiler or native build verification." >> "$GITHUB_STEP_SUMMARY"
           fi
-          export CLIPLARD_TYPESCRIPT_MODULE="$compiler"
-          node scripts/check-offline.mjs

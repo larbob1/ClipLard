@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/highlightTimeline.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {highlightTimeline:P,formatTimelineTime:F,TIMELINE_WIDTH:W}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {highlightTimeline:P,formatTimelineTime:F,TIMELINE_WIDTH:W}=await loadContract(new URL("../src/highlightTimeline.ts",import.meta.url));
 let assertions=0;
 const check=(condition)=>{assert.ok(condition);assertions++;};
 const bad=(fn)=>{assert.throws(fn,/Invalid/);assertions++;};

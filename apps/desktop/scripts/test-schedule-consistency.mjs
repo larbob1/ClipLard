@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/scheduleConsistency.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {validSchedulerConsistency:S,validCalendarConsistency:C}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {validSchedulerConsistency:S,validCalendarConsistency:C}=await loadContract(new URL("../src/scheduleConsistency.ts",import.meta.url));
 const id='a'.repeat(32),r={supervisor:{state:'ready',active_campaign_id:null,cursor:id},schedule:{configured:false,revision:0,last_dispatch:null,active_tasks:null,local_time:null,reasons:[]},campaign_queue_records:{discovery_running_leased:1},global_media_reservations:1,global_admission_running_count:2,cpu_admission_advisory:{worker_limit:2,reasons:['worker_limit']},gpu_admission_advisory:{worker_limit:2,reasons:['worker_limit','gpu_unknown']},campaign_paused:false,automation_mode:'semi_automatic'};
 assert(S(r));for(const patch of [{supervisor:{...r.supervisor,active_campaign_id:id}},{global_admission_running_count:1},{gpu_admission_advisory:{worker_limit:2,reasons:[]}},{schedule:{...r.schedule,revision:1}},{campaign_paused:true}])assert(!S({...r,...patch}));assert(S({...r,supervisor:{state:'interrupted',active_campaign_id:id,cursor:id}}));
 const item={state:'cooldown',attempt_count:1,last_attempt_state:'rate_limited',retry_at:800,scheduled_at:600,local_time:'2026-12-05T00:00:00+00:00',recorded_blockers:[],account_health:'mock_ready'};

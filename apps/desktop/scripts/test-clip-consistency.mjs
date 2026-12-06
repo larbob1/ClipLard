@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL('../src/clipConsistency.ts',import.meta.url),'utf8');
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {validClipConsistency:V,fixedClipProfiles}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputText).toString('base64'));
+import {loadContract} from "./contract-loader.mjs";
+const {validClipConsistency:V,fixedClipProfiles}=await loadContract(new URL("../src/clipConsistency.ts",import.meta.url));
 let cases=0;const check=(actual,expected)=>{assert.equal(actual,expected);cases++;};
 const base=['timeline_revision_render_integration_pending','native_media_geometry_and_encoder_unverified'];
 for(const profile of fixedClipProfiles){

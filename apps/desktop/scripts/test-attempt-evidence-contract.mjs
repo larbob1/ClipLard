@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/attemptEvidenceContract.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {parseAttemptEvidence:P}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {parseAttemptEvidence:P}=await loadContract(new URL("../src/attemptEvidenceContract.ts",import.meta.url));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const first={window_index:0,attempt:1,config_sha256:"d".repeat(64),review_sha256:"e".repeat(64),started_at:10,state:"failed",payload_sha256:null,error_code:"window_failed"};
 const last={...first,attempt:2,state:"completed",payload_sha256:"f".repeat(64),error_code:null};

@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/longRunContract.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongRunHistory:P}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {parseLongRunHistory:P}=await loadContract(new URL("../src/longRunContract.ts",import.meta.url));
 const id='a'.repeat(32),item={id:'b'.repeat(32),simulated:true,device:'cpu',config_sha256:'d'.repeat(64),created_at:10,total_ms:600001,window_count:2,window_counts:{queued:1,running:0,completed:1,failed:0},completed_core_ms:600000,complete:false};
 const base={schema_version:1,campaign_id:id,campaign_paused:false,page:0,page_size:25,total:1,items:[item],read_only:true,payload_integrity_verified:false,permission_verified:false,duration_verified:false,runtime_verified:false,launch_authorized:false,publishing_enabled:false};
 let assertions=0;

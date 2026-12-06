@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import ts from "./typescript-loader.mjs";
-const source=readFileSync(new URL("../src/queueContract.ts",import.meta.url),"utf8");
-const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
-assert.deepEqual(compiled.diagnostics,[]);
-const {parseQueueInspection:P}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+import {loadContract} from "./contract-loader.mjs";
+const {parseQueueInspection:P}=await loadContract(new URL("../src/queueContract.ts",import.meta.url));
 const id='a'.repeat(32),item={id:'b'.repeat(32),kind:'transcribe',priority:50,attempts:0,automatic:false,required_device:'cpu',reasons:[],status:'eligible_to_check'};
 const base={schema_version:1,campaign_id:id,page:0,page_size:25,total:1,kind:'all',device:'cpu',items:[item],read_only:true,permission_verified:false,resource_admission_verified:false,launch_authorized:false,publishing_enabled:false};
 let assertions=0;
