@@ -1,7 +1,7 @@
 """Staged durable intent storage primitive for metadata and translation.
 
 Installed by migrations 46–47; not invoked by any production mutation path.
-No acknowledgement/clearing API until worker lifetime and evidence are fenced.
+Staged acknowledgement is internal only; no production command or UI wiring.
 """
 from contextlib import contextmanager
 import uuid
@@ -213,3 +213,74 @@ def fenced_database_write(conn,kind,reference,*,generation,admitted_at):
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+
+
+MAX_REVIEW_AGE=300
+
+
+def _review_locked(conn,kind,now):
+    if kind not in KINDS:
+        raise ValueError("Unsupported local recovery kind")
+    _epoch(now)
+    record=read_locked(conn)[kind]
+    if record["reference"] is None or now<record["admitted_at"]:
+        raise ValueError("Local recovery review unavailable")
+    reader=desktop_metadata_recovery if kind=="metadata" else desktop_translation_recovery
+    observation=reader.observe_locked(conn,record["reference"],now)
+    return {"schema_version":1,"kind":kind,"generation":record["generation"],
+            "phase":record["phase"],"admitted_at":record["admitted_at"],
+            "reference_sha256":record["reference_sha256"],"observation":observation}
+
+
+def review_intent(conn,kind,*,now):
+    """Read a journal-bound recorded-only observation, not a write receipt."""
+    if conn.in_transaction:
+        raise ValueError("Local recovery review requires idle connection")
+    with conn:
+        conn.execute("BEGIN")
+        review=_review_locked(conn,kind,now)
+        return {**review,"review_sha256":drafts._digest(drafts._json(review))}
+
+
+def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now):
+    """Clear only the exact explicitly reviewed unchanged observation.
+
+    The immediate transaction serializes with fenced DB writers. If clearing
+    wins before a claimed writer begins its body, its generation is stale.
+    Acknowledgement is not attribution, verification, or retry permission.
+    No external/file mutation is covered by this internal primitive.
+    """
+    if conn.in_transaction:
+        raise ValueError("Local recovery acknowledgement requires idle connection")
+    if kind not in KINDS or confirmed is not True or not _hex(review_sha256):
+        raise ValueError("Invalid local recovery acknowledgement")
+    _generation(generation)
+    _epoch(reviewed_at)
+    _epoch(now)
+    if not reviewed_at<=now<=reviewed_at+MAX_REVIEW_AGE:
+        raise ValueError("Local recovery review expired")
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        before=read_locked(conn)
+        current=before[kind]
+        if current["generation"]!=generation or current["reference"] is None or reviewed_at<current["admitted_at"]:
+            raise ValueError("Local recovery generation changed")
+        fresh=_review_locked(conn,kind,now)
+        # Recompute every evidence field from current storage; only the review
+        # clock is normalized, since advancing time alone is not evidence drift.
+        fresh["observation"]["observed_at"]=reviewed_at
+        if drafts._digest(drafts._json(fresh))!=review_sha256:
+            raise ValueError("Local recovery observation changed")
+        next_generation=_generation(uuid.uuid4().hex)
+        if next_generation==generation:
+            raise ValueError("Local recovery generation did not advance")
+        changed=conn.execute("""UPDATE local_write_recovery
+            SET generation=?,reference_json=NULL,reference_sha256=NULL,admitted_at=NULL,phase='idle'
+            WHERE kind=? AND generation=? AND phase=? AND reference_sha256=?""",
+            (next_generation,kind,generation,current["phase"],current["reference_sha256"])).rowcount
+        before[kind]={"generation":next_generation,"reference":None,"reference_sha256":None,
+                      "admitted_at":None,"phase":"idle"}
+        if changed!=1 or read_locked(conn)!=before:
+            raise ValueError("Local recovery acknowledgement changed")
+        return {"kind":kind,"generation":next_generation,"acknowledged":True,
+                "write_attempt_verified":False,"retry_authorized":False,"publishing_enabled":False}

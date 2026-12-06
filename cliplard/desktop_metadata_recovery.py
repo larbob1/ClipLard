@@ -60,26 +60,35 @@ def report(data_dir,raw,*,clock=time.time):
     with publication_inspection.database(data_dir) as conn:
         with conn:
             conn.execute("BEGIN")
-            row=conn.execute("""SELECT c.state FROM clip_candidates c JOIN transcripts t
-                ON t.id=c.transcript_id WHERE c.id=? AND t.campaign_id=?""",
-                (r["candidate_id"],r["campaign_id"])).fetchone()
-            if row is None or row[0] not in ("pending","approved","rejected"):
-                raise ValueError("Unknown candidate scope")
-            target=_record(conn,r,now,r["revision"])
-            head=_record(conn,r,now)
-            if target is not None and (head is None or head["revision"]<target["revision"]
-                    or head["revision"]==target["revision"] and head!=target
-                    or head["revision"]>target["revision"] and head["created_at"]<max(target["created_at"],target["approved_at"] or 0)):
-                raise ValueError("Inconsistent recorded metadata head")
-            if target is None and head is not None and head["revision"]==r["revision"]:
-                raise ValueError("Inconsistent recorded metadata head")
-            status=("absent" if target is None else "matching"
-                    if target["sha256"]==r["sha256"] and target["base_sha256"]==r["base_sha256"] else "conflicting")
-            approval=("unknown" if status!="matching" else
-                      "recorded_approved" if target["approved_at"] is not None else "recorded_unapproved")
-            return {"schema_version":1,"reference":r,"observed_at":now,"candidate_state":row[0],
-                    "target":target,"head":head,"status":status,"approval_status":approval,
-                    "read_only":True,"recorded_only":True,"recorded_payloads_checked":True,
-                    "metadata_disclosed":False,"source_bytes_checked":False,"current_eligibility_checked":False,
-                    "write_attempt_verified":False,"absence_proves_failure":False,
-                    "revision_written":False,"approval_written":False,"publishing_enabled":False}
+            return observe_locked(conn,r,now)
+
+
+def observe_locked(conn,r,now):
+    """Recorded-only observation in the caller-owned transaction."""
+    if not conn.in_transaction:
+        raise ValueError("Historical observation requires active transaction")
+    r=_request(drafts._json(r))
+    _epoch(now)
+    row=conn.execute("""SELECT c.state FROM clip_candidates c JOIN transcripts t
+        ON t.id=c.transcript_id WHERE c.id=? AND t.campaign_id=?""",
+        (r["candidate_id"],r["campaign_id"])).fetchone()
+    if row is None or row[0] not in ("pending","approved","rejected"):
+        raise ValueError("Unknown candidate scope")
+    target=_record(conn,r,now,r["revision"])
+    head=_record(conn,r,now)
+    if target is not None and (head is None or head["revision"]<target["revision"]
+            or head["revision"]==target["revision"] and head!=target
+            or head["revision"]>target["revision"] and head["created_at"]<max(target["created_at"],target["approved_at"] or 0)):
+        raise ValueError("Inconsistent recorded metadata head")
+    if target is None and head is not None and head["revision"]==r["revision"]:
+        raise ValueError("Inconsistent recorded metadata head")
+    status=("absent" if target is None else "matching"
+            if target["sha256"]==r["sha256"] and target["base_sha256"]==r["base_sha256"] else "conflicting")
+    approval=("unknown" if status!="matching" else
+              "recorded_approved" if target["approved_at"] is not None else "recorded_unapproved")
+    return {"schema_version":1,"reference":r,"observed_at":now,"candidate_state":row[0],
+            "target":target,"head":head,"status":status,"approval_status":approval,
+            "read_only":True,"recorded_only":True,"recorded_payloads_checked":True,
+            "metadata_disclosed":False,"source_bytes_checked":False,"current_eligibility_checked":False,
+            "write_attempt_verified":False,"absence_proves_failure":False,
+            "revision_written":False,"approval_written":False,"publishing_enabled":False}

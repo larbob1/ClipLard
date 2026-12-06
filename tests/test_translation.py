@@ -916,3 +916,32 @@ class TranslationTests(unittest.TestCase):
              "revision":1,"sha256":first["sha256"],"base_sha256":base}
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(ref),clock=lambda:22)
+
+    def test_persistent_translation_acknowledgement_uses_recorded_only_evidence(self):
+        from unittest.mock import patch
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            first=self.edit(conn,["Private translation fixture"],origin="manual")
+            ref={"mode":"save","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+                 "revision":1,"sha256":first["sha256"],"base_sha256":base}
+            admitted=journal.admit(conn,"subtitle",ref,expected_generation=journal.inspect(conn)["subtitle"]["generation"],admitted_at=20)
+            self.source.unlink()
+            self.output.unlink()
+            with patch("cliplard.translation._source",side_effect=AssertionError("no source access")):
+                review=journal.review_intent(conn,"subtitle",now=20)
+                self.assertEqual(review["observation"]["status"],"matching")
+                self.assertNotIn("Private translation fixture",json.dumps(review))
+                args={"generation":admitted["generation"],"reviewed_at":20,"review_sha256":review["review_sha256"],"confirmed":True,"now":21}
+                raw,digest=conn.execute("SELECT payload_json,payload_sha256 FROM translation_revisions").fetchone()
+                conn.execute("UPDATE translation_revisions SET payload_json=payload_json||' '")
+                conn.commit()
+                with self.assertRaises(ValueError):
+                    journal.acknowledge_intent(conn,"subtitle",**args)
+                self.assertEqual(journal.inspect(conn)["subtitle"],admitted)
+                conn.execute("UPDATE translation_revisions SET payload_json=?,payload_sha256=?",(raw,digest))
+                conn.commit()
+                result=journal.acknowledge_intent(conn,"subtitle",**args)
+                self.assertFalse(result["publishing_enabled"])
+                self.assertEqual(journal.inspect(conn)["subtitle"]["phase"],"idle")
+                self.assertEqual(conn.execute("SELECT payload_json,payload_sha256 FROM translation_revisions").fetchone(),(raw,digest))

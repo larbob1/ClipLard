@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 55af16812c947fc6cf5fefc645814b9ae37cad08
+Prior baseline: a94c0e6e8287b6972a62d44a5075a6568bbda585
 
 ## Implemented
+- Cycle 460: cycle 459 desktop and both Linux jobs passed; cycle 458 three Python jobs passed, remaining Windows pending. Staged exact journal review digest and confirmed acknowledgement with fresh recorded-only evidence in immediate transaction, 300-second review age, generation CAS and no revision changes. Extracted shared transaction-bound metadata/translation observation helpers; three integration fixtures cover evidence drift, phase drift, malformed records and missing media. No production CLI/IPC or write admission wiring; new CI pending, schema 47 unchanged.
 - Cycle 459: cycle 458 both Linux Python jobs passed; cycle 457/458 Windows jobs pending at inspection. Schema 47 explicit idle/ready/spent journal phase, committed single-use consumption before fenced DB body, conservative migration and restore of active intents as spent, additional replay/rollback/migration tests. Existing fixtures and frontend schema checks updated. New CI pending. No production writer, acknowledgement, native or restart acceptance claim.
 - Cycle 458: corrective cycle 457 Python CI 47667866410 passed both Linux jobs, Windows pending; cycle 456 full matrix failed as recorded. Staged database-only immediate transaction fence with exact generation/reference/digest/time and complete unchanged journal checks, rollback on body failure, and four synthetic methods for two-connection contention, stale generation, rollback and caller transaction ownership. No production write integration, one-use admission, acknowledgement or restart claim. New CI pending; schema remains 46.
 - Cycle 457: cycle 455 Python matrix passed all four jobs; cycle 456 desktop CI 47667583366 passed. Both cycle 456 Linux Python jobs failed with 29 errors: 28 historical downgrade fixtures retained schema-46 journal table and one missing-table test expected the pre-structure-check exception. Updated 25 historical fixture files covering 28 downgrade paths and the missing-table assertion to expect ValueError; production strict migration and journal validation unchanged. Corrective CI pending. Worker fencing remains next; no production write admission or restart acceptance.
@@ -74,8 +75,8 @@ Prior baseline: 55af16812c947fc6cf5fefc645814b9ae37cad08
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 459 CI and remaining cycle 457/458 Windows jobs; correct failures first.
-2. R016 implement exact reviewed historical observation acknowledgement with generation CAS and fresh in-transaction evidence; no replay path.
+1. Verify cycle 460 CI and remaining Windows jobs; correct failures first.
+2. R016 audit acknowledgement race boundaries and test claim/body gap and competing acknowledgements.
 3. Add production mutation admission only after lifecycle and acknowledgement tests; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

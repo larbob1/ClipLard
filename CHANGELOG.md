@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage confirmed exact historical journal acknowledgement with fresh transaction-bound evidence, review expiry and generation rotation; no production wiring.
 - Add schema 47 explicit single-use journal phase; consume admissions before database mutation bodies and preserve older/restored unresolved intents as spent.
 - Stage exact journal generation/reference database-only write transaction fence with rollback and contention fixtures; not wired to production writes.
 - Correct historical downgrade fixtures for schema 46 and the missing journal table validation assertion without weakening migration safeguards.

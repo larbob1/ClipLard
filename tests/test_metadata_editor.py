@@ -604,3 +604,57 @@ class MetadataEditorTests(unittest.TestCase):
              "revision":1,"sha256":first["sha256"],"base_sha256":first["base_sha256"]}
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(ref),clock=lambda:22)
+
+    def test_persistent_metadata_acknowledgement_requires_fresh_exact_evidence(self):
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            first=self.edit(conn,{"title":"Private fixture","description":"","hashtags":[]})
+            ref={"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                 "revision":1,"sha256":first["sha256"],"base_sha256":first["base_sha256"]}
+            initial=journal.inspect(conn)
+            admitted=journal.admit(conn,"metadata",ref,expected_generation=initial["metadata"]["generation"],admitted_at=20)
+            review=journal.review_intent(conn,"metadata",now=20)
+            self.assertEqual(review["observation"]["approval_status"],"recorded_unapproved")
+            self.assertNotIn("Private fixture",json.dumps(review))
+            args={"generation":admitted["generation"],"reviewed_at":20,"review_sha256":review["review_sha256"],
+                  "confirmed":True,"now":21}
+            for change in ({"confirmed":1},{"generation":"0"*32},{"now":19},{"now":321},{"review_sha256":"0"*64}):
+                with self.subTest(change=change),self.assertRaises(ValueError):
+                    journal.acknowledge_intent(conn,"metadata",**{**args,**change})
+            self.assertEqual(journal.inspect(conn)["metadata"],admitted)
+            self.review(conn,first)
+            with self.assertRaises(ValueError):
+                journal.acknowledge_intent(conn,"metadata",**args)
+            self.assertEqual(journal.inspect(conn)["metadata"],admitted)
+            review=journal.review_intent(conn,"metadata",now=21)
+            self.assertEqual(review["observation"]["approval_status"],"recorded_approved")
+            result=journal.acknowledge_intent(conn,"metadata",**{**args,"reviewed_at":21,"review_sha256":review["review_sha256"],"now":22})
+            self.assertTrue(result["acknowledged"])
+            self.assertFalse(result["write_attempt_verified"])
+            self.assertFalse(result["retry_authorized"])
+            self.assertNotEqual(result["generation"],admitted["generation"])
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"idle")
+            self.assertEqual(journal.inspect(conn)["subtitle"],initial["subtitle"])
+            with self.assertRaises(ValueError),journal.fenced_database_write(conn,"metadata",ref,
+                generation=admitted["generation"],admitted_at=20):
+                self.fail("Acknowledged delayed writer entered body")
+
+    def test_persistent_metadata_acknowledgement_rejects_phase_drift(self):
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref={"mode":"save","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                 "revision":1,"sha256":"c"*64,"base_sha256":base}
+            admitted=journal.admit(conn,"metadata",ref,expected_generation=journal.inspect(conn)["metadata"]["generation"],admitted_at=20)
+            review=journal.review_intent(conn,"metadata",now=20)
+            self.assertEqual(review["observation"]["status"],"absent")
+            with journal.fenced_database_write(conn,"metadata",ref,generation=admitted["generation"],admitted_at=20):
+                pass
+            args={"generation":admitted["generation"],"reviewed_at":20,"review_sha256":review["review_sha256"],"confirmed":True,"now":21}
+            with self.assertRaises(ValueError):
+                journal.acknowledge_intent(conn,"metadata",**args)
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"spent")
+            fresh=journal.review_intent(conn,"metadata",now=21)
+            self.assertFalse(fresh["observation"]["absence_proves_failure"])
+            journal.acknowledge_intent(conn,"metadata",**{**args,"reviewed_at":21,"review_sha256":fresh["review_sha256"]})
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"idle")
