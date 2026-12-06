@@ -1,3 +1,4 @@
+import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
 import { invoke } from "@tauri-apps/api/core";
@@ -982,4 +983,9 @@ export async function readQueueInspection(campaignId:string,page:number,kind:Que
 export async function readLongRunHistory(campaignId:string,page:number):Promise<LongRunHistory>{
   if(!validId(campaignId)||campaignId.length!==32||!count(page)||page>40000)throw new Error("Invalid long transcription history selection");
   return parseLongRunHistory(await invoke<unknown>("backend_long_run_history",{campaignId,page}),campaignId,page);
+}
+
+export async function readAttemptEvidence(campaignId:string,runId:string,page:number,expected:string|null=null):Promise<AttemptEvidencePage>{
+  validateAttemptSelection(campaignId,runId,page,expected);
+  return parseAttemptEvidence(await invoke<unknown>("backend_attempt_evidence",{campaignId,runId,page,expected}),campaignId,runId,page,expected);
 }

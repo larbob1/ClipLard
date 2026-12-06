@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add strict attempt evidence page validation and fixed read-only desktop bridge route.
 - Add bounded read-only attempt evidence pages with whole-journal digest fencing for desktop review.
 - Expose bounded read-only long transcription history in the Processing workspace through a fixed campaign/page IPC route.
 - Prepare strict read-only desktop long-transcription history response contract and regression fixtures; no IPC or launch controls yet.

@@ -169,6 +169,20 @@ async fn backend_long_run_history(campaign_id:String,page:u32)->Result<serde_jso
 }
 
 #[tauri::command]
+async fn backend_attempt_evidence(campaign_id:String,run_id:String,page:u32,expected:Option<String>)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&run_id,32)||page>30||
+        expected.as_ref().is_some_and(|d|!hex_id(d,64))||(page>0&&expected.is_none()){
+        return Err("Invalid attempt evidence selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        let mut args=vec!["long-transcription-evidence-page",campaign_id.as_str(),run_id.as_str(),"--page",page.as_str()];
+        if let Some(ref digest)=expected{args.extend(["--expected-evidence-sha256",digest.as_str()]);}
+        run_backend(&args)
+    }).await.map_err(|_|"Attempt evidence unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_task_control(task_id: String, action: String, attempts: u32) -> Result<serde_json::Value,String> {
     if task_id.len()!=32 || !task_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) ||
         !matches!(action.as_str(),"cancel"|"retry") || attempts>3 {
@@ -518,7 +532,7 @@ async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::V
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

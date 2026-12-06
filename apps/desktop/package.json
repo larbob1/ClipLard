@@ -14,6 +14,7 @@
     "test:clip-consistency": "node scripts/test-clip-consistency.mjs",
     "test:queue-contract": "node scripts/test-queue-contract.mjs",
     "test:long-run-contract": "node scripts/test-long-run-contract.mjs",
+    "test:attempt-evidence-contract": "node scripts/test-attempt-evidence-contract.mjs",
     "check:backend-types": "node scripts/check-backend-types.mjs",
     "check:dependencies": "node scripts/check-dependencies.mjs"
   },

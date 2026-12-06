@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5563889644d1562b4ae448a4eb4531166e0c8118
+Prior baseline: c05e993732f82378f593d12f74cee5fe64c12655
 
 ## Implemented
-- Cycle 193: cycle 191 CI three jobs successful; cycle 192 both Linux jobs successful, remaining Windows jobs pending at inspection. Added read-only long-transcription-evidence-page CLI and 25-row bounded evidence pages using full-journal validation. Later pages require the first page's evidence digest, and stale evidence refuses continuation. Preserved existing full report and shared read-only DB opening. Added synthetic 26-attempt pagination, digest drift, scope and read-only CLI regression fixture. Source review and static edit checks only; regression execution pending CI. No desktop handler, native worker or permission changes; existing deferred items unchanged.
-- Prior cycle: fixed read-only desktop long-run history route and Processing view.
+- Cycle 194: cycle 191 CI completed successfully; cycle 192 three jobs passed and cycle 193 both Linux jobs passed, remaining Windows jobs pending at inspection. Added fixed typed IPC for paginated attempt evidence and strict TypeScript response validation for scope, digest syntax and matching continuation digest, counts, ordering, outcome metadata and false authorization flags. Added compiler-backed synthetic contract fixtures and static IPC inventory checks. Source review and static inventory checks only; compiler and native execution not performed in this cycle. The digest fences recorded attempt rows, not a complete snapshot of changing window counters; no runtime or payload attestation. No user-facing evidence panel yet; no execution or publishing controls.
+- Prior cycle: bounded attempt evidence CLI with 25-row pages.
 
 ## Next
-1. Verify CI and correct failures.
-2. Add strict TypeScript attempt-evidence page contract and fixed desktop review route, keeping response size bounded.
-3. Native testing and production conversion remain gated.
+1. Verify CI and fix regressions.
+2. Add scoped read-only attempt evidence panel with digest-fenced pagination and explicit refresh.
+3. Keep native testing and production conversion gated.
 
 NOT RELEASE READY.
