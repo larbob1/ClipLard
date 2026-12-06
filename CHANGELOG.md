@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Bridge read-only transcript timing diagnostics to fixed bounded desktop IPC with strict report scope, threshold, count, timing and non-accuracy validation.
 - Correct subtitle CLI stdin limit mismatch with a full valid open/prepare/save/approve regression; stage scoped read-only desktop transcript and long-run timing diagnostics without speech accuracy claims.
 - Add direct finalized export selection from Clips into local subtitle editing, preserving exact campaign/export scope and manual fallback, with pending/uncertain write gating.
 - Integrate interactive subtitle editing in Publishing with immutable timecodes, manual cue text, exact fixture copy, separate save/approval and app-session uncertain-write review.

@@ -1,3 +1,4 @@
+import {validTranscriptQualitySelection,parseTranscriptQuality,type TranscriptQualitySelection,type TranscriptQualityResult} from "./transcriptQualityContract";
 import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
 import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
 import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
@@ -712,6 +713,11 @@ export async function reviewSubtitleEditor(request:SubtitleRequest):Promise<Subt
       await metadataHash(canonicalSubtitlePlan(result.plan))!==result.plan.plan_sha256||
       await metadataHash(canonicalSubtitleSrt(result.source_cues,result.plan.texts,result.duration_ms))!==result.plan.subtitle_payload_sha256))throw Error("Subtitle preparation digest mismatch");
   return result;
+}
+export async function readTranscriptQuality(request:TranscriptQualitySelection):Promise<TranscriptQualityResult>{
+  const r=structuredClone(request);
+  if(!validTranscriptQualitySelection(r))throw Error("Invalid transcript quality selection");
+  return parseTranscriptQuality(await invoke<unknown>("backend_transcript_quality",{payload:r}),r);
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);

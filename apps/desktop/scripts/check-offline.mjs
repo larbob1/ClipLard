@@ -28,6 +28,7 @@ const scripts=[
   "test-reservation-contract.mjs",
   "test-metadata-authoring.mjs",
   "test-subtitle-authoring.mjs",
+  "test-transcript-quality.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",
