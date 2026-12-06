@@ -739,6 +739,57 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_attempt_evidence").fetchone()[0],0)
             self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
 
+    def test_attempt_evidence_pages_are_bounded_and_digest_fenced(self):
+        from cliplard.long_attempt_evidence import preview,page_preview
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=26000,core_ms=1000,context_ms=0,
+                provider="faster-whisper",model="synthetic-row",simulated=False,device="cpu",
+                config_sha256="a"*64,confirmed=True,clock=lambda:10)["id"]
+            conn.execute("UPDATE long_transcription_windows SET attempts=1 WHERE run_id=?",(rid,))
+            for index in range(26):
+                conn.execute("INSERT INTO long_window_attempt_evidence VALUES (?,?,?,?,?,?,'failed',NULL,'window_failed')",
+                    (rid,index,1,"a"*64,"b"*64,11))
+            conn.commit()
+            full=preview(conn,self.cid,rid)
+            first=page_preview(conn,self.cid,rid)
+            digest=first["attempt_evidence_sha256"]
+            second=page_preview(conn,self.cid,rid,page=1,expected_evidence_sha256=digest)
+            self.assertEqual((first["page"],second["page"]),(0,1))
+            self.assertEqual((len(first["attempts"]),len(second["attempts"])),(25,1))
+            self.assertEqual(first["attempts"]+second["attempts"],full["attempts"])
+            self.assertEqual(first["recorded_attempts"],26)
+            self.assertEqual(second["recorded_attempts"],26)
+            self.assertEqual(second["attempt_evidence_sha256"],digest)
+            self.assertLess(len(json.dumps(first).encode("utf-8")),65536)
+            self.assertEqual(page_preview(conn,self.cid,rid,page=30,expected_evidence_sha256=digest),second)
+            for options in ({"page":1},{"page":True},{"page":31},{"page":-1},
+                            {"expected_evidence_sha256":"bad"},{"expected_evidence_sha256":"c"*64}):
+                with self.assertRaises(ValueError):
+                    page_preview(conn,self.cid,rid,**options)
+            with self.assertRaises(ValueError):
+                page_preview(conn,self.other,rid)
+            empty=page_preview(conn,self.cid,self.rid)
+            self.assertEqual((empty["page"],empty["recorded_attempts"],empty["attempts"]),(0,0,[]))
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            self.assertEqual(main(["--data-dir",str(self.data),"long-transcription-evidence-page",
+                self.cid,rid,"--page","1","--expected-evidence-sha256",digest]),0)
+        self.assertEqual(json.loads(out.getvalue()),second)
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            conn.execute("UPDATE long_window_attempt_evidence SET review_sha256=? WHERE run_id=? AND window_index=0",
+                         ("d"*64,rid))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Attempt evidence changed"):
+                page_preview(conn,self.cid,rid,page=1,expected_evidence_sha256=digest)
+            self.assertNotEqual(page_preview(conn,self.cid,rid)["attempt_evidence_sha256"],digest)
+
     def test_attempt_evidence_review_and_highlight_digest_binding(self):
         from cliplard.long_attempt_evidence import preview
         from cliplard.highlights import preview_long_highlights

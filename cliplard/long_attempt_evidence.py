@@ -93,7 +93,7 @@ def preview(conn,campaign_id,run_id):
             "cache_authorized":False,"publishing_enabled":False}
 
 
-def report(data_dir,campaign_id,run_id):
+def _read_report(data_dir,campaign_id,run_id,reader,**options):
     path=Path(data_dir).expanduser()/DB_NAME
     info=path.lstat()
     if not stat.S_ISREG(info.st_mode) or not 0<info.st_size<=MAX_BYTES:
@@ -103,4 +103,32 @@ def report(data_dir,campaign_id,run_id):
         conn.execute("PRAGMA query_only=ON")
         if conn.execute("PRAGMA user_version").fetchone()[0]!=SCHEMA_VERSION:
             raise ValueError("Incompatible database schema")
-        return preview(conn,campaign_id,run_id)
+        return reader(conn,campaign_id,run_id,**options)
+
+def report(data_dir,campaign_id,run_id):
+    return _read_report(data_dir,campaign_id,run_id,preview)
+
+
+# The desktop bridge has a fixed 64 KiB stdout limit. Keep full CLI evidence
+# unchanged; return a bounded page with the digest of the entire journal.
+PAGE_SIZE=25
+MAX_PAGE=30
+
+
+def page_preview(conn,campaign_id,run_id,*,page=0,expected_evidence_sha256=None):
+    if (type(page) is not int or not 0<=page<=MAX_PAGE
+            or (expected_evidence_sha256 is not None and not _digest(expected_evidence_sha256))
+            or (page>0 and expected_evidence_sha256 is None)):
+        raise ValueError("Invalid attempt evidence page selection")
+    result=preview(conn,campaign_id,run_id)
+    if (expected_evidence_sha256 is not None
+            and result["attempt_evidence_sha256"]!=expected_evidence_sha256):
+        raise ValueError("Attempt evidence changed; refresh from first page")
+    items=result.pop("attempts")
+    page=min(page,max(0,(len(items)-1)//PAGE_SIZE))
+    return {**result,"page":page,"page_size":PAGE_SIZE,
+            "attempts":items[page*PAGE_SIZE:(page+1)*PAGE_SIZE]}
+
+
+def page_report(data_dir,campaign_id,run_id,**options):
+    return _read_report(data_dir,campaign_id,run_id,page_preview,**options)

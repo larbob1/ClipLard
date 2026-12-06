@@ -784,6 +784,11 @@ def main(argv=None) -> int:
     le=commands.add_parser("long-transcription-evidence",help="Read-only recorded experimental attempt evidence")
     le.add_argument("campaign_id")
     le.add_argument("run_id")
+    lep=commands.add_parser("long-transcription-evidence-page",help="Bounded read-only attempt evidence page")
+    lep.add_argument("campaign_id")
+    lep.add_argument("run_id")
+    lep.add_argument("--page",type=int,default=0)
+    lep.add_argument("--expected-evidence-sha256")
     lh=commands.add_parser("long-transcription-list",help="Read-only recorded long transcription run history")
     lh.add_argument("campaign_id")
     lh.add_argument("--page",type=int,default=0)
@@ -865,7 +870,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-highlights","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -910,6 +915,11 @@ def main(argv=None) -> int:
         if args.command == "timeline-render-preflight":
             print(json.dumps(timeline_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
                 revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile)))
+            return 0
+        if args.command == "long-transcription-evidence-page":
+            from .long_attempt_evidence import page_report
+            print(json.dumps(page_report(args.data_dir,args.campaign_id,args.run_id,
+                page=args.page,expected_evidence_sha256=args.expected_evidence_sha256)))
             return 0
         if args.command == "long-transcription-evidence":
             from .long_attempt_evidence import report
