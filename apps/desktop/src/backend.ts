@@ -684,6 +684,13 @@ export async function readAnalytics(campaignId:string,compare:string|null,startD
   return v as unknown as AnalyticsDashboard;
 }
 
+type ObservationAudit={status:"complete"|"budget_exceeded";checked_runs:number;checked_observations:number;
+  current_eligibility_checked:false;runtime_verified:false};
+function validObservationAudit(v:unknown):v is ObservationAudit{
+  return object(v)&&strictEnum(v.status,["complete","budget_exceeded"])&&count(v.checked_runs)&&
+    v.checked_runs<=128&&count(v.checked_observations)&&v.checked_observations<=4096&&
+    v.checked_observations>=v.checked_runs&&v.current_eligibility_checked===false&&v.runtime_verified===false;
+}
 const backupRecordKeys=["campaigns","source_records","transcript_records","clip_records","model_records","permission_records"] as const;
 const backupActiveKeys=["media_slots","running_jobs","running_tasks"] as const;
 export type BackupPreviewRequest={mode:"backup"|"restore";destination:string;source:string|null;trusted_source:boolean};
@@ -691,7 +698,7 @@ export type BackupPreview={mode:"backup"|"restore";execution_eligible:boolean;av
   estimated_minimum_bytes:number;space_check_passed:boolean;requires_stopped_worker_review:boolean;
   requires_paused_campaign_snapshot:boolean;manifest:{database_schema:number;logical_database_bytes:number;
   record_counts:Record<typeof backupRecordKeys[number],number>;active_records:Record<typeof backupActiveKeys[number],number>;
-  scheduler_state:string;unpaused_campaigns:number}};
+  scheduler_state:string;unpaused_campaigns:number;observation_audit:ObservationAudit}};
 export function parseBackupPreview(v:unknown,mode:BackupPreviewRequest["mode"]):BackupPreview{
   if(!object(v)||v.schema_version!==1||v.mode!==mode||v.preview_only!==true||v.destination_exists!==false||
     v.destination_parent_exists!==true||v.destination_reserved!==false||v.source_trust_verified!==false||
@@ -700,7 +707,7 @@ export function parseBackupPreview(v:unknown,mode:BackupPreviewRequest["mode"]):
     v.space_check_passed!==(v.available_bytes>=v.estimated_minimum_bytes)||!object(v.manifest))throw new Error("Invalid backup preview");
   const m=v.manifest;
   if(!count(m.database_schema)||m.database_schema===0||m.logical_database_bytes!==v.estimated_minimum_bytes||
-    !object(m.record_counts)||!object(m.active_records)||!count(m.unpaused_campaigns)||
+    !object(m.record_counts)||!object(m.active_records)||!count(m.unpaused_campaigns)||!validObservationAudit(m.observation_audit)||
     !strictEnum(m.scheduler_state,["stopped","ready","running","stopping","interrupted"])||
     m.database_only!==true||m.media_files_included!==false||m.model_files_included!==false||
     m.credentials_included!==false||m.external_file_integrity_checked!==false)throw new Error("Invalid backup manifest");
@@ -778,7 +785,8 @@ export async function readCampaignCost(campaignId:string,startUtc:number,endUtc:
 export type MaintenanceMode="health"|"plans"|"retention";
 type DiagnosticStatus="complete"|"checks_passed"|"issues_detected"|"incomplete"|"missing"|"incompatible";
 type DiagnosticBase={status:DiagnosticStatus;database_schema:number|null;reason:string|null};
-type HealthDiagnostic=DiagnosticBase&{expected_database_schema:number;checks:Record<"schema_inventory"|"quick_check"|"foreign_keys","pass"|"fail"|"not_run">;
+type HealthDiagnostic=DiagnosticBase&{expected_database_schema:number;checks:Record<"schema_inventory"|"quick_check"|"foreign_keys"|"execution_observations","pass"|"fail"|"not_run">;
+  observation_audit:ObservationAudit|null;
   missing_expected_tables:string[];missing_expected_indexes:string[];unexpected_object_count:number|null;foreign_key_issues_at_least:number|null;
   logical_database_bytes:number|null;freelist_bytes:number|null};
 type PlanStep={query:string;steps:number;scan_steps:number;search_steps:number;temporary_sort_steps:number;automatic_index_steps:number;unclassified_steps:number;known_indexes:string[]};
@@ -792,7 +800,7 @@ function validPlan(v:unknown,index:number):boolean{
   return object(v)&&v.query===planKeys[index]&&count(v.steps)&&v.steps>0&&v.steps<=128&&
     count(v.scan_steps)&&count(v.search_steps)&&count(v.temporary_sort_steps)&&count(v.unclassified_steps)&&
     v.scan_steps+v.search_steps+v.temporary_sort_steps+v.unclassified_steps===v.steps&&
-    count(v.automatic_index_steps)&&v.automatic_index_steps<=v.steps&&diagnosticNames(v.known_indexes,18);
+    count(v.automatic_index_steps)&&v.automatic_index_steps<=v.steps&&diagnosticNames(v.known_indexes,32);
 }
 function validRetention(v:unknown,index:number):boolean{
   const age=["last_seen","last_seen",null,"last_used","created_at","created_at","timestamp","started_at"];
@@ -811,22 +819,27 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
      (r.reason!==null&&(typeof r.reason!=="string"||!reasons.includes(r.reason))))throw new Error("Invalid diagnostic state");
   if(mode==="health"){
     if(!strictEnum(r.status,[...common,"checks_passed","issues_detected"])||r.repair_performed!==false||r.migration_performed!==false||
-      r.external_file_integrity_checked!==false||r.expected_database_schema!==39||!object(r.checks)||
+      r.external_file_integrity_checked!==false||r.expected_database_schema!==45||!object(r.checks)||
       !strictEnum(r.checks.schema_inventory,["pass","fail","not_run"])||
       !strictEnum(r.checks.quick_check,["pass","fail","not_run"])||!strictEnum(r.checks.foreign_keys,["pass","fail","not_run"])||
-      !diagnosticNames(r.missing_expected_tables,48)||!diagnosticNames(r.missing_expected_indexes,18)||
+      !strictEnum(r.checks.execution_observations,["pass","fail","not_run"])||
+      (r.observation_audit!==null&&!validObservationAudit(r.observation_audit))||
+      (r.checks.execution_observations==="pass"&&(!validObservationAudit(r.observation_audit)||r.observation_audit.status!=="complete"))||
+      (validObservationAudit(r.observation_audit)&&r.observation_audit.status==="budget_exceeded"&&
+       (r.checks.execution_observations!=="not_run"||r.status!=="incomplete"))||
+      !diagnosticNames(r.missing_expected_tables,64)||!diagnosticNames(r.missing_expected_indexes,32)||
       !diagnosticCount(r.unexpected_object_count)||!diagnosticCount(r.foreign_key_issues_at_least)||
       !diagnosticCount(r.logical_database_bytes)||!diagnosticCount(r.freelist_bytes)||
-      (r.status==="checks_passed"&&(r.database_schema!==39||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
+      (r.status==="checks_passed"&&(r.database_schema!==45||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
   }else if(mode==="plans"){
     if(!strictEnum(r.status,[...common,"complete"])||r.queries_executed!==false||r.index_changes!==false||r.benchmark_performed!==false||
       !Array.isArray(r.plans)||r.plans.length>planKeys.length||!r.plans.every(validPlan)||
-      (r.status==="complete"&&(r.database_schema!==39||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
+      (r.status==="complete"&&(r.database_schema!==45||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
   }else{
     if(!strictEnum(r.status,[...common,"complete"])||r.before_utc!==beforeUtc||r.scope!=="all_campaigns_and_global_records"||
       r.deletion_performed!==false||r.recovery_performed!==false||r.media_files_checked!==false||r.safe_to_delete_verified!==false||r.counts_additive!==false||
       !Array.isArray(r.groups)||r.groups.length>retentionKeys.length||!r.groups.every(validRetention)||
-      (r.status==="complete"&&(r.database_schema!==39||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
+      (r.status==="complete"&&(r.database_schema!==45||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
   }
   return v as unknown as MaintenanceReview;
 }

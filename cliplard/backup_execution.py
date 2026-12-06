@@ -28,10 +28,10 @@ def execute(source,destination,*,mode,preview_sha256,confirmed=False,trusted_sou
     if mode=="backup":
         if canonical_source.name!=DB_NAME:
             raise ValueError("Expected current application database")
-        backup_database(canonical_source.parent,canonical_destination,validate_copy=verify)
+        audit=backup_database(canonical_source.parent,canonical_destination,validate_copy=verify)
     else:
-        restore_database(canonical_source,canonical_destination,validate_copy=verify)
-    return {"schema_version":1,"mode":mode,"created":True,
+        audit=restore_database(canonical_source,canonical_destination,validate_copy=verify)
+    return {"schema_version":1,"mode":mode,"created":True,"observation_audit":audit,
             "database_only":True,"destination_overwritten":False,
             "activation_performed":False,"source_trust_verified":False,
             "preview_sha256":preview_sha256,"publishing_enabled":False}

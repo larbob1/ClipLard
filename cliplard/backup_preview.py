@@ -90,7 +90,10 @@ def manifest_from_connection(conn):
     scheduler=conn.execute("SELECT state FROM scheduler_state WHERE id=1").fetchone()[0]
     if scheduler not in ("stopped","ready","running","stopping","interrupted"):
         raise ValueError("Invalid scheduler state")
+    from .long_execution_audit import audit_locked
+    observation_audit=audit_locked(conn)
     return {"database_schema":SCHEMA_VERSION,"logical_database_bytes":logical_bytes,
+            "observation_audit":observation_audit,
             "record_counts":counts,"active_records":active,"scheduler_state":scheduler,
             "unpaused_campaigns":unpaused,
             "database_only":True,"media_files_included":False,

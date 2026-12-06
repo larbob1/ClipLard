@@ -36,17 +36,20 @@ export function BackupPanel(){
     </form>
     <p role="status" aria-live="polite">{error|| (busy?"Checking backup preview…":"")}</p>
     {result&&<article className="campaign" aria-live="polite">
-      <h3>{result.execution_eligible?"Preflight checks passed":"Preflight checks blocked"}</h3>
+      <h3>{result.execution_eligible?(result.manifest.observation_audit.status==="complete"?"Preflight checks passed":"Copy eligible — receipt audit incomplete"):"Preflight checks blocked"}</h3>
       <dl><dt>Database schema</dt><dd>{result.manifest.database_schema}</dd>
         <dt>Estimated minimum size</dt><dd>{mib(result.estimated_minimum_bytes)}</dd>
         <dt>Available space</dt><dd>{mib(result.available_bytes)}</dd>
         <dt>Space check</dt><dd>{result.space_check_passed?"Passed":"Insufficient"}</dd>
         <dt>Scheduler</dt><dd>{result.manifest.scheduler_state}</dd>
         <dt>Unpaused campaigns</dt><dd>{result.manifest.unpaused_campaigns}</dd>
+        <dt>Recorded receipt audit</dt><dd>{result.manifest.observation_audit.status==="complete"?"Complete":"Incomplete — audit budget reached"}</dd>
+        <dt>Receipts checked</dt><dd>{result.manifest.observation_audit.checked_observations}</dd>
         {Object.entries(result.manifest.record_counts).map(([key,value])=><div className="count-row" key={key}><dt>{key.replaceAll("_"," ")}</dt><dd>{value}</dd></div>)}
         {Object.entries(result.manifest.active_records).map(([key,value])=><div className="count-row" key={key}><dt>{key.replaceAll("_"," ")}</dt><dd>{value}</dd></div>)}</dl>
       {result.requires_stopped_worker_review&&<p>Stop and review recorded active workers and scheduler state before execution.</p>}
       {result.requires_paused_campaign_snapshot&&<p>Restore requires a snapshot with all campaigns paused.</p>}
+      {result.manifest.observation_audit.status==="budget_exceeded"&&<p>Some historical receipts were not checked. Copying is allowed for recovery, not proof of integrity or permission to process.</p>}
       <p>No destination is reserved and backup authenticity is not verified. Re-run the CLI preview before confirmed execution.</p>
     </article>}
     <p>Actual backup and restore remain CLI-only. A restored database is never automatically activated.</p>

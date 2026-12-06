@@ -1257,14 +1257,14 @@ def main(argv=None) -> int:
                                                confirmed=args.confirm,trusted_source=args.trust_source)))
             return 0
         if args.command == "backup":
-            backup_database(args.data_dir, args.destination)
+            audit=backup_database(args.data_dir, args.destination)
             diagnostic("backup.completed")
-            print(json.dumps({"backup_created": True}))
+            print(json.dumps({"backup_created": True,"observation_audit":audit}))
             return 0
         if args.command == "restore":
-            restore_database(args.backup_file, args.new_data_dir)
+            audit=restore_database(args.backup_file, args.new_data_dir)
             diagnostic("restore.completed")
-            print(json.dumps({"restored_to_new_directory": True}))
+            print(json.dumps({"restored_to_new_directory": True,"observation_audit":audit}))
             return 0
         if args.command == "jobs-work-once":
             # Commit the claim before execution so interrupted workers can be recovered.

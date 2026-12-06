@@ -82,7 +82,7 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
         raise ValueError("Database references failed validation")
 
 
-def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False) -> None:
+def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False) -> dict:
     # Never create a missing source database and never replace a destination.
     source = source.expanduser().resolve(strict=True)
     destination = destination.expanduser().absolute()
@@ -102,6 +102,8 @@ def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotat
                 with dst:
                     dst.execute("BEGIN IMMEDIATE" if rotate_generation else "BEGIN")
                     _validate_snapshot(dst)
+                    from .long_execution_audit import audit_locked
+                    audit=audit_locked(dst)
                     if validate_copy is not None:
                         validate_copy(dst)
                     if rotate_generation:
@@ -109,22 +111,23 @@ def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotat
                         current,_,_=read_locked(dst)
                         advance_locked(dst,current)
                         _validate_snapshot(dst)
+        return audit
     except BaseException:
         # Only clean up the new destination that this call reserved.
         destination.unlink(missing_ok=True)
         raise
 
 
-def backup_database(data_dir: Path, destination: Path, *, validate_copy=None) -> None:
-    _copy_snapshot(data_dir.expanduser() / DB_NAME, destination, validate_copy=validate_copy)
+def backup_database(data_dir: Path, destination: Path, *, validate_copy=None) -> dict:
+    return _copy_snapshot(data_dir.expanduser() / DB_NAME, destination, validate_copy=validate_copy)
 
 
-def restore_database(backup_file: Path, new_data_dir: Path, *, validate_copy=None) -> None:
+def restore_database(backup_file: Path, new_data_dir: Path, *, validate_copy=None) -> dict:
     # Existing application directories are never touched, even if empty.
     new_data_dir = new_data_dir.expanduser()
     new_data_dir.mkdir(mode=0o700)
     try:
-        _copy_snapshot(backup_file, new_data_dir / DB_NAME, validate_copy=validate_copy, rotate_generation=True)
+        return _copy_snapshot(backup_file, new_data_dir / DB_NAME, validate_copy=validate_copy, rotate_generation=True)
     except BaseException:
         # Do not recursively delete any contents.
         try:

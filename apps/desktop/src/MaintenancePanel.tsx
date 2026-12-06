@@ -38,6 +38,9 @@ export function MaintenancePanel(){
       <dt>Schema inventory</dt><dd>{human(result.report.checks.schema_inventory)}</dd>
       <dt>Quick check</dt><dd>{human(result.report.checks.quick_check)}</dd>
       <dt>Foreign keys</dt><dd>{human(result.report.checks.foreign_keys)}</dd>
+      <dt>Recorded execution observations</dt><dd>{human(result.report.checks.execution_observations)}</dd>
+      {result.report.observation_audit&&<><dt>Receipts checked</dt><dd>{result.report.observation_audit.checked_observations}</dd>
+        <dt>Receipt audit coverage</dt><dd>{human(result.report.observation_audit.status)}</dd></>}
       <dt>Foreign key issues (at least)</dt><dd>{number(result.report.foreign_key_issues_at_least)}</dd>
       <dt>Unexpected schema objects</dt><dd>{number(result.report.unexpected_object_count)}</dd>
       <dt>Logical database size</dt><dd>{bytes(result.report.logical_database_bytes)}</dd>

@@ -303,3 +303,75 @@ class LongExecutionStorageTests(unittest.TestCase):
                     self.assertEqual(result["status"],"budget_exceeded")
                     self.assertEqual(result["checked_observations"],0)
             self.assertEqual(audit_locked(self.conn,deadline=0)["status"],"budget_exceeded")
+
+
+    def export_database(self):
+        from contextlib import closing
+        data=self.path.parent/"audit-db"
+        data.mkdir()
+        with closing(sqlite3.connect(data/"cliplard.sqlite3")) as target:
+            self.conn.backup(target)
+        return data
+
+    def test_backup_and_health_audit_revoked_missing_media(self):
+        from cliplard.backup import backup_database,restore_database
+        from cliplard.backup_preview import backup_preview
+        from cliplard.database_health import report
+        self.complete_observation()
+        revoke_local_permission(self.conn,self.cid,self.path)
+        self.conn.commit()
+        self.path.unlink()
+        data=self.export_database()
+        copy=data.parent/"copy.sqlite3"
+        before=(data/"cliplard.sqlite3").read_bytes()
+        health=report(data)
+        self.assertEqual(health["status"],"checks_passed")
+        self.assertEqual(health["checks"]["execution_observations"],"pass")
+        preview=backup_preview(data,copy)
+        self.assertEqual(preview["manifest"]["observation_audit"]["checked_observations"],1)
+        self.assertEqual(backup_database(data,copy)["status"],"complete")
+        restored=data.parent/"restored"
+        self.assertEqual(restore_database(copy,restored)["checked_observations"],1)
+        self.assertEqual(report(restored)["status"],"checks_passed")
+        self.assertEqual((data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_corrupt_receipt_blocks_backup_and_health(self):
+        from cliplard.backup import backup_database,restore_database
+        from cliplard.backup_preview import backup_preview
+        from cliplard.database_health import report
+        self.complete_observation()
+        self.conn.execute(f"UPDATE {TABLE} SET pcm_sha256=?",("f"*64,))
+        self.conn.commit()
+        data=self.export_database()
+        copy=data.parent/"copy.sqlite3"
+        health=report(data)
+        self.assertEqual(health["status"],"issues_detected")
+        self.assertEqual(health["checks"]["execution_observations"],"fail")
+        self.assertNotIn("f"*64,str(health))
+        with self.assertRaises(ValueError):
+            backup_preview(data,copy)
+        with self.assertRaises(ValueError):
+            backup_database(data,copy)
+        self.assertFalse(copy.exists())
+        restored=data.parent/"restored"
+        with self.assertRaises(ValueError):
+            restore_database(data/"cliplard.sqlite3",restored)
+        self.assertFalse(restored.exists())
+
+    def test_audit_budget_allows_copy_but_not_health_pass(self):
+        from cliplard.backup import backup_database,restore_database
+        from cliplard.backup_preview import backup_preview
+        from cliplard.database_health import report
+        from unittest.mock import patch
+        self.complete_observation()
+        data=self.export_database()
+        copy=data.parent/"copy.sqlite3"
+        with patch("cliplard.long_execution_audit.MAX_RUNS",0):
+            health=report(data)
+            self.assertEqual(health["status"],"incomplete")
+            self.assertEqual(health["reason"],"check_budget_exceeded")
+            self.assertEqual(health["checks"]["execution_observations"],"not_run")
+            self.assertEqual(backup_preview(data,copy)["manifest"]["observation_audit"]["status"],"budget_exceeded")
+            self.assertEqual(backup_database(data,copy)["status"],"budget_exceeded")
+            self.assertEqual(restore_database(copy,data.parent/"restored")["status"],"budget_exceeded")
+        self.assertTrue(copy.is_file())

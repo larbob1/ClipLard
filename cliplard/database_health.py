@@ -27,7 +27,8 @@ def _base():
             "repair_performed":False,"migration_performed":False,
             "external_file_integrity_checked":False,"publishing_enabled":False,
             "checks":{"schema_inventory":"not_run","quick_check":"not_run",
-                      "foreign_keys":"not_run"},
+                      "foreign_keys":"not_run","execution_observations":"not_run"},
+            "observation_audit":None,
             "missing_expected_tables":[],"missing_expected_indexes":[],
             "unexpected_object_count":None,"foreign_key_issues_at_least":None,
             "logical_database_bytes":None,"freelist_bytes":None,"reason":None}
@@ -100,7 +101,23 @@ def report(data_dir):
             fk=conn.execute("PRAGMA foreign_key_check").fetchmany(MAX_ISSUES)
             result["foreign_key_issues_at_least"]=len(fk)
             result["checks"]["foreign_keys"]="fail" if fk else "pass"
-            result["status"]="checks_passed" if all(v=="pass" for v in result["checks"].values()) else "issues_detected"
+            # Audit only after structural/SQLite checks succeed. A budget
+            # result is incomplete, not a finding of corruption or a pass.
+            if all(result["checks"][k]=="pass" for k in ("schema_inventory","quick_check","foreign_keys")):
+                from .long_execution_audit import audit_locked
+                try:
+                    audit=audit_locked(conn,deadline=deadline)
+                    result["observation_audit"]=audit
+                    if audit["status"]=="complete":
+                        result["checks"]["execution_observations"]="pass"
+                    else:
+                        result["reason"]="check_budget_exceeded"
+                except ValueError:
+                    result["checks"]["execution_observations"]="fail"
+            if "fail" in result["checks"].values():
+                result["status"]="issues_detected"
+            elif all(v=="pass" for v in result["checks"].values()):
+                result["status"]="checks_passed"
             return result
     except (sqlite3.Error,OSError,ValueError):
         result["reason"]="check_budget_exceeded" if expired else "database_check_unavailable"
