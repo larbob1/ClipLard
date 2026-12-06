@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect three fixed native caption removal routes and validated frontend wrappers with exact selection and confirmation checks.
 - Add strict desktop caption removal preview, result and historical receipt response contracts.
 - Expose exact caption removal preview, confirmed removal and historical receipt CLI operations with existing-database-only wrapper.
 - Implement internal confirmed single-row caption removal with atomic generation rotation and disposable concurrency/rollback coverage.

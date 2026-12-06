@@ -443,6 +443,39 @@ async fn backend_advisory_caption_revision_replay(campaign_id:String,lineage_sha
 }
 
 #[tauri::command]
+async fn backend_advisory_caption_removal_preview(campaign_id:String,lineage_sha256:String,draft_sha256:String,record_sha256:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||!hex_id(&record_sha256,64){
+        return Err("Invalid caption removal preview selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["long-transcription-caption-removal-preview",
+        &campaign_id,&lineage_sha256,&draft_sha256,&record_sha256]))
+        .await.map_err(|_|"Caption removal preview unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_advisory_caption_removal_confirmed(campaign_id:String,lineage_sha256:String,draft_sha256:String,record_sha256:String,expected_generation:String,expected_selection_sha256:String,confirmed:bool)->Result<serde_json::Value,String>{
+    if !confirmed||!hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||
+        !hex_id(&record_sha256,64)||!hex_id(&expected_generation,64)||!hex_id(&expected_selection_sha256,64){
+        return Err("Invalid confirmed caption removal.".into());
+    }
+    // Never refresh an outdated confirmation or retry an ambiguous write.
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["long-transcription-caption-removal-confirmed",
+        &campaign_id,&lineage_sha256,&draft_sha256,&record_sha256,"--expected-generation",&expected_generation,
+        "--expected-selection-sha256",&expected_selection_sha256,"--confirm-logical-removal"]))
+        .await.map_err(|_|"Caption removal unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_advisory_caption_removal_receipt(expected_generation:String,expected_selection_sha256:String)->Result<serde_json::Value,String>{
+    if !hex_id(&expected_generation,64)||!hex_id(&expected_selection_sha256,64){
+        return Err("Invalid caption removal receipt selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["long-transcription-caption-removal-receipt",
+        "--expected-generation",&expected_generation,"--expected-selection-sha256",&expected_selection_sha256]))
+        .await.map_err(|_|"Caption removal receipt unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_task_control(task_id: String, action: String, attempts: u32) -> Result<serde_json::Value,String> {
     if task_id.len()!=32 || !task_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) ||
         !matches!(action.as_str(),"cancel"|"retry") || attempts>3 {
@@ -792,7 +825,7 @@ async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::V
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

@@ -5,6 +5,9 @@ import {verifyAdvisoryCaptionRevisionPrepared,parseAdvisoryCaptionRevisionSave,p
   parseAdvisoryCaptionRevisionLookup,verifyAdvisoryCaptionRevisionRecovery,
   type AdvisoryCaptionRevisionPrepared,type AdvisoryCaptionRevisionSave,type AdvisoryCaptionRevisionHistory,
   type AdvisoryCaptionRevisionLookup,type AdvisoryCaptionRevisionItem,type AdvisoryCaptionRevisionRecovery} from "./longHighlightContract";
+import {verifyAdvisoryCaptionRemovalPreview,parseAdvisoryCaptionRemovalResult,parseAdvisoryCaptionRemovalReceipt,
+  validateAdvisoryCaptionRemovalIdentity,type AdvisoryCaptionRemovalPreview,type AdvisoryCaptionRemovalSelected,
+  type AdvisoryCaptionRemovalResult,type AdvisoryCaptionRemovalReceipt} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1267,4 +1270,41 @@ export async function recoverAdvisoryCaptionRevision(replay:AdvisoryDraftReplay,
     recordSha256:item.record_sha256,expectedBase:item.base_sha256,expectedRevision:item.revision_sha256,page
   });
   return await verifyAdvisoryCaptionRevisionRecovery(result,selected,item,page);
+}
+
+
+/** Metadata-only preview. Neither source access nor a write is requested. */
+export async function previewAdvisoryCaptionRemoval(parent:AdvisoryLineageItem,draft:AdvisoryDraftItem,
+  selected:AdvisoryCaptionRevisionItem):Promise<AdvisoryCaptionRemovalPreview>{
+  const {parent:p,draft:d,...scope}=captionHistorySelection(parent,draft);
+  const item=structuredClone(selected);
+  validateDraftDigest(item.record_sha256);
+  if(item.campaign_id!==scope.campaignId||item.lineage_sha256!==scope.lineageSha256||
+    item.draft_sha256!==scope.draftSha256)throw Error("Invalid caption removal scope");
+  const result=await invoke<unknown>("backend_advisory_caption_removal_preview",{
+    ...scope,recordSha256:item.record_sha256
+  });
+  return await verifyAdvisoryCaptionRemovalPreview(result,p,d,item);
+}
+
+/** Confirm exactly the previously reviewed selection. No refresh or retry. */
+export async function confirmAdvisoryCaptionRemoval(parent:AdvisoryLineageItem,draft:AdvisoryDraftItem,
+  selected:AdvisoryCaptionRevisionItem,reviewed:AdvisoryCaptionRemovalSelected,confirmed:boolean):Promise<AdvisoryCaptionRemovalResult>{
+  if(confirmed!==true)throw Error("Explicit logical caption removal confirmation required");
+  const {parent:p,draft:d,...scope}=captionHistorySelection(parent,draft);
+  const item=structuredClone(selected),snapshot=structuredClone(reviewed);
+  const checked=await verifyAdvisoryCaptionRemovalPreview(snapshot,p,d,item);
+  if(!checked.found)throw Error("Invalid missing caption removal selection");
+  return parseAdvisoryCaptionRemovalResult(await invoke<unknown>("backend_advisory_caption_removal_confirmed",{
+    ...scope,recordSha256:checked.record_sha256,expectedGeneration:checked.generation,
+    expectedSelectionSha256:checked.selection_sha256,confirmed
+  }),checked);
+}
+
+/** Latest historical marker only, never a proof of present absence. */
+export async function readAdvisoryCaptionRemovalReceipt(generation:string,selectionSha256:string):Promise<AdvisoryCaptionRemovalReceipt>{
+  validateAdvisoryCaptionRemovalIdentity(generation,selectionSha256);
+  return parseAdvisoryCaptionRemovalReceipt(await invoke<unknown>("backend_advisory_caption_removal_receipt",{
+    expectedGeneration:generation,expectedSelectionSha256:selectionSha256
+  }),generation,selectionSha256);
 }
