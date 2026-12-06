@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Extract transaction-owned mock pair mutation bodies and extend internal database fencing to all four installed journal kinds; pair production admission remains inactive.
 - Activate schema 48 four-kind journal inventory, migration, historical review/acknowledgement and desktop evidence display; pair writes remain idle-guarded only.
 - Stage expanded backend journal review, acknowledgement and restoration rotation; guard ordinary pair writers against unresolved schema 48 intents.
 - Stage complete historical draft/reservation journal evidence projection and real-prefix schema 48 migration rollback assertions.

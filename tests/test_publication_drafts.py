@@ -658,3 +658,57 @@ class DraftTests(unittest.TestCase):
             fresh=journal.review_intent(conn,"draft",now=21,expanded=True)
             self.assertFalse(ack(fresh)["retry_authorized"])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
+
+    def test_staged_fenced_draft_body_revalidates_reference_and_rolls_back(self):
+        from cliplard import publication_drafts as drafts,local_write_recovery as journal
+        from cliplard.desktop_draft_create import report
+        with database(self.data) as conn:
+            account=self.account(conn)
+        selection={"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                   "account_revision":account["revision"],"platform":account["platform"]}
+        metadata={"title":"Example clip","description":"Offline fixture"}
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"metadata":metadata,**selection}
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        reference=drafts._write_reference(plan)
+        with database(self.data) as conn:
+            def admit(ref):
+                return journal.admit(conn,"draft",ref,expected_generation=journal.inspect(conn)["draft"]["generation"],admitted_at=20)
+            def fence(record):
+                return journal.fenced_database_write(conn,"draft",record["reference"],generation=record["generation"],admitted_at=20)
+            def body(ref):
+                return drafts._create_locked(conn,self.cid,self.clip,account["id"],metadata,clock=self.clock,
+                        expected_plan_sha256=plan["plan_sha256"],expected_selection=selection,expected_reference=ref)
+            def clear():
+                review=journal.review_intent(conn,"draft",now=20)
+                journal.acknowledge_intent(conn,"draft",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+            with self.assertRaisesRegex(ValueError,"active transaction"):
+                body(reference)
+            wrong=admit({**reference,"metadata_sha256":"0"*64})
+            with self.assertRaisesRegex(ValueError,"admission reference changed"):
+                with fence(wrong):
+                    body(wrong["reference"])
+            self.assertEqual(journal.inspect(conn)["draft"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],0)
+            clear()
+            record=admit(reference)
+            with self.assertRaisesRegex(RuntimeError,"synthetic rollback"):
+                with fence(record):
+                    body(reference)
+                    self.assertTrue(conn.in_transaction)
+                    raise RuntimeError("synthetic rollback")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],0)
+            with self.assertRaises(ValueError),fence(record):
+                self.fail("Spent draft admission replayed")
+            clear()
+            record=admit(reference)
+            with fence(record):
+                created=body(reference)
+                evidence=journal._review_locked(conn,"draft",20)["observation"]
+                self.assertEqual(evidence["state"],"matching")
+                self.assertEqual(evidence["record"]["id"],created["id"])
+                self.assertFalse(evidence["creation_attempt_verified"])
+            self.assertEqual(journal.inspect(conn)["draft"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
+            clear()

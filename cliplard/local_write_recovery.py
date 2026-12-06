@@ -270,7 +270,7 @@ def fenced_database_write(conn,kind,reference,*,generation,admitted_at,expanded=
     """
     if conn.in_transaction:
         raise ValueError("Fenced write requires idle connection")
-    if kind not in KINDS or not isinstance(reference,dict):
+    if kind not in (KINDS_48 if expanded else KINDS) or not isinstance(reference,dict):
         raise ValueError("Invalid local recovery fence")
     _generation(generation)
     _epoch(admitted_at)

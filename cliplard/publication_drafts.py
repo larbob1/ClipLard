@@ -125,16 +125,39 @@ def create(conn,payload,*,clock=time.time,expected_plan_sha256=None,expected_sel
         conn.execute("BEGIN IMMEDIATE")
         from .local_write_recovery import require_pair_writer_locked
         require_pair_writer_locked(conn,"draft")
-        account,raw,plan,digest=_checked_plan(conn,cid,clip,aid,data["metadata"],clock,expected_selection)
-        if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
-            raise ValueError("Draft preparation changed; prepare again")
-        now=int(clock())
-        if not 0<=now<=4102444800:
-            raise ValueError("Invalid draft time")
-        identifier=uuid4().hex
-        row=(identifier,cid,clip,aid,raw,plan["metadata_sha256"],plan["export_provenance_sha256"],now)
-        conn.execute("INSERT INTO publication_drafts VALUES (?,?,?,?,?,?,?,?)",row)
-        return _decode(row,account)
+        return _create_locked(conn,cid,clip,aid,data["metadata"],clock=clock,
+                              expected_plan_sha256=expected_plan_sha256,expected_selection=expected_selection)
+
+
+_RECOVERY_KEYS=("campaign_id","clip_id","account_id","platform","metadata_sha256","export_provenance_sha256")
+
+
+def _confirmed_plan(conn,cid,clip,aid,metadata,*,clock,expected_plan_sha256,expected_selection):
+    account,raw,plan,digest=_checked_plan(conn,cid,clip,aid,metadata,clock,expected_selection)
+    if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
+        raise ValueError("Draft preparation changed; prepare again")
+    return account,raw,plan
+
+
+def _write_reference(plan):
+    return {key:plan[key] for key in _RECOVERY_KEYS}
+
+
+def _create_locked(conn,cid,clip,aid,metadata,*,clock,expected_plan_sha256,expected_selection,expected_reference=None):
+    """Trusted transaction-owned body; caller owns admission or idle guard."""
+    if not conn.in_transaction:
+        raise ValueError("Draft creation requires active transaction")
+    account,raw,plan=_confirmed_plan(conn,cid,clip,aid,metadata,clock=clock,
+                                    expected_plan_sha256=expected_plan_sha256,expected_selection=expected_selection)
+    if expected_reference is not None and (expected_plan_sha256 is None or expected_reference!=_write_reference(plan)):
+        raise ValueError("Draft admission reference changed")
+    now=int(clock())
+    if not 0<=now<=4102444800:
+        raise ValueError("Invalid draft time")
+    identifier=uuid4().hex
+    row=(identifier,cid,clip,aid,raw,plan["metadata_sha256"],plan["export_provenance_sha256"],now)
+    conn.execute("INSERT INTO publication_drafts VALUES (?,?,?,?,?,?,?,?)",row)
+    return _decode(row,account)
 
 
 def preview(conn,campaign_id,draft_id,*,clock=time.time):

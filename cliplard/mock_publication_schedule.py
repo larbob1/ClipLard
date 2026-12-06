@@ -121,11 +121,35 @@ def reserve(conn,payload,*,clock=time.time,expected_draft_sha256=None,expected_p
         conn.execute("BEGIN IMMEDIATE")
         from .local_write_recovery import require_pair_writer_locked
         require_pair_writer_locked(conn,"reservation")
-        row,_,digest=_checked_plan(conn,data,now,expected_draft_sha256)
-        if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
-            raise ValueError("Reservation preparation changed; prepare again")
-        conn.execute("INSERT INTO mock_publication_slots VALUES (?,?,?,?,?,?,?)",row)
-        return _public(row)
+        return _reserve_locked(conn,data,now,expected_draft_sha256=expected_draft_sha256,
+                               expected_plan_sha256=expected_plan_sha256)
+
+
+_RECOVERY_KEYS=("campaign_id","draft_id","account_id","platform","draft_sha256",
+                "export_provenance_sha256","scheduled_at","timezone","spacing_seconds")
+
+
+def _confirmed_plan(conn,data,now,*,expected_draft_sha256,expected_plan_sha256):
+    row,plan,digest=_checked_plan(conn,data,now,expected_draft_sha256)
+    if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
+        raise ValueError("Reservation preparation changed; prepare again")
+    return row,plan
+
+
+def _write_reference(plan):
+    return {key:plan[key] for key in _RECOVERY_KEYS}
+
+
+def _reserve_locked(conn,data,now,*,expected_draft_sha256,expected_plan_sha256,expected_reference=None):
+    """Trusted transaction-owned body; caller owns admission or idle guard."""
+    if not conn.in_transaction:
+        raise ValueError("Reservation creation requires active transaction")
+    row,plan=_confirmed_plan(conn,data,now,expected_draft_sha256=expected_draft_sha256,
+                             expected_plan_sha256=expected_plan_sha256)
+    if expected_reference is not None and (expected_plan_sha256 is None or expected_reference!=_write_reference(plan)):
+        raise ValueError("Reservation admission reference changed")
+    conn.execute("INSERT INTO mock_publication_slots VALUES (?,?,?,?,?,?,?)",row)
+    return _public(row)
 
 
 def calendar(conn,campaign_id,*,after=None,clock=time.time):

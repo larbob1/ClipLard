@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 56ae89b96476f343bd8517e9162863ec44d4c81a
+Prior baseline: f42d14b080671b700d32f163d6fc2f783978b1eb
 
 ## Implemented
+- Cycle 479: cycle 478 desktop CI 47673487886 and both Linux Python jobs 47673488074 passed; Windows pending. Extracted shared confirmed plan and transaction-owned draft/reservation mutation bodies with exact canonical recovery reference revalidation; ordinary writers retain immediate-lock idle guards and original response shapes. Expanded internal single-use database fence to four schema-48 kinds. Two synthetic tests exercise mismatched references, rollback, spent replay refusal and matching historical evidence under the same transaction. Desktop pair routes remain ordinary idle-guarded writers; no fresh admission or UI activation yet. New CI pending.
 - Cycle 478: cycle 477 Linux Python 3.12 passed at inspection (47672956204); remaining jobs pending. Cycle 476 desktop and three Python jobs passed. Activated schema 48 migration, complete four-kind journal inventory, review and acknowledgement on fixed CLI/native/desktop source routes; all current journal reads, revision fencing, health and backup/restore use the expanded inventory. Updated schema-pinned contracts and regression fixtures; historical migration modes remain explicit. Draft/reservation ordinary writes are idle-guarded; no fresh durable pair admission or native acceptance yet. New CI pending; no owner database changed.
 - Cycle 477: cycle 476 desktop CI 47672697622 and both Linux Python jobs 47672697689 passed; Windows pending; cycle 474 full Python matrix 47672221287 passed. Staged explicit expanded backend review/acknowledgement dispatch, fresh observation comparison, four-kind restore generation rotation and ordinary draft/reservation writer exclusion under immediate locks for schema 48 fixtures. Active schema 47 ordinary pair writers validate existing journal inventory; live expanded routes/migration remain inactive. Three synthetic regressions cover pair review/acknowledgement, evidence drift, writer exclusion, independent idle slots, restore rotation and malformed inventory. New CI pending; no native or real publication authority.
 - Cycle 476: cycle 475 desktop CI 47672476719 passed; cycle 474 three Python jobs 47672221287 passed at inspection, Windows 3.13 pending. Staged complete draft/reservation historical evidence display projection (scope, expected and recorded digests, chronology, scheduled UTC/local time, timezone, spacing and journal identity), expanded offline absent/matching/conflicting assertions, and full schema-47 prefix fixture migration/rollback test with integrity and object inventory verification. Audited health and backup hooks: existing table inventory unchanged, current schema pin and journal reader/restore rotation require coordinated activation. Active schema 47 and two-kind UI unchanged; new CI pending.
@@ -93,8 +94,8 @@ Prior baseline: 56ae89b96476f343bd8517e9162863ec44d4c81a
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 478 CI and remaining cycle 477 Windows jobs; correct failures first.
-2. R016 implement fresh confirmed draft/reservation admission and fenced mutation bodies, then extend the shared app-owned write barrier. Do not claim durable pair coverage before verification.
+1. Verify cycle 479 CI and remaining cycle 478 Windows jobs; correct failures first.
+2. R016 implement fresh atomic pair admission and bounded receipt validation using the shared mutation bodies, then coordinate the fixed desktop routes and app-owned barrier.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

@@ -505,3 +505,54 @@ class PublicationScheduleTests(unittest.TestCase):
             fresh=journal.review_intent(conn,"reservation",now=22,expanded=True)
             self.assertFalse(ack(fresh)["retry_authorized"])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)
+
+    def test_staged_fenced_reservation_body_revalidates_reference_and_rolls_back(self):
+        from cliplard import mock_publication_schedule as schedule,local_write_recovery as journal
+        from cliplard.desktop_slot_reservation import report
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        reference=schedule._write_reference(plan)
+        data={k:request[k] for k in ("campaign_id","draft_id","scheduled_at","timezone","spacing_seconds")}
+        with database(self.data) as conn:
+            def admit(ref):
+                return journal.admit(conn,"reservation",ref,expected_generation=journal.inspect(conn)["reservation"]["generation"],admitted_at=20)
+            def fence(record):
+                return journal.fenced_database_write(conn,"reservation",record["reference"],generation=record["generation"],admitted_at=20)
+            def body(ref):
+                return schedule._reserve_locked(conn,data,20,expected_draft_sha256=plan["draft_sha256"],
+                    expected_plan_sha256=plan["plan_sha256"],expected_reference=ref)
+            def clear():
+                review=journal.review_intent(conn,"reservation",now=20)
+                journal.acknowledge_intent(conn,"reservation",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+            with self.assertRaisesRegex(ValueError,"active transaction"):
+                body(reference)
+            wrong=admit({**reference,"scheduled_at":reference["scheduled_at"]+1})
+            with self.assertRaisesRegex(ValueError,"admission reference changed"):
+                with fence(wrong):
+                    body(wrong["reference"])
+            self.assertEqual(journal.inspect(conn)["reservation"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],0)
+            clear()
+            record=admit(reference)
+            with self.assertRaisesRegex(RuntimeError,"synthetic rollback"):
+                with fence(record):
+                    body(reference)
+                    self.assertTrue(conn.in_transaction)
+                    raise RuntimeError("synthetic rollback")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],0)
+            with self.assertRaises(ValueError),fence(record):
+                self.fail("Spent reservation admission replayed")
+            clear()
+            record=admit(reference)
+            with fence(record):
+                created=body(reference)
+                evidence=journal._review_locked(conn,"reservation",20)["observation"]
+                self.assertEqual(evidence["state"],"matching")
+                self.assertEqual(evidence["record"]["slot"],created)
+                self.assertFalse(evidence["dispatch_performed"])
+            self.assertEqual(journal.inspect(conn)["reservation"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)
+            clear()
