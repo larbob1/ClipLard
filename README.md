@@ -2,7 +2,7 @@
 
 Local-first automated video discovery, AI clipping, editing and authorized social publishing for Linux and Windows. No OpusClip or mandatory paid AI services.
 
-**Status: v0.1.0 development foundation (schema 39).** The CLI implements local discovery, permissions, queued processing, optional local transcription/render adapters, review, synthetic publishing previews and database diagnostics. Native AI, desktop builds and real publishing remain unvalidated or disabled. Later sections include historical milestone notes; see DEVELOPMENT_STATUS.md for the current state.
+**Status: v0.1.0 development foundation (schema 40).** The CLI implements local discovery, permissions, queued processing, optional local transcription/render adapters, review, synthetic publishing previews and database diagnostics. Native AI, desktop builds and real publishing remain unvalidated or disabled. Later sections include historical milestone notes; see DEVELOPMENT_STATUS.md for the current state.
 
 ## Try the foundation
 
