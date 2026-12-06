@@ -125,3 +125,17 @@ class CaptionGenerationTests(unittest.TestCase):
         self.assertEqual(fence.read_state(self.conn),(current,None,None))
         self.assertEqual(self.conn.execute("SELECT * FROM source_videos").fetchall(),
                          [("fixture.mp4",1,2,"unverified")])
+
+    def test_receipt_lookup_rejects_missing_or_invalid_state_and_caller_transaction(self):
+        from cliplard.advisory_caption_retention import receipt
+        with self.conn:
+            self.conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                receipt(self.conn,self.original,self.selection)
+            self.assertTrue(self.conn.in_transaction)
+        self.conn.execute("DELETE FROM advisory_caption_generation")
+        self.conn.commit()
+        with self.assertRaises(ValueError):
+            receipt(self.conn,self.original,self.selection)
+        self.assertFalse(self.conn.in_transaction)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_caption_generation").fetchone(),(0,))

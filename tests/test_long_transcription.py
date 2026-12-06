@@ -1168,8 +1168,20 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(disposal["selected_row_count"],1)
             self.assertEqual(disposal["item"],expected_item)
             selection={k:disposal[k] for k in ("schema_version","kind","database_schema","campaign_id",
-                "lineage_sha256","draft_sha256","record_sha256","parent_recorded_at","draft_recorded_at","item")}
+                "lineage_sha256","draft_sha256","record_sha256","parent_recorded_at","draft_recorded_at","item","generation")}
+            self.assertEqual(disposal["generation"],prepared_revision["generation"])
             self.assertEqual(disposal["selection_sha256"],_hash(_encode(selection)))
+            unknown_receipt=retention.receipt_report(self.data,disposal["generation"],disposal["selection_sha256"])
+            self.assertEqual(unknown_receipt["status"],"unknown")
+            self.assertFalse(unknown_receipt["latest_marker_matches"])
+            self.assertFalse(unknown_receipt["generation_changed"])
+            self.assertEqual(retention.receipt(conn,disposal["generation"],disposal["selection_sha256"]),unknown_receipt)
+            for flag in ("deletion_performed","current_absence_verified","secure_erasure_verified","backup_contents_checked"):
+                self.assertFalse(unknown_receipt[flag])
+            self.assertNotIn("Corrected",json.dumps(unknown_receipt))
+            for invalid in ((None,disposal["selection_sha256"]),(disposal["generation"],"bad")):
+                with self.assertRaises(ValueError):
+                    retention.receipt(conn,*invalid)
             for flag in ("deletion_performed","deletion_authorized","secure_erasure_verified",
                          "backup_contents_checked","current_permission_verified","automatic_eviction_enabled"):
                 self.assertFalse(disposal[flag])
@@ -1327,8 +1339,24 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(keys,sorted(keys,reverse=True))
             self.assertNotIn("Fixture correction",json.dumps(first_page))
             conn.execute("BEGIN IMMEDIATE")
-            fresh_generation=generation_fence.advance_locked(conn,save_options["expected_generation"])
+            # Synthetic marker only: deliberately leave the selected row intact
+            # to demonstrate that receipt lookup is not an absence assertion.
+            fresh_generation=generation_fence.advance_locked(conn,save_options["expected_generation"],
+                removed_selection_sha256=disposal["selection_sha256"])
             conn.commit()
+            latest=retention.receipt_report(self.data,disposal["generation"],disposal["selection_sha256"])
+            self.assertEqual(latest["status"],"latest_marker_matched")
+            self.assertTrue(latest["latest_marker_matches"])
+            self.assertTrue(latest["generation_changed"])
+            self.assertFalse(latest["current_absence_verified"])
+            self.assertFalse(latest["deletion_performed"])
+            self.assertTrue(revision_history.lookup(conn,*scope,row[1])["found"])
+            self.assertEqual(retention.receipt(conn,disposal["generation"],"0"*64)["status"],"unknown")
+            self.assertEqual(retention.receipt(conn,"0"*64,disposal["selection_sha256"])["status"],"unknown")
+            current_disposal=retention.preview(conn,*scope,row[1])
+            self.assertEqual(current_disposal["generation"],fresh_generation)
+            self.assertEqual(current_disposal["item"],disposal["item"])
+            self.assertNotEqual(current_disposal["selection_sha256"],disposal["selection_sha256"])
             with self.assertRaisesRegex(ValueError,"generation changed"):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             fresh=revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:15)
@@ -1344,7 +1372,15 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions WHERE record_sha256=?",(row[1],)).fetchone(),row)
             self.assertEqual(revision_history.history(conn,*scope),first_page)
             self.assertEqual(revision_history.lookup(conn,*scope,row[1]),looked)
-            self.assertEqual(retention.preview_report(self.data,*scope,row[1]),disposal)
+            self.assertEqual(retention.preview_report(self.data,*scope,row[1]),current_disposal)
+            self.assertEqual(retention.receipt(conn,disposal["generation"],disposal["selection_sha256"]),latest)
+            conn.execute("BEGIN IMMEDIATE")
+            generation_fence.advance_locked(conn,fresh_generation)
+            conn.commit()
+            superseded=retention.receipt(conn,disposal["generation"],disposal["selection_sha256"])
+            self.assertEqual(superseded["status"],"unknown")
+            self.assertTrue(superseded["generation_changed"])
+            self.assertFalse(superseded["current_absence_verified"])
             with self.assertRaises(ValueError):
                 recovery.replay_report(self.data,*scope,row[1],**recovery_options)
             with self.assertRaises(ValueError):

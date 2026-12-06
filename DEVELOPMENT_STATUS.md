@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 964c629f94338eeb0eded654814087334b4346f7
+Prior baseline: f9a8bf769219434ae6ff347153bfaa837964fc36
 
 ## Implemented
-- Cycle 255: cycle 254 CI 47603468461 both Linux jobs passed (Linux 3.13: 937 tests, 927 passed, ten skipped), Windows pending at initial inspection. Bound preparation and all confirmed save paths to the schema-44 generation, including duplicate retry, CLI, fixed Rust bridge and strict TypeScript receipts. Added explicit discard/reprepare control and expanded synthetic stale/missing generation, CLI, duplicate and transport assertions. New CI pending. No removal writer, actual user data changes, native execution or production authorization.
-- Prior cycle: installed schema 44 generation and supported restore rotation.
+- Cycle 256: cycle 255 CI 47603743271 both Linux jobs passed (Linux 3.13: 937 tests, 927 passed, ten skipped), Windows pending at inspection. Implemented same-snapshot generation-bound v2 removal selection and exact latest-only marker receipt lookup with explicit unknown/current-absence/erasure limits. Expanded synthetic integration and singleton tests for marker identity, supersession, generation drift, missing state and revocation. New CI pending. No deletion writer, CLI/IPC/UI removal, schema change, actual user data or native execution.
+- Prior cycle: generation-bound save preparation and confirmation.
 
 ## Next
 1. Verify CI and resolve regressions.
-2. Implement generation-bound single-record removal preview and latest-only historical receipt reconciliation, still without deletion.
-3. Review and test exact confirmed removal writer in disposable fixtures before exposing destructive controls. Native acceptance and actual deletion remain deferred.
+2. Implement internal confirmed single-row removal transaction with atomic generation rotation, exact selection matching, rollback and concurrent save/removal tests in disposable fixtures only.
+3. Review receipt and removal CLI/IPC/desktop confirmation contracts after fixture validation. Native acceptance, actual user deletion and production conversion remain deferred.
 
 NOT RELEASE READY.

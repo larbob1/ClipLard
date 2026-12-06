@@ -2,7 +2,7 @@
 
 A future removal transaction must rotate the generation atomically with the
 exact row removal. All save and removal confirmation paths must require the
-same generation. The current save writer is not yet generation-bound; no removal is enabled.
+same generation. Save confirmations now bind this generation; no removal is enabled.
 """
 import secrets
 
