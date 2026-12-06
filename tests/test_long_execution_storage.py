@@ -431,3 +431,81 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.assertIn("recorded_execution_observations_missing",absent["blockers"])
         with self.assertRaisesRegex(ValueError,"inventory changed"):
             preview(self.conn,self.cid,self.rid,expected_inventory_sha256=first["inventory_sha256"],**options)
+
+
+    def spool_fence(self,**overrides):
+        from cliplard.sequential_pcm_fence import pin_owned_spool
+        from cliplard.resources import Resources,ModelMemoryEstimate,GIB
+        options={"attempt":1,"slot":self.slot,"review":self.review,"byte_budget":32000,
+                 "sample":Resources(30*GIB,8*GIB,10),"memory_estimate":ModelMemoryEstimate("a"*64,"cpu",GIB,0),
+                 "confirmed":True,"clock":lambda:12,**overrides}
+        return pin_owned_spool(self.conn,self.cid,self.rid,0,**options)
+
+    def test_spool_fence_read_only_and_exact_snapshot_identity(self):
+        before=list(self.conn.iterdump())
+        fence=self.spool_fence()
+        self.assertFalse(fence.cancelled())
+        fence.check(full=True)
+        fence.check_snapshot_identity({"source_sha256":self.fields["source_sha256"],
+                                       "source_size_bytes":self.fields["source_size_bytes"]})
+        self.assertEqual(list(self.conn.iterdump()),before)
+        self.assertFalse(self.conn.in_transaction)
+        with self.assertRaises(ValueError):
+            fence.check_snapshot_identity({"source_sha256":"f"*64,
+                                           "source_size_bytes":self.fields["source_size_bytes"]})
+        self.assertTrue(fence.cancelled())
+
+    def test_spool_fence_revocation_and_pause_are_sticky(self):
+        fence=self.spool_fence()
+        set_paused(self.conn,self.cid,True)
+        self.conn.commit()
+        self.assertTrue(fence.cancelled())
+        set_paused(self.conn,self.cid,False)
+        self.conn.commit()
+        self.assertTrue(fence.cancelled())
+        fence=self.spool_fence()
+        revoke_local_permission(self.conn,self.cid,self.path)
+        self.conn.commit()
+        self.assertTrue(fence.cancelled())
+
+    def test_spool_fence_conflicting_slot_and_policy_changes(self):
+        from cliplard.settings import write_setting
+        fence=self.spool_fence()
+        self.conn.execute("INSERT INTO media_slots VALUES (?,'inspect',12)",("d"*32,))
+        self.conn.commit()
+        self.assertTrue(fence.cancelled())
+        self.conn.execute("DELETE FROM media_slots WHERE id=?",("d"*32,))
+        self.conn.commit()
+        fence=self.spool_fence()
+        write_setting(self.conn,"resource_mode","gaming")
+        self.conn.commit()
+        self.assertTrue(fence.cancelled())
+
+    def test_spool_fence_resource_and_attempt_denials_leave_journal_unchanged(self):
+        from cliplard.resources import Resources,ModelMemoryEstimate,GIB
+        from cliplard.media_slots import ResourceDeferred
+        before=list(self.conn.iterdump())
+        for overrides in ({"slot":"d"*32},{"attempt":2},{"review":"d"*64},{"byte_budget":31999},
+                          {"confirmed":False},{"memory_estimate":ModelMemoryEstimate("d"*64,"cpu",GIB,0)}):
+            with self.subTest(overrides=overrides),self.assertRaises(ValueError):
+                self.spool_fence(**overrides)
+        with self.assertRaises(ResourceDeferred) as error:
+            self.spool_fence(sample=Resources(20*GIB,8*GIB,10))
+        self.assertIn("sequential_spool_disk_low",error.exception.reasons)
+        self.assertEqual(list(self.conn.iterdump()),before)
+
+    def test_spool_fence_full_boundary_detects_source_change_and_preserves_transaction(self):
+        fence=self.spool_fence()
+        self.path.write_bytes(b"changed source")
+        # Fast polling deliberately avoids hashing mutable source media.
+        self.assertFalse(fence.cancelled())
+        with self.assertRaises(ValueError):
+            fence.check(full=True)
+        self.assertTrue(fence.cancelled())
+        self.path.write_bytes(b"synthetic")
+        # Separate test of caller transaction ownership without re-pinning
+        # a source whose metadata no longer matches its recorded permission.
+        self.conn.execute("BEGIN")
+        self.assertTrue(fence.cancelled())
+        self.assertTrue(self.conn.in_transaction)
+        self.conn.rollback()

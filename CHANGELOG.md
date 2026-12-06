@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage read-only sequential PCM attempt ownership, permission and resource policy fence; no decoder or worker activation.
 - Compare streamed PCM reference fingerprints and exact synthetic timing windows with sequential decode; test real child failure cleanup and successful retry.
 - Stage bounded lazy decoder stdout streaming into private sequential PCM storage, with backpressure, timeout, cancellation, overflow and child cleanup tests.
 - Stage private disk-backed sequential PCM reference with explicit byte budget, bounded chunks and window reads, exact EOF coverage and context cleanup.
