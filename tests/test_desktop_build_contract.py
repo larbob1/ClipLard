@@ -267,6 +267,23 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_timeline_recovery.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_editor.MAX_INPUT)",cli)
 
+    def test_short_caption_ui_requires_app_owned_confirmed_write(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"CaptionEditorPanel.tsx").read_text(encoding="utf-8")
+        hook=(DESKTOP/"src"/"useCaptionWriteSession.ts").read_text(encoding="utf-8")
+        library=(DESKTOP/"src"/"MediaLibrary.tsx").read_text(encoding="utf-8")
+        self.assertIn("const captionWrite=useCaptionWriteSession()",app)
+        self.assertIn("<CaptionWriteSessionPanel",app)
+        self.assertIn("controller={captionWrite} pinned={captionTarget}",app)
+        self.assertIn('item.state==="approved"&&onCaption',library)
+        self.assertIn("captionSaveRequest(selected,captionMode,cues,saveAck)",panel)
+        self.assertIn("captionApprovalRequest(selected,captionMode,cues,approvalAck)",panel)
+        self.assertIn("await controller.submit(r,selected)",panel)
+        self.assertIn("update(pending)",hook)
+        self.assertLess(hook.index("update(pending)"),hook.index("await reviewCaptionEdit(r)"))
+        self.assertNotIn("invoke<",panel)
+        self.assertNotIn("localStorage",panel)
+
     def test_short_caption_route_has_exact_fields_and_confirmation(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_caption_editor(",1)[1].split("#[tauri::command]",1)[0]

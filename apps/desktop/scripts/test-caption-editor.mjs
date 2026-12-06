@@ -36,3 +36,28 @@ const reopened={...saved,mode:"open",plan:null,read_only:true,revision_written:f
 assert.equal((await verify(reopened,open,hash)).status,"current");
 assert.equal((await verify({...reopened,status:"stale",base_sha256:"e".repeat(64)},open,hash)).status,"stale");
 console.log("Short caption request, plan, encoder diagnostic, save and approval receipt assertions passed");
+
+const {captionPreparation:prepareRequest,captionSaveRequest:saveRequest,captionApprovalRequest:approvalRequest,beginCaptionWrite:begin,settleCaptionWrite:settle,dismissCaptionWrite:dismiss}=await loadContract(new URL("../src/captionEditorContract.ts",import.meta.url));
+const opened=await verify(raw,open,hash),prepared=await verify(pr,prepare,hash),savedResult=await verify(saved,save,hash),reopenedResult=await verify(reopened,open,hash),approvedResult=await verify(approved,approve,hash);
+assert.deepEqual(prepareRequest(opened,"segments",cues),prepare);
+assert.equal(saveRequest(opened,"segments",cues,true),null);
+assert.equal(saveRequest(prepared,"segments",cues,false),null);
+assert.deepEqual(saveRequest(prepared,"segments",cues,true),save);
+assert.equal(saveRequest(prepared,"segments",[{...cues[0],text:"different"}],true),null);
+assert.equal(approvalRequest(prepared,"segments",cues,true),null);
+assert.equal(approvalRequest(reopenedResult,"segments",cues,false),null);
+assert.equal(approvalRequest(reopenedResult,"segments",[{...cues[0],text:"different"}],true),null);
+assert.deepEqual(approvalRequest(reopenedResult,"segments",cues,true),approve);
+const idle={state:"idle"},pending=begin(idle,save,prepared);
+assert.equal(pending.state,"pending");
+assert.equal(begin(pending,save,prepared),null);
+assert.equal(JSON.stringify(pending).includes("Café"),false);
+assert.equal(settle(pending,pending,savedResult,prepared).state,"verified");
+const uncertain=settle(pending,pending,null,prepared);
+assert.equal(uncertain.state,"uncertain");
+assert.equal(dismiss(uncertain,true),uncertain);
+assert.deepEqual(dismiss(settle(pending,pending,savedResult,prepared),true),idle);
+const pendingApproval=begin(idle,approve,reopenedResult);
+assert.equal(settle(pendingApproval,pendingApproval,approvedResult,reopenedResult).state,"verified");
+assert.equal(settle(pendingApproval,pendingApproval,null,reopenedResult).state,"uncertain");
+console.log("Caption exact preparation, separate confirmation and app-session guards passed");

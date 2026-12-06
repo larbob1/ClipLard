@@ -130,3 +130,58 @@ export async function verifyCaptionResult(v:unknown,r:CaptionRequest,hash:(s:str
     await hash(canonicalCaptionPlan(result.plan))!==result.plan.plan_sha256))throw Error("Caption plan digest mismatch");
   return result;
 }
+
+export type CaptionPrepareRequest=Extract<CaptionRequest,{mode:"prepare"}>;
+export type CaptionWriteRequest=Extract<CaptionRequest,{mode:"save"|"approve"}>;
+function captionFence(s:CaptionResult):CaptionScope&CaptionFence{
+  return {campaign_id:s.campaign_id,candidate_id:s.candidate_id,expected_base_sha256:s.base_sha256,
+    expected_revision:s.head?.revision??0,expected_head_sha256:s.head?.sha256??null,expected_approved_at:s.head?.approved_at??null};
+}
+export function captionPreparation(s:CaptionResult,m:CaptionMode,cues:CaptionCue[]):CaptionPrepareRequest|null{
+  if(!validCaptionCues(cues,s.duration_ms))return null;
+  const r:CaptionPrepareRequest={...captionFence(s),mode:"prepare",caption_mode:m,cues:structuredClone(cues)};
+  return validCaptionRequest(r)?r:null;
+}
+export function sameCaptionSnapshot(a:CaptionResult,b:CaptionResult):boolean{
+  return a.campaign_id===b.campaign_id&&a.candidate_id===b.candidate_id&&a.base_sha256===b.base_sha256&&
+    a.duration_ms===b.duration_ms&&a.status===b.status&&a.caption_mode===b.caption_mode&&
+    canonicalCaptionValue(a.head)===canonicalCaptionValue(b.head)&&canonicalCaptionValue(a.cues)===canonicalCaptionValue(b.cues);
+}
+export function captionSaveRequest(s:CaptionResult,m:CaptionMode,cues:CaptionCue[],confirmed:boolean):CaptionWriteRequest|null{
+  const p=s.plan,r=captionPreparation(s,m,cues);
+  if(!confirmed||s.mode!=="prepare"||!p||!r||p.campaign_id!==r.campaign_id||p.candidate_id!==r.candidate_id||
+    p.base_sha256!==r.expected_base_sha256||p.expected_revision!==r.expected_revision||p.expected_head_sha256!==r.expected_head_sha256||
+    p.expected_approved_at!==r.expected_approved_at||p.caption_mode!==m||p.duration_ms!==s.duration_ms||
+    canonicalCaptionValue(p.cues)!==canonicalCaptionValue(cues))return null;
+  const save:CaptionWriteRequest={...r,mode:"save",confirmed:true,plan_sha256:p.plan_sha256};
+  return validCaptionRequest(save)?save:null;
+}
+export function captionApprovalRequest(s:CaptionResult,m:CaptionMode,cues:CaptionCue[],confirmed:boolean):CaptionWriteRequest|null{
+  if(!confirmed||s.mode!=="open"||s.status!=="current"||!s.head||s.head.approved_at!==null||m!==s.caption_mode||
+    canonicalCaptionValue(cues)!==canonicalCaptionValue(s.cues))return null;
+  const r:CaptionWriteRequest={...captionFence(s),mode:"approve",confirmed:true};
+  return validCaptionRequest(r)?r:null;
+}
+export type CaptionWriteReference=CaptionScope&{operation:"save"|"approve";revision:number;sha256:string;base_sha256:string;plan_sha256:string|null};
+export type CaptionWriteSession={state:"idle"}|{state:"pending"|"verified"|"uncertain";reference:CaptionWriteReference};
+export function beginCaptionWrite(state:CaptionWriteSession,r:CaptionWriteRequest,s:CaptionResult):CaptionWriteSession|null{
+  if(state.state!=="idle")return null;
+  const expected=r.mode==="save"?captionSaveRequest(s,r.caption_mode,r.cues,true):captionApprovalRequest(s,s.caption_mode,s.cues,true);
+  if(!expected||canonicalCaptionValue(expected)!==canonicalCaptionValue(r))return null;
+  const revision=r.mode==="save"?s.plan?.next_revision:s.head?.revision,sha=r.mode==="save"?s.plan?.payload_sha256:s.head?.sha256;
+  if(revision===undefined||sha===undefined)return null;
+  return {state:"pending",reference:{campaign_id:r.campaign_id,candidate_id:r.candidate_id,operation:r.mode,revision,sha256:sha,
+    base_sha256:s.base_sha256,plan_sha256:r.mode==="save"?r.plan_sha256:null}};
+}
+export function settleCaptionWrite(current:CaptionWriteSession,pending:CaptionWriteSession,result:CaptionResult|null,s:CaptionResult):CaptionWriteSession{
+  if(current!==pending||pending.state!=="pending")return current;
+  const r=pending.reference;
+  const matched=result?.mode===r.operation&&result.campaign_id===r.campaign_id&&result.candidate_id===r.candidate_id&&result.status==="current"&&
+    result.base_sha256===r.base_sha256&&result.head?.revision===r.revision&&result.head.sha256===r.sha256&&result.observed_at>=s.observed_at&&
+    (r.operation==="save"?result.head.approved_at===null&&result.plan?.plan_sha256===r.plan_sha256&&canonicalCaptionValue(result.plan)===canonicalCaptionValue(s.plan):
+      result.head.approved_at===result.observed_at&&result.plan===null);
+  return {state:matched?"verified":"uncertain",reference:r};
+}
+export function dismissCaptionWrite(state:CaptionWriteSession,ack:boolean):CaptionWriteSession{
+  return state.state==="verified"&&ack===true?{state:"idle"}:state;
+}
