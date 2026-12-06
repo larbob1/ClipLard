@@ -264,3 +264,97 @@ class LearningPreferencesTests(unittest.TestCase):
         with self.assertRaises((OSError,ValueError)):
             report(missing,json.dumps(req),clock=lambda:20)
         self.assertFalse(missing.exists())
+
+    def _desktop_learning_apply_request(self,fixture_id="semantic_gain_v1"):
+        from cliplard.desktop_learning_proposal import report
+        req={"campaign_id":self.cid,"expected_revision":0,"expected_semantic":40,"fixture_id":fixture_id}
+        p=report(self.root,json.dumps(req),clock=lambda:20)
+        return {**req,"mode":"apply","confirmed":True,"proposal_sha256":p["proposal_sha256"],
+                "evidence_sha256":p["evidence_sha256"]}
+
+    def test_desktop_learning_confirmed_apply_and_reset_exact_receipts(self):
+        from cliplard.desktop_learning_change import report
+        from cliplard.publication_drafts import _json,_digest
+        req=self._desktop_learning_apply_request()
+        def change(r,now=20):
+            return report(self.root,json.dumps(r),clock=lambda:now)
+        receipt=change(req)
+        self.assertIsNone(receipt["previous_head"])
+        self.assertEqual(receipt["head"]["semantic"],45)
+        self.assertEqual(receipt["head"]["revision"],1)
+        self.assertEqual(receipt["head"]["evidence_sha256"],req["evidence_sha256"])
+        self.assertTrue(receipt["revision_written"])
+        self.assertFalse(receipt["production_enabled"])
+        for bad in (req,{**req,"campaign_id":self.other}):
+            with self.assertRaises(ValueError):
+                change(bad)
+        reset_req={"mode":"prepare_reset","campaign_id":self.cid,"expected_revision":1,"expected_semantic":45}
+        prepared=change(reset_req,21)
+        self.assertTrue(prepared["read_only"])
+        self.assertEqual(prepared["head"],receipt["head"])
+        self.assertEqual(prepared["head"],prepared["previous_head"])
+        plan=prepared["plan"]
+        self.assertEqual(plan["plan_sha256"],_digest(_json({k:v for k,v in plan.items() if k!="plan_sha256"})))
+        confirmed={**reset_req,"mode":"reset","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        for bad in ({"confirmed":False},{"plan_sha256":"0"*64},{"expected_semantic":40},{"campaign_id":self.other}):
+            with self.assertRaises(ValueError):
+                change({**confirmed,**bad},21)
+        result=change(confirmed,21)
+        self.assertEqual(result["previous_head"],receipt["head"])
+        self.assertEqual(result["head"]["revision"],2)
+        self.assertEqual(result["head"]["semantic"],40)
+        self.assertEqual(result["head"]["action"],"reset")
+        self.assertEqual(result["head"]["evidence_sha256"],_digest(_json({})))
+        with database(self.root) as conn:
+            self.assertEqual(status(conn,self.cid)["revision"],2)
+            self.assertEqual(status(conn,self.other)["revision"],0)
+
+    def test_desktop_learning_change_rejects_bad_proposals_and_rolls_back(self):
+        from cliplard.desktop_learning_change import report
+        from unittest.mock import patch
+        req=self._desktop_learning_apply_request()
+        def change(r,now=20):
+            return report(self.root,json.dumps(r),clock=lambda:now)
+        for bad in ({"confirmed":False},{"proposal_sha256":"0"*64},{"evidence_sha256":"0"*64},
+                    {"expected_revision":True},{"expected_revision":1000},{"expected_semantic":45},
+                    {"fixture_id":"heuristic_gain_v1"},{"training":[]},{"path":"private.json"}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                change({**req,**bad})
+        for fixture_id in ("flat_scores_v1","holdout_conflict_v1","insufficient_samples_v1"):
+            with self.assertRaises(ValueError):
+                change(self._desktop_learning_apply_request(fixture_id))
+        with patch("cliplard.desktop_learning_change.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                change(req)
+        with database(self.root) as conn:
+            self.assertEqual(status(conn,self.cid)["history"],[])
+        change(req)
+        reset_req={"mode":"prepare_reset","campaign_id":self.cid,"expected_revision":1,"expected_semantic":45}
+        with self.assertRaises(ValueError):
+            change(reset_req,19)
+        p=change(reset_req)
+        with patch("cliplard.desktop_learning_change.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                change({**reset_req,"mode":"reset","confirmed":True,"plan_sha256":p["plan"]["plan_sha256"]})
+        with database(self.root) as conn:
+            self.assertEqual(status(conn,self.cid)["revision"],1)
+            self.assertEqual(status(conn,self.cid)["semantic"],45)
+
+    def test_desktop_learning_change_cli_and_missing_db(self):
+        from cliplard.desktop_learning_change import report
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        req={"mode":"prepare_reset","campaign_id":self.cid,"expected_revision":0,"expected_semantic":40}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.root),"desktop-learning-change"]),0)
+            result=json.loads(out.getvalue())
+        self.assertTrue(result["read_only"])
+        self.assertFalse(result["revision_written"])
+        self.assertIsNone(result["head"])
+        missing=self.root/"missing-change"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(req),clock=lambda:20)
+        self.assertFalse(missing.exists())

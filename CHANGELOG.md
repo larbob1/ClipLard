@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage confirmed revision-bound synthetic learning apply/reset with read-only reset plans, exact reviewed digests, immutable append receipts and transactional rollback; no production ranking changes.
 - Add interactive read-only synthetic proposal review with current/evaluated/recommended weights, training/holdout losses, rejection reasons and independently verified digests.
 - Add fixed synthetic learning proposal IPC and independent frontend fixture, exact integer loss, evidence and proposal digest verification; no writes or production ranking changes.
 - Stage read-only fixed synthetic learning proposals with exact campaign/revision/baseline binding, versioned toy fixtures and evidence/proposal fingerprints; no live metrics or production weight changes.

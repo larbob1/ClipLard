@@ -139,10 +139,22 @@ def _change(conn,cid,expected_revision,confirmed,action,payload,expected_sha256,
             evidence=reviewed["evidence"]
         else:
             semantic,evidence=DEFAULT,{}
-        raw=_json(evidence)
-        conn.execute("INSERT INTO synthetic_learning_revisions VALUES (?,?,?,?,?,?,?)",
-                     (cid,expected_revision+1,semantic,action,raw,_digest(raw),now))
-        return _state(cid,_history(conn,cid))
+        return _state(cid,_append_locked(conn,cid,history,action,semantic,evidence,now))
+
+
+def _append_locked(conn,cid,history,action,semantic,evidence,now):
+    """Shared append inside the caller's already acquired write transaction."""
+    if not conn.in_transaction or len(history)>=MAX_REVISIONS or action not in ("apply","reset"):
+        raise ValueError("Learning append requires a valid write transaction")
+    raw=_json(evidence)
+    conn.execute("INSERT INTO synthetic_learning_revisions VALUES (?,?,?,?,?,?,?)",
+                 (cid,len(history)+1,semantic,action,raw,_digest(raw),now))
+    after=_history(conn,cid)
+    expected={"revision":len(history)+1,"semantic":semantic,"action":action,
+              "evidence":evidence,"created_at":now}
+    if after!=[*history,expected]:
+        raise ValueError("Learning append receipt mismatch")
+    return after
 
 
 def apply(conn,cid,payload,*,expected_revision,expected_sha256,confirmed=False,clock=time.time):
