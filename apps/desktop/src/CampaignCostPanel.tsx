@@ -1,9 +1,11 @@
 import {useState,useRef,useId} from "react";
+import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
+import {reviewSelection} from "./campaignReviewSelection";
 import {readCampaignCost,validCostAssumptions,type CampaignCostReport,type CostMode} from "./backend";
 const epoch=(v:string)=>Date.parse(v+"T00:00:00Z")/1000;
 const day=(n:number)=>new Date(n).toISOString().slice(0,10);
 const hours=(ms:number|null)=>ms===null?"Unknown":(ms/3600000).toFixed(3)+" h";
-export function CampaignCostPanel(){
+export function CampaignCostPanel({source}:{source:CampaignReviewSource}){
   const [campaign,setCampaign]=useState("");
   const [start,setStart]=useState(()=>day(Date.now()-7*86400000));
   const [end,setEnd]=useState(()=>day(Date.now()));
@@ -21,7 +23,7 @@ export function CampaignCostPanel(){
   const from=epoch(start),to=epoch(end);
   const a={low_watts:Number(low),high_watts:Number(high),rate_microunits_per_kwh:Math.round(Number(rate)*1000000),currency};
   const validScenario=/^\d+$/.test(low)&&/^\d+$/.test(high)&&/^\d+(?:\.\d{1,6})?$/.test(rate)&&validCostAssumptions(a);
-  const valid=/^[0-9a-f]{32}$/.test(campaign)&&Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from>=0&&to<=4102444800&&to>from&&to-from<=31*86400&&(mode!=="inline"||validScenario);
+  const valid=reviewSelection(source.status,source.loading,campaign).selected!==""&&Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from>=0&&to<=4102444800&&to>from&&to-from<=31*86400&&(mode!=="inline"||validScenario);
   async function load(){
     if(lock.current||!valid)return;
     lock.current=true;setBusy(true);clear();
@@ -34,7 +36,7 @@ export function CampaignCostPanel(){
   return <section className="panel"><h2>Campaign operating cost review</h2>
     <p>Inspection electricity scenarios only. Queued task durations are separate and may overlap. No measured electricity, total device cost, bill or revenue forecast is available.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={ev=>{ev.preventDefault();void load();}}>
-      <label>Campaign ID<input required maxLength={32} value={campaign} disabled={busy} aria-describedby={hint} onChange={ev=>{setCampaign(ev.target.value);clear();}}/></label>
+      <CampaignReviewSelector source={source} value={campaign} busy={busy} onChange={id=>{setCampaign(id);clear();}}/>
       <label>Start UTC date<input required type="date" value={start} disabled={busy} onChange={ev=>{setStart(ev.target.value);clear();}}/></label>
       <label>End UTC date (exclusive)<input required type="date" value={end} disabled={busy} onChange={ev=>{setEnd(ev.target.value);clear();}}/></label>
       <label>Electricity assumptions<select value={mode} disabled={busy} onChange={ev=>{setMode(ev.target.value as CostMode);clear();}}>
@@ -44,8 +46,8 @@ export function CampaignCostPanel(){
       <label>High assumed watts<input required type="number" min={0} max={5000} step={1} value={high} disabled={busy} onChange={ev=>{setHigh(ev.target.value);clear();}}/></label>
       <label>Assumed price per kWh (currency units)<input required inputMode="decimal" value={rate} disabled={busy} maxLength={12} onChange={ev=>{setRate(ev.target.value);clear();}}/></label>
       <label>Currency code<input required maxLength={3} value={currency} disabled={busy} onChange={ev=>{setCurrency(ev.target.value.toUpperCase());clear();}}/></label></>}
-      <p id={hint}>{valid?"Selection ready. No preferences will be saved.":"Enter a valid campaign ID, a positive range up to 31 UTC days, and valid scenario values if selected."}</p>
-      <button disabled={busy||!valid} type="submit">{busy?"Loading…":"View cost report"}</button>
+      <p id={hint}>{valid?"Selection ready. No preferences will be saved.":"Select a campaign, a positive range up to 31 UTC days, and valid scenario values if selected."}</p>
+      <button aria-describedby={hint} disabled={busy||!valid} type="submit">{busy?"Loading…":"View cost report"}</button>
     </form>
     <p role="status">{busy?"Loading recorded runtime…":notice||(result?"Report loaded.":"")}</p>
     {result&&i&&<><article className="campaign"><h3>Inspection coverage</h3>

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Use explicit paginated campaign selection in scheduler, simulated calendar and cost reviews; reset selections on shared page changes or status refresh.
 - Add Dashboard onboarding suggestions, all-page status refresh, visible campaign IDs and read-only Schedule navigation to existing review panels.
 - Explain fixed desktop launch configuration reasons in setup diagnostics, reconcile reason codes with grouped status and clarify the CLI fallback when the native bridge is unavailable.
 - Add read-only Settings setup/prerequisite panel with a fixed argument-free diagnostic route and projected response contract.
