@@ -31,6 +31,7 @@ const scripts=[
   "test-transcript-quality.mjs",
   "test-metadata-import.mjs",
   "test-metadata-library.mjs",
+  "test-timeline-editor.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",

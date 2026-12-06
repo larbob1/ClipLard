@@ -1,3 +1,4 @@
+import {validTimelineRequest,parseTimelineResult,canonicalTimelineRevision,canonicalTimelinePlan,type TimelineRequest,type TimelineResult} from "./timelineEditorContract";
 import {validMetadataLibraryRequest,parseMetadataLibrary,type MetadataLibraryRequest,type MetadataLibraryResult} from "./metadataLibraryContract";
 import {validImportRequest,parseImportResult,canonicalImportPlan,validImportRecoveryRequest,parseImportRecovery,type ImportRequest,type ImportResult,type ImportRecoveryRequest,type ImportRecoveryResult} from "./metadataImportContract";
 import {validTranscriptQualitySelection,parseTranscriptQuality,validTranscriptInventoryRequest,parseTranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type TranscriptInventoryRequest,type TranscriptInventory} from "./transcriptQualityContract";
@@ -743,6 +744,16 @@ export async function readMetadataLibrary(request:MetadataLibraryRequest):Promis
   const r=structuredClone(request);
   if(!validMetadataLibraryRequest(r))throw Error("Invalid metadata library selection");
   return parseMetadataLibrary(await invoke<unknown>("backend_metadata_library",{payload:r}),r);
+}
+export async function reviewTimelineEdit(request:TimelineRequest):Promise<TimelineResult>{
+  const r=structuredClone(request);
+  if(!validTimelineRequest(r))throw Error("Invalid timeline request");
+  const result=parseTimelineResult(await invoke<unknown>("backend_timeline_editor",{payload:r}),r);
+  if(result.status==="current"&&result.head&&await metadataHash(canonicalTimelineRevision(result.base_sha256,result.decision))!==result.head.sha256)
+    throw Error("Timeline head digest mismatch");
+  if(result.plan&&(await metadataHash(canonicalTimelineRevision(result.plan.base_sha256,result.plan.decision))!==result.plan.payload_sha256||
+    await metadataHash(canonicalTimelinePlan(result.plan))!==result.plan.plan_sha256))throw Error("Timeline preparation digest mismatch");
+  return result;
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);

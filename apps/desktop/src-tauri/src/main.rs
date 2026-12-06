@@ -1073,6 +1073,55 @@ async fn backend_metadata_library(payload:serde_json::Value)->Result<serde_json:
 }
 
 #[tauri::command]
+async fn backend_timeline_editor(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid timeline selection.")?;
+    let mode=obj.get("mode").and_then(|v|v.as_str()).ok_or("Invalid timeline mode.")?;
+    let fields=match mode{"open"=>3,"prepare"=>7,"save"=>9,_=>return Err("Invalid timeline mode.".into())};
+    if obj.len()!=fields||!["campaign_id","candidate_id"].iter().all(|k|
+        obj.get(*k).and_then(|v|v.as_str()).is_some_and(|s|hex_id(s,32))){
+        return Err("Invalid timeline scope.".into());
+    }
+    if mode!="open"{
+        let rev=obj.get("expected_revision").and_then(|v|v.as_u64()).filter(|v|*v<10000).ok_or("Invalid timeline revision.")?;
+        let head=obj.get("expected_head_sha256").ok_or("Missing timeline head.")?;
+        if !(if rev==0{head.is_null()}else{head.as_str().is_some_and(|s|hex_id(s,64))})||
+           !obj.get("expected_base_sha256").and_then(|v|v.as_str()).is_some_and(|s|hex_id(s,64)){
+            return Err("Invalid timeline reference.".into());
+        }
+        let d=obj.get("decision").and_then(|v|v.as_object()).ok_or("Invalid timeline decision.")?;
+        let start=d.get("start_ms").and_then(|v|v.as_u64()).ok_or("Invalid start.")?;
+        let end=d.get("end_ms").and_then(|v|v.as_u64()).ok_or("Invalid end.")?;
+        let id=d.get("crop_plan_id").ok_or("Missing crop identity.")?;
+        let digest=d.get("crop_plan_sha256").ok_or("Missing crop digest.")?;
+        let frames=d.get("keyframes").and_then(|v|v.as_array()).ok_or("Invalid keyframes.")?;
+        if d.len()!=5||end>600000||start>end||end-start<1000||frames.len()>120||
+           !(if id.is_null(){digest.is_null()&&frames.is_empty()}else{
+             id.as_str().is_some_and(|s|!s.trim().is_empty()&&s.chars().count()<=128&&!s.chars().any(|c|c.is_control()))&&
+             digest.as_str().is_some_and(|s|hex_id(s,64))&&!frames.is_empty()}){
+            return Err("Invalid timeline decision.".into());
+        }
+        let mut previous=None;
+        for frame in frames{
+            let row=frame.as_object().ok_or("Invalid keyframe.")?;
+            let t=row.get("time_ms").and_then(|v|v.as_u64()).ok_or("Invalid keyframe time.")?;
+            if row.len()!=3||t>=end-start||previous.map_or(t!=0,|p|p>=t)||
+              !["x","y"].iter().all(|k|row.get(*k).and_then(|v|v.as_u64()).is_some_and(|v|v<=16384&&v%2==0)){
+                return Err("Invalid keyframe.".into());
+            }
+            previous=Some(t);
+        }
+    }
+    if mode=="save"&&(obj.get("confirmed").and_then(|v|v.as_bool())!=Some(true)||
+        !obj.get("plan_sha256").and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,64))){
+        return Err("Exact timeline confirmation required.".into());
+    }
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid timeline request.")?;
+    if bytes.len()>16384{return Err("Timeline request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-timeline-editor"],Some(bytes)))
+        .await.map_err(|_|"Timeline result unavailable; inspect before saving again.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_draft_recovery(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid draft recovery reference.")?;
     if obj.len()!=6||!["campaign_id","clip_id","account_id"].iter().all(|k|obj.get(*k).and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,32)))||
@@ -1240,7 +1289,7 @@ async fn backend_setup_diagnostics()->Result<serde_json::Value,String>{
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_timeline_editor, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
