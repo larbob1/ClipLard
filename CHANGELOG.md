@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add explicit desktop draft preparation, confirmed saving, receipts and uncertain-save reconciliation scoped to a current caption compatibility preview.
 - Add actual 100-draft quota, four-page history and concurrent duplicate/last-slot save regression coverage, including native stdout envelope bounds.
 - Wire five fixed advisory draft desktop IPC operations, validated save reconciliation and exact historical replay.
 - Add strict desktop advisory edit recipe, preparation, receipt, history, lookup and replay validation contracts.

@@ -534,6 +534,22 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("canonicalAdvisoryEditRecipe(selected.recipe)",frontend)
         self.assertIn("matchAdvisoryEditRecipe(result.item.recipe,selected.recipe)",frontend)
 
+    def test_advisory_draft_save_panel_is_explicit_and_preview_scoped(self):
+        parent=(DESKTOP/"src"/"AdvisoryCaptionCompatibilityPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AdvisoryDraftSavePanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("key={result.compatibility_sha256}",parent)
+        self.assertIn("compatibility={result}",parent)
+        self.assertIn("const lock=useRef(false)",panel)
+        self.assertIn('if(lock.current||!confirmed||(state.kind!=="ready"&&state.kind!=="uncertain"))return;',panel)
+        self.assertIn("saveAdvisoryDraft(prepared,lineage,settings,compatibility,true)",panel)
+        self.assertIn('if(lock.current||state.kind!=="uncertain")return;',panel)
+        self.assertIn("checkAdvisoryDraftSave(prepared,lineage,settings,compatibility)",panel)
+        self.assertIn("setConfirmed(false)",panel)
+        self.assertIn("does not prove the earlier save failed",panel)
+        self.assertIn("does not cancel an already requested save",panel)
+        self.assertNotIn("useEffect",panel)
+        self.assertNotIn("invoke<",panel)
+
     def test_advisory_caption_preview_route_and_controls_are_exact(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_advisory_caption_compatibility(",1)[1].split("#[tauri::command]",1)[0]

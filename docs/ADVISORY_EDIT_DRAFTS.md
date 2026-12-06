@@ -45,3 +45,7 @@ Five fixed desktop IPC commands now bind the validated draft preparation, save, 
 ## Full-capacity concurrency regression
 
 A synthetic integration fixture constructs 101 exact trim recipes under one saved parent. Independent SQLite connections race to save the same recipe and later two distinct recipes for the last available slot. Assertions require one new record for duplicate saves, one winner at the last slot, exactly 100 retained drafts, four ordered 25-item pages, original timestamps and no production rows. Each populated page is serialized using the CLI's default JSON formatting and checked against the existing 65,536-byte desktop stdout cap. This fixture does not exercise the native subprocess or real media.
+
+## Desktop save interface
+
+The current caption compatibility preview mounts a draft save panel keyed to its compatibility fingerprint. Preparation, confirmation, saving and uncertain-save lookup are separate explicit actions. The panel displays the exact trim, review settings, mode and fingerprints. In-flight requests are guarded by a synchronous lock. A missing lookup is a point-in-time observation, not proof of failure. Closing or changing a preview does not cancel an already submitted save; the historical draft browser will support finding that saved record later. Native compilation and interactive validation remain pending.

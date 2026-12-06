@@ -1,5 +1,6 @@
 import {useEffect,useId,useState} from "react";
 import {readAdvisoryCaptionCompatibility} from "./backend";
+import {AdvisoryDraftSavePanel} from "./AdvisoryDraftSavePanel";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import {validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionMode,
   type AdvisoryCaptionCompatibility,type LongHighlightReview,type LongHighlightSettings,type LongClipLineage} from "./longHighlightContract";
@@ -73,7 +74,9 @@ export function AdvisoryCaptionCompatibilityPanel({review,settings,proposalSha25
         <p>Caption source intervals <code>{result.cue_intervals_sha256}</code></p>
         {result.srt_sha256&&<p>Subtitle bytes <code>{result.srt_sha256}</code></p>}
       </details>
+      <AdvisoryDraftSavePanel key={result.compatibility_sha256} review={review} settings={settings}
+        proposalSha256={proposalSha256} configSha256={configSha256} lineage={lineage} compatibility={result}/>
     </>}
-    <p>Preview only. No caption text, media playback, saved edits, subtitle export, production conversion or rendering. Recorded source coverage is not independently verified media duration.</p>
+    <p>Preview and advisory recipe storage only. No caption text, media playback, production edits, subtitle export, production conversion or rendering. Recorded source coverage is not independently verified media duration.</p>
   </section>;
 }
