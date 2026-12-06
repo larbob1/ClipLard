@@ -59,6 +59,17 @@ class DatabaseHealthTests(unittest.TestCase):
         self.assertEqual(result["unexpected_object_count"],1)
         self.assertNotIn("PRIVATE_FIXTURE_NAME",json.dumps(result))
 
+    def test_missing_caption_revision_inventory_is_reported(self):
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_caption_revisions")
+            conn.execute("DROP INDEX advisory_draft_campaign_identity")
+        result=report(self.data)
+        self.assertEqual(result["status"],"issues_detected")
+        self.assertIn("advisory_caption_revisions",result["missing_expected_tables"])
+        self.assertIn("advisory_caption_revision_history",result["missing_expected_indexes"])
+        self.assertIn("advisory_draft_campaign_identity",result["missing_expected_indexes"])
+        self.assertFalse(result["repair_performed"])
+
     def test_foreign_key_violation_aggregate_only(self):
         with database(self.data):
             pass

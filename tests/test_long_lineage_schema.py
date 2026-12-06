@@ -12,7 +12,7 @@ class LongLineageSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         migrate(self.conn)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
-        self.assertEqual(SCHEMA_VERSION,42)
+        self.assertEqual(SCHEMA_VERSION,43)
         self.assertEqual(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_clip_lineage'").fetchone(),
                          ("advisory_clip_lineage",))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)
@@ -49,6 +49,8 @@ class LongLineageSchemaTests(unittest.TestCase):
 
     def test_schema40_upgrade_preserves_existing_run_and_window(self):
         # Simulate an installed schema-40 prefix with existing journal metadata.
+        self.conn.execute("DROP TABLE advisory_caption_revisions")
+        self.conn.execute("DROP INDEX advisory_draft_campaign_identity")
         self.conn.execute("DROP TABLE advisory_edit_drafts")
         self.conn.execute("DROP TABLE advisory_clip_lineage")
         self.conn.execute("DROP INDEX long_run_campaign_identity")
@@ -59,7 +61,7 @@ class LongLineageSchemaTests(unittest.TestCase):
         run_before=self.conn.execute("SELECT * FROM long_transcription_runs").fetchall()
         window_before=self.conn.execute("SELECT * FROM long_transcription_windows").fetchall()
         migrate(self.conn)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],42)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
         self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_runs").fetchall(),run_before)
         self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_windows").fetchall(),window_before)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)

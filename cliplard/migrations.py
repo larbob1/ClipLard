@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 42
+SCHEMA_VERSION = 43
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -607,6 +607,11 @@ def migrate(conn: sqlite3.Connection) -> None:
             for statement in DDL:
                 conn.execute(statement)
             conn.execute("PRAGMA user_version = 42")
+        if version < 43:
+            from .advisory_caption_schema import DDL
+            for statement in DDL:
+                conn.execute(statement)
+            conn.execute("PRAGMA user_version = 43")
         conn.commit()
     except BaseException:
         conn.rollback()

@@ -128,6 +128,8 @@ class LongTranscriptionTests(unittest.TestCase):
 
     def test_schema18_upgrade_preserves_existing_records(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_caption_revisions")
+            conn.execute("DROP INDEX advisory_draft_campaign_identity")
             conn.execute("DROP TABLE advisory_edit_drafts")
             conn.execute("DROP TABLE advisory_clip_lineage")
             conn.execute("DROP INDEX long_run_campaign_identity")
@@ -834,7 +836,7 @@ class LongTranscriptionTests(unittest.TestCase):
                     preview(conn,self.cid,rid,clock=lambda:12,**{**options,**overrides})
             with self.assertRaises(ValueError):
                 preview(conn,self.other,rid,clock=lambda:12,**options)
-            for table in ("advisory_edit_drafts","advisory_clip_lineage","transcripts","clip_candidates","caption_revisions","timeline_revisions"):
+            for table in ("advisory_caption_revisions","advisory_edit_drafts","advisory_clip_lineage","transcripts","clip_candidates","caption_revisions","timeline_revisions"):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
         db=self.data/"cliplard.sqlite3"
         before=db.read_bytes()
@@ -1497,6 +1499,8 @@ class LongTranscriptionTests(unittest.TestCase):
         with database(self.data) as conn:
             self.work(conn,0)
             before=conn.execute("SELECT * FROM long_transcription_windows WHERE run_id=? ORDER BY window_index",(self.rid,)).fetchall()
+            conn.execute("DROP TABLE advisory_caption_revisions")
+            conn.execute("DROP INDEX advisory_draft_campaign_identity")
             conn.execute("DROP TABLE advisory_edit_drafts")
             conn.execute("DROP TABLE advisory_clip_lineage")
             conn.execute("DROP INDEX long_run_campaign_identity")

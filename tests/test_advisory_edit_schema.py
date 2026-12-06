@@ -1,4 +1,4 @@
-"""Exercise installed schema 42 and populated schema-41 upgrades in disposable SQLite databases."""
+"""Exercise schema-42 draft migration through the current schema and populated schema-41 upgrades in disposable SQLite databases."""
 import sqlite3
 import unittest
 
@@ -13,8 +13,10 @@ class AdvisoryEditSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
-        self.assertEqual(SCHEMA_VERSION,42)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],42)
+        self.assertEqual(SCHEMA_VERSION,43)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
+        self.conn.execute("DROP TABLE advisory_caption_revisions")
+        self.conn.execute("DROP INDEX advisory_draft_campaign_identity")
         self.conn.execute("DROP TABLE advisory_edit_drafts")
         self.conn.execute("DROP INDEX advisory_lineage_campaign_identity")
         self.conn.execute("PRAGMA user_version=41")
@@ -63,7 +65,7 @@ class AdvisoryEditSchemaTests(unittest.TestCase):
         raw,digest=self.conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchone()
         self.assertEqual(decode(raw,digest),self.recipe)
         self.assertEqual(self.conn.execute("SELECT * FROM advisory_clip_lineage").fetchall(),before)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],42)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
         self.conn.commit()
         migrate(self.conn)
         self.assertEqual(self.conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchall(),[(raw,digest)])

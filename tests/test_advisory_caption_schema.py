@@ -1,7 +1,7 @@
-"""Staged caption DDL tests on disposable populated schema-42 databases.
+"""Caption DDL and installed schema-43 tests on disposable populated databases.
 
 These structural fixtures deliberately do not represent authorized revisions.
-No installed schema migration or private user database is used.
+No private user database is used.
 """
 import sqlite3
 import unittest
@@ -18,7 +18,10 @@ class AdvisoryCaptionSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],42)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],43)
+        self.conn.execute("DROP TABLE advisory_caption_revisions")
+        self.conn.execute("DROP INDEX advisory_draft_campaign_identity")
+        self.conn.execute("PRAGMA user_version=42")
         self.cid="a"*32
         self.other="b"*32
         self.run="c"*32
@@ -69,6 +72,20 @@ class AdvisoryCaptionSchemaTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
         for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
             self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+
+    def test_installed_schema43_upgrade_and_idempotence(self):
+        before=self.conn.execute("SELECT * FROM advisory_edit_drafts ORDER BY draft_sha256").fetchall()
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],43)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],0)
+        self.insert()
+        self.conn.commit()
+        revisions=self.conn.execute("SELECT * FROM advisory_caption_revisions").fetchall()
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("SELECT * FROM advisory_caption_revisions").fetchall(),revisions)
+        self.assertEqual(self.conn.execute("SELECT * FROM advisory_edit_drafts ORDER BY draft_sha256").fetchall(),before)
+        self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+        self.assertEqual(self.conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
 
     def test_exact_parent_scope_duplicate_revision_and_retention(self):
         self.stage()

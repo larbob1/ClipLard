@@ -1,4 +1,4 @@
-"""Staged advisory caption revision DDL; not installed by migration yet.
+"""Advisory caption revision DDL installed transactionally by migration 43.
 
 The future writer must verify canonical records, exact parent replay, current
 eligibility, timestamps, idempotency and bounded quotas under a writer lock.
