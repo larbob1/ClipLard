@@ -12,7 +12,7 @@ const exact=(v:Record<string,unknown>,keys:readonly string[])=>Object.keys(v).le
 const int=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
 const hex=(v:unknown,n:number):v is string=>typeof v==="string"&&v.length===n&&!/[^0-9a-f]/.test(v);
 const text=(v:unknown,n:number):v is string=>typeof v==="string"&&!!v.trim()&&Array.from(v).length<=n&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v);
-const terms=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=20&&v.every(t=>text(t,100));
+const terms=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=20&&Array.from(v).every(t=>text(t,100));
 const equalTerms=(v:unknown,t:string[])=>terms(v)&&v.length===t.length&&v.every((x,i)=>x===t[i]);
 const fields=["mode","campaign_id","provider","path","feed_id","include","exclude","limit"];
 const epoch=4102444800;

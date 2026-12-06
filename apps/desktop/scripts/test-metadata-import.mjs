@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {loadContract} from "./contract-loader.mjs";
 const {validImportRequest:V,parseImportResult:P,canonicalImportPlan:C,matchesImportPreview:M,confirmedImportRequest:A,beginImportWrite:B,settleImportWrite:S,dismissVerifiedImport:D,validImportRecoveryRequest:VR,parseImportRecovery:PR,beginImportRecovery:BR,settleImportRecovery:SR,dismissImportSession:DR}=await loadContract(new URL("../src/metadataImportContract.ts",import.meta.url));
 const hash=s=>createHash("sha256").update(s).digest("hex");
@@ -87,3 +88,19 @@ const bigCheck=BR(big,{state:"idle"});
 assert.deepEqual(bigCheck.batches.map(x=>x.items.length),[10,10,1]);
 assert.equal(SR(big,bigCheck,bigCheck,[observation]).state,"unavailable");
 console.log("Metadata recovery classifications, batch completeness and acknowledgement assertions passed");
+
+const goldenImport=JSON.parse(readFileSync(new URL("../../../tests/fixtures/metadata_import_parity_v1.json",import.meta.url),"utf8"));
+const goldenRequest=goldenImport.request,goldenPlan=goldenImport.plan;
+assert.equal(V(goldenRequest),true);
+assert.equal(hash(goldenRequest.path),goldenPlan.path_sha256);
+assert.equal(hash(goldenImport.payload),goldenPlan.file_sha256);
+assert.equal(Buffer.byteLength(goldenImport.payload),goldenPlan.file_bytes);
+const goldenResult=P({...raw,campaign_id:goldenRequest.campaign_id,plan:goldenPlan},goldenRequest);
+assert.equal(hash(C(goldenResult.plan)),goldenPlan.plan_sha256);
+assert.equal(V({...r,include:new Array(1)}),false);
+assert.equal(V({...r,exclude:["ok",,]}),false);
+assert.throws(()=>P({...raw,plan:{...plan,include:new Array(1)}},r));
+assert.throws(()=>P({...raw,plan:{...plan,items:[item,item],selected_count:2,duplicate_count:0,new_metadata_count:2,new_link_count:2}},r));
+assert.equal(V({...r,include:["😀".repeat(100)]}),true);
+assert.equal(V({...r,include:["😀".repeat(101)]}),false);
+console.log("Shared metadata import plan fingerprint and sparse/duplicate/Unicode assertions passed");

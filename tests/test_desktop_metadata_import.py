@@ -319,3 +319,36 @@ class DesktopMetadataImportTests(unittest.TestCase):
                             MetadataFilter(),now=10)
         with self.assertRaises(ValueError):
             recover(self.data,json.dumps(ref),clock=lambda:20)
+
+    def test_shared_metadata_import_plan_golden(self):
+        from types import SimpleNamespace
+        from cliplard.desktop_metadata_import import _plan
+        from cliplard.publication_drafts import _json,_digest
+        fixture=json.loads((Path(__file__).parent/"fixtures"/"metadata_import_parity_v1.json").read_text(encoding="utf-8"))
+        request=fixture["request"]
+        payload=fixture["payload"].encode("ascii")
+        # Fixed logical campaign/path identifiers are hash inputs, not actual
+        # paths or campaign writes. The empty fixture database is real.
+        campaign=SimpleNamespace(id=request["campaign_id"],paused=False,automation_mode="manual")
+        with database(self.data) as conn,patch("cliplard.desktop_metadata_import.get_campaign",return_value=campaign):
+            plan,selected=_plan(conn,request,payload)
+        self.assertEqual(plan,fixture["plan"])
+        self.assertEqual(len(selected),1)
+        self.assertEqual(plan["plan_sha256"],_digest(_json({k:v for k,v in plan.items() if k!="plan_sha256"})))
+
+    def test_metadata_documents_reject_ambiguous_json_before_selection(self):
+        from cliplard.provider_contracts import parse_metadata_document,ProviderError
+        for provider,key in (("youtube","items"),("twitch","data")):
+            for payload in ('{"'+key+'":[],"'+key+'":[]}',
+                            '{"'+key+'":[],"ignored":{"x":1,"x":2}}',
+                            '{"'+key+'":[],"ignored":NaN}',
+                            '{"'+key+'":[],"ignored":Infinity}',
+                            '{"'+key+'":[],"ignored":1e400}'):
+                with self.subTest(provider=provider,payload=payload):
+                    with self.assertRaises(ProviderError):
+                        parse_metadata_document(provider,payload.encode("ascii"))
+                    self.file.write_bytes(payload.encode("ascii"))
+                    with self.assertRaises(ValueError):
+                        self.preview(provider=provider)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM external_metadata").fetchone()[0],0)

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Reject ambiguous/nonfinite provider metadata JSON and sparse keyword arrays; add shared exact Unicode metadata import plan fingerprint regression.
 - Align subtitle source whitespace with Python, reject sparse translation arrays, and add shared exact SRT/VTT Unicode and timing regression vectors.
 - Add fixed shared cross-language synthetic learning parity fingerprints for 210 proposal records and 21 reset plans at revision capacity boundaries.
 - Harden synthetic learning recorded-history canonical integrity, byte bounds and accepted evaluation structure; record R012 native acceptance and begin R013 parity audit.

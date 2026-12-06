@@ -164,3 +164,5 @@ Cycle 426 checkpoint: R012 synthetic-only source implemented through `6de9f2500d
 Cycle 428: added independent Python-generated compact learning golden manifest consumed by Python and TypeScript tests (210 proposal records, 21 reset plans). Repository CI pending; no native acceptance claim. Next inspect subtitle canonical text and metadata import parity.
 
 Cycle 429: R013 subtitle parity source fix and shared exact byte vectors staged; native execution remains unverified. Next metadata import canonical parity.
+
+Cycle 430: R013 metadata import plan golden fingerprint and malformed document/keyword checks staged; native file policy and actual native acceptance remain separate. Next malformed IPC and response audit.

@@ -1,0 +1,55 @@
+{
+  "request": {
+    "mode": "preview",
+    "campaign_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "provider": "youtube",
+    "path": "/fixture/metadata.json",
+    "feed_id": null,
+    "include": [
+      "example"
+    ],
+    "exclude": [],
+    "limit": 10
+  },
+  "payload": "{\"items\":[{\"contentDetails\":{\"duration\":\"PT5S\"},\"id\":\"a\",\"snippet\":{\"channelId\":\"creator\",\"description\":\"Fixture\",\"title\":\"Example caf\\u00e9 \\ud83d\\ude00\"}},{\"contentDetails\":{\"duration\":\"PT5S\"},\"id\":\"a\",\"snippet\":{\"channelId\":\"creator\",\"description\":\"Fixture\",\"title\":\"Example duplicate\"}},{\"contentDetails\":{\"duration\":\"PT5S\"},\"id\":\"b\",\"snippet\":{\"channelId\":\"creator\",\"description\":\"Fixture\",\"title\":\"Other\"}}]}",
+  "plan": {
+    "schema_version": 1,
+    "campaign_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "campaign_mode": "manual",
+    "provider": "youtube",
+    "feed_id": null,
+    "include": [
+      "example"
+    ],
+    "exclude": [],
+    "limit": 10,
+    "path_sha256": "54565fd3d23db5b75b7bc54ffff0418d612c79fb252d57a391fbcc4472e5799b",
+    "file_sha256": "d1824ef12a32d0dc19ed9c95b0eea53076d94f2d214262c7c5a25deb77f22ae7",
+    "file_bytes": 414,
+    "existing_metadata_shared_across_campaigns": true,
+    "parsed_count": 3,
+    "examined_count": 3,
+    "duplicate_count": 1,
+    "filtered_count": 1,
+    "selected_count": 1,
+    "new_metadata_count": 1,
+    "existing_metadata_count": 0,
+    "new_link_count": 1,
+    "items": [
+      {
+        "provider": "youtube",
+        "source_id": "a",
+        "creator_id": "creator",
+        "title": "Example café 😀",
+        "duration_seconds": 5,
+        "entry_sha256": "ca8eb73c4ddcc41ab3d0b79ba1c0b2bb380c0c299898c07f92b78e49082eb22f",
+        "prior_sha256": null,
+        "prior_first_seen": null,
+        "prior_last_seen": null,
+        "already_linked": false,
+        "rights_status": "unverified"
+      }
+    ],
+    "plan_sha256": "793c00f4e79d7ccf5187a2974dae8d697f94f1aee0ea6b67103e44733ae266dc"
+  }
+}

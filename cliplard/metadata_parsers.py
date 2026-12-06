@@ -19,6 +19,26 @@ def _text(payload):
     return payload.decode("utf-8-sig")
 
 
+def _json_document(payload):
+    """Reject ambiguous keys and nonfinite values, including exponent overflow."""
+    import math
+    def pairs(items):
+        result={}
+        for key,value in items:
+            if key in result:
+                raise ValueError("Duplicate metadata document field")
+            result[key]=value
+        return result
+    def constant(_value):
+        raise ValueError("Nonfinite metadata number")
+    def finite(value):
+        number=float(value)
+        if not math.isfinite(number):
+            raise ValueError("Nonfinite metadata number")
+        return number
+    return json.loads(_text(payload),object_pairs_hook=pairs,parse_constant=constant,parse_float=finite)
+
+
 def _duration(value):
     if not isinstance(value, str):
         return None
@@ -31,7 +51,7 @@ def _duration(value):
 
 def parse_youtube(payload: bytes) -> tuple[VideoMetadata, ...]:
     """Parse a supplied videos.list JSON page, not search results or media."""
-    document = json.loads(_text(payload))
+    document = _json_document(payload)
     if not isinstance(document, dict) or not isinstance(document.get("items"), list):
         raise ValueError("Invalid video resource page")
     items = document["items"]
@@ -110,7 +130,7 @@ def _twitch_duration(value):
 
 def parse_twitch(payload:bytes)->tuple[VideoMetadata,...]:
     """Parse an offline video-metadata fixture with a data array; no API calls."""
-    document=json.loads(_text(payload))
+    document=_json_document(payload)
     if not isinstance(document,dict) or not isinstance(document.get("data"),list):
         raise ValueError("Invalid Twitch video document")
     items=document["data"]
