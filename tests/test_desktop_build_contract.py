@@ -327,6 +327,24 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertEqual(read_json(DESKTOP/"package.json")["scripts"]["test:attempt-evidence-contract"],
                          "node scripts/test-attempt-evidence-contract.mjs")
 
+    def test_attempt_evidence_panel_is_scoped_read_only_and_fenced(self):
+        history=(DESKTOP/"src"/"LongRunHistoryPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AttemptEvidencePanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("review?.history===result",history)
+        self.assertIn("result.items.find(item=>item.id===review.runId)",history)
+        self.assertIn("selected&&<AttemptEvidencePanel",history)
+        self.assertIn('key={result.campaign_id+":"+selected.id}',history)
+        self.assertIn("readAttemptEvidence(campaignId,runId,query.page,query.expected)",panel)
+        self.assertIn("expected:result.attempt_evidence_sha256",panel)
+        self.assertIn("setQuery({page:0,expected:null})",panel)
+        self.assertIn("outcome?.query===query",panel)
+        self.assertIn("if(!cancelled)setOutcome",panel)
+        self.assertIn("a.config_sha256===configSha256",panel)
+        self.assertIn("result.simulated===simulated",panel)
+        self.assertIn("Worker liveness unknown.",panel)
+        self.assertNotIn("invoke<",panel)
+        self.assertNotIn("controlTask(",panel)
+
     def test_dependency_inventory_does_not_execute_packages(self):
         node=shutil.which("node")
         if node is None:

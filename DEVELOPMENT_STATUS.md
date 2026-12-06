@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: c05e993732f82378f593d12f74cee5fe64c12655
+Prior baseline: bf5293052461969a5e15caaffb5df9718d195070
 
 ## Implemented
-- Cycle 194: cycle 191 CI completed successfully; cycle 192 three jobs passed and cycle 193 both Linux jobs passed, remaining Windows jobs pending at inspection. Added fixed typed IPC for paginated attempt evidence and strict TypeScript response validation for scope, digest syntax and matching continuation digest, counts, ordering, outcome metadata and false authorization flags. Added compiler-backed synthetic contract fixtures and static IPC inventory checks. Source review and static inventory checks only; compiler and native execution not performed in this cycle. The digest fences recorded attempt rows, not a complete snapshot of changing window counters; no runtime or payload attestation. No user-facing evidence panel yet; no execution or publishing controls.
-- Prior cycle: bounded attempt evidence CLI with 25-row pages.
+- Cycle 195: cycles 192 and 193 passed all four CI jobs. Cycle 194 Linux 3.12/3.13 passed; Windows pending at inspection. Linux 3.13 job 145893409398 ran 862 tests (852 passed, ten skipped), including new evidence page and route regressions; optional TypeScript compiler check skipped. Added scoped desktop evidence inspector opened explicitly from a run in history, with per-attempt outcomes/fingerprints, missing historical evidence counts and explicit refresh. Navigation carries the full attempt-row digest, invalidates stale page outcomes and cross-checks configuration/provenance with selected history. New static source guard; compiler and native interaction not executed in this cycle. No runtime attestation, mutation or production authorization.
+- Prior cycle: strict paginated evidence validator and fixed typed IPC route.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Add scoped read-only attempt evidence panel with digest-fenced pagination and explicit refresh.
-3. Keep native testing and production conversion gated.
+1. Review CI and fix regressions first.
+2. Strengthen snapshot consistency for page continuation (window counters can change independently of attempt evidence); preserve existing journal digest semantics.
+3. Continue read-only long highlight and review integration; production conversion and native testing remain gated.
 
 NOT RELEASE READY.
