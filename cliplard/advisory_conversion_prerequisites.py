@@ -1,7 +1,7 @@
 """Exact combined prerequisite review; not an admission or native receipt.
 
-Both nested reports are rebuilt in one read snapshot. The enclosing digest
-binds the existing versioned identities without changing either contract.
+Both nested reports are rebuilt in one read snapshot. The version-2 digest
+binds receipt-aware recorded provenance and the existing conversion review.
 """
 import time
 
@@ -28,13 +28,13 @@ def preview(conn,campaign_id,lineage_sha256,draft_sha256,*,record_sha256,
             expected_revision_sha256=expected_revision_sha256,
             expected_review_sha256=expected_review_sha256,clock=clock)
         inventory=_inventory_locked(conn,run,expected_journal_sha256=review["journal_sha256"],
-            expected_attempt_evidence_sha256=review["attempt_evidence_sha256"])
+            expected_attempt_evidence_sha256=review["attempt_evidence_sha256"],clock=clock)
         if (inventory["campaign_id"]!=campaign_id or inventory["run_id"]!=review["run_id"]
                 or inventory["simulated"] is not review["simulated"]
                 or inventory["source_audio_ms"]!=review["source_audio_ms"]
                 or (inventory["missing_final_attempt_count"]==0)!=review["all_completed_windows_have_evidence"]):
             raise ValueError("Conversion provenance inventory differs")
-        identity={"schema_version":1,"kind":"advisory-conversion-prerequisites-v1",
+        identity={"schema_version":2,"kind":"advisory-conversion-prerequisites-v2",
             "campaign_id":campaign_id,"lineage_sha256":lineage_sha256,"draft_sha256":draft_sha256,
             "generation":review["generation"],"review_sha256":review["review_sha256"],
             "inventory_sha256":inventory["inventory_sha256"]}

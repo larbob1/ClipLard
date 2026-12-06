@@ -375,3 +375,59 @@ class LongExecutionStorageTests(unittest.TestCase):
             self.assertEqual(backup_database(data,copy)["status"],"budget_exceeded")
             self.assertEqual(restore_database(copy,data.parent/"restored")["status"],"budget_exceeded")
         self.assertTrue(copy.is_file())
+
+
+    def test_receipt_cli_read_only_and_digest_fenced(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        from cliplard.__main__ import main
+        self.complete_observation()
+        data=self.export_database()
+        before=(data/"cliplard.sqlite3").read_bytes()
+        command=["--data-dir",str(data),"long-transcription-observations",self.cid,self.rid]
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err:
+            self.assertEqual(main(command),0)
+            result=json.loads(out.getvalue())
+            self.assertNotIn(str(self.path),out.getvalue()+err.getvalue())
+            self.assertNotIn(self.payload,out.getvalue()+err.getvalue())
+        self.assertEqual(result["recorded_observation_count"],1)
+        self.assertFalse(result["runtime_verified"])
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+            self.assertEqual(main(command+["--expected-inventory-sha256",result["inventory_sha256"]]),0)
+            self.assertTrue(json.loads(out.getvalue())["expected_inventory_matched"])
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+            self.assertNotEqual(main(command+["--expected-inventory-sha256","f"*64]),0)
+        self.assertEqual((data/"cliplard.sqlite3").read_bytes(),before)
+        missing=data.parent/"absent"
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertNotEqual(main(["--data-dir",str(missing),"long-transcription-observations",self.cid,self.rid]),0)
+        self.assertFalse(missing.exists())
+
+    def test_provenance_inventory_binds_receipt_deletion_and_keeps_authority_false(self):
+        from cliplard.long_provenance_review import preview
+        from cliplard.long_transcription import merged_run
+        self.complete_observation()
+        merged=merged_run(self.conn,self.cid,self.rid,clock=lambda:12)
+        options={"expected_journal_sha256":merged["journal_sha256"],
+                 "expected_attempt_evidence_sha256":merged["attempt_evidence_sha256"],"clock":lambda:12}
+        first=preview(self.conn,self.cid,self.rid,**options)
+        self.assertEqual(first["schema_version"],2)
+        self.assertEqual(first["observation_inventory_sha256"],self.inspect_receipts()["inventory_sha256"])
+        self.assertEqual(first["recorded_observation_count"],1)
+        self.assertEqual(first["missing_completed_observation_count"],0)
+        self.assertIn("trusted_execution_receipts_missing",first["blockers"])
+        self.assertIn("decoded_pcm_not_independently_verified",first["blockers"])
+        self.assertNotIn("decoded_pcm_fingerprints_missing",first["blockers"])
+        for flag in ("trusted_producer_verified","pcm_recomputed","runtime_verified","native_seek_verified",
+                     "admission_allowed","rendering_enabled","publishing_enabled"):
+            self.assertIs(first[flag],False)
+        self.conn.execute(f"DELETE FROM {TABLE}")
+        self.conn.commit()
+        absent=preview(self.conn,self.cid,self.rid,**options)
+        self.assertEqual(absent["journal_sha256"],first["journal_sha256"])
+        self.assertNotEqual(absent["inventory_sha256"],first["inventory_sha256"])
+        self.assertEqual(absent["missing_completed_observation_count"],1)
+        self.assertIn("recorded_execution_observations_missing",absent["blockers"])
+        with self.assertRaisesRegex(ValueError,"inventory changed"):
+            preview(self.conn,self.cid,self.rid,expected_inventory_sha256=first["inventory_sha256"],**options)

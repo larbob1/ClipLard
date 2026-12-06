@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add read-only execution observation inventory CLI and version-2 receipt-bound provenance/prerequisite identities; no production authorization.
 - Integrate bounded historical execution observation audit into backup/restore, preflight and health; display incomplete audit coverage without blocking recovery copies.
 - Correct misplaced configured-worker receipt assertion; stage bounded historical database-only receipt audit without relaxing live eligibility.
 - Persist configured experimental window observations atomically with completion and resource release; preserve stopped-worker recovery on database failure.

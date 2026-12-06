@@ -7,6 +7,7 @@ import time
 
 from .advisory_edit_recipe import _hex
 from .long_attempt_evidence import inspect_locked,_read_report
+from .long_execution_reader import _inspect_locked as inspect_observations_locked
 from .long_transcription import _merged_run_locked,_plan,_eligible,_encode,_hash
 
 
@@ -31,14 +32,14 @@ def preview(conn,campaign_id,run_id,*,expected_journal_sha256,
             raise ValueError("Recorded provenance selection changed")
         result=_inventory_locked(conn,run,expected_journal_sha256=expected_journal_sha256,
             expected_attempt_evidence_sha256=expected_attempt_evidence_sha256,
-            expected_inventory_sha256=expected_inventory_sha256)
+            expected_inventory_sha256=expected_inventory_sha256,clock=clock)
         _eligible(conn,run,clock)
     _eligible(conn,run,clock)
     return result
 
 
 def _inventory_locked(conn,run,*,expected_journal_sha256,expected_attempt_evidence_sha256,
-                      expected_inventory_sha256=None):
+                      expected_inventory_sha256=None,clock=time.time):
     """Internal only: caller must already have reconstructed exact journal
     and verified eligibility in this same transaction. No independent claim."""
     if not conn.in_transaction:
@@ -70,7 +71,12 @@ def _inventory_locked(conn,run,*,expected_journal_sha256,expected_attempt_eviden
     covered=len(final)
     if covered!=evidence["completed_windows_with_evidence"]:
         raise ValueError("Recorded provenance coverage differs")
-    identity={"schema_version":1,"kind":"long-recorded-provenance-inventory-v1",
+    observations=inspect_observations_locked(conn,run,clock=clock)
+    if (observations["window_count"]!=len(windows)
+            or observations["completed_window_count"]!=len(windows)
+            or observations["recorded_observation_count"]>covered):
+        raise ValueError("Recorded observation coverage differs")
+    identity={"schema_version":2,"kind":"long-recorded-provenance-inventory-v2",
         "campaign_id":campaign_id,"run_id":run_id,"journal_sha256":expected_journal_sha256,
         "attempt_evidence_sha256":expected_attempt_evidence_sha256,
         "config_sha256":run["config_sha256"],"permission_sha256":run["permission_sha256"],
@@ -79,13 +85,21 @@ def _inventory_locked(conn,run,*,expected_journal_sha256,expected_attempt_eviden
         "missing_final_attempt_count":len(windows)-covered,
         "unrecorded_attempt_count":evidence["unrecorded_attempts"],
         "distinct_recorded_runtime_reviews":len(review_digests),
-        "window_inventory_sha256":_hash(_encode(inventory))}
+        "window_inventory_sha256":_hash(_encode(inventory)),
+        "observation_inventory_sha256":observations["inventory_sha256"],
+        "recorded_observation_count":observations["recorded_observation_count"],
+        "missing_completed_observation_count":observations["missing_completed_observation_count"]}
     digest=_hash(_encode(identity))
     if expected_inventory_sha256 is not None and digest!=expected_inventory_sha256:
         raise ValueError("Recorded provenance inventory changed")
-    blockers=["trusted_execution_receipts_missing","decoded_pcm_fingerprints_missing",
+    blockers=["trusted_execution_receipts_missing",
         "loaded_runtime_identity_unverified","native_seek_accuracy_unverified",
         "production_admission_not_implemented"]
+    if identity["missing_completed_observation_count"]:
+        blockers.extend(("recorded_execution_observations_missing","decoded_pcm_fingerprints_missing"))
+    # Even full recorded coverage cannot authenticate a native producer or
+    # independently reproduce decoded PCM.
+    blockers.append("decoded_pcm_not_independently_verified")
     if identity["simulated"]:
         blockers.append("simulated_run")
     if identity["missing_final_attempt_count"]:
@@ -98,6 +112,7 @@ def _inventory_locked(conn,run,*,expected_journal_sha256,expected_attempt_eviden
         "expected_inventory_matched":expected_inventory_sha256 is not None,
         "read_only":True,"journal_payload_checks_passed":True,
         "current_eligibility_checked":True,"blockers":blockers,
+        "recorded_observation_checks_passed":True,"trusted_producer_verified":False,"pcm_recomputed":False,
         "runtime_verified":False,"inference_provenance_verified":False,
         "media_duration_verified":False,"native_seek_verified":False,
         "admission_allowed":False,"rendering_enabled":False,"publishing_enabled":False}

@@ -116,3 +116,9 @@ def preview(conn,campaign_id,run_id,*,expected_inventory_sha256=None,clock=time.
             raise ValueError("Execution observation inventory changed")
     _eligible(conn,run,clock)
     return {**result,"expected_inventory_matched":expected_inventory_sha256 is not None}
+
+
+def report(data_dir,campaign_id,run_id,**options):
+    """Open the existing current-schema database read-only; never migrate."""
+    from .long_attempt_evidence import _read_report
+    return _read_report(data_dir,campaign_id,run_id,preview,**options)
