@@ -321,7 +321,7 @@ for(const change of [{record:{...revItem,recorded_at:22}},{exact_replay_matched:
 console.log("Persistent advisory caption revision contracts passed");
 
 
-const removalSelection={schema_version:1,kind:"advisory-caption-removal-selection-v2",database_schema:44,generation,
+const removalSelection={schema_version:1,kind:"advisory-caption-removal-selection-v2",database_schema:45,generation,
   campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,record_sha256:revItem.record_sha256,
   parent_recorded_at:saved.recorded_at,draft_recorded_at:draftItem.recorded_at,item:revItem};
 const removalPreview={...removalSelection,selection_sha256:hash(removalSelection),found:true,selected_row_count:1,
@@ -358,7 +358,7 @@ for(const change of [{removed_row_count:0},{removed_row_count:2},{deletion_perfo
   {expected_generation:"b".repeat(64)},{selection_sha256:nextRemoval.selection_sha256},{record_json:"private"}])
   assert.throws(()=>MR({...removalResult,...change},removalPreview),/Invalid/);
 assert.throws(()=>MR(removalResult,missingRemoval),/Invalid/);
-const removalReceipt={schema_version:1,kind:"advisory-caption-removal-receipt-lookup-v1",database_schema:44,
+const removalReceipt={schema_version:1,kind:"advisory-caption-removal-receipt-lookup-v1",database_schema:45,
   expected_generation:generation,selection_sha256:removalPreview.selection_sha256,latest_marker_matches:true,
   status:"latest_marker_matched",generation_changed:true,read_only:true,historical_only:true,deletion_performed:false,
   current_absence_verified:false,secure_erasure_verified:false,backup_contents_checked:false,publishing_enabled:false,

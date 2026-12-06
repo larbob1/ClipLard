@@ -1,7 +1,7 @@
-"""Proposed durable execution observation schema; NOT installed by migration 44.
+"""Durable execution observation schema installed by migration 45.
 
-Structural constraints are not attestation. Install only in disposable fixtures
-until snapshot, migration and health inventories have been updated.
+Structural constraints and inventory are not runtime attestation. The worker
+does not write observations yet; existing attempts are never backfilled.
 """
 
 TABLE="long_window_execution_observations"
@@ -54,3 +54,37 @@ DDL=(f"""CREATE TABLE {TABLE} (
     FOREIGN KEY(run_id,window_index,attempt)
         REFERENCES long_window_attempt_evidence(run_id,window_index,attempt)
 )""",)
+
+
+def validate_structure(conn):
+    """Check exact column layout, primary key and unique/FK relationships.
+
+    Does not validate canonical row hashes or current media eligibility.
+    Read-only; works on backup snapshots and query-only health connections.
+    """
+    columns=conn.execute(f"PRAGMA table_info({TABLE})").fetchall()
+    if ([row[1] for row in columns]!=["observation_sha256",*FIELDS]
+            or any(row[3]!=1 for row in columns)
+            or [row[1] for row in columns if row[5]]!=["observation_sha256"]):
+        raise ValueError("Execution observation schema columns differ")
+    indexes=conn.execute(f"PRAGMA index_list({TABLE})").fetchall()
+    # PRAGMA table-valued functions parameterize SQLite-generated index names.
+    unique_keys=set()
+    for row in indexes:
+        if row[2] and not row[4]:
+            unique_keys.add(tuple(v[0] for v in conn.execute(
+                "SELECT name FROM pragma_index_info(?) ORDER BY seqno",(row[1],))))
+    if unique_keys!={("observation_sha256",),("run_id","window_index")}:
+        raise ValueError("Execution observation unique keys differ")
+    groups={}
+    for row in conn.execute(f"PRAGMA foreign_key_list({TABLE})"):
+        groups.setdefault(row[0],[]).append((row[1],row[2],row[3],row[4],row[5],row[6]))
+    foreign={tuple((v[1],v[2],v[3],v[4],v[5]) for v in sorted(group)) for group in groups.values()}
+    expected={
+        (("long_transcription_runs","campaign_id","campaign_id","NO ACTION","NO ACTION"),
+         ("long_transcription_runs","run_id","id","NO ACTION","NO ACTION")),
+        (("long_window_attempt_evidence","run_id","run_id","NO ACTION","NO ACTION"),
+         ("long_window_attempt_evidence","window_index","window_index","NO ACTION","NO ACTION"),
+         ("long_window_attempt_evidence","attempt","attempt","NO ACTION","NO ACTION"))}
+    if foreign!=expected:
+        raise ValueError("Execution observation foreign keys differ")

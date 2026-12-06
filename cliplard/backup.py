@@ -76,6 +76,8 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
     conn.execute("SELECT record_sha256,campaign_id,lineage_sha256,draft_sha256,revision_sha256,record_json,recorded_at FROM advisory_caption_revisions LIMIT 0")
     from .advisory_caption_generation import read_state
     read_state(conn)
+    from .long_execution_schema import validate_structure
+    validate_structure(conn)
     if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database references failed validation")
 

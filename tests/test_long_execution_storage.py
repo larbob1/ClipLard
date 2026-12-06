@@ -1,4 +1,4 @@
-"""Disposable schema-44 fixtures; staged DDL is not a production migration."""
+"""Disposable schema-44 and installed schema-45 observation fixtures."""
 import hashlib
 from pathlib import Path
 import sqlite3
@@ -11,7 +11,7 @@ from cliplard.storage import register_candidate
 from cliplard.migrations import migrate
 from cliplard.long_transcription import create_run,_run,_plan,_encode,_observation_context
 from cliplard.long_execution_receipt import observation_sha256,pcm_identity
-from cliplard.long_execution_schema import TABLE,DDL,FIELDS
+from cliplard.long_execution_schema import TABLE,DDL,FIELDS,validate_structure
 from cliplard.long_execution_storage import _finish_observed_locked
 from cliplard.transcription import Transcript
 
@@ -27,6 +27,9 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
+        validate_structure(self.conn)
+        self.conn.execute(f"DROP TABLE {TABLE}")
+        self.conn.execute("PRAGMA user_version=44")
         self.cid=create_campaign(self.conn,"Fixture").id
         self.other=create_campaign(self.conn,"Other").id
         set_paused(self.conn,self.cid,False)
@@ -154,3 +157,28 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.stage()
         with self.assertRaises(ValueError):
             self.finish()
+
+
+    def test_populated_schema44_upgrade_is_empty_and_idempotent(self):
+        before=self.conn.execute("SELECT * FROM long_window_attempt_evidence").fetchall()
+        windows=self.conn.execute("SELECT * FROM long_transcription_windows").fetchall()
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(45,))
+        validate_structure(self.conn)
+        self.assertEqual(self.state(),(("running",None,self.slot),("running",None),1,0))
+        self.assertEqual(self.conn.execute("SELECT * FROM long_window_attempt_evidence").fetchall(),before)
+        self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_windows").fetchall(),windows)
+        migrate(self.conn)
+        self.assertEqual(self.state(),(("running",None,self.slot),("running",None),1,0))
+        self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+
+    def test_snapshot_rejects_missing_or_unconstrained_observation_table(self):
+        from cliplard.backup import _validate_snapshot
+        migrate(self.conn)
+        _validate_snapshot(self.conn)
+        self.conn.execute(f"DROP TABLE {TABLE}")
+        with self.assertRaises(ValueError):
+            _validate_snapshot(self.conn)
+        self.conn.execute(f"CREATE TABLE {TABLE}(fixture TEXT)")
+        with self.assertRaises(ValueError):
+            _validate_snapshot(self.conn)

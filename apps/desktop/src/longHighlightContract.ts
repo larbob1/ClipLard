@@ -806,7 +806,7 @@ const removalPreviewFalse=["current_permission_verified","journal_revalidated","
   "secure_erasure_verified","backup_contents_checked","automatic_eviction_enabled","publishing_enabled"] as const;
 type RemovalScope={campaign_id:string;lineage_sha256:string;draft_sha256:string;record_sha256:string};
 type RemovalPreviewBase=RemovalScope&Record<typeof removalPreviewFalse[number],false>&{
-  schema_version:1;kind:"advisory-caption-removal-selection-v2";database_schema:44;generation:string;
+  schema_version:1;kind:"advisory-caption-removal-selection-v2";database_schema:45;generation:string;
   parent_recorded_at:number;draft_recorded_at:number;read_only:true;historical_only:true;
   limitations:typeof removalPreviewLimits;
 };
@@ -836,7 +836,7 @@ export async function verifyAdvisoryCaptionRemovalPreview(v:unknown,parent:Advis
   if(!object(response)||!exact(response,[...removalSelectionKeys,"selection_sha256","found","selected_row_count",
     "read_only","historical_only","record_digest_checked",...removalPreviewFalse,"limitations"])||
     response.schema_version!==1||response.kind!=="advisory-caption-removal-selection-v2"||
-    response.database_schema!==44||!hex(response.generation,64)||
+    response.database_schema!==45||!hex(response.generation,64)||
     !removalScopeMatches(response,item)||response.parent_recorded_at!==p.recorded_at||
     response.draft_recorded_at!==d.recorded_at||response.read_only!==true||response.historical_only!==true||
     typeof response.found!=="boolean"||response.record_digest_checked!==response.found||
@@ -873,7 +873,7 @@ export function parseAdvisoryCaptionRemovalResult(v:unknown,selected:AdvisoryCap
   return v as unknown as AdvisoryCaptionRemovalResult;
 }
 export interface AdvisoryCaptionRemovalReceipt{
-  schema_version:1;kind:"advisory-caption-removal-receipt-lookup-v1";database_schema:44;expected_generation:string;
+  schema_version:1;kind:"advisory-caption-removal-receipt-lookup-v1";database_schema:45;expected_generation:string;
   selection_sha256:string;latest_marker_matches:boolean;status:"latest_marker_matched"|"unknown";
   generation_changed:boolean;read_only:true;historical_only:true;deletion_performed:false;
   current_absence_verified:false;secure_erasure_verified:false;backup_contents_checked:false;publishing_enabled:false;
@@ -884,7 +884,7 @@ export function parseAdvisoryCaptionRemovalReceipt(v:unknown,generation:string,d
   if(!object(v)||!exact(v,["schema_version","kind","database_schema","expected_generation","selection_sha256",
     "latest_marker_matches","status","generation_changed","read_only","historical_only","deletion_performed",
     "current_absence_verified","secure_erasure_verified","backup_contents_checked","publishing_enabled","limitations"])||
-    v.schema_version!==1||v.kind!=="advisory-caption-removal-receipt-lookup-v1"||v.database_schema!==44||
+    v.schema_version!==1||v.kind!=="advisory-caption-removal-receipt-lookup-v1"||v.database_schema!==45||
     v.expected_generation!==generation||v.selection_sha256!==digest||typeof v.latest_marker_matches!=="boolean"||
     v.status!==(v.latest_marker_matches?"latest_marker_matched":"unknown")||typeof v.generation_changed!=="boolean"||
     (v.latest_marker_matches&&v.generation_changed!==true)||v.read_only!==true||v.historical_only!==true||
