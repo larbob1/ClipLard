@@ -184,7 +184,7 @@ class LongExecutionStorageTests(unittest.TestCase):
             _validate_snapshot(self.conn)
 
 
-    def review(self,**options):
+    def inspect_receipts(self,**options):
         from cliplard.long_execution_reader import preview
         return preview(self.conn,self.cid,self.rid,clock=lambda:12,**options)
 
@@ -197,34 +197,34 @@ class LongExecutionStorageTests(unittest.TestCase):
     def test_observation_reader_validates_complete_receipt_without_authority(self):
         self.complete_observation()
         before=list(self.conn.iterdump())
-        result=self.review()
+        result=self.inspect_receipts()
         self.assertEqual((result["recorded_observation_count"],result["missing_completed_observation_count"]),(1,0))
         self.assertTrue(result["all_windows_observed"])
         for flag in ("trusted_producer_verified","runtime_verified","native_seek_verified","pcm_recomputed",
                      "admission_allowed","cache_authorized","rendering_enabled","publishing_enabled"):
             self.assertIs(result[flag],False)
-        self.assertTrue(self.review(expected_inventory_sha256=result["inventory_sha256"])["expected_inventory_matched"])
+        self.assertTrue(self.inspect_receipts(expected_inventory_sha256=result["inventory_sha256"])["expected_inventory_matched"])
         self.assertEqual(list(self.conn.iterdump()),before)
         self.assertNotIn(str(self.path),str(result))
         self.assertNotIn(self.payload,str(result))
 
     def test_observation_reader_distinguishes_historical_absence_and_deletion(self):
         self.complete_observation()
-        previous=self.review()["inventory_sha256"]
+        previous=self.inspect_receipts()["inventory_sha256"]
         self.conn.execute(f"DELETE FROM {TABLE}")
         self.conn.commit()
-        result=self.review()
+        result=self.inspect_receipts()
         self.assertEqual((result["recorded_observation_count"],result["missing_completed_observation_count"]),(0,1))
         self.assertFalse(result["all_windows_observed"])
         with self.assertRaisesRegex(ValueError,"inventory changed"):
-            self.review(expected_inventory_sha256=previous)
+            self.inspect_receipts(expected_inventory_sha256=previous)
 
     def test_observation_reader_rejects_digest_corruption(self):
         self.complete_observation()
         self.conn.execute(f"UPDATE {TABLE} SET pcm_sha256=?",("f"*64,))
         self.conn.commit()
         with self.assertRaisesRegex(ValueError,"digest or window"):
-            self.review()
+            self.inspect_receipts()
 
     def test_observation_reader_rejects_rehashed_context_mismatch(self):
         self.complete_observation()
@@ -236,7 +236,7 @@ class LongExecutionStorageTests(unittest.TestCase):
                                   (value,observation_sha256(modified)))
                 self.conn.commit()
                 with self.assertRaises(ValueError):
-                    self.review()
+                    self.inspect_receipts()
                 self.conn.execute(f"UPDATE {TABLE} SET {field}=?,observation_sha256=?",
                                   (self.fields[field],self.digest))
                 self.conn.commit()
@@ -246,17 +246,17 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.conn.execute("UPDATE long_transcription_windows SET payload_json=?",('{"audio_ms":1000,"language":"fr","segments":[]}',))
         self.conn.commit()
         with self.assertRaisesRegex(ValueError,"payload or context"):
-            self.review()
+            self.inspect_receipts()
 
     def test_observation_reader_rejects_running_receipt_and_revoked_permission(self):
         migrate(self.conn)
         self.insert()
         self.conn.commit()
         with self.assertRaisesRegex(ValueError,"matching completed attempt"):
-            self.review()
+            self.inspect_receipts()
         self.conn.execute(f"DELETE FROM {TABLE}")
         self.conn.commit()
         revoke_local_permission(self.conn,self.cid,self.path)
         self.conn.commit()
         with self.assertRaises(ValueError):
-            self.review()
+            self.inspect_receipts()

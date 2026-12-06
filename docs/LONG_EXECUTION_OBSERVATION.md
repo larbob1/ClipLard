@@ -36,3 +36,7 @@ Both Linux jobs for cycle 279 failed because historical tests manually downgrade
 ## Cycle 281 — bounded read-side reconciliation
 
 The new reader checks one eligible run in a single read transaction, reuses the bounded attempt evidence validator, validates each present scalar observation and digest, exact final completed attempt, canonical transcript payload, run plan, permission source digest and consistency of source identity across present receipts. A compact inventory digest binds the complete window journal, attempt snapshot and present/missing receipt positions; optional expected digest rejects drift, including deletion. Missing historical observations remain explicit absence, not evidence fabrication or automatically corruption. Results exclude source paths, payload text and PCM; all runtime, seek, producer and admission flags remain false. PCM cannot be recomputed from a stored digest alone; coordinated database tampering is not cryptographically authenticated by this inventory. No worker writes, migration, CLI/IPC or health/backup row-level validation changes in this cycle.
+
+## Cycle 282 — receipt-reader fixture correction
+
+The cycle 281 reader tests did not reach the reader because a method named review was shadowed by the existing runtime review digest string on the fixture instance. The corrective change renames the helper and all call sites, preserving the digest attribute and all assertions. No production behavior changed. Configured worker durable persistence remains disabled until the reader tests actually execute and pass.
