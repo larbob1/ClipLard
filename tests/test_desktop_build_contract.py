@@ -282,6 +282,20 @@ class DesktopBuildContractTests(unittest.TestCase):
             source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
             self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1}>',source)
 
+    def test_editor_row_removal_focus_and_status_are_stable(self):
+        caption=(DESKTOP/"src"/"CaptionEditorPanel.tsx").read_text(encoding="utf-8")
+        timeline=(DESKTOP/"src"/"TimelineEditorPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn('ref={cueHeading} tabIndex={-1} className="inline-review-focus"',caption)
+        self.assertIn("cueHeading.current?.focus();edit(cues.filter",caption)
+        self.assertIn('<p role="status">{cues.length}',caption)
+        self.assertIn('ref={keyframeHeading} tabIndex={-1} className="inline-review-focus"',timeline)
+        self.assertIn("keyframeHeading.current?.focus();edit({...decision,keyframes:decision.keyframes.filter",timeline)
+        self.assertIn('aria-label={"View position for keyframe "+(i+1)}',timeline)
+        self.assertIn('aria-label={"Remove keyframe "+(i+1)}',timeline)
+        self.assertIn('<p role="status">{decision.keyframes.length}',timeline)
+        self.assertNotIn('{!valid&&<p role="status">',timeline)
+        self.assertNotIn('{!validCaptionCues(cues,selected.duration_ms)&&<p role="status">',caption)
+
     def test_legacy_paginated_response_scope_guards(self):
         backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
         self.assertIn("matchesClampedPage(page,result.page,result.campaign_count,result.page_size)",backend)

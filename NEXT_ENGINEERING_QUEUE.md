@@ -176,3 +176,5 @@ Cycle 433: duplicate response key guard staged after bounded JSON parsing, using
 Cycle 434: eight legacy paginated list readers now check exact clamped page identity and dense rows; task/library/discovery explicit filters checked. Isolated and static assertions staged. No native acceptance or exhaustive validator coverage claim. Next keyboard/focus accessibility review.
 
 Cycle 435: explicit editor destination focus source changes and static wiring regression; actual WebView/assistive technology testing remains deferred. Next labels, live statuses, scroll regions and focus recovery.
+
+Cycle 436: source review of recent editor labels/statuses/scroll regions; focused caption/keyframe removal recovery and persistent count/validation announcements, distinct timeline action names. Static regression staged; native keyboard and assistive technology behavior remain unverified. Continue async error-state/focus review.

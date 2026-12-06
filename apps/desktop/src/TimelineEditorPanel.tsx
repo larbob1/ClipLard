@@ -13,7 +13,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[candidate,setCandidate]=useState(pinned?.targetId??"");
   const [snapshot,setSnapshot]=useState<TimelineResult|null>(null),[decision,setDecision]=useState<TimelineDecision|null>(null);
   const [frameIndex,setFrameIndex]=useState(0),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
-  const lock=useRef(false);
+  const lock=useRef(false),keyframeHeading=useRef<HTMLHeadingElement>(null);
   const scoped=pinned?matchesMetadataCandidate(pinned,campaign,candidate):validScopedReviewTarget(source.status,source.loading,campaign,candidate);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.candidate_id===candidate?snapshot:null;
   const blocked=busy||controller.state.state!=="idle";
@@ -90,7 +90,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
           </svg>
           <p>Selected duration: {stamp(decision.end_ms-decision.start_ms)}. Schematic only; vertical marks represent keyframes.</p>
         </>}
-        <h3>Crop geometry and trim-relative keyframes</h3>
+        <h3 ref={keyframeHeading} tabIndex={-1} className="inline-review-focus">Crop geometry and trim-relative keyframes</h3>
         <label>Recorded crop plan<select value={decision.crop_plan_id??""} disabled={blocked} onChange={e=>chooseCrop(e.target.value)}>
           <option value="">No manual crop</option>{timelineGeometryChoices(selected).map(x=><option key={x.id} value={x.id}>{x.id} · {x.width} × {x.height}</option>)}
         </select></label>
@@ -109,12 +109,12 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
               <td><input aria-label={"Keyframe "+(i+1)+" time"} type="number" min={0} step={1} value={show(k.time_ms)} disabled={blocked||i===0} onChange={e=>editFrame(i,"time_ms",e.target.value)}/></td>
               <td><input aria-label={"Keyframe "+(i+1)+" x"} type="number" min={0} max={g.source_width-g.width} step={2} value={show(k.x)} disabled={blocked} onChange={e=>editFrame(i,"x",e.target.value)}/></td>
               <td><input aria-label={"Keyframe "+(i+1)+" y"} type="number" min={0} max={g.source_height-g.height} step={2} value={show(k.y)} disabled={blocked} onChange={e=>editFrame(i,"y",e.target.value)}/></td>
-              <td><button type="button" disabled={blocked} aria-pressed={frameIndex===i} onClick={()=>setFrameIndex(i)}>View position</button>
-              <button type="button" disabled={blocked||i===0} onClick={()=>{edit({...decision,keyframes:decision.keyframes.filter((_,j)=>j!==i)});setFrameIndex(0);}}>Remove</button></td></tr>)}</tbody>
+              <td><button type="button" disabled={blocked} aria-label={"View position for keyframe "+(i+1)} aria-pressed={frameIndex===i} onClick={()=>setFrameIndex(i)}>View position</button>
+              <button type="button" disabled={blocked||i===0} aria-label={"Remove keyframe "+(i+1)} onClick={()=>{keyframeHeading.current?.focus();edit({...decision,keyframes:decision.keyframes.filter((_,j)=>j!==i)});setFrameIndex(0);}}>Remove</button></td></tr>)}</tbody>
           </table></div>
           <button type="button" disabled={blocked||!nextFrame} onClick={()=>{if(nextFrame){edit({...decision,keyframes:[...decision.keyframes,nextFrame]});setFrameIndex(decision.keyframes.length);}}}>Add keyframe</button>
         </>}
-        {!valid&&<p role="status">Trim or crop keyframes are outside supported bounds. Correct values before preparing.</p>}
+        <p role="status">{decision.keyframes.length} {decision.keyframes.length===1?"keyframe":"keyframes"}. {valid?"":"Trim or crop keyframes are outside supported bounds. Correct values before preparing."}</p>
         <button type="submit" disabled={blocked||!prepare}>Prepare timeline revision (read only)</button>
       </form>
       {selected.plan&&timelineSaveRequest(selected,decision,true)&&<div className="campaign">

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Preserve keyboard focus on stable editor headings before removing caption cues or crop keyframes; add numbered timeline action names and persistent count/validation announcements.
 - Focus the selected caption, timeline, metadata or subtitle editor heading on explicit library navigation without stealing focus on routine refresh.
 - Fence eight legacy list readers to the requested clamped page, dense rows and explicit task/library/discovery filters.
 - Reject duplicate native backend JSON response keys, including nested and escape-equivalent keys, before returning a result to frontend validators.

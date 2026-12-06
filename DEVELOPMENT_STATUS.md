@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bb8aa4376c4e496fdf703a65926a1daffa2fb641
+Prior baseline: 0673fd309deef1b8e0495b076d38f0a93417e65a
 
 ## Implemented
+- Cycle 436: cycle 434 Python matrix 47662196926 passed all four jobs; cycle 435 desktop offline CI 47662553529 and both Linux jobs in 47662553453 passed, Windows pending at inspection. Reviewed recent editor and recovery panel labels, statuses and scroll regions. Caption cue and timeline keyframe removal now focus a stable in-panel heading before the row is removed; timeline row actions have numbered accessible names, and both editors retain a mounted count/validation status while the editing snapshot is present. Static regression staged; new repository CI and native keyboard/assistive technology behavior remain unverified. No backend, approval or schema changes.
 - Cycle 435: cycle 434 desktop CI 47662196861 and both Linux Python jobs 47662196926 passed; Windows pending at inspection. Audited existing keyboard skip link, heading focus, native buttons and nonmodal inline review. Added explicit library-to-editor heading focus for caption/timeline/metadata/subtitle, including repeated same-section selection, with a one-shot scoped navigation intent and layout effect; routine refreshes do not request focus. Static wiring regression added. Actual WebView keyboard and assistive technology validation remain deferred. New CI pending.
 - Cycle 434: cycle 432 Python matrix 47661686154 all four passed; cycle 433 desktop CI 47661933666 and both Linux Python jobs 47661933644 passed, Windows pending at inspection. Hardened eight legacy list routes against unrelated but internally consistent returned pages, preserving Python's last-page clamping; dense rows guard, task kind/state and library/discovery state filter checks. Added isolated pagination contract regression and static wiring checks; new CI pending. Search text cannot always be rechecked from redacted response fields. Native and broader response audit remain unverified.
 - Cycle 433: cycle 432 desktop CI 47661686146 and both Linux Python jobs 47661686154 passed, confirming cycle 431's static assertion correction; Windows pending at inspection. Added bounded native duplicate response-key rejection using existing serde_json validation followed by original-byte object-scope inspection and parser-decoded key equality, including nested objects and escaped equivalent names. No new dependency; ordinary repeated keys in separate objects and JSON-like text inside string values remain valid. Native Rust fixtures and static guards staged; native compile/test and new CI pending. Legacy frontend validators remain next.
@@ -50,9 +51,9 @@ Prior baseline: bb8aa4376c4e496fdf703a65926a1daffa2fb641
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 435 CI and remaining prior jobs; correct failures first.
-2. R013 source accessibility audit of labels, status announcements, scroll regions and focus recovery.
-3. R013 error-state reliability and final regression review; no native acceptance claim.
+1. Verify cycle 436 CI and remaining cycle 435 Windows jobs; correct failures first.
+2. R013 error-state reliability and remaining focus recovery review, particularly async preparation and removed confirmation controls.
+3. R013 final regression review; no native acceptance claim.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

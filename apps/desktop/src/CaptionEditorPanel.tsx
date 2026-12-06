@@ -12,7 +12,7 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
   const [captionMode,setCaptionMode]=useState<CaptionMode>("segments"),[snapshot,setSnapshot]=useState<CaptionResult|null>(null),[cues,setCues]=useState<CaptionCue[]>([]);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[saveAck,setSaveAck]=useState(false),[approvalAck,setApprovalAck]=useState(false);
   const [style,setStyle]=useState<"box"|"outline"|"word-highlight"|"word-pop">("outline");
-  const lock=useRef(false);
+  const lock=useRef(false),cueHeading=useRef<HTMLHeadingElement>(null);
   const scoped=pinned?matchesMetadataCandidate(pinned,campaign,candidate):validScopedReviewTarget(source.status,source.loading,campaign,candidate);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.candidate_id===candidate?snapshot:null;
   const blocked=busy||controller.state.state!=="idle";
@@ -60,16 +60,16 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
       {selected.status==="stale"&&<p>The old revision is stale. Initial cues come from the current approved candidate, not the old revision.</p>}
       <p>Base SHA-256: <code>{selected.base_sha256}</code></p>
       <form className="campaign-editor" onSubmit={e=>{e.preventDefault();void prepareRevision();}}>
-        <h3>Caption cues (milliseconds relative to candidate start)</h3>
+        <h3 ref={cueHeading} tabIndex={-1} className="inline-review-focus">Caption cues (milliseconds relative to candidate start)</h3>
         <p>Up to 100 non-overlapping cues, each at most 500 characters. Larger revisions require the existing local CLI.</p>
         {cues.map((c,i)=><fieldset key={i} disabled={blocked}><legend>Cue {i+1}</legend>
           <label>Start (ms)<input type="number" min={0} max={selected.duration_ms-1} step={1} value={display(c.start_ms)} onChange={e=>edit(cues.map((x,j)=>j===i?{...x,start_ms:numeric(e.target.value)}:x))}/></label>
           <label>End (ms)<input type="number" min={1} max={selected.duration_ms} step={1} value={display(c.end_ms)} onChange={e=>edit(cues.map((x,j)=>j===i?{...x,end_ms:numeric(e.target.value)}:x))}/></label>
           <label>Text<textarea rows={2} value={c.text} onChange={e=>edit(cues.map((x,j)=>j===i?{...x,text:e.target.value}:x))}/></label>
-          <button type="button" onClick={()=>edit(cues.filter((_,j)=>j!==i))}>Remove cue {i+1}</button>
+          <button type="button" onClick={()=>{cueHeading.current?.focus();edit(cues.filter((_,j)=>j!==i));}}>Remove cue {i+1}</button>
         </fieldset>)}
         <button type="button" disabled={blocked||cues.length>=100||!Number.isSafeInteger(nextStart)||nextStart<0||nextStart>=selected.duration_ms} onClick={()=>edit([...cues,{start_ms:nextStart,end_ms:Math.min(nextStart+1000,selected.duration_ms),text:""}])}>Add cue</button>
-        {!validCaptionCues(cues,selected.duration_ms)&&<p role="status">Enter nonempty text and valid ordered timings before preparing.</p>}
+        <p role="status">{cues.length} {cues.length===1?"cue":"cues"}. {validCaptionCues(cues,selected.duration_ms)?"":"Enter nonempty text and valid ordered timings before preparing."}</p>
         <button type="submit" disabled={blocked||!prepare}>Prepare caption revision (read only)</button>
       </form>
       <h3>Illustrative style preview</h3>
