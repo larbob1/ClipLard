@@ -2,15 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b0c4128eb237ce73d8c5afd1fef2f543632e380d
+Prior baseline: 283481859389b5db8ffdf8b6ea4eb9a46e051534
 
 ## Implemented
-- Cycle 380: cycle 379 desktop CI 47633559605 passed and both Linux jobs in Python CI 47633559540 passed; Windows pending at inspection. The declared full TypeScript compiler/native build remains unverified. R006 adds explicit confirmed metadata-only apply with exact recomputed file path/bytes and database state plan, shared metadata disclosure, strictly advancing existing observation times, existing store reuse under BEGIN IMMEDIATE, exact post-write metadata/link verification, bounded receipt before commit and stale/empty plan refusal. Added three synthetic regression methods including CLI roundtrip, shared metadata effects, rollback, changed file/path/state and paused campaign rejection. New CI pending. No schema, real media acquisition, rights grant or publishing change.
+- Cycle 381: cycle 380 Python CI 47633898895 both Linux jobs passed; Windows pending at inspection. R006 fixed bounded native preview/apply route and strict frontend request, plan, counts, identity, timestamp and receipt validation; independent UTF-8 path digest and canonical ASCII plan digest checks in backend wrapper. Added isolated contract tests and static route inventory. No frontend file-byte/description verification claimed; native build and strict compiler acceptance unverified. New CI pending; no UI yet, no schema, media acquisition, permission or publication changes.
 
 ## Next
-1. Verify cycle 380 CI and correct regressions first.
-2. R006 fixed native route, strict frontend plan/receipt validation and independent canonical plan hash check.
-3. Interactive preview/apply and uncertainty recovery; native dialogs remain deferred.
-4. Native build/IPC, actual model/media acceptance and restart durability remain deferred.
+1. Verify cycle 381 desktop/Python CI and correct regressions first.
+2. R006 interactive explicit preview/apply interface, app-owned pending/uncertain result guard and read-only recovery inspection (no automatic retry).
+3. Native build/IPC, actual model/media acceptance and restart durability remain deferred.
 
 NOT RELEASE READY.

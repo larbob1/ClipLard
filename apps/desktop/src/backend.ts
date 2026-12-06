@@ -1,3 +1,4 @@
+import {validImportRequest,parseImportResult,canonicalImportPlan,type ImportRequest,type ImportResult} from "./metadataImportContract";
 import {validTranscriptQualitySelection,parseTranscriptQuality,validTranscriptInventoryRequest,parseTranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type TranscriptInventoryRequest,type TranscriptInventory} from "./transcriptQualityContract";
 import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
 import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
@@ -723,6 +724,14 @@ export async function readTranscriptInventory(request:TranscriptInventoryRequest
   const r=structuredClone(request);
   if(!validTranscriptInventoryRequest(r))throw Error("Invalid transcript inventory selection");
   return parseTranscriptInventory(await invoke<unknown>("backend_transcript_inventory",{payload:r}),r);
+}
+export async function reviewMetadataImport(request:ImportRequest):Promise<ImportResult>{
+  const r=structuredClone(request);
+  if(!validImportRequest(r))throw Error("Invalid metadata import selection");
+  const result=parseImportResult(await invoke<unknown>("backend_metadata_import",{payload:r}),r);
+  if(await metadataHash(r.path)!==result.plan.path_sha256||
+     await metadataHash(canonicalImportPlan(result.plan))!==result.plan.plan_sha256)throw Error("Import plan digest mismatch");
+  return result;
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);

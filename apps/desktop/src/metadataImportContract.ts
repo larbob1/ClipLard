@@ -1,0 +1,95 @@
+// Local metadata only. The Python file policy and transaction remain authoritative.
+export type ImportProvider="youtube"|"twitch"|"rss";
+export type ImportSelection={campaign_id:string;provider:ImportProvider;path:string;feed_id:string|null;include:string[];exclude:string[];limit:number};
+export type ImportRequest=ImportSelection&({mode:"preview"}|{mode:"apply";confirmed:true;plan_sha256:string});
+export type ImportItem={provider:ImportProvider;source_id:string;creator_id:string;title:string;duration_seconds:number|null;entry_sha256:string;prior_sha256:string|null;prior_first_seen:number|null;prior_last_seen:number|null;already_linked:boolean;rights_status:"unverified"};
+export type ImportPlan={schema_version:1;campaign_id:string;campaign_mode:"manual"|"semi_automatic"|"autonomous";provider:ImportProvider;feed_id:string|null;include:string[];exclude:string[];limit:number;path_sha256:string;file_sha256:string;file_bytes:number;existing_metadata_shared_across_campaigns:true;parsed_count:number;examined_count:number;duplicate_count:number;filtered_count:number;selected_count:number;new_metadata_count:number;existing_metadata_count:number;new_link_count:number;items:ImportItem[];plan_sha256:string};
+export type ImportAppliedItem={provider:ImportProvider;source_id:string;entry_sha256:string;stored_sha256:string;first_seen:number;last_seen:number;created:boolean;link_created:boolean;rights_status:"unverified"};
+export type ImportReceipt={applied_count:number;created_count:number;updated_count:number;link_created_count:number;items:ImportAppliedItem[]};
+export type ImportResult={mode:ImportRequest["mode"];campaign_id:string;observed_at:number;plan:ImportPlan;receipt:ImportReceipt|null};
+const obj=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
+const exact=(v:Record<string,unknown>,keys:readonly string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const int=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
+const hex=(v:unknown,n:number):v is string=>typeof v==="string"&&v.length===n&&!/[^0-9a-f]/.test(v);
+const text=(v:unknown,n:number):v is string=>typeof v==="string"&&!!v.trim()&&Array.from(v).length<=n&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v);
+const terms=(v:unknown):v is string[]=>Array.isArray(v)&&v.length<=20&&v.every(t=>text(t,100));
+const equalTerms=(v:unknown,t:string[])=>terms(v)&&v.length===t.length&&v.every((x,i)=>x===t[i]);
+const fields=["mode","campaign_id","provider","path","feed_id","include","exclude","limit"];
+const epoch=4102444800;
+export function validImportRequest(v:unknown):v is ImportRequest{
+  if(!obj(v)||(v.mode!=="preview"&&v.mode!=="apply")||!exact(v,v.mode==="apply"?[...fields,"confirmed","plan_sha256"]:fields)||
+    !hex(v.campaign_id,32)||(v.provider!=="youtube"&&v.provider!=="twitch"&&v.provider!=="rss")||
+    !text(v.path,4096)||!int(v.limit,1,100)||!terms(v.include)||!terms(v.exclude)||
+    (v.provider==="rss"?!text(v.feed_id,200):v.feed_id!==null))return false;
+  const path=v.path,win=/^[A-Za-z]:[\\/]/.test(path);
+  if(!(win||path.startsWith("/")&&!path.startsWith("//")&&!path.includes("\\"))||
+    path.split(/[\\/]/).includes("..")||!(v.provider==="rss"?/\.(xml|rss)$/i.test(path):/\.json$/i.test(path)))return false;
+  return (v.mode==="preview"||v.confirmed===true&&hex(v.plan_sha256,64))&&new TextEncoder().encode(JSON.stringify(v)).length<=16384;
+}
+export function canonicalImportPlan(plan:ImportPlan):string{
+  const {plan_sha256:_,...rest}=plan;
+  function sorted(v:unknown):unknown{
+    if(Array.isArray(v))return v.map(sorted);
+    if(obj(v))return Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])]));
+    return v;
+  }
+  return JSON.stringify(sorted(rest)).replace(/[\u007f-\uffff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+}
+export function parseImportResult(v:unknown,r:ImportRequest):ImportResult{
+  const write=r.mode==="apply",negative=["source_registered","media_acquired","network_contacted","permission_granted","publishing_enabled"];
+  if(!validImportRequest(r)||!obj(v)||!exact(v,["schema_version","mode","campaign_id","observed_at","plan","receipt","read_only","metadata_written",...negative])||
+    v.schema_version!==1||v.mode!==r.mode||v.campaign_id!==r.campaign_id||!int(v.observed_at,0,epoch)||v.read_only!==!write||v.metadata_written!==write||
+    !negative.every(k=>v[k]===false))throw Error("Invalid metadata import response");
+  const p=v.plan;
+  if(!obj(p)||!exact(p,["schema_version","campaign_id","campaign_mode","provider","feed_id","include","exclude","limit","path_sha256","file_sha256","file_bytes","existing_metadata_shared_across_campaigns","parsed_count","examined_count","duplicate_count","filtered_count","selected_count","new_metadata_count","existing_metadata_count","new_link_count","items","plan_sha256"])||
+    p.schema_version!==1||p.campaign_id!==r.campaign_id||p.provider!==r.provider||p.feed_id!==r.feed_id||p.limit!==r.limit||
+    (p.campaign_mode!=="manual"&&p.campaign_mode!=="semi_automatic"&&p.campaign_mode!=="autonomous")||
+    !equalTerms(p.include,r.include)||!equalTerms(p.exclude,r.exclude)||!hex(p.path_sha256,64)||!hex(p.file_sha256,64)||!hex(p.plan_sha256,64)||
+    !int(p.file_bytes,1,2097152)||p.existing_metadata_shared_across_campaigns!==true||!int(p.parsed_count,0,1000)||
+    p.examined_count!==Math.min(p.parsed_count,r.limit)||!int(p.examined_count,0,100)||!int(p.duplicate_count,0,p.examined_count)||
+    !int(p.filtered_count,0,p.examined_count)||!int(p.selected_count,0,p.examined_count)||
+    p.selected_count+p.filtered_count+p.duplicate_count!==p.examined_count||
+    !int(p.new_metadata_count,0,p.selected_count)||!int(p.existing_metadata_count,0,p.selected_count)||
+    p.new_metadata_count+p.existing_metadata_count!==p.selected_count||!int(p.new_link_count,0,p.selected_count)||
+    !Array.isArray(p.items)||p.items.length!==p.selected_count||
+    (r.mode==="apply"&&(p.plan_sha256!==r.plan_sha256||p.selected_count===0)))throw Error("Invalid import plan");
+  const items:ImportItem[]=[],seen=new Set<string>();
+  for(const row of p.items){
+    if(!obj(row)||!exact(row,["provider","source_id","creator_id","title","duration_seconds","entry_sha256","prior_sha256","prior_first_seen","prior_last_seen","already_linked","rights_status"])||
+      row.provider!==r.provider||!text(row.source_id,256)||seen.has(row.source_id)||!text(row.creator_id,256)||!text(row.title,500)||
+      !(row.duration_seconds===null||int(row.duration_seconds,0,90000000000))||!hex(row.entry_sha256,64)||typeof row.already_linked!=="boolean"||
+      (row.prior_sha256===null?(row.prior_first_seen!==null||row.prior_last_seen!==null||row.already_linked):
+        (!hex(row.prior_sha256,64)||!int(row.prior_first_seen,0,epoch)||!int(row.prior_last_seen,row.prior_first_seen,epoch)))||
+      row.rights_status!=="unverified")throw Error("Invalid import plan row");
+    if(r.provider==="rss"&&(!hex(row.source_id,64)||row.creator_id!==r.feed_id))throw Error("Invalid RSS identity");
+    seen.add(row.source_id);
+    items.push({provider:r.provider,source_id:row.source_id,creator_id:row.creator_id,title:row.title,duration_seconds:row.duration_seconds,
+      entry_sha256:row.entry_sha256,prior_sha256:row.prior_sha256 as string|null,prior_first_seen:row.prior_first_seen as number|null,
+      prior_last_seen:row.prior_last_seen as number|null,already_linked:row.already_linked,rights_status:"unverified"});
+  }
+  if(items.filter(x=>x.prior_sha256===null).length!==p.new_metadata_count||items.filter(x=>!x.already_linked).length!==p.new_link_count)throw Error("Inconsistent import counts");
+  const plan:ImportPlan={schema_version:1,campaign_id:r.campaign_id,campaign_mode:p.campaign_mode,provider:r.provider,feed_id:r.feed_id,include:[...r.include],exclude:[...r.exclude],limit:r.limit,
+    path_sha256:p.path_sha256,file_sha256:p.file_sha256,file_bytes:p.file_bytes,existing_metadata_shared_across_campaigns:true,
+    parsed_count:p.parsed_count,examined_count:p.examined_count,duplicate_count:p.duplicate_count,filtered_count:p.filtered_count,selected_count:p.selected_count,
+    new_metadata_count:p.new_metadata_count,existing_metadata_count:p.existing_metadata_count,new_link_count:p.new_link_count,items,plan_sha256:p.plan_sha256};
+  let receipt:ImportReceipt|null=null;
+  if(write){
+    const x=v.receipt;
+    if(!obj(x)||!exact(x,["applied_count","created_count","updated_count","link_created_count","items"])||
+      x.applied_count!==plan.selected_count||x.created_count!==plan.new_metadata_count||x.updated_count!==plan.existing_metadata_count||
+      x.link_created_count!==plan.new_link_count||!Array.isArray(x.items)||x.items.length!==items.length)throw Error("Invalid import receipt");
+    const applied:ImportAppliedItem[]=[];
+    for(let i=0;i<items.length;i++){
+      const row=x.items[i],expected=items[i],now=v.observed_at;
+      if(!obj(row)||!exact(row,["provider","source_id","entry_sha256","stored_sha256","first_seen","last_seen","created","link_created","rights_status"])||
+        row.provider!==expected.provider||row.source_id!==expected.source_id||row.entry_sha256!==expected.entry_sha256||
+        !hex(row.stored_sha256,64)||row.first_seen!==(expected.prior_first_seen??now)||row.last_seen!==now||
+        (expected.prior_last_seen!==null&&now<=expected.prior_last_seen)||row.created!==(expected.prior_sha256===null)||
+        row.link_created!==!expected.already_linked||row.rights_status!=="unverified")throw Error("Import receipt row mismatch");
+      applied.push({provider:expected.provider,source_id:expected.source_id,entry_sha256:expected.entry_sha256,stored_sha256:row.stored_sha256,
+        first_seen:expected.prior_first_seen??now,last_seen:now,created:expected.prior_sha256===null,link_created:!expected.already_linked,rights_status:"unverified"});
+    }
+    receipt={applied_count:plan.selected_count,created_count:plan.new_metadata_count,updated_count:plan.existing_metadata_count,link_created_count:plan.new_link_count,items:applied};
+  }else if(v.receipt!==null)throw Error("Unexpected import receipt");
+  return {mode:r.mode,campaign_id:r.campaign_id,observed_at:v.observed_at,plan,receipt};
+}
