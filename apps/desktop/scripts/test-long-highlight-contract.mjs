@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -23,3 +23,24 @@ bad({...base,candidates:[second,first]});bad({...base,candidates:[first,{...seco
 bad({...base,candidates:[first,{...second,start_ms:600500,end_ms:601500}]});
 bad(base,{...settings,limit:1});bad(base,{...settings,keywords:["private"]});bad(base,{...settings,target_ms:999});bad(base,settings,digest);bad({...base,expected_review_matched:true},settings,"9".repeat(64));
 console.log(assertions+" long highlight contract assertions passed");
+
+const review=P(base,campaign,run,settings,null);
+const preflight={schema_version:1,campaign_id:campaign,run_id:run,journal_sha256:base.journal_sha256,review_sha256:digest,
+  attempt_evidence_sha256:base.attempt_evidence_sha256,proposal:first,audio_ms:base.audio_ms,simulated:true,all_completed_windows_have_evidence:false,
+  exact_review_matched:true,local_source_eligibility_checked:true,journal_payload_checks_passed:true,proposal_range_compatible:true,
+  runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,read_only:true,candidate_creation_authorized:false,publishing_enabled:false,
+  blockers:["simulated_run","attempt_evidence_incomplete","legacy_transcript_duration_exceeded","runtime_not_verified","media_duration_not_verified","production_lineage_adapter_missing"]};
+let preflightAssertions=0;
+const good=(v,r=review,id=first.proposal_sha256)=>{assert.deepEqual(Q(v,r,id),v);preflightAssertions++;};
+const reject=(v,r=review,id=first.proposal_sha256)=>{assert.throws(()=>Q(v,r,id),/Invalid/);preflightAssertions++;};
+good(preflight);
+const nonSim=P({...base,simulated:false,all_completed_windows_have_evidence:true},campaign,run,settings,null);
+good({...preflight,simulated:false,all_completed_windows_have_evidence:true,blockers:preflight.blockers.slice(2)},nonSim);
+for(const change of [{schema_version:2},{campaign_id:run},{run_id:campaign},{journal_sha256:digest},{review_sha256:"9".repeat(64)},
+ {attempt_evidence_sha256:digest},{proposal:second},{proposal:{...first,score:99}},{proposal:{...first,text:"private"}},{audio_ms:600000},
+ {simulated:false},{all_completed_windows_have_evidence:true},{exact_review_matched:false},{local_source_eligibility_checked:false},
+ {journal_payload_checks_passed:false},{proposal_range_compatible:false},{runtime_verified:true},{media_duration_verified:true},
+ {production_lineage_verified:true},{read_only:false},{candidate_creation_authorized:true},{publishing_enabled:true},
+ {blockers:[]},{blockers:preflight.blockers.slice(1)},{blockers:[...preflight.blockers].reverse()},{private_path:"private"}])reject({...preflight,...change});
+reject(preflight,review,"0".repeat(64));reject(preflight,review,second.proposal_sha256);
+console.log(preflightAssertions+" long proposal preflight contract assertions passed");

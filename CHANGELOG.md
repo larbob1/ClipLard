@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct proposal preflight regression fixture name shadowing; add complete non-simulated long-journal fixture and exact desktop preflight response validator.
 - Add read-only exact long-highlight proposal preflight reporting production lineage, runtime, duration and evidence blockers without conversion.
 - Add proportional advisory highlight overview with exact timeline geometry, ranked table details and independently tested timestamp formatting.
 - Add explicit desktop long-highlight review panel with adjustable duration and proposal settings, ranked timestamped results and exact fingerprint recheck.

@@ -62,3 +62,40 @@ export function parseLongHighlightReview(v:unknown,campaignId:string,runId:strin
   }
   return v as unknown as LongHighlightReview;
 }
+
+export type ProposalBlocker="simulated_run"|"attempt_evidence_incomplete"|"legacy_transcript_duration_exceeded"|
+  "runtime_not_verified"|"media_duration_not_verified"|"production_lineage_adapter_missing";
+export interface LongProposalPreflight {
+  schema_version:1;campaign_id:string;run_id:string;journal_sha256:string;review_sha256:string;attempt_evidence_sha256:string;
+  proposal:LongHighlightProposal;audio_ms:number;simulated:boolean;all_completed_windows_have_evidence:boolean;
+  exact_review_matched:true;local_source_eligibility_checked:true;journal_payload_checks_passed:true;proposal_range_compatible:true;
+  runtime_verified:false;media_duration_verified:false;production_lineage_verified:false;read_only:true;
+  candidate_creation_authorized:false;publishing_enabled:false;blockers:ProposalBlocker[];
+}
+/** Compare against the exact previously validated review and selected proposal. */
+export function parseLongProposalPreflight(v:unknown,review:LongHighlightReview,proposalSha256:string):LongProposalPreflight{
+  const selected=review.candidates.find(p=>p.proposal_sha256===proposalSha256);
+  if(!selected||!hex(proposalSha256,64))throw Error("Invalid long proposal selection");
+  const blockers:ProposalBlocker[]=[];
+  if(review.simulated)blockers.push("simulated_run");
+  if(!review.all_completed_windows_have_evidence)blockers.push("attempt_evidence_incomplete");
+  if(review.audio_ms>600000)blockers.push("legacy_transcript_duration_exceeded");
+  blockers.push("runtime_not_verified","media_duration_not_verified","production_lineage_adapter_missing");
+  if(!object(v)||!exact(v,["schema_version","campaign_id","run_id","journal_sha256","review_sha256","attempt_evidence_sha256",
+    "proposal","audio_ms","simulated","all_completed_windows_have_evidence","exact_review_matched","local_source_eligibility_checked",
+    "journal_payload_checks_passed","proposal_range_compatible","runtime_verified","media_duration_verified","production_lineage_verified",
+    "read_only","candidate_creation_authorized","publishing_enabled","blockers"])||
+    v.schema_version!==1||v.campaign_id!==review.campaign_id||v.run_id!==review.run_id||
+    v.journal_sha256!==review.journal_sha256||v.review_sha256!==review.review_sha256||v.attempt_evidence_sha256!==review.attempt_evidence_sha256||
+    v.audio_ms!==review.audio_ms||v.simulated!==review.simulated||v.all_completed_windows_have_evidence!==review.all_completed_windows_have_evidence||
+    v.exact_review_matched!==true||v.local_source_eligibility_checked!==true||v.journal_payload_checks_passed!==true||
+    v.proposal_range_compatible!==true||v.runtime_verified!==false||v.media_duration_verified!==false||v.production_lineage_verified!==false||
+    v.read_only!==true||v.candidate_creation_authorized!==false||v.publishing_enabled!==false||
+    !Array.isArray(v.blockers)||v.blockers.length!==blockers.length||!blockers.every((b,i)=>v.blockers instanceof Array&&v.blockers[i]===b))
+    throw Error("Invalid long proposal preflight");
+  const keys=["start_ms","end_ms","score","speech_coverage","keyword_matches","sentence_ending","proposal_sha256"] as const;
+  const proposal=v.proposal;
+  if(!object(proposal)||!exact(proposal,keys)||!keys.every(k=>proposal[k]===selected[k]))
+    throw Error("Invalid long proposal evidence");
+  return v as unknown as LongProposalPreflight;
+}

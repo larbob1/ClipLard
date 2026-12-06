@@ -671,10 +671,10 @@ class LongTranscriptionTests(unittest.TestCase):
             for flag in ("runtime_verified","media_duration_verified","production_lineage_verified",
                          "candidate_creation_authorized","publishing_enabled"):
                 self.assertIs(result[flag],False)
-            for patch in ({"expected_review_sha256":"c"*64},{"proposal_sha256":"d"*64},
-                          {"proposal_sha256":"bad"},{"target_ms":2000}):
+            for overrides in ({"expected_review_sha256":"c"*64},{"proposal_sha256":"d"*64},
+                              {"proposal_sha256":"bad"},{"target_ms":2000}):
                 with self.assertRaises(ValueError):
-                    preview(conn,self.cid,self.rid,clock=lambda:12,**{**options,**patch})
+                    preview(conn,self.cid,self.rid,clock=lambda:12,**{**options,**overrides})
             with self.assertRaises(ValueError):
                 preview(conn,self.other,self.rid,clock=lambda:12,**options)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
@@ -693,6 +693,38 @@ class LongTranscriptionTests(unittest.TestCase):
             revoke_local_permission(conn,self.cid,self.path)
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,self.rid,clock=lambda:12,**options)
+
+    def test_long_proposal_preflight_complete_recorded_evidence_remains_blocked(self):
+        from cliplard.long_proposal_preflight import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=601000,core_ms=300000,context_ms=0,
+                provider="faster-whisper",model="synthetic-row",simulated=False,device="cpu",
+                config_sha256="a"*64,confirmed=True,clock=lambda:10)["id"]
+            for index,transcript in enumerate((Transcript("en",300000,()),Transcript("en",300000,()),
+                    Transcript("en",1000,(Segment(0,1000,"Synthetic final."),)))):
+                payload=_encode(transcript.to_dict())
+                digest=_hash(payload)
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",(payload,digest,rid,index))
+                conn.execute("INSERT INTO long_window_attempt_evidence VALUES (?,?,?,?,?,?,'completed',?,NULL)",
+                    (rid,index,1,"a"*64,"b"*64,11,digest))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            proposal=review["candidates"][0]
+            self.assertEqual((proposal["start_ms"],proposal["end_ms"]),(600000,601000))
+            result=preview(conn,self.cid,rid,clock=lambda:12,expected_review_sha256=review["review_sha256"],
+                           proposal_sha256=proposal["proposal_sha256"],**settings)
+            self.assertFalse(result["simulated"])
+            self.assertTrue(result["all_completed_windows_have_evidence"])
+            self.assertEqual(result["blockers"],["legacy_transcript_duration_exceeded",
+                "runtime_not_verified","media_duration_not_verified","production_lineage_adapter_missing"])
+            self.assertFalse(result["candidate_creation_authorized"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
