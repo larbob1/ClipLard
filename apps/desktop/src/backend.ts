@@ -1,3 +1,4 @@
+import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
 import {parseClipReferences,type ClipReferences} from "./clipReferenceContract";
 import {parseDraftInventory,validDraftInventorySelection,type DraftInventory} from "./draftInventoryContract";
@@ -598,43 +599,17 @@ export async function readActivity(severity:ActivitySeverity,category:string,bef
   return v as unknown as ActivityPage;
 }
 
-export const mockPlatforms=["youtube","instagram","facebook","tiktok","snapchat"] as const;
+export const mockPlatforms=accountPlatforms;
 export type MockPlatform=typeof mockPlatforms[number];
-export type MockAccount={id:string;platform:MockPlatform;state:"disconnected"|"authorized"|"revoked";
-  health:"disconnected"|"mock_ready"|"expired"|"revoked"|"clock_regressed";revision:number;
-  updated_at:number;expires_at:number|null;simulated:true;eligibility_verified:false;publishing_enabled:false};
-export type MockAccountChange={action:"create";platform:MockPlatform;confirmed:true}|
-  {action:"authorize"|"refresh"|"disconnect"|"revoke";id:string;revision:number;confirmed:true};
-type MockAccountSnapshot={accounts:MockAccount[];as_of:number;capacity:100;simulated:true;publishing_enabled:false};
-function validMockAccount(v:unknown):v is MockAccount{
-  return object(v)&&validId(v.id)&&typeof v.platform==="string"&&mockPlatforms.includes(v.platform as MockPlatform)&&
-    typeof v.state==="string"&&["disconnected","authorized","revoked"].includes(v.state)&&
-    typeof v.health==="string"&&(v.health==="clock_regressed"||(v.state==="authorized"?["expired","mock_ready"].includes(v.health):v.health===v.state))&&
-    count(v.revision)&&v.revision>=1&&v.revision<=1000000&&count(v.updated_at)&&v.updated_at<=4102444800&&
-    (v.state==="authorized"?count(v.expires_at)&&v.expires_at>v.updated_at&&v.expires_at<=4102444800:v.expires_at===null)&&
-    v.simulated===true&&v.eligibility_verified===false&&v.publishing_enabled===false;
-}
-export async function readMockAccounts():Promise<MockAccountSnapshot>{
-  const v=await invoke<unknown>("backend_mock_accounts");
-  if(!object(v)||v.schema_version!==1||v.capacity!==100||v.simulated!==true||v.publishing_enabled!==false||
-     !count(v.as_of)||v.as_of>4102444800||!Array.isArray(v.accounts)||v.accounts.length>100||
-     !v.accounts.every(validMockAccount)||new Set(v.accounts.map(a=>a.id)).size!==v.accounts.length||
-     !Array.isArray(v.capabilities)||v.capabilities.length!==mockPlatforms.length||
-     !v.capabilities.every(c=>object(c)&&mockPlatforms.includes(c.platform as MockPlatform)&&c.mock_authorization===true&&
-       c.mock_preview===true&&c.live_connection===false&&c.live_publication===false&&c.eligibility_verified===false)||
-     new Set(v.capabilities.map(c=>c.platform)).size!==mockPlatforms.length)throw new Error("Invalid mock account inventory");
-  const now=v.as_of;
-  if(v.accounts.some(a=>a.health!==(now<a.updated_at?"clock_regressed":a.state==="authorized"?
-      (a.expires_at!==null&&now>=a.expires_at?"expired":"mock_ready"):a.state)))throw new Error("Invalid mock account health");
-  return v as unknown as MockAccountSnapshot;
+export type MockAccount=Account;
+export type MockAccountChange=AccountChange;
+export async function readMockAccounts():Promise<AccountSnapshot>{
+  return parseAccountSnapshot(await invoke<unknown>("backend_mock_accounts"));
 }
 export async function changeMockAccount(payload:MockAccountChange){
-  if(payload.confirmed!==true)throw new Error("Fixture confirmation required");
-  const v=await invoke<unknown>("backend_mock_account_change",{payload});
-  if(!validMockAccount(v)||(payload.action==="create"?v.platform!==payload.platform||v.state!=="disconnected"||v.revision!==1:
-    v.id!==payload.id||v.revision!==payload.revision+1||v.state!==(payload.action==="revoke"?"revoked":payload.action==="disconnect"?"disconnected":"authorized")))
-      throw new Error("Mock change unverified");
-  return v;
+  if(!validAccountChange(payload))throw Error("Invalid fixture selection");
+  const request=structuredClone(payload);
+  return parseAccountChange(await invoke<unknown>("backend_mock_account_change",{payload:request}),request);
 }
 
 export async function readDraftInventory(campaign:string,page:number):Promise<DraftInventory>{
