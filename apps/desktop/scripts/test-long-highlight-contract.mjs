@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -181,3 +181,46 @@ for(const change of [{trim_start_ms:-1},{trim_start_ms:true},{trim_end_ms:999},{
 assert.throws(()=>C(compatibility,lineage,trimSettings,compatibility.compatibility_sha256),/Invalid/);
 assert.throws(()=>C({...compatibility,expected_compatibility_matched:true},lineage,trimSettings,"0".repeat(64)),/Invalid/);
 console.log("Advisory caption compatibility contract assertions passed");
+
+
+const draftDigest="9".repeat(64);
+const recipe={schema_version:1,kind:"advisory-edit-recipe-v1",campaign_id:campaign,run_id:run,
+  review_sha256:lineage.review_sha256,proposal_sha256:lineage.proposal_sha256,lineage_sha256:lineageDigest,
+  compatibility_sha256:compatibility.compatibility_sha256,...settings,source_audio_ms:lineage.source_audio_ms,
+  proposal_source_start_ms:lineage.source_start_ms,proposal_source_end_ms:lineage.source_end_ms,...trimSettings};
+const disabled={runtime_verified:false,media_duration_verified:false,editing_authorized:false,caption_export_authorized:false,
+  candidate_creation_authorized:false,rendering_enabled:false,publishing_enabled:false};
+const prepared={schema_version:1,campaign_id:campaign,run_id:run,lineage_sha256:lineageDigest,draft_sha256:draftDigest,
+  recipe,read_only:true,advisory_only:true,parent_manifest_checked:true,exact_compatibility_matched:true,
+  journal_revalidated:true,local_source_eligibility_checked:true,...disabled};
+assert.deepEqual(DP(prepared,lineage,settings,compatibility),prepared);
+assert.equal(CE(recipe),JSON.stringify(recipe,Object.keys(recipe).sort()));
+const receipt={schema_version:1,campaign_id:campaign,run_id:run,lineage_sha256:lineageDigest,
+  compatibility_sha256:recipe.compatibility_sha256,draft_sha256:draftDigest,recorded_at:20,created:true,advisory_only:true,...disabled};
+assert.deepEqual(DS(receipt,prepared),receipt);
+const draftItem={draft_sha256:draftDigest,recorded_at:20,recipe};
+const historical={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,parent:saved,
+  parent_manifest_checked:true,read_only:true,historical_only:true,current_permission_verified:false,journal_revalidated:false,...disabled};
+const draftHistory={...historical,campaign_paused:false,page:0,page_size:25,total:1,items:[draftItem],recipe_digests_checked:true};
+assert.deepEqual(DH(draftHistory,campaign,lineageDigest,3),draftHistory);
+const draftLookup={...historical,draft_sha256:draftDigest,found:true,item:draftItem,recipe_digest_checked:true};
+assert.deepEqual(DL(draftLookup,campaign,lineageDigest,draftDigest),draftLookup);
+assert.deepEqual(DL({...draftLookup,found:false,item:null,recipe_digest_checked:false},campaign,lineageDigest,draftDigest),
+  {...draftLookup,found:false,item:null,recipe_digest_checked:false});
+const draftReplay={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,
+  item:draftItem,parent:saved,compatibility:{...compatibility,expected_compatibility_matched:true},
+  read_only:true,advisory_only:true,parent_manifest_checked:true,recipe_digest_checked:true,exact_replay_matched:true,
+  journal_revalidated:true,local_source_eligibility_checked:true,...disabled};
+assert.deepEqual(DR(draftReplay,campaign,lineageDigest,draftItem),draftReplay);
+for(const change of [{campaign_id:run},{source_audio_ms:1},{trim_end_ms:999},{min_ms:1001},{limit:6},
+  {mode:"words"},{compatibility_sha256:"0".repeat(64)},{keywords:[]},{text:"private"}])
+  assert.throws(()=>DP({...prepared,recipe:{...recipe,...change}},lineage,settings,compatibility),/Invalid/);
+for(const change of [{draft_sha256:"0".repeat(64)},{created:1},{recorded_at:-1},{rendering_enabled:true}])
+  assert.throws(()=>DS({...receipt,...change},prepared),/Invalid/);
+for(const change of [{total:101},{page:1},{items:[]},{current_permission_verified:true},
+  {parent:{...saved,source_audio_ms:1}},{items:[{...draftItem,recorded_at:-1}]},{total:2,items:[draftItem,draftItem]}])
+  assert.throws(()=>DH({...draftHistory,...change},campaign,lineageDigest,0),/Invalid/);
+assert.throws(()=>DL({...draftLookup,found:false},campaign,lineageDigest,draftDigest),/Invalid/);
+assert.throws(()=>DR({...draftReplay,compatibility:{...compatibility,expected_compatibility_matched:false}},campaign,lineageDigest,draftItem),/Invalid/);
+assert.throws(()=>DR({...draftReplay,item:{...draftItem,recipe:{...recipe,limit:6}}},campaign,lineageDigest,draftItem),/Invalid/);
+console.log("Advisory edit draft contract assertions passed");

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add strict desktop advisory edit recipe, preparation, receipt, history, lookup and replay validation contracts.
 - Expose exact advisory draft preparation, confirmed canonical recipe save, history, lookup and replay through bounded CLI commands.
 - Add bounded historical advisory draft list and exact lookup, plus read-only writer-independent replay of saved caption compatibility.
 - Add confirmed writer-locked advisory edit draft persistence with exact recipe and parent replay, idempotency and per-lineage quota.

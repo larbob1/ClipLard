@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5918f76dcb661b0654ff13c55426b890596c5860
+Prior baseline: f37f20841cd54a1703e93ef72ef7658312483151
 
 ## Implemented
-- Cycle 227: cycles 224 and 225 all four CI jobs passed; cycle 226 both Linux jobs passed, Windows pending at inspection. Added read-only exact draft preparation from one current journal snapshot, requiring saved parent and exact compatibility fingerprint; exposed five fixed CLI commands for preparation, canonical recipe confirmed save, bounded history, exact lookup and replay. Existing-schema/no-implicit-migration and nonpersisting diagnostic activity retained. Added synthetic CLI regression fixtures for preparation, mismatched fingerprints, explicit confirmation, noncanonical recipe rejection, duplicate saves, historical retrieval and exact replay with byte preservation. Source verification only; CI pending. Full quota/pagination and concurrent-save expansion remains next. No desktop routes or production authorization.
-- Prior cycle: historical draft read and exact replay APIs.
+- Cycle 228: cycles 225 and 226 all four CI jobs passed; cycle 227 both Linux jobs passed, Windows pending at inspection. Added strict desktop recipe, preparation, save receipt, bounded history, exact lookup and replay contracts; canonical compact sorted recipe JSON, full selected parent and trim/settings comparisons, explicit nonauthorization flags, page order and duplicate guards. Added synthetic frontend acceptance/rejection fixtures. Backend remains responsible for digest verification; no new IPC or UI yet. Source verification only; compiler and CI pending. Full quota/pagination and concurrent save expansion still outstanding.
+- Prior cycle: five fixed CLI routes for draft preparation, save, history, lookup and replay.
 
 ## Next
-1. Verify CI and resolve regressions; expand full quota/pagination and concurrent-save coverage.
-2. Implement strict desktop draft recipe, preparation, receipt and history contracts before fixed IPC routes.
+1. Verify CI and resolve regressions; expand actual full quota/pagination and concurrent-save coverage.
+2. Connect fixed draft prepare/save/history/lookup/replay IPC with strict response validation.
 3. Desktop draft manager and native validation remain outstanding; production conversion remains gated.
 
 NOT RELEASE READY.

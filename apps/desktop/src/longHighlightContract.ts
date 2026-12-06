@@ -317,3 +317,178 @@ export function parseAdvisoryCaptionCompatibility(v:unknown,lineage:LongClipLine
     throw Error("Invalid advisory caption compatibility response");
   return v as unknown as AdvisoryCaptionCompatibility;
 }
+
+
+// Draft contracts are metadata-only. The backend reconstructs and hashes the
+// evidence; these synchronous checks bind every field to the selected parent.
+export interface AdvisoryEditRecipe extends LongHighlightSettings,AdvisoryCaptionSettings {
+  schema_version:1;kind:"advisory-edit-recipe-v1";campaign_id:string;run_id:string;
+  review_sha256:string;proposal_sha256:string;lineage_sha256:string;compatibility_sha256:string;
+  source_audio_ms:number;proposal_source_start_ms:number;proposal_source_end_ms:number;
+}
+type DraftDisabled={runtime_verified:false;media_duration_verified:false;editing_authorized:false;
+  caption_export_authorized:false;candidate_creation_authorized:false;rendering_enabled:false;publishing_enabled:false};
+const draftDisabled=["runtime_verified","media_duration_verified","editing_authorized","caption_export_authorized",
+  "candidate_creation_authorized","rendering_enabled","publishing_enabled"] as const;
+const recipeKeys=["schema_version","kind","campaign_id","run_id","review_sha256","proposal_sha256",
+  "lineage_sha256","compatibility_sha256","min_ms","target_ms","max_ms","limit","source_audio_ms",
+  "proposal_source_start_ms","proposal_source_end_ms","trim_start_ms","trim_end_ms","mode"] as const;
+type RecipeParent=Pick<LongClipLineage,"campaign_id"|"run_id"|"review_sha256"|"proposal_sha256"|"lineage_sha256"|
+  "source_audio_ms"|"source_start_ms"|"source_end_ms"|"clip_audio_ms">;
+export function parseAdvisoryEditRecipe(v:unknown,parent:RecipeParent):AdvisoryEditRecipe{
+  if(!object(v)||!exact(v,recipeKeys)||v.schema_version!==1||v.kind!=="advisory-edit-recipe-v1"||
+    !hex(v.campaign_id,32)||!hex(v.run_id,32)||!hex(v.review_sha256,64)||!hex(v.proposal_sha256,64)||
+    !hex(v.lineage_sha256,64)||!hex(v.compatibility_sha256,64)||
+    v.campaign_id!==parent.campaign_id||v.run_id!==parent.run_id||v.review_sha256!==parent.review_sha256||
+    v.proposal_sha256!==parent.proposal_sha256||v.lineage_sha256!==parent.lineage_sha256||
+    !integer(v.source_audio_ms,1,7200000)||!integer(v.proposal_source_start_ms,0,v.source_audio_ms-1)||
+    !integer(v.proposal_source_end_ms,v.proposal_source_start_ms+1,v.source_audio_ms)||
+    v.source_audio_ms!==parent.source_audio_ms||v.proposal_source_start_ms!==parent.source_start_ms||
+    v.proposal_source_end_ms!==parent.source_end_ms||
+    !integer(parent.clip_audio_ms,1000,120000)||parent.clip_audio_ms!==v.proposal_source_end_ms-v.proposal_source_start_ms||
+    !integer(v.min_ms,1000,parent.clip_audio_ms)||!integer(v.target_ms,v.min_ms,120000)||
+    !integer(v.max_ms,Math.max(v.target_ms,parent.clip_audio_ms),120000)||!integer(v.limit,1,50)||
+    !integer(v.trim_start_ms,0,parent.clip_audio_ms-1000)||
+    !integer(v.trim_end_ms,v.trim_start_ms+1000,parent.clip_audio_ms)||
+    !["segments","words","emphasis"].includes(String(v.mode))||typeof v.mode!=="string")
+    throw Error("Invalid advisory edit recipe");
+  return v as unknown as AdvisoryEditRecipe;
+}
+/** Recipe fields are ASCII strings or integers, so sorted compact JSON agrees
+ * with the backend canonical encoder. Never serialize unknown fields. */
+export function canonicalAdvisoryEditRecipe(recipe:AdvisoryEditRecipe):string{
+  const checked=parseAdvisoryEditRecipe(recipe,{...recipe,source_start_ms:recipe.proposal_source_start_ms,
+    source_end_ms:recipe.proposal_source_end_ms,clip_audio_ms:recipe.proposal_source_end_ms-recipe.proposal_source_start_ms});
+  const raw=JSON.stringify(checked,[...recipeKeys].sort());
+  if(raw.length>4096)throw Error("Invalid advisory recipe size");
+  return raw;
+}
+export function matchAdvisoryEditRecipe(a:AdvisoryEditRecipe,b:AdvisoryEditRecipe):boolean{
+  return recipeKeys.every(k=>a[k]===b[k]);
+}
+export interface AdvisoryDraftPrepared extends DraftDisabled{
+  schema_version:1;campaign_id:string;run_id:string;lineage_sha256:string;draft_sha256:string;recipe:AdvisoryEditRecipe;
+  read_only:true;advisory_only:true;parent_manifest_checked:true;exact_compatibility_matched:true;
+  journal_revalidated:true;local_source_eligibility_checked:true;
+}
+export function parseAdvisoryDraftPrepared(v:unknown,lineage:LongClipLineage,settings:LongHighlightSettings,
+  compatibility:AdvisoryCaptionCompatibility):AdvisoryDraftPrepared{
+  const trim={trim_start_ms:compatibility.trim_start_ms,trim_end_ms:compatibility.trim_end_ms,mode:compatibility.mode};
+  validateLongHighlightSelection(lineage.campaign_id,lineage.run_id,settings,lineage.review_sha256);
+  parseAdvisoryCaptionCompatibility(compatibility,lineage,trim,
+    compatibility.expected_compatibility_matched?compatibility.compatibility_sha256:null);
+  if(!object(v)||!exact(v,["schema_version","campaign_id","run_id","lineage_sha256","draft_sha256","recipe",
+    "read_only","advisory_only","parent_manifest_checked","exact_compatibility_matched","journal_revalidated",
+    "local_source_eligibility_checked",...draftDisabled])||v.schema_version!==1||v.campaign_id!==lineage.campaign_id||
+    v.run_id!==lineage.run_id||v.lineage_sha256!==lineage.lineage_sha256||!hex(v.draft_sha256,64)||
+    v.read_only!==true||v.advisory_only!==true||v.parent_manifest_checked!==true||
+    v.exact_compatibility_matched!==true||v.journal_revalidated!==true||v.local_source_eligibility_checked!==true||
+    !draftDisabled.every(k=>v[k]===false))throw Error("Invalid advisory draft preparation");
+  const recipe=parseAdvisoryEditRecipe(v.recipe,lineage);
+  if(recipe.compatibility_sha256!==compatibility.compatibility_sha256||
+    !(["min_ms","target_ms","max_ms","limit"] as const).every(k=>recipe[k]===settings[k])||
+    recipe.trim_start_ms!==trim.trim_start_ms||recipe.trim_end_ms!==trim.trim_end_ms||recipe.mode!==trim.mode)
+    throw Error("Invalid advisory draft preparation settings");
+  return v as unknown as AdvisoryDraftPrepared;
+}
+export interface AdvisoryDraftSave extends DraftDisabled{
+  schema_version:1;campaign_id:string;run_id:string;lineage_sha256:string;compatibility_sha256:string;
+  draft_sha256:string;recorded_at:number;created:boolean;advisory_only:true;
+}
+export function parseAdvisoryDraftSave(v:unknown,prepared:AdvisoryDraftPrepared):AdvisoryDraftSave{
+  if(!object(v)||!exact(v,["schema_version","campaign_id","run_id","lineage_sha256","compatibility_sha256",
+    "draft_sha256","recorded_at","created","advisory_only",...draftDisabled])||v.schema_version!==1||
+    v.campaign_id!==prepared.campaign_id||v.run_id!==prepared.run_id||v.lineage_sha256!==prepared.lineage_sha256||
+    v.compatibility_sha256!==prepared.recipe.compatibility_sha256||v.draft_sha256!==prepared.draft_sha256||
+    !integer(v.recorded_at,0,4102444800)||typeof v.created!=="boolean"||v.advisory_only!==true||
+    !draftDisabled.every(k=>v[k]===false))throw Error("Invalid advisory draft save response");
+  return v as unknown as AdvisoryDraftSave;
+}
+export interface AdvisoryDraftItem {draft_sha256:string;recorded_at:number;recipe:AdvisoryEditRecipe}
+type DraftHistorical=DraftDisabled&{schema_version:1;campaign_id:string;lineage_sha256:string;
+  parent:AdvisoryLineageItem;parent_manifest_checked:true;read_only:true;historical_only:true;
+  current_permission_verified:false;journal_revalidated:false};
+export interface AdvisoryDraftHistory extends DraftHistorical{
+  campaign_paused:boolean;page:number;page_size:25;total:number;items:AdvisoryDraftItem[];recipe_digests_checked:true;
+}
+export interface AdvisoryDraftLookup extends DraftHistorical{
+  draft_sha256:string;found:boolean;item:AdvisoryDraftItem|null;recipe_digest_checked:boolean;
+}
+const historicalDraftKeys=["schema_version","campaign_id","lineage_sha256","parent","parent_manifest_checked",
+  "read_only","historical_only","current_permission_verified","journal_revalidated",...draftDisabled] as const;
+function draftParent(v:unknown,campaignId:string,lineageSha256:string):AdvisoryLineageItem{
+  const result=parseAdvisoryLineageLookup({schema_version:1,campaign_id:campaignId,lineage_sha256:lineageSha256,
+    found:true,item:v,read_only:true,historical_only:true,manifest_digest_checked:true,current_permission_verified:false,
+    journal_revalidated:false,runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,
+    candidate_creation_authorized:false,publishing_enabled:false},campaignId,lineageSha256);
+  if(result.item===null)throw Error("Invalid advisory draft parent");
+  return result.item;
+}
+function draftItem(v:unknown,parent:AdvisoryLineageItem):AdvisoryDraftItem{
+  if(!object(v)||!exact(v,["draft_sha256","recorded_at","recipe"])||!hex(v.draft_sha256,64)||
+    !integer(v.recorded_at,parent.recorded_at,4102444800))throw Error("Invalid advisory draft item");
+  parseAdvisoryEditRecipe(v.recipe,parent);
+  return v as unknown as AdvisoryDraftItem;
+}
+function historicalDraft(v:Record<string,unknown>,campaignId:string,lineageSha256:string):AdvisoryLineageItem{
+  if(v.schema_version!==1||v.campaign_id!==campaignId||v.lineage_sha256!==lineageSha256||
+    v.parent_manifest_checked!==true||v.read_only!==true||v.historical_only!==true||
+    v.current_permission_verified!==false||v.journal_revalidated!==false||!draftDisabled.every(k=>v[k]===false))
+    throw Error("Invalid advisory draft history flags");
+  return draftParent(v.parent,campaignId,lineageSha256);
+}
+export function parseAdvisoryDraftHistory(v:unknown,campaignId:string,lineageSha256:string,page:number):AdvisoryDraftHistory{
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  if(!integer(page,0,3)||!object(v)||!exact(v,[...historicalDraftKeys,"campaign_paused","page","page_size","total","items",
+    "recipe_digests_checked"])||typeof v.campaign_paused!=="boolean"||v.page_size!==25||
+    !integer(v.total,0,100)||!integer(v.page,0,3)||v.page!==Math.min(page,Math.max(0,Math.ceil(v.total/25)-1))||
+    !Array.isArray(v.items)||v.items.length!==Math.min(25,v.total-v.page*25)||v.recipe_digests_checked!==true)
+    throw Error("Invalid advisory draft history response");
+  const parent=historicalDraft(v,campaignId,lineageSha256),ids=new Set<string>();
+  let previous:AdvisoryDraftItem|undefined;
+  for(const value of v.items){
+    const item=draftItem(value,parent);
+    if(ids.has(item.draft_sha256)||(previous&&(item.recorded_at>previous.recorded_at||
+      (item.recorded_at===previous.recorded_at&&item.draft_sha256>=previous.draft_sha256))))
+      throw Error("Invalid advisory draft ordering");
+    ids.add(item.draft_sha256);previous=item;
+  }
+  return v as unknown as AdvisoryDraftHistory;
+}
+export function parseAdvisoryDraftLookup(v:unknown,campaignId:string,lineageSha256:string,draftSha256:string):AdvisoryDraftLookup{
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  if(!hex(draftSha256,64)||!object(v)||!exact(v,[...historicalDraftKeys,"draft_sha256","found","item","recipe_digest_checked"])||
+    v.draft_sha256!==draftSha256||typeof v.found!=="boolean"||v.recipe_digest_checked!==v.found||
+    (!v.found&&v.item!==null))throw Error("Invalid advisory draft lookup");
+  const parent=historicalDraft(v,campaignId,lineageSha256);
+  if(v.found&&draftItem(v.item,parent).draft_sha256!==draftSha256)throw Error("Invalid advisory draft lookup identity");
+  return v as unknown as AdvisoryDraftLookup;
+}
+export interface AdvisoryDraftReplay extends DraftDisabled{
+  schema_version:1;campaign_id:string;lineage_sha256:string;draft_sha256:string;item:AdvisoryDraftItem;
+  parent:AdvisoryLineageItem;compatibility:AdvisoryCaptionCompatibility;read_only:true;advisory_only:true;
+  parent_manifest_checked:true;recipe_digest_checked:true;exact_replay_matched:true;journal_revalidated:true;
+  local_source_eligibility_checked:true;
+}
+export function parseAdvisoryDraftReplay(v:unknown,campaignId:string,lineageSha256:string,
+  selected:AdvisoryDraftItem):AdvisoryDraftReplay{
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  if(!hex(selected.draft_sha256,64)||!object(v)||!exact(v,["schema_version","campaign_id","lineage_sha256","draft_sha256",
+    "item","parent","compatibility","read_only","advisory_only","parent_manifest_checked","recipe_digest_checked",
+    "exact_replay_matched","journal_revalidated","local_source_eligibility_checked",...draftDisabled])||
+    v.schema_version!==1||v.campaign_id!==campaignId||v.lineage_sha256!==lineageSha256||v.draft_sha256!==selected.draft_sha256||
+    v.read_only!==true||v.advisory_only!==true||v.parent_manifest_checked!==true||v.recipe_digest_checked!==true||
+    v.exact_replay_matched!==true||v.journal_revalidated!==true||v.local_source_eligibility_checked!==true||
+    !draftDisabled.every(k=>v[k]===false))throw Error("Invalid advisory draft replay");
+  const parent=draftParent(v.parent,campaignId,lineageSha256),item=draftItem(v.item,parent);
+  if(item.draft_sha256!==selected.draft_sha256||item.recorded_at!==selected.recorded_at||
+    !matchAdvisoryEditRecipe(item.recipe,selected.recipe))throw Error("Invalid advisory draft replay identity");
+  const {recorded_at:_,...manifest}=parent;
+  const projection:LongClipLineage={...manifest,expected_lineage_matched:true,read_only:true,runtime_verified:false,
+    media_duration_verified:false,production_lineage_verified:false,legacy_insert_authorized:false,
+    candidate_creation_authorized:false,publishing_enabled:false};
+  const recipe=item.recipe;
+  parseAdvisoryCaptionCompatibility(v.compatibility,projection,
+    {trim_start_ms:recipe.trim_start_ms,trim_end_ms:recipe.trim_end_ms,mode:recipe.mode},recipe.compatibility_sha256);
+  return v as unknown as AdvisoryDraftReplay;
+}
