@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d76ec2d222add748dc1aaf5f10001f8f321221fe
+Prior baseline: 1d6eab60137d2387e7b6cd4c10bad5765fd2faed
 
 ## Implemented
-- Cycle 297: cycle 296 Linux CI 47613062354 passed both jobs (1027 discovered, 1014 passed, 13 skips Linux 3.13); five ownership-fence tests passed. Staged isolated owned-window streaming context with actual verified snapshot identity, full eligibility at boundaries and cooperative metadata cancellation. Five synthetic regression cases including actual Python child success and revocation cancellation. New CI pending. Existing worker, journal completion, schema and authority unchanged.
+- Cycle 298: cycle 297 Linux CI 47613263366 passed both jobs (1032 discovered, 1019 passed, 13 skips Linux 3.13); all five owned-window tests passed. Added bounded pure exact-grid supplied-frame timeline review, explicit unsupported outcomes, exact origin/coverage, gap/overlap, missing timestamp and format checks, incremental fingerprint and seven synthetic tests. New CI pending. No native adapter, source continuity attestation, A/V sync proof, worker activation, schema or authority change.
 
 ## Next
 1. Verify Python CI; resolve regressions first.
-2. Review source timeline continuity evidence: bounded audio packet/frame timing validation and explicit unsupported cases, with synthetic gap/overlap/origin fixtures. Keep production disabled and distinguish metadata checks from native proof.
-3. Live resource measurement, boundary performance, long-duration native acceptance, loaded-runtime capture, strict compiler/React/Tauri checks, native inference and production admission remain deferred.
+2. Stage bounded native frame-metadata adapter and synthetic exact-grid positive/negative fixtures; validate stream selection and complete enumeration without accepting coarse grids or unreviewed side data.
+3. Live resources, boundary performance, long-duration native acceptance, loaded runtime, strict compiler/React/Tauri checks, native inference and production admission remain deferred.
 
 NOT RELEASE READY.
