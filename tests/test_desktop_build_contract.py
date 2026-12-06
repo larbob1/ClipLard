@@ -636,6 +636,30 @@ class DesktopBuildContractTests(unittest.TestCase):
         for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console."):
             self.assertNotIn(forbidden,panel)
 
+    def test_caption_revision_history_panel_is_historical_and_recovery_explicit(self):
+        parent=(DESKTOP/"src"/"AdvisoryDraftHistoryPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("Browse saved caption revisions",parent)
+        self.assertIn("revisionSelection.outcome===visible",parent)
+        self.assertIn("setRevisionSelection(null);setRequest(null);setReplayed(null);setQuery(next)",parent)
+        self.assertIn("key={revisionActive.item.draft_sha256}",parent)
+        self.assertIn("useState<RecoveryRequest|null>(null)",panel)
+        self.assertIn("readAdvisoryCaptionRevisionHistory(parent,draft,query.page)",panel)
+        self.assertIn("readAdvisoryCaptionRevisionLookup(parent,draft,query.digest)",panel)
+        self.assertIn("outcome?.parent===parent&&outcome?.draft===draft&&outcome?.query===query",panel)
+        self.assertIn("request.outcome===visible",panel)
+        self.assertIn("if(!active)return;",panel)
+        self.assertIn("replayAdvisoryDraft(active.outcome.parent,active.outcome.draft)",panel)
+        self.assertIn("if(cancelled)return;",panel)
+        self.assertIn("recoverAdvisoryCaptionRevision(replay,active.item,active.page)",panel)
+        self.assertIn("recovered?.request===active",panel)
+        self.assertIn("setRequest(null);setRecovered(null);setOutcome(null);setQuery(next)",panel)
+        self.assertIn("Text is hidden",panel)
+        self.assertIn("does not prove an earlier save failed",panel)
+        self.assertIn("unencrypted in the local database and its backups",panel)
+        for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console.","textarea"):
+            self.assertNotIn(forbidden,panel)
+
     def test_advisory_draft_save_panel_is_explicit_and_preview_scoped(self):
         parent=(DESKTOP/"src"/"AdvisoryCaptionCompatibilityPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryDraftSavePanel.tsx").read_text(encoding="utf-8")

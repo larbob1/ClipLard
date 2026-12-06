@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 42724769d238a7ecdfdbded69cb229c58fbaef2b
+Prior baseline: 936a7cc0167f12d83f925502d82c2869f248a772
 
 ## Implemented
-- Cycle 248: cycle 247 desktop-only commit did not trigger the path-filtered Python CI workflow; cycle 246 full matrix passed (Linux 3.13: 922 tests, 912 passed, ten skipped). Added five fixed Rust commands and validated frontend wrappers for persistent caption preparation/save/history/lookup/recovery; explicit confirmation, stdin byte bounds, digest pinning and validated receipts. Updated static regression inventory; verified all 59 Rust handlers, frontend invokes, fixed CLI routes and caps match. New CI pending, strict TypeScript/native compilation unverified. No UI, actual user data, schema change or production authorization.
-- Prior cycle: persistent caption revision TypeScript response contracts.
+- Cycle 249: cycle 248 CI 47602053913 both Linux jobs passed, Windows pending at initial inspection. Added independently selected historical revision desktop panel with pagination, exact lookup, separate fresh draft replay for each requested saved text page, selection/request fences, failure hiding and plaintext/backup disclosure. Added static UI regression guard. New CI pending; real React typecheck/render and native IPC unverified. No save controls, actual user data, schema change, deletion or production authorization.
+- Prior cycle: five fixed native bridge routes and validated frontend wrappers.
 
 ## Next
-1. Verify CI and strict TypeScript contract tests where available; resolve regressions.
-2. Implement persistent desktop revision history and read-only recovery controls, explicit local plaintext/backup disclosure and confirmed save controls with stale-result guards and reconciliation.
+1. Verify CI and fix regressions.
+2. Implement explicit persistent save confirmation for transient corrected previews, including immutable selection binding and ambiguous-save lookup reconciliation.
 3. Last-good transient recovery, scoped retention/removal, native acceptance and production conversion remain pending.
 
 NOT RELEASE READY.

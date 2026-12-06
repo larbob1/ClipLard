@@ -1,4 +1,5 @@
 import {useEffect,useId,useState} from "react";
+import {AdvisoryCaptionRevisionHistoryPanel} from "./AdvisoryCaptionRevisionHistoryPanel";
 import {AdvisoryCaptionTextPanel} from "./AdvisoryCaptionTextPanel";
 import {readAdvisoryDraftHistory,readAdvisoryDraftLookup,replayAdvisoryDraft} from "./backend";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
@@ -38,6 +39,7 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
   const [query,setQuery]=useState<Query>({kind:"page",page:0});
   const [outcome,setOutcome]=useState<Outcome|null>(null);
   const [digest,setDigest]=useState("");
+  const [revisionSelection,setRevisionSelection]=useState<ReplayRequest|null>(null);
   const [request,setRequest]=useState<ReplayRequest|null>(null);
   const [replayed,setReplayed]=useState<ReplayOutcome|null>(null);
   useEffect(()=>{
@@ -54,6 +56,7 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
   const visible=outcome?.parent===parent&&outcome?.query===query?outcome:null;
   const result=visible?.result;
   const active=request&&request.outcome===visible?request:null;
+  const revisionActive=revisionSelection&&revisionSelection.outcome===visible?revisionSelection:null;
   useEffect(()=>{
     if(!active)return;
     let cancelled=false;
@@ -64,7 +67,7 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
   },[active]);
   const replayResult=replayed?.request===active?replayed:null;
   function navigate(next:Query){
-    setRequest(null);setReplayed(null);setQuery(next);
+    setRevisionSelection(null);setRequest(null);setReplayed(null);setQuery(next);
   }
   function reopen(item:AdvisoryDraftItem){
     if(!visible?.result)return;
@@ -97,9 +100,14 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
             <td>{item.recipe.trim_start_ms} – {item.recipe.trim_end_ms}</td>
             <td>{item.recipe.mode}</td>
             <td><details><summary>Inspect saved recipe</summary><RecipeDetails item={item}/></details>
-              <button type="button" disabled={active!==null&&replayResult===null} onClick={()=>reopen(item)}>Reopen exact compatibility</button></td>
+              <button type="button" disabled={active!==null&&replayResult===null} onClick={()=>reopen(item)}>Reopen exact compatibility</button>
+              <button type="button" onClick={()=>{if(visible)setRevisionSelection({item,outcome:visible});}}>Browse saved caption revisions</button></td>
           </tr>)}</tbody>
         </table>
+      </div>}
+      {revisionActive&&<div className="panel">
+        <button type="button" onClick={()=>setRevisionSelection(null)}>Close revision history</button>
+        <AdvisoryCaptionRevisionHistoryPanel key={revisionActive.item.draft_sha256} parent={revisionActive.outcome.parent} draft={revisionActive.item}/>
       </div>}
       {active&&<div className="panel">
         <h5>Reopened compatibility</h5>
@@ -118,6 +126,6 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
         </>}
       </div>}
     </>}
-    <p>Read-only reconstruction, not a production editing session. Caption text is available only through an explicit transient preview after exact replay. No media playback, saving of corrections, export, rendering or publishing controls.</p>
+    <p>Read-only reconstruction, not a production editing session. Caption text requires an explicit preview or recovery after fresh exact replay. Historical revision browsing does not require current source permission. No media playback, saving of corrections, export, rendering or publishing controls.</p>
   </section>;
 }

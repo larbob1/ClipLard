@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add desktop historical caption revision browsing and explicit read-only recovery with stale-response guards.
 - Connect five fixed native bridge routes and validated frontend wrappers for persistent advisory caption revisions.
 - Add strict desktop persistent caption revision response contracts and record fingerprint verification.
 - Expose bounded CLI preparation, confirmed saving, historical metadata and recovery for persistent advisory caption revisions.
