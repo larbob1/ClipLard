@@ -146,3 +146,5 @@ Cycle 298 stages pure exact-grid supplied frame metadata continuity review. Nati
 Cycle 299 stages bounded FFprobe metadata capture and optional native PCM fixture review. Validate actual executable/version, complete enumeration, selected stream, side-data semantics and independently established video-relative origin. Large frame metadata capture may exceed the 4 MiB bound; never accept partial coverage. Native continuity and A/V sync remain unverified.
 
 Cycle 300 stages incremental compact frame enumeration. Native acceptance must confirm output grammar/version, EOF, actual long-duration capture costs, selected stream/side data and independent A/V origin. Two-hour synthetic metadata coverage is not two-hour native decode evidence. No acceptance checkbox completed.
+
+Cycle 301 stages narrow exact declared A/V interval checks. Matching headers do not establish actual audiovisual synchronization, video continuity or edit-list semantics. Native fixture tests and composed source-bound review remain pending. No acceptance checkbox completed.
