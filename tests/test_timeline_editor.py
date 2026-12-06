@@ -100,6 +100,42 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(head["sha256"],later["sha256"])
             self.assertIsNone(head["approved_at"])
 
+    def test_reference_lookup_branding_heads_and_bounded_scope(self):
+        from cliplard.clip_revision_references import preview,MAX_BRANDING_REFERENCES
+        from cliplard.branding import save
+        from unittest.mock import patch
+        options={"name":"Fixture","font":"sans","color":"#FFFFFF","caption_style":"outline","clock":self.clock}
+        with database(self.data) as conn:
+            first=save(conn,self.cid,**options)
+            latest=save(conn,self.cid,template_id=first["template_id"],expected_revision=1,**options)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            unrelated=save(conn,other,**options)
+            observed=preview(conn,self.cid,self.candidate,clock=self.clock)
+            self.assertEqual(observed["schema_version"],2)
+            self.assertEqual(observed["branding"],[{**latest,"created_at":20}])
+            self.assertFalse(observed["branding_truncated"])
+            self.assertNotIn(unrelated["template_id"],str(observed["branding"]))
+            # No payload or logo inspection, including a now-corrupt payload.
+            conn.execute("UPDATE branding_templates SET payload_json='{}' WHERE campaign_id=?",(self.cid,))
+            for i in range(MAX_BRANDING_REFERENCES+1):
+                conn.execute("INSERT INTO branding_templates VALUES (?,?,?,?,?,?)",
+                    (self.cid,format(i,"032x"),1,"{}","a"*64,20))
+            conn.commit()
+            before=conn.total_changes
+            with patch("cliplard.branding.read_logo",side_effect=AssertionError("no logo read")):
+                bounded=preview(conn,self.cid,self.candidate,clock=self.clock)
+            self.assertTrue(bounded["branding_truncated"])
+            self.assertEqual(len(bounded["branding"]),MAX_BRANDING_REFERENCES)
+            ids=[v["template_id"] for v in bounded["branding"]]
+            self.assertEqual(ids,sorted(set(ids)))
+            self.assertEqual(conn.total_changes,before)
+            conn.execute("UPDATE branding_templates SET payload_sha256=? WHERE campaign_id=? AND template_id=?",
+                ("!"*64,self.cid,"0"*32))
+            conn.commit()
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,self.candidate,clock=self.clock)
+
     def test_reference_lookup_does_not_verify_payload_or_open_media(self):
         from cliplard.clip_revision_references import preview
         with database(self.data) as conn:

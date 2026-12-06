@@ -1,8 +1,9 @@
 // Recorded metadata only: never infer current approval, payload validity or eligibility.
 export type RevisionReference={revision:number;sha256:string;created_at:number};
 export type CaptionReference=RevisionReference&{approved_at:number|null};
+export type BrandingReference=RevisionReference&{template_id:string};
 export type ClipReferences={campaign_id:string;candidate_id:string;observed_at:number;candidate_state:"pending"|"approved"|"rejected";
-  timeline:RevisionReference|null;caption:CaptionReference|null};
+  timeline:RevisionReference|null;caption:CaptionReference|null;branding:BrandingReference[];branding_truncated:boolean};
 const object=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
 const exact=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
 const id=(v:unknown,n:number):v is string=>typeof v==="string"&&v.length===n&&/^[0-9a-f]+$/.test(v);
@@ -20,14 +21,31 @@ function ref(v:unknown,now:number,caption:boolean):RevisionReference|CaptionRefe
 }
 export function parseClipReferences(v:unknown,campaign:string,candidate:string):ClipReferences{
   const flags=["payload_integrity_checked","current_eligibility_checked","source_bytes_checked","rendering_enabled","launch_authorized","publishing_enabled"];
-  if(!id(campaign,32)||!id(candidate,32)||!object(v)||!exact(v,["schema_version","campaign_id","candidate_id","observed_at","candidate_state","timeline","caption","read_only",...flags])||
-    v.schema_version!==1||v.campaign_id!==campaign||v.candidate_id!==candidate||!integer(v.observed_at,0,4102444800)||
+  if(!id(campaign,32)||!id(candidate,32)||!object(v)||!exact(v,["schema_version","campaign_id","candidate_id","observed_at","candidate_state","timeline","caption","branding","branding_truncated","read_only",...flags])||
+    v.schema_version!==2||v.campaign_id!==campaign||v.candidate_id!==candidate||!integer(v.observed_at,0,4102444800)||
     (v.candidate_state!=="pending"&&v.candidate_state!=="approved"&&v.candidate_state!=="rejected")||
     v.read_only!==true||!flags.every(k=>v[k]===false))throw Error("Invalid recorded reference response");
+  if(!Array.isArray(v.branding)||v.branding.length>25||typeof v.branding_truncated!=="boolean"||
+    (v.branding_truncated&&v.branding.length!==25))throw Error("Invalid branding reference list");
+  const branding:BrandingReference[]=[];
+  let previous="";
+  for(const item of v.branding){
+    if(!object(item)||!exact(item,["template_id","revision","sha256","created_at"])||!id(item.template_id,32)||
+      item.template_id<=previous)throw Error("Invalid branding reference identity");
+    const reference=ref({revision:item.revision,sha256:item.sha256,created_at:item.created_at},v.observed_at,false);
+    if(reference===null)throw Error("Missing branding reference");
+    branding.push({template_id:item.template_id,...reference});
+    previous=item.template_id;
+  }
   return {campaign_id:campaign,candidate_id:candidate,observed_at:v.observed_at,candidate_state:v.candidate_state,
-    timeline:ref(v.timeline,v.observed_at,false),caption:ref(v.caption,v.observed_at,true)};
+    timeline:ref(v.timeline,v.observed_at,false),caption:ref(v.caption,v.observed_at,true),branding,branding_truncated:v.branding_truncated};
 }
 export function usableClipReferences(v:ClipReferences|null,campaign:string,candidate:string,mode:string){
   const scope=v!==null&&v.campaign_id===campaign&&v.candidate_id===candidate&&v.candidate_state==="approved"&&(mode==="timeline"||mode==="composition");
   return {timeline:scope?v.timeline:null,caption:scope&&mode==="composition"&&v.caption?.approved_at!=null?v.caption:null};
+}
+
+export function usableBrandingReference(v:ClipReferences|null,campaign:string,candidate:string,mode:string,template:string):BrandingReference|null{
+  if(!v||mode!=="composition"||v.candidate_state!=="approved"||v.campaign_id!==campaign||v.candidate_id!==candidate)return null;
+  return v.branding.find(item=>item.template_id===template)??null;
 }

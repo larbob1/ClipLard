@@ -1,7 +1,7 @@
 import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,matchesLibraryReviewTarget,type LibraryReviewTarget} from "./campaignReviewSelection";
-import {usableClipReferences,type ClipReferences} from "./clipReferenceContract";
+import {usableClipReferences,usableBrandingReference,type ClipReferences} from "./clipReferenceContract";
 import {readClipReferences,readClipReview,validClipReviewRequest,clipReviewProfiles,type ClipReviewMode,type ClipReviewRequest,type ClipReviewResult} from "./backend";
 const human=(s:string)=>s.replaceAll("_"," ");
 type ReviewProps={source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:LibraryReviewTarget};
@@ -17,6 +17,7 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
   const [references,setReferences]=useState<ClipReferences|null>(null);
   const [lookup,setLookup]=useState(false);
   const [lookupError,setLookupError]=useState("");
+  const [brandChoice,setBrandChoice]=useState("");
   const lock=useRef(false),hint=useId();
   const clear=()=>{setResult(null);setError("");};
   const req:ClipReviewRequest={mode,campaign_id:campaign,target_id:target,options:mode==="export"?{verify_bytes:verify}:{
@@ -27,15 +28,16 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
   const valid=scoped&&validClipReviewRequest(req);
   const usable=usableClipReferences(references,campaign,target,mode);
   const blocked=busy||lookup;
+  const chosenBrand=usableBrandingReference(references,campaign,target,mode,brandChoice);
   function clearReferences(){
-    setReferences(null);setLookupError("");
+    setReferences(null);setLookupError("");setBrandChoice("");
     if(!pinned)setTarget("");setRevision("");setDigest("");setCaption("");setCaptionDigest("");
     setBrand(false);setTemplate("");setTemplateRevision("");setTemplateDigest("");setVerify(false);clear();
   }
   const field=(label:string,value:string,set:(v:string)=>void,max:number)=><label>{label}<input required maxLength={max} value={value} disabled={blocked} onChange={e=>{set(e.target.value);clear();}}/></label>;
   async function loadReferences(){
     if(lock.current||!scoped||mode==="export")return;
-    lock.current=true;setLookup(true);setReferences(null);setLookupError("");clear();
+    lock.current=true;setLookup(true);setReferences(null);setLookupError("");setBrandChoice("");clear();
     try{setReferences(await readClipReferences(campaign,target));}
     catch{setLookupError("Recorded references unavailable. Check the selected candidate or use exact saved references manually.");}
     finally{lock.current=false;setLookup(false);}
@@ -72,7 +74,16 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
         <label>Fixed render profile<select value={profile} disabled={blocked} onChange={e=>{setProfile(e.target.value);clear();}}>{clipReviewProfiles.map(p=><option key={p}>{p}</option>)}</select></label></>}
       {mode==="composition"&&<>{field("Approved caption revision",caption,setCaption,5)}{field("Caption revision SHA-256",captionDigest,setCaptionDigest,64)}
         <label><input type="checkbox" checked={brand} disabled={blocked} onChange={e=>{setBrand(e.target.checked);clear();}}/>Include saved branding</label>
-        {brand&&<>{field("Template ID",template,setTemplate,32)}{field("Template revision",templateRevision,setTemplateRevision,5)}{field("Template SHA-256",templateDigest,setTemplateDigest,64)}</>}</>}
+        {brand&&<>{references&&<div className="campaign"><h3>Recorded branding templates</h3>
+          <p>Current recorded template heads only; names, payloads, caption-style compatibility and logo bytes are not inspected.</p>
+          <label>Template reference<select value={brandChoice} disabled={blocked||!scoped||references.branding.length===0}
+            onChange={e=>setBrandChoice(e.target.value)}>
+            <option value="">Select a recorded template</option>
+            {references.branding.map(item=><option key={item.template_id} value={item.template_id}>{item.template_id} — revision {item.revision}</option>)}
+          </select></label>
+          <button type="button" disabled={blocked||!scoped||!chosenBrand} onClick={()=>{if(chosenBrand){setTemplate(chosenBrand.template_id);setTemplateRevision(String(chosenBrand.revision));setTemplateDigest(chosenBrand.sha256);clear();}}}>Use recorded branding reference</button>
+          <p>{references.branding.length===0?"No recorded templates.":references.branding_truncated?"First 25 template IDs shown. Enter other exact references manually.":"All recorded template IDs shown."}</p>
+        </div>}{field("Template ID",template,setTemplate,32)}{field("Template revision",templateRevision,setTemplateRevision,5)}{field("Template SHA-256",templateDigest,setTemplateDigest,64)}</>}</>}
       {mode==="export"&&<label><input type="checkbox" checked={verify} disabled={blocked} onChange={e=>{setVerify(e.target.checked);clear();}}/>Verify selected finalized export bytes</label>}
       <p id={hint}>{valid?"Ready for read-only review.":"Select a record or campaign and enter any required exact saved revision references."}</p>
       <button aria-describedby={hint} disabled={blocked||!valid} type="submit">{busy?"Checking…":"Review clip"}</button>

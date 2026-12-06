@@ -12,6 +12,7 @@ from .migrations import SCHEMA_VERSION
 
 MAX_REVISION=10000
 MAX_EPOCH=4102444800
+MAX_BRANDING_REFERENCES=25
 
 
 def _hex(value,size):
@@ -34,6 +35,22 @@ def _reference(row,now,*,caption=False):
     return result
 
 
+def _branding_references(conn,campaign_id,now):
+    # Fetch bounded distinct IDs, then only the current metadata for each.
+    identifiers=conn.execute("""SELECT DISTINCT template_id FROM branding_templates
+        WHERE campaign_id=? ORDER BY template_id LIMIT ?""",
+        (campaign_id,MAX_BRANDING_REFERENCES+1)).fetchall()
+    result=[]
+    for (identifier,) in identifiers[:MAX_BRANDING_REFERENCES]:
+        if not _hex(identifier,32):
+            raise ValueError("Invalid recorded template identifier")
+        head=conn.execute("""SELECT revision,payload_sha256,created_at FROM branding_templates
+            WHERE campaign_id=? AND template_id=? ORDER BY revision DESC LIMIT 1""",
+            (campaign_id,identifier)).fetchone()
+        result.append({"template_id":identifier,**_reference(head,now)})
+    return result,len(identifiers)>MAX_BRANDING_REFERENCES
+
+
 def preview(conn,campaign_id,candidate_id,*,clock=time.time):
     if conn.in_transaction or not _hex(campaign_id,32) or not _hex(candidate_id,32):
         raise ValueError("Invalid revision reference scope")
@@ -52,8 +69,10 @@ def preview(conn,campaign_id,candidate_id,*,clock=time.time):
         caption=_reference(conn.execute("""SELECT revision,payload_sha256,created_at,approved_at
             FROM caption_revisions WHERE candidate_id=? ORDER BY revision DESC LIMIT 1""",
             (candidate_id,)).fetchone(),now,caption=True)
-        return {"schema_version":1,"campaign_id":campaign_id,"candidate_id":candidate_id,
+        branding,truncated=_branding_references(conn,campaign_id,now)
+        return {"schema_version":2,"campaign_id":campaign_id,"candidate_id":candidate_id,
                 "observed_at":now,"candidate_state":row[0],"timeline":timeline,"caption":caption,
+                "branding":branding,"branding_truncated":truncated,
                 "read_only":True,"payload_integrity_checked":False,"current_eligibility_checked":False,
                 "source_bytes_checked":False,"rendering_enabled":False,"launch_authorized":False,
                 "publishing_enabled":False}
