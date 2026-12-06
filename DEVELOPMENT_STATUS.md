@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2416b77eb4066b7b7cff019c3ffea1117a6536f8
+Prior baseline: 40dac5a64faaa148d17cce99f52211fd541d33c4
 
 ## Implemented
+- Cycle 490: cycle 489 both Linux Python jobs 47676182099 passed; Windows pending. Staged fresh atomic timeline/caption admission, lock-bound clocks, canonical reference, single-use execution and bounded receipt verification against historical recorded evidence. Added two synthetic regression methods covering invalid confirmed plans, clock regression, duplicate admission, oversized/altered receipt rollback, spent replay refusal and caption approval. Live authoring routes remain ordinary idle-guarded until shared desktop lifecycle integration. New CI pending.
 - Cycle 489: cycle 488 desktop CI 47675969611 and both Linux Python jobs 47675969680 passed; Windows pending. Extracted transaction-owned timeline/caption report bodies with reference-only confirmed plan/approval validation, exact expected recovery references, stronger recorded receipt chronology and preserved bounded response checks. Extended internal fence to all six installed slots. Two synthetic regression methods cover wrong reference, oversized response rollback, spent replay refusal, successful matching evidence and caption approval rollback/receipt. Live timeline/caption routes remain ordinary idle-guarded; fresh durable admission and app lifecycle not activated. New CI pending.
 - Cycle 488: cycle 487 both Linux Python jobs 47675616382 passed at inspection; Windows pending. Coordinated schema 49 source activation: current six-kind journal readers, generation migration, health, backup/restore, fixed native and desktop review/acknowledgement, full historical timeline/caption evidence projections and schema-pinned fixtures. Existing four durable writers validate all six slots; timeline/caption writes remain ordinary idle-guarded. No owner database migration or native acceptance performed; new CI pending.
 - Cycle 487: cycle 486 desktop CI 47675355095 passed; cycle 485 three Python jobs passed at inspection, Windows 3.12 pending. Staged explicit internal schema 49 health and snapshot/restore validation paths and full schema-48 prefix migration fault regression. Three synthetic tests cover preserved ordinary records, version update rollback, six-kind backup/restore rotation, missing-slot rejection and read-only health without journal disclosure. Public migration, health, backup and desktop defaults remain schema 48. New CI pending.
@@ -104,8 +105,8 @@ Prior baseline: 2416b77eb4066b7b7cff019c3ffea1117a6536f8
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 489 CI and remaining cycle 488 jobs; correct failures first.
-2. R016 implement fresh atomic timeline/caption admission, bounded receipt/evidence cross-checks and lock-time clocks. Keep live authoring admission inactive until shared desktop lifecycle is ready.
+1. Verify cycle 490 CI and remaining cycle 489 jobs; correct failures first.
+2. R016 activate fixed timeline/caption routes through fresh durable admission, integrate shared app-owned six-kind claim/settlement and explicit post-write acknowledgement; add fixed-command interruption regressions.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

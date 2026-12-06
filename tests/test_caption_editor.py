@@ -834,3 +834,82 @@ class CaptionEditorTests(unittest.TestCase):
                 self.assertEqual(journal._review_locked(conn,"caption",20)["observation"]["approval_status"],"recorded_approved")
             clear()
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],1)
+
+    def test_atomic_caption_admission_and_recorded_receipt(self):
+        from cliplard import desktop_caption_editor as editor,desktop_authoring_admission as admission
+        from cliplard import local_write_recovery as journal
+        from unittest.mock import patch
+        request={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"caption_mode":"segments"}
+        opened=editor.report(self.data,json.dumps(request),clock=self.clock)
+        prepared={**request,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                  "expected_approved_at":None,"expected_base_sha256":opened["base_sha256"],"cues":opened["cues"]}
+        plan=editor.report(self.data,json.dumps(prepared),clock=self.clock)["plan"]
+        confirmed={**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        raw=json.dumps(confirmed)
+        with database(self.data) as conn:
+            before=journal.inspect(conn)
+            def admit():
+                return admission.admit_fresh(conn,"caption",raw,clock=self.clock)
+            def execute(record,clock=self.clock):
+                return admission.execute_admitted(conn,"caption",raw,reference=record["reference"],
+                    generation=record["generation"],admitted_at=record["admitted_at"],clock=clock)
+            def clear():
+                review=journal.review_intent(conn,"caption",now=20)
+                receipt=journal.acknowledge_intent(conn,"caption",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+                self.assertFalse(receipt["retry_authorized"])
+            with self.assertRaises(ValueError):
+                admission.admit_fresh(conn,"caption",json.dumps(prepared),clock=self.clock)
+            with self.assertRaises(ValueError):
+                admission.admit_fresh(conn,"caption",json.dumps({**confirmed,"plan_sha256":"0"*64}),clock=self.clock)
+            times=iter((20,19))
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                admission.admit_fresh(conn,"caption",raw,clock=lambda:next(times))
+            self.assertEqual(journal.inspect(conn),before)
+            record=admit()
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                admit()
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                execute(record,clock=lambda:19)
+            self.assertEqual(journal.inspect(conn)["caption"]["phase"],"spent")
+            clear()
+            record=admit()
+            with patch.object(admission,"MAX_RECEIPT",1):
+                with self.assertRaisesRegex(ValueError,"receipt too large"):
+                    execute(record)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],0)
+            clear()
+            record=admit()
+            actual=editor._report_locked
+            def altered(*args,**kwargs):
+                result=actual(*args,**kwargs)
+                return {**result,"publishing_enabled":True}
+            with patch.object(editor,"_report_locked",side_effect=altered):
+                with self.assertRaisesRegex(ValueError,"receipt mismatch"):
+                    execute(record)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],0)
+            clear()
+            record=admit()
+            result=execute(record)
+            self.assertTrue(result["revision_written"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertEqual(journal.inspect(conn)["caption"]["phase"],"spent")
+            with self.assertRaises(ValueError):
+                execute(record)
+            clear()
+            raw=json.dumps({"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,
+                "expected_revision":1,"expected_head_sha256":record["reference"]["sha256"],
+                "expected_base_sha256":record["reference"]["base_sha256"],"expected_approved_at":None,"confirmed":True})
+            approval=admit()
+            with patch.object(admission,"MAX_RECEIPT",1):
+                with self.assertRaisesRegex(ValueError,"receipt too large"):
+                    execute(approval)
+            self.assertIsNone(conn.execute("SELECT approved_at FROM caption_revisions").fetchone()[0])
+            clear()
+            approval=admit()
+            result=execute(approval)
+            self.assertTrue(result["approval_written"])
+            self.assertFalse(result["revision_written"])
+            self.assertEqual(result["head"]["approved_at"],20)
+            clear()
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],1)
