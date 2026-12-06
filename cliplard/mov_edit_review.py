@@ -11,8 +11,10 @@ import os
 from pathlib import Path
 import stat
 import struct
+import sys
 
 from .long_execution_receipt import MAX_AUDIO_MS,MAX_SOURCE_BYTES,_integer,_hex
+from .transcription_runtime_review import _same_opened_file
 
 MAX_BOXES=4096
 MAX_TRACKS=2
@@ -158,7 +160,11 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
         "av_sync_verified":False,"runtime_verified":False,"trusted_producer_verified":False,
         "admission_allowed":False,"cache_authorized":False,"rendering_enabled":False,"publishing_enabled":False}
     with path.open("rb") as stream:
-        if _signature(os.fstat(stream.fileno()))!=_signature(before):
+        initial=os.fstat(stream.fileno())
+        # Windows path/descriptor stat metadata can differ across APIs.
+        # Compare common size/mtime there; keep full within-API signatures.
+        if (not stat.S_ISREG(initial.st_mode)
+                or not _same_opened_file(before,initial,windows=sys.platform=="win32")):
             raise ValueError("MOV snapshot changed")
         reader=_Reader(stream)
         try:
@@ -208,7 +214,7 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
         except _Reject as exc:
             result.update(status=exc.status,reason=exc.reason)
         result["checked_boxes"]=reader.count
-        if _signature(os.fstat(stream.fileno()))!=_signature(before):
+        if _signature(os.fstat(stream.fileno()))!=_signature(initial):
             raise ValueError("MOV snapshot changed")
     if path.is_symlink() or path.resolve(strict=True)!=path or _signature(path.stat())!=_signature(before):
         raise ValueError("MOV snapshot changed")

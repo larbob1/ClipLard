@@ -101,6 +101,31 @@ class MovEditTests(unittest.TestCase):
             self.assertEqual(self.review(fixture())["status"],"matched")
         self.assertLessEqual(max(reads),20)
 
+    def test_cross_api_stat_compatibility_retains_descriptor_drift_check(self):
+        from types import SimpleNamespace
+        from cliplard.transcription_runtime_review import _same_opened_file
+        self.path.write_bytes(fixture())
+        info=self.path.stat()
+        initial=SimpleNamespace(**{key:getattr(info,key) for key in
+            ("st_dev","st_ino","st_size","st_mtime_ns","st_ctime_ns","st_mode")})
+        initial.st_ino+=1
+        initial.st_ctime_ns+=1
+        with patch("cliplard.mov_edit_review._same_opened_file",
+                   side_effect=lambda a,b,**kw:_same_opened_file(a,b,windows=True)):
+            with patch("cliplard.mov_edit_review.os.fstat",side_effect=(initial,initial)):
+                result=inspect_mov_edits(self.path,duration_ms=1000,confirmed=True)
+                self.assertEqual(result["status"],"matched")
+            changed=SimpleNamespace(**vars(initial))
+            changed.st_mtime_ns+=1
+            with patch("cliplard.mov_edit_review.os.fstat",side_effect=(initial,changed)):
+                with self.assertRaisesRegex(ValueError,"snapshot changed"):
+                    inspect_mov_edits(self.path,duration_ms=1000,confirmed=True)
+            changed=SimpleNamespace(**vars(initial))
+            changed.st_size+=1
+            with patch("cliplard.mov_edit_review.os.fstat",return_value=changed):
+                with self.assertRaisesRegex(ValueError,"snapshot changed"):
+                    inspect_mov_edits(self.path,duration_ms=1000,confirmed=True)
+
     @unittest.skipUnless(shutil.which("ffmpeg"),"Native media tool unavailable")
     def test_native_aligned_and_delayed_mov_edit_lists(self):
         ffmpeg=str(Path(shutil.which("ffmpeg")).absolute())

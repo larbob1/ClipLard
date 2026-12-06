@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct MOV inspector Windows path/descriptor stat compatibility while retaining full within-API stability checks.
 - Bind direct MOV edit-list review and media grids to unified source/header/audio/video metadata review (combined schema 3); reject unsupported edits before native scans.
 - Stage bounded direct MOV edit-list inspection for absent/identity edits, exact movie/track/media durations and unsupported edit/fragmented structures.
 - Compose audio and video frame metadata with source/header identities (combined schema 2); handle omitted MPEG-4 field_order only with explicit progressive per-frame flags.
