@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 093a1087f18dee3a616d1798b85cfe9c7b486f48
+Prior baseline: 67d94cd741fccb6b53d9d495b57f2123ca07d996
 
 ## Implemented
-- Cycle 182: cycle 181 Linux Python 3.13 CI job 145883561229 ran 844 tests, 834 passed, ten skipped; configured-plan and recovery CLI regressions passed. Both Linux jobs passed, Windows pending at inspection; cycle 180 all four passed. Added read-only long-transcription-list command with 25-run campaign-scoped pages, fixed three SQL reads, grouped recorded window state/core coverage and journal index/plan checks, no payload/media/model reads, no migration or diagnostic persistence, no permission/runtime/launch claims. Two synthetic regressions cover pagination, partial final core coverage, scope, corrupt journal and missing database. Documented duration/runtime execution prerequisites; production worker, actual inference, cache identity and desktop integration remain deferred. New CI pending. No new IPC, schema, dependency installation, Codex session or live publishing.
+- Cycle 183: cycle 182 Linux Python 3.13 CI job 145884199091 ran 846 tests, 836 passed, ten skipped; both long-run history regressions passed. Both Linux jobs passed, Windows pending at inspection; cycle 181 all four passed. D013 adds explicit confirmed configured-run probe preflight, using existing resource-owned inspection, temporary verified input, exact run/model identity and fresh registered asset checks before/after the bounded probe. Reports rounded container-duration agreement and audio presence, sanitized dependency metadata; explicitly not decoded coverage or runtime identity. No inference, transcription claim, cache enablement, schema or permissions changes. Added synthetic fixture for confirmation/scope/admission, duration mismatch, audio absence, revocation during probe, cleanup and unchanged attempts. New CI pending; actual native preflight and runtime worker remain deferred. No Codex session or installation.
 
 ## Next
-1. Verify cycle 182 CI and correct regressions.
-2. Implement explicit long-run source-duration and model configuration review, preserving worker execution/cache gates.
+1. Verify cycle 183 CI and correct regressions.
+2. Prepare exact decoded window coverage and runtime provenance fences for production worker integration; leave cache disabled.
 3. Batch local dependency provisioning/native validation only with explicit approval; no live publishing.
 
 NOT RELEASE READY.

@@ -407,3 +407,60 @@ class LongTranscriptionTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["id"],self.rid)
         self.assertTrue(result["read_only"])
         self.assertEqual(db.read_bytes(),before)
+
+    def test_configured_preflight_checks_duration_and_fences_changed_permission(self):
+        from cliplard.long_run_preflight import review
+        from cliplard.long_transcription import create_configured_run
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from cliplard.media_tools import MediaInfo
+        import json
+        directory=self.path.parent/"preflight-model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"preflight-test",confirmed=True)
+            digest=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]["config_sha256"]
+            rid=create_configured_run(conn,self.cid,self.sid,total_ms=2000,core_ms=1000,
+                context_ms=0,expected_config_sha256=digest,confirmed=True,clock=lambda:10)["id"]
+            def probe(tool,snapshot):
+                self.assertNotEqual(snapshot,self.path)
+                self.assertEqual(snapshot.read_bytes(),self.path.read_bytes())
+                return MediaInfo(2.0,1920,1080,30.0,True)
+            with patch("cliplard.long_run_preflight.probe_snapshot",side_effect=probe) as called, \
+                 patch("cliplard.whisper_adapter.LocalWhisper._load",side_effect=AssertionError("no inference")):
+                with self.assertRaises(ValueError):
+                    review(conn,self.cid,rid,self.tool,self.sample)
+                with self.assertRaises(ValueError):
+                    review(conn,self.other,rid,self.tool,self.sample,confirmed=True)
+                with self.assertRaises(ResourceDeferred):
+                    review(conn,self.cid,rid,self.tool,Resources(),confirmed=True)
+                called.assert_not_called()
+                result=review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,clock=lambda:11)
+                called.assert_called_once()
+            self.assertTrue(result["container_duration_matches"])
+            self.assertTrue(result["registered_model_bytes_checked"])
+            self.assertTrue(result["source_permission_checked"])
+            for flag in ("duration_verified","runtime_verified","decoded_audio_coverage_verified",
+                         "worker_started","cache_authorized","launch_authorized","publishing_enabled"):
+                self.assertIs(result[flag],False)
+            self.assertNotIn(str(directory),json.dumps(result))
+            with patch("cliplard.long_run_preflight.probe_snapshot",
+                       return_value=MediaInfo(2.25,1920,1080,30.0,False)):
+                mismatch=review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,clock=lambda:11)
+            self.assertEqual(mismatch["container_duration_ms"],2250)
+            self.assertIn("container_duration_mismatch",mismatch["blockers"])
+            self.assertIn("audio_missing",mismatch["blockers"])
+            def revoke(*args):
+                with database(self.data) as other:
+                    revoke_local_permission(other,self.cid,self.path)
+                return MediaInfo(2.0,1920,1080,30.0,True)
+            with patch("cliplard.long_run_preflight.probe_snapshot",side_effect=revoke):
+                with self.assertRaises(ValueError):
+                    review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,clock=lambda:11)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+            self.assertEqual([w["attempts"] for w in run_status(conn,self.cid,rid)["windows"]],[0,0])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)

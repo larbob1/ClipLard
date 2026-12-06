@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add confirmed long-transcription configured-run probe preflight with current model and source checks.
 - Add bounded read-only long-transcription run history with recorded window coverage.
 - Add explicit configured long-transcription plan creation, retry and confirmed stopped-worker recovery CLI.
 - Require an explicit trusted backend data directory for desktop development launches, with no default-data fallback.

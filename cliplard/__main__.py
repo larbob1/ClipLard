@@ -775,6 +775,13 @@ def main(argv=None) -> int:
     lh=commands.add_parser("long-transcription-list",help="Read-only recorded long transcription run history")
     lh.add_argument("campaign_id")
     lh.add_argument("--page",type=int,default=0)
+    lp=commands.add_parser("long-transcription-preflight",help="Explicit registered-model and source probe review; no inference")
+    lp.add_argument("campaign_id")
+    lp.add_argument("run_id")
+    lp.add_argument("--ffprobe",type=Path,required=True)
+    lp.add_argument("--confirm-probe",action="store_true",required=True)
+    lp.add_argument("--gaming",action="store_true",default=None)
+    lp.add_argument("--idle-confirmed",action="store_true",default=None)
     ls=commands.add_parser("long-transcription-status")
     ls.add_argument("campaign_id")
     ls.add_argument("run_id")
@@ -1202,6 +1209,10 @@ def main(argv=None) -> int:
                 result=cache_report(conn,args.campaign_id,before=args.before)
             elif args.command == "long-transcription-status":
                 result=long_run_status(conn,args.campaign_id,args.run_id)
+            elif args.command == "long-transcription-preflight":
+                from .long_run_preflight import review
+                sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
+                result=review(conn,args.campaign_id,args.run_id,args.ffprobe,sample,confirmed=args.confirm_probe)
             elif args.command == "long-transcription-create":
                 result=create_configured_run(conn,args.campaign_id,args.source_id,total_ms=args.total_ms,
                     core_ms=args.core_ms,context_ms=args.context_ms,expected_config_sha256=args.config_sha256,
