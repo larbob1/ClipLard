@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add approved clip-library candidate selection into Publishing metadata authoring, preserving exact campaign/candidate scope and app-level write guards; retain manual selection fallback.
 - Connect bounded metadata history and exact cue suggestions to Publishing, verify historical payload digests, and require fresh preparation after explicit copy into manual fields.
 - Stage bounded read-only metadata revision history and exact cue suggestions, with editor base/head fences, paginated integrity and chronology checks.
 - Add interactive manual metadata editor in Publishing with exact preparation preview, separate save/approval confirmation and app-lifetime uncertain-write inspection guard.

@@ -48,3 +48,16 @@ export function matchesLibraryReviewTarget(target:LibraryReviewTarget,mode:strin
     &&/^[0-9a-f]{32}$/.test(campaign)&&/^[0-9a-f]{32}$/.test(id)
     &&target.campaignId===campaign&&target.targetId===id;
 }
+
+export type MetadataCandidateTarget={kind:"candidate";campaignId:string;targetId:string};
+// Only explicitly selected approved rows from a validated candidate page.
+export function selectMetadataCandidate(page:LibraryReviewPage|null,loading:boolean,id:string):MetadataCandidateTarget|null{
+  if(loading||!page||page.view!=="candidates"||!/^[0-9a-f]{32}$/.test(id))return null;
+  const rows=page.items.filter(item=>item.id===id);
+  if(rows.length!==1||rows[0].state!=="approved"||!/^[0-9a-f]{32}$/.test(rows[0].campaign_id))return null;
+  return {kind:"candidate",campaignId:rows[0].campaign_id,targetId:id};
+}
+export function matchesMetadataCandidate(target:MetadataCandidateTarget,campaign:string,id:string):boolean{
+  return target.kind==="candidate"&&/^[0-9a-f]{32}$/.test(campaign)&&/^[0-9a-f]{32}$/.test(id)&&
+    campaign===target.campaignId&&id===target.targetId;
+}

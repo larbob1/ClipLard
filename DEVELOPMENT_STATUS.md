@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: eaf952d3793d21fd806074d61081ecfccd08a20e
+Prior baseline: 1904fd9591dab27edad00b2be61ad7c3e538fba6
 
 ## Implemented
-- Cycle 365: cycle 364 Python CI 47629453377 both Linux jobs passed, Windows pending at inspection. R003 history/suggestion fixed IPC extensions, strict independent frontend scope and history validation, historical payload digest verification, paginated Publishing history, explicit cue-copy into unsaved manual fields invalidating preparation. Added isolated browse contract assertions. CI pending. No schema or publication authority changes; native and full React acceptance unverified.
+- Cycle 366: cycle 365 desktop CI 47629677165 passed; cycle 364 Python CI 47629453377 three jobs passed, Windows 3.12 pending at inspection. R003 approved clip-library row action opens Publishing with exact pinned campaign and candidate IDs, manual fallback, selection checks, app write-session gating and isolated selection assertions. Native IPC already rechecks candidate approval, source permission and provenance. No schema or publication authority changes. R003 planned authoring, history, cue suggestions and candidate selection implemented in source; CI and native acceptance pending.
 
 ## Next
-1. Verify cycle 365 CI and correct regressions first.
-2. R003: improve candidate selection from validated existing library inventory, then review acceptance gaps and proceed to R004.
+1. Verify cycle 366 desktop CI and correct regressions first.
+2. R004: inspect subtitle/translation revision engine and implement bounded desktop read-only editor preparation.
 3. Native acceptance and restart durability remain deferred; continue R004–R006 independently.
 
 NOT RELEASE READY.

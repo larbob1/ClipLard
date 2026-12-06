@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {reviewSelection,validScopedReviewTarget,chooseAnalyticsCampaign,validAnalyticsChoices,validAnalyticsDates,selectLibraryReviewTarget,matchesLibraryReviewTarget}=await loadContract(new URL("../src/campaignReviewSelection.ts",import.meta.url));
+const {reviewSelection,validScopedReviewTarget,chooseAnalyticsCampaign,validAnalyticsChoices,validAnalyticsDates,selectLibraryReviewTarget,matchesLibraryReviewTarget,selectMetadataCandidate,matchesMetadataCandidate}=await loadContract(new URL("../src/campaignReviewSelection.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32);
 const first={page:0,page_size:25,campaign_count:26,campaigns:[{id:a,name:"Same name"}]};
 const last={page:1,page_size:25,campaign_count:26,campaigns:[{id:b,name:"Same name"}]};
@@ -58,3 +58,19 @@ assert.equal(selectLibraryReviewTarget({...library,view:"sources"},false,b),null
 assert.equal(selectLibraryReviewTarget(null,false,b),null);
 assert.equal(selectLibraryReviewTarget({...library,items:[{id:b,campaign_id:"bad",state:"pending"}]},false,b),null);
 console.log("Campaign and library review selection assertions passed; no native UI validation.");
+
+const approvedLibrary={view:"candidates",items:[{id:b,campaign_id:a,state:"approved"}]};
+const metadataTarget=selectMetadataCandidate(approvedLibrary,false,b);
+assert.deepEqual(metadataTarget,{kind:"candidate",campaignId:a,targetId:b});
+assert.equal(matchesMetadataCandidate(metadataTarget,a,b),true);
+assert.equal(matchesMetadataCandidate(metadataTarget,b,b),false);
+assert.equal(matchesMetadataCandidate(metadataTarget,a,a),false);
+assert.equal(matchesMetadataCandidate({...metadataTarget,kind:"export"},a,b),false);
+for(const page of [null,library,{...approvedLibrary,view:"exports"},
+  {...approvedLibrary,items:[{id:b,campaign_id:a,state:"rejected"}]},
+  {...approvedLibrary,items:[{id:b,campaign_id:"bad",state:"approved"}]},
+  {...approvedLibrary,items:[...approvedLibrary.items,...approvedLibrary.items]}])assert.equal(selectMetadataCandidate(page,false,b),null);
+assert.equal(selectMetadataCandidate(approvedLibrary,true,b),null);
+assert.equal(selectMetadataCandidate(approvedLibrary,false,a),null);
+assert.equal(selectMetadataCandidate(approvedLibrary,false,b.toUpperCase()),null);
+console.log("Approved candidate metadata selection assertions passed");

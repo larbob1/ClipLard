@@ -1,14 +1,14 @@
 import {useState,useRef} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
-import {validScopedReviewTarget} from "./campaignReviewSelection";
+import {validScopedReviewTarget,matchesMetadataCandidate,type MetadataCandidateTarget} from "./campaignReviewSelection";
 import {reviewMetadataEditor,browseMetadataEditor} from "./backend";
 import {metadataPreparation,metadataSaveRequest,metadataApprovalRequest,validManualMetadata,metadataBrowseRequest,matchesMetadataBrowse,type MetadataBrowseResult,type MetadataPlatform,type MetadataEditorResult,type ManualMetadata} from "./metadataAuthoringContract";
 import type {MetadataWriteController} from "./useMetadataWriteSession";
 
 const platforms:MetadataPlatform[]=["youtube","instagram","facebook","tiktok","snapchat"];
 const empty=()=>({title:"",description:"",hashtags:[]});
-export function MetadataEditorPanel({source,controller}:{source:CampaignReviewSource;controller:MetadataWriteController}){
-  const [campaign,setCampaign]=useState(""),[candidate,setCandidate]=useState("");
+export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:MetadataWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned?:()=>void}){
+  const [campaign,setCampaign]=useState(pinned?.campaignId??""),[candidate,setCandidate]=useState(pinned?.targetId??"");
   const [platform,setPlatform]=useState<MetadataPlatform>("youtube");
   const [snapshot,setSnapshot]=useState<MetadataEditorResult|null>(null);
   const [history,setHistory]=useState<MetadataBrowseResult|null>(null),[suggestion,setSuggestion]=useState<MetadataBrowseResult|null>(null);
@@ -16,7 +16,7 @@ export function MetadataEditorPanel({source,controller}:{source:CampaignReviewSo
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const lock=useRef(false);
-  const scoped=validScopedReviewTarget(source.status,source.loading,campaign,candidate);
+  const scoped=pinned?matchesMetadataCandidate(pinned,campaign,candidate):validScopedReviewTarget(source.status,source.loading,campaign,candidate);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.candidate_id===candidate&&snapshot.platform===platform?snapshot:null;
   const blocked=busy||controller.state.state!=="idle";
   const page=selected&&history?.mode==="history"&&matchesMetadataBrowse(selected,history)?history.history:null;
@@ -71,10 +71,14 @@ export function MetadataEditorPanel({source,controller}:{source:CampaignReviewSo
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel" aria-label="Local metadata editor"><h2>Local metadata editor</h2>
-    <p>Author a new immutable metadata revision for an approved clip candidate. Enter the exact candidate ID from Clips. Saving and approving are separate local actions; existing drafts are not changed.</p>
+    <p>Author a new immutable metadata revision for an approved clip candidate. Select Edit metadata in the Clips library or enter an exact candidate ID manually. Saving and approving are separate local actions; existing drafts are not changed.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
-      <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{clear();setCampaign(id);setCandidate("");}}/>
-      <label>Candidate ID<input required maxLength={32} value={candidate} disabled={blocked} onChange={e=>{clear();setCandidate(e.target.value);}}/></label>
+      {pinned?<><p>Selected from approved candidate records in Clips.</p>
+        <p>Campaign: <code>{campaign}</code> · Candidate: <code>{candidate}</code></p>
+        <p>The recorded approval is not current eligibility; loading the editor rechecks local permission, candidate approval and provenance.</p>
+        <button type="button" disabled={blocked} onClick={onClearPinned}>Clear selected candidate and enter an ID manually</button></>:<>
+        <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{clear();setCampaign(id);setCandidate("");}}/>
+        <label>Candidate ID<input required maxLength={32} value={candidate} disabled={blocked} onChange={e=>{clear();setCandidate(e.target.value);}}/></label></>}
       <label>Fixture platform<select value={platform} disabled={blocked} onChange={e=>{clear();setPlatform(e.target.value as MetadataPlatform);}}>{platforms.map(p=><option key={p} value={p}>{p}</option>)}</select></label>
       <button type="submit" disabled={blocked||!scoped}>Load current metadata</button>
     </form>
