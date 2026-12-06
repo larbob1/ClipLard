@@ -113,12 +113,66 @@ fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json
     decode_backend_response(&bytes)
 }
 
+// Called only after serde_json has validated the complete bounded document.
+// Walk the original bytes, since Value's map representation has already
+// collapsed duplicate keys. Decode each key with the same JSON parser so
+// escaped Unicode and literal spellings compare by actual string identity.
+fn unique_response_keys(bytes: &[u8]) -> Result<(), String> {
+    use std::collections::HashSet;
+    let mut scopes: Vec<Option<HashSet<String>>> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => { scopes.push(Some(HashSet::new())); i += 1; }
+            b'[' => { scopes.push(None); i += 1; }
+            b'}' | b']' => {
+                scopes.pop().ok_or("Invalid backend response nesting.")?;
+                i += 1;
+            }
+            b'"' => {
+                let start = i;
+                i += 1;
+                let mut closed = false;
+                while i < bytes.len() {
+                    match bytes[i] {
+                        b'\\' => i += 2,
+                        b'"' => { i += 1; closed = true; break; }
+                        _ => i += 1,
+                    }
+                }
+                if !closed || i > bytes.len() {
+                    return Err("Invalid backend response string.".into());
+                }
+                let mut next = i;
+                while bytes.get(next).is_some_and(|b| matches!(*b, b' ' | b'\t' | b'\r' | b'\n')) {
+                    next += 1;
+                }
+                if bytes.get(next) == Some(&b':') {
+                    let keys = scopes.last_mut().and_then(Option::as_mut)
+                        .ok_or("Invalid backend response key scope.")?;
+                    let key: String = serde_json::from_slice(&bytes[start..i])
+                        .map_err(|_| "Invalid backend response key.")?;
+                    if !keys.insert(key) {
+                        return Err("Duplicate backend response field.".into());
+                    }
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    if !scopes.is_empty() {
+        return Err("Invalid backend response nesting.".into());
+    }
+    Ok(())
+}
+
 fn decode_backend_response(bytes: &[u8]) -> Result<serde_json::Value, String> {
     if bytes.is_empty() || bytes.len() > 65536 {
         return Err("Invalid backend response size.".into());
     }
     let value: serde_json::Value = serde_json::from_slice(bytes)
         .map_err(|_| "Invalid backend status response.")?;
+    unique_response_keys(bytes)?;
     // All fixed desktop commands return structured objects. The frontend
     // still checks the individual response shape, scope and receipt.
     if !value.is_object() {
@@ -152,6 +206,28 @@ mod backend_input_tests {
             assert!(decode_backend_response(invalid).is_err());
         }
         assert!(decode_backend_response(&vec![b' '; 65537]).is_err());
+    }
+    #[test]
+    fn response_keys_are_unique_in_each_object() {
+        for invalid in [
+            br#"{"x":1,"x":2}"#.as_slice(),
+            br#"{"x":1,"\u0078":2}"#,
+            br#"{"a":[{"x":1,"x":1}]}"#,
+            br#"{"\ud83d\ude00":1,"\uD83D\uDE00":2}"#,
+            br#"{"a":{"x":1},"a":{"y":2}}"#,
+            br#"{"x":1, "x"   : 2}"#,
+        ] {
+            assert!(decode_backend_response(invalid).is_err());
+        }
+        for valid in [
+            br#"{"a":{"x":1},"b":{"x":2}}"#.as_slice(),
+            br#"{"a":[{"x":1},{"x":2}]}"#,
+            br#"{"x":"{\"x\":1,\"x\":2}","y":"[{}]"}"#,
+            br#"{"x":1,"X":2,"\u0079":3}"#,
+            br#"{"a":"escaped quote \" and backslash \\","b":null}"#,
+        ] {
+            assert!(decode_backend_response(valid).is_ok());
+        }
     }
     #[test]
     fn input_delivery_checks_short_writes() {

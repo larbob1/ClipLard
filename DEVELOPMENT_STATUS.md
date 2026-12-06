@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 6de08d6ae91786c774e9221d25bb5c77dfcd70ac
+Prior baseline: bcd44e8461eccc5e8cf0d7e006c9ead261714120
 
 ## Implemented
+- Cycle 433: cycle 432 desktop CI 47661686146 and both Linux Python jobs 47661686154 passed, confirming cycle 431's static assertion correction; Windows pending at inspection. Added bounded native duplicate response-key rejection using existing serde_json validation followed by original-byte object-scope inspection and parser-decoded key equality, including nested objects and escaped equivalent names. No new dependency; ordinary repeated keys in separate objects and JSON-like text inside string values remain valid. Native Rust fixtures and static guards staged; native compile/test and new CI pending. Legacy frontend validators remain next.
 - Cycle 432: cycle 431 desktop CI 47661385762 passed; both Linux Python jobs 47661385742 failed on one newly added static assertion (valid fixed stdin routes with typed arguments were rejected); Windows pending at inspection. Corrected the assertion to permit only fixed flags and typed argument references, matched all 44 actual stdin routes using the revised pattern. Added native shared bounded object response envelope check, rejecting invalid JSON/nonobject envelopes before frontend per-command validation, with Rust fixture and static guard. No native compile/run evidence. New CI pending; duplicate response-key semantics and broader per-route review remain open.
 - Cycle 431: cycle 430 desktop CI 47661111796 and both Linux Python jobs 47661111301 passed; Windows pending at inspection. Audited static fixed IPC dispatch inventory: 95 handlers, 44 stdin routes with explicit per-route caps, 51 typed argument routes. Shared launcher previously ignored stdin write errors. Added global 32 KiB/nonempty guard, explicit write/flush result channel and deadline-bounded delivery verification before parsing a receipt; missing pipe cleanup and native short-write fixture staged. Existing process deadline/output cap and per-route limits retained. Static regression added; native Rust compile/test unverified, new CI pending. Malformed response and broader per-route review remain open.
 - Cycle 430: cycle 429 desktop CI 47660847483 and both Linux Python jobs 47660847197 passed; cycle 428/429 Windows pending at inspection. Hardened offline YouTube/Twitch document JSON against duplicate keys, nonfinite constants and exponent overflow; reject sparse frontend keyword arrays. Shared fixed metadata plan fingerprint generated with standalone Python from synthetic Unicode, duplicate and filtered entries; actual backend _plan and TypeScript parser/canonical digest regressions staged. No owner files, network or rights changes; new CI pending. Native file policy remains authoritative.
@@ -47,8 +48,8 @@ Prior baseline: 6de08d6ae91786c774e9221d25bb5c77dfcd70ac
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 432 CI and remaining prior jobs; correct failures first.
-2. R013 malformed IPC response and request parity audit (duplicate response keys and legacy validators).
+1. Verify cycle 433 CI and remaining prior jobs; correct failures first.
+2. R013 legacy frontend response validators, scoped count/identity and malformed collection checks.
 3. R013 source accessibility/error-state audit; no native acceptance claim.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

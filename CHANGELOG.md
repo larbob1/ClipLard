@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Reject duplicate native backend JSON response keys, including nested and escape-equivalent keys, before returning a result to frontend validators.
 - Correct fixed stdin route static assertion and enforce bounded object response envelopes before per-command desktop validation.
 - Require complete backend stdin delivery before accepting native command receipts, with global size guard and deadline-bounded confirmation.
 - Reject ambiguous/nonfinite provider metadata JSON and sparse keyword arrays; add shared exact Unicode metadata import plan fingerprint regression.
