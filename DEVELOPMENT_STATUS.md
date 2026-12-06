@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 6945b8267e439d53a5cf5cb22dbb49d50d3768ea
+Prior baseline: 10976aaab69c3387f11c7670b56cf8fe37044fe4
 
 ## Implemented
-- Cycle 299: cycle 298 recovery CI 47613565158 passed both Linux jobs; Windows pending at inspection. Added fixed bounded FFprobe audio frame metadata capture, strict first-stream PCM selection, exact-grid timeline normalization, side-data/format rejection and executable fingerprint check. Six tests including optional native MOV and Matroska profiles. Isolated direct probe experiment confirmed grid distinction, not full harness acceptance. New CI pending. No worker activation, schema or authority change.
+- Cycle 300: cycle 299 Linux CI 47613796342 passed both jobs (1045 discovered, 1031 passed, 14 skips Linux 3.13). Staged incremental bounded compact frame stream, shared JSON/compact normalization, stable header/EOF checks and empty auxiliary section compatibility. Six tests including synthetic two-hour metadata review and optional native MOV comparison. Actual isolated FFprobe 7.1.5 command confirmed grammar; not full harness acceptance. New CI pending. No production worker, schema or authority change.
 
 ## Next
-1. Verify recovery Windows and current CI; correct regressions first.
-2. Exercise actual adapter on synthetic native fixtures; design scalable bounded frame enumeration and independently verified A/V origin, without weakening exact-grid or side-data safeguards.
-3. Live resources, long-duration native acceptance, loaded runtime, native desktop/inference and production admission remain deferred.
+1. Verify Python CI; resolve regressions first.
+2. Establish independent audio/video origin and duration review using bounded synthetic fixtures, including delayed audio, unequal endpoints and multiple streams. Keep unsupported timeline cases explicit.
+3. Native long-duration decode and metadata acceptance, live resources, loaded runtime, native desktop/inference and production admission remain deferred.
 
 NOT RELEASE READY.

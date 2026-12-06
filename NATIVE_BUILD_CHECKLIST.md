@@ -144,3 +144,5 @@ Cycle 297 stages an internal owned-window streaming context. Verify real decoder
 Cycle 298 stages pure exact-grid supplied frame metadata continuity review. Native acceptance must separately establish selected stream, complete enumeration, audio/video origin and codec delay/discard semantics. Coarse timestamps and fractional endpoints are unsupported; do not widen tolerance to claim acceptance. No native continuity or A/V sync proof and no acceptance checkbox completed.
 
 Cycle 299 stages bounded FFprobe metadata capture and optional native PCM fixture review. Validate actual executable/version, complete enumeration, selected stream, side-data semantics and independently established video-relative origin. Large frame metadata capture may exceed the 4 MiB bound; never accept partial coverage. Native continuity and A/V sync remain unverified.
+
+Cycle 300 stages incremental compact frame enumeration. Native acceptance must confirm output grammar/version, EOF, actual long-duration capture costs, selected stream/side data and independent A/V origin. Two-hour synthetic metadata coverage is not two-hour native decode evidence. No acceptance checkbox completed.
