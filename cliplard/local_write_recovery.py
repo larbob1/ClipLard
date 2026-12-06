@@ -177,8 +177,12 @@ def _read_state(conn,*,legacy,expanded=False):
     if len(rows)!=len(kinds) or {row[0] for row in rows}!=set(kinds):
         raise ValueError("Incomplete local recovery inventory")
     records={}
+    generations=set()
     for kind,generation,raw,digest,admitted,empty,phase in rows:
         _generation(generation)
+        if generation in generations:
+            raise ValueError("Duplicate local recovery generation")
+        generations.add(generation)
         if empty==1:
             if raw is not None or digest is not None or admitted is not None or (not legacy and phase!="idle"):
                 raise ValueError("Invalid empty local recovery slot")
@@ -212,11 +216,12 @@ def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at,expanded
     raw=drafts._json(reference)
     _reference(kind,raw)
     digest=drafts._digest(raw)
-    current=read_locked(conn,expanded=expanded)[kind]
+    before=read_locked(conn,expanded=expanded)
+    current=before[kind]
     if current["generation"]!=expected_generation or current["reference"] is not None:
         raise ValueError("Local recovery slot unavailable")
     generation=_generation(uuid.uuid4().hex)
-    if generation==expected_generation:
+    if generation in {record["generation"] for record in before.values()}:
         raise ValueError("Local recovery generation did not advance")
     changed=conn.execute("""UPDATE local_write_recovery
         SET generation=?,reference_json=?,reference_sha256=?,admitted_at=?,phase='ready'
@@ -365,7 +370,7 @@ def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirme
         if drafts._digest(drafts._json(fresh))!=review_sha256:
             raise ValueError("Local recovery observation changed")
         next_generation=_generation(uuid.uuid4().hex)
-        if next_generation==generation:
+        if next_generation in {record["generation"] for record in before.values()}:
             raise ValueError("Local recovery generation did not advance")
         changed=conn.execute("""UPDATE local_write_recovery
             SET generation=?,reference_json=NULL,reference_sha256=NULL,admitted_at=NULL,phase='idle'

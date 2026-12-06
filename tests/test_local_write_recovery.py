@@ -300,3 +300,22 @@ class LocalWriteRecoveryTests(unittest.TestCase):
                 journal.require_pair_writer_locked(self.conn,"reservation")
             self.conn.rollback()
         self.assertEqual(journal._read_state(self.conn,legacy=False,expanded=True),after)
+
+    def test_expanded_inventory_rejects_cross_slot_generation_collisions(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+        before=journal.inspect(self.conn)
+        other=before["reservation"]["generation"]
+        with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=other)):
+            with self.assertRaisesRegex(ValueError,"did not advance"):
+                journal.admit(self.conn,"metadata",self.reference,
+                    expected_generation=before["metadata"]["generation"],admitted_at=20)
+        self.assertEqual(journal.inspect(self.conn),before)
+        with self.conn:
+            self.conn.execute("UPDATE local_write_recovery SET generation=? WHERE kind='metadata'",(other,))
+        with self.assertRaisesRegex(ValueError,"Duplicate local recovery generation"):
+            journal.inspect(self.conn)
+        self.assertFalse(self.conn.in_transaction)

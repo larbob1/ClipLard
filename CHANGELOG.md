@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Reject cross-slot journal generation collisions and add multi-connection mock pair admission/acknowledgement race tests.
 - Activate durable mock draft/reservation admission on fixed desktop routes and extend shared four-kind journal write barrier; explicit review and acknowledgement remain required.
 - Stage atomic mock pair journal admission, bounded receipt/evidence checks and single-use execution; live pair routes unchanged.
 - Extract transaction-owned mock pair mutation bodies and extend internal database fencing to all four installed journal kinds; pair production admission remains inactive.

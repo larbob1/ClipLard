@@ -818,3 +818,51 @@ class DraftTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_attempts").fetchone()[0],0)
+
+    def test_draft_admission_cross_connection_fence_and_acknowledgement_collision(self):
+        import sqlite3
+        from contextlib import closing
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from cliplard import desktop_pair_admission as admission,local_write_recovery as journal
+        from cliplard.desktop_draft_create import report
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],
+                 "metadata":{"title":"Example clip","description":"Offline fixture"}}
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        raw=json.dumps({**request,"mode":"create","confirmed":True,
+                        "plan_sha256":plan["plan_sha256"]})
+        with database(self.data) as conn,closing(sqlite3.connect(self.data/"cliplard.sqlite3",timeout=0)) as other:
+            samples=[]
+            def locked_clock():
+                self.assertTrue(conn.in_transaction)
+                with self.assertRaises(sqlite3.OperationalError):
+                    other.execute("BEGIN IMMEDIATE")
+                self.assertFalse(other.in_transaction)
+                samples.append(20)
+                return 20
+            admitted=admission.admit_fresh(conn,"draft",raw,clock=locked_clock)
+            self.assertEqual(samples,[20,20])
+            before=journal.inspect(other)
+            self.assertEqual(before["draft"],admitted)
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                admission.admit_fresh(other,"draft",raw,clock=self.clock)
+            review=journal.review_intent(other,"draft",now=20)
+            def clear():
+                return journal.acknowledge_intent(other,"draft",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+            with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=before["metadata"]["generation"])):
+                with self.assertRaisesRegex(ValueError,"did not advance"):
+                    clear()
+            self.assertEqual(journal.inspect(other),before)
+            self.assertTrue(clear()["acknowledged"])
+            # Acknowledgement wins before the original writer enters its body.
+            with self.assertRaisesRegex(ValueError,"admission unavailable"):
+                admission.execute_admitted(conn,"draft",raw,reference=admitted["reference"],
+                    generation=admitted["generation"],admitted_at=20,clock=self.clock)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],0)
+            self.assertEqual(journal.inspect(conn)["draft"]["phase"],"idle")
+            self.assertFalse(conn.in_transaction)
