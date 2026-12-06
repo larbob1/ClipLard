@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage trusted read-only metadata/translation write reference and idle-generation derivation using shared confirmed-write validation; production admission not enabled.
 - Present complete recorded journal review evidence before acknowledgement, including base digests, recorded state and revision chronology; preserve refresh-only recovery after uncertain acknowledgement.
 - Add app-owned two-kind journal recovery interface and isolated review/acknowledgement state transitions; no mutation admission yet.
 - Consolidate journal inventory, review and acknowledgement behind one fixed typed IPC invocation helper.

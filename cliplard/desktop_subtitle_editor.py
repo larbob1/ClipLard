@@ -122,10 +122,15 @@ def _bounded(result):
     return result
 
 
-def _save(conn,request,source,cues,duration,base,current,now):
+def _confirmed_plan(request,source,cues,duration,base,current):
     plan=_plan(request,source,cues,duration,base,current)
     if plan["plan_sha256"]!=request["plan_sha256"]:
         raise ValueError("Subtitle preparation changed; prepare again")
+    return plan
+
+
+def _save(conn,request,source,cues,duration,base,current,now):
+    plan=_confirmed_plan(request,source,cues,duration,base,current)
     raw=drafts._json({"schema_version":1,"base_sha256":base,"source_language":source,
                       "origin":"manual","texts":plan["texts"]})
     conn.execute("INSERT INTO translation_revisions VALUES (?,?,?,?,?,?,NULL)",
@@ -137,7 +142,7 @@ def _save(conn,request,source,cues,duration,base,current,now):
             "stale":False,"approved":False},plan
 
 
-def _approve(conn,request,source,cues,duration,base,current,now):
+def _check_approval(request,source,cues,duration,base,current):
     if (current is None or current["revision"]!=request["expected_revision"]
             or current["sha256"]!=request["expected_head_sha256"]
             or base!=request["expected_base_sha256"] or current["stale"]
@@ -148,6 +153,10 @@ def _approve(conn,request,source,cues,duration,base,current,now):
         raise ValueError("Stored fixture translation changed")
     # The same snapshot already checked the saved payload against immutable cues.
     encode_srt(editor._translated(cues,current["texts"]),duration_ms=duration)
+
+
+def _approve(conn,request,source,cues,duration,base,current,now):
+    _check_approval(request,source,cues,duration,base,current)
     changed=conn.execute("""UPDATE translation_revisions SET approved_at=?
         WHERE clip_id=? AND target_language=? AND revision=? AND payload_sha256=?
         AND approved_at IS NULL""",(now,request["clip_id"],request["target_language"],

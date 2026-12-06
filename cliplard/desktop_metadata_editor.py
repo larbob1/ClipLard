@@ -141,10 +141,15 @@ def _plan(request,base,texts,current):
     return {**plan,"plan_sha256":drafts._digest(drafts._json(plan))}
 
 
-def _save(conn,request,base,texts,current,now):
+def _confirmed_plan(request,base,texts,current):
     plan=_plan(request,base,texts,current)
     if plan["plan_sha256"]!=request["plan_sha256"]:
         raise ValueError("Metadata preparation changed; prepare again")
+    return plan
+
+
+def _save(conn,request,base,texts,current,now):
+    plan=_confirmed_plan(request,base,texts,current)
     raw=drafts._json({"schema_version":1,"base_sha256":base,"origin":"manual",
                       "metadata":plan["metadata"]})
     row=(plan["next_revision"],raw,plan["payload_sha256"],now,None)
@@ -154,13 +159,17 @@ def _save(conn,request,base,texts,current,now):
             "created_at":now,"approved_at":None},plan
 
 
-def _approve(conn,request,base,current,now):
+def _check_approval(request,base,current):
     if (current is None or current["revision"]!=request["expected_revision"]
             or current["sha256"]!=request["expected_head_sha256"]
             or base!=request["expected_base_sha256"] or current["stale"]
             or current["approved_at"] is not None
             or current["origin"]=="extractive_fixture_v1" and not current["extractive_match"]):
         raise ValueError("Exact unapproved metadata revision required")
+
+
+def _approve(conn,request,base,current,now):
+    _check_approval(request,base,current)
     changed=conn.execute("""UPDATE metadata_revisions SET approved_at=?
         WHERE candidate_id=? AND platform=? AND revision=? AND payload_sha256=?
         AND approved_at IS NULL""",(now,request["candidate_id"],request["platform"],

@@ -796,3 +796,42 @@ class MetadataEditorTests(unittest.TestCase):
                 journal.acknowledge_intent(conn,"metadata",generation=admitted["generation"],reviewed_at=20,
                     review_sha256=review["review_sha256"],confirmed=True,clock=expired_clock)
             self.assertEqual(journal.inspect(conn)["metadata"],admitted)
+
+    def test_staged_journal_metadata_preparation_matches_confirmed_writes(self):
+        from cliplard import desktop_write_admission as admission,local_write_recovery as journal
+        from cliplard.desktop_metadata_editor import report
+        scope={"campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        opened=report(self.data,json.dumps({**scope,"mode":"open"}),clock=self.clock)
+        expected={"expected_revision":0,"expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None}
+        request={**scope,**expected,**{"metadata":{"title":"Private fixture title","description":"Example.","hashtags":[]}},"mode":"prepare"}
+        prepared=report(self.data,json.dumps(request),clock=self.clock)
+        save_request={**request,"mode":"save","confirmed":True,"plan_sha256":prepared["plan"]["plan_sha256"]}
+        with database(self.data) as conn:
+            before=journal.inspect(conn)
+            changes=conn.total_changes
+            result=admission.prepare(conn,"metadata",json.dumps(save_request),now=20)
+            ref=result["reference"]
+            self.assertEqual(ref,{**scope,"mode":"save","revision":1,"sha256":prepared["plan"]["payload_sha256"],"base_sha256":opened["base_sha256"]})
+            self.assertEqual(result["expected_generation"],before["metadata"]["generation"])
+            self.assertNotIn("Private fixture",json.dumps(result))
+            for changed in ({"confirmed":False},{"plan_sha256":"0"*64},{"expected_base_sha256":"0"*64},{"mode":"prepare"}):
+                with self.subTest(changed=changed),self.assertRaises(ValueError):
+                    admission.prepare(conn,"metadata",json.dumps({**save_request,**changed}),now=20)
+            self.assertEqual(conn.total_changes,changes)
+            self.assertEqual(journal.inspect(conn),before)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],0)
+        saved=report(self.data,json.dumps(save_request),clock=self.clock)["current"]
+        self.assertEqual((saved["revision"],saved["sha256"],saved["base_sha256"]),(ref["revision"],ref["sha256"],ref["base_sha256"]))
+        approval={**scope,"mode":"approve","confirmed":True,"expected_revision":saved["revision"],
+                  "expected_head_sha256":saved["sha256"],"expected_base_sha256":saved["base_sha256"]}
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError):
+                admission.prepare(conn,"metadata",json.dumps(save_request),now=20)
+            result=admission.prepare(conn,"metadata",json.dumps(approval),now=20)
+            self.assertEqual(result["reference"],{**ref,"mode":"approve"})
+            self.assertIsNone(conn.execute("SELECT approved_at FROM metadata_revisions").fetchone()[0])
+            admitted=journal.admit(conn,"metadata",result["reference"],expected_generation=result["expected_generation"],admitted_at=20)
+            with self.assertRaises(ValueError):
+                admission.prepare(conn,"metadata",json.dumps(approval),now=20)
+            self.assertEqual(journal.inspect(conn)["metadata"],admitted)
