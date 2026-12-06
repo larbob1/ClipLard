@@ -29,9 +29,9 @@ class SourceTimelineReviewTests(unittest.TestCase):
         self.identity={"source_sha256":hashlib.sha256(self.media.read_bytes()).hexdigest(),
                        "source_size_bytes":self.media.stat().st_size}
         self.tool_identity=_fingerprint(self.tool)
-        self.headers={"streams":[{"index":0,"codec_name":"mpeg4","codec_type":"video",
+        self.headers={"streams":[{"index":0,"id":"0x1","codec_name":"mpeg4","codec_type":"video",
             "time_base":"1/12800","start_pts":0,"duration_ts":12800,"disposition":{"attached_pic":0}},
-            {"index":1,"codec_name":"pcm_s16le","codec_type":"audio","sample_rate":"16000","channels":1,
+            {"index":1,"id":"0x2","codec_name":"pcm_s16le","codec_type":"audio","sample_rate":"16000","channels":1,
             "time_base":"1/16000","start_pts":0,"duration_ts":16000,"disposition":{"attached_pic":0}}],
             "format":{"start_time":"0.000000","duration":"1.000000"}}
 
@@ -101,6 +101,7 @@ class SourceTimelineReviewTests(unittest.TestCase):
             result=self.review(video_effect=drift)
         self.assertEqual(result["reason"],"av_header_changed")
         self.assertIsNone(result["review_sha256"])
+        self.headers["streams"][0].update(time_base="1/12800",duration_ts=12800)
         def wrong(*args,**kwargs):
             report=self.frames(*args,**kwargs)
             report["timeline"]["sample_rate"]=48000
@@ -244,3 +245,13 @@ class SourceTimelineReviewTests(unittest.TestCase):
                 self.assertIsNone(report["review_sha256"])
             self.assertFalse(report["av_sync_verified"])
             self.assertFalse(report["admission_allowed"])
+
+
+    def test_native_track_id_mismatch_precedes_frame_scan(self):
+        self.headers["streams"][0]["id"]="0x2"
+        self.headers["streams"][1]["id"]="0x1"
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=AssertionError("no frame scan")):
+            report=self.review()
+        self.assertEqual(report["reason"],"mov_native_track_id_changed")
+        self.assertIsNone(report["review_sha256"])

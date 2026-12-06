@@ -17,9 +17,9 @@ from .transcription_runtime_review import _fingerprint
 
 MAX_HEADER_BYTES=65536
 ENTRIES=("format=start_time,duration:format_tags="
-         ":stream=index,codec_name,codec_type,time_base,start_pts,duration_ts,sample_rate,channels"
+         ":stream=index,id,codec_name,codec_type,time_base,start_pts,duration_ts,sample_rate,channels"
          ":stream_disposition=attached_pic:stream_side_data:stream_tags=")
-STREAM_FIELDS={"index","codec_name","codec_type","time_base","start_pts","duration_ts","sample_rate","channels","disposition"}
+STREAM_FIELDS={"index","id","codec_name","codec_type","time_base","start_pts","duration_ts","sample_rate","channels","disposition"}
 
 
 def _seconds(value):
@@ -53,7 +53,7 @@ def review_av_headers(payload,*,duration_ms,expected_header_sha256=None):
             (expected_header_sha256 is not None and not _hex(expected_header_sha256,64))):
         raise ValueError("Invalid A/V timeline selection")
     result={"schema_version":1,"kind":"av-header-timeline-review-v1",
-        "status":"invalid","reason":"malformed_probe","audio_index":None,"video_index":None,
+        "status":"invalid","reason":"malformed_probe","audio_index":None,"video_index":None,"audio_track_id":None,"video_track_id":None,
         "audio_start_seconds":None,"video_start_seconds":None,"audio_end_seconds":None,
         "video_end_seconds":None,"audio_start_delta_seconds":None,"audio_end_delta_seconds":None,
         "header_sha256":None,"expected_header_matched":False,"audio_frame_selection":None,"video_time_base":None,
@@ -71,12 +71,22 @@ def review_av_headers(payload,*,duration_ms,expected_header_sha256=None):
                 or type(container) is not dict or set(container)!={"start_time","duration"}):
             return result
         indices=set()
+        track_ids=set()
         for stream in streams:
             if type(stream) is not dict or not _integer(stream.get("index"),0,31):
                 return result
             if stream["index"] in indices:
                 return stop("invalid","duplicate_stream_index")
             indices.add(stream["index"])
+            raw_id=stream.get("id")
+            if type(raw_id) is not str or not re.fullmatch(r"0x[0-9a-fA-F]{1,8}",raw_id):
+                return stop("unsupported","native_track_id_unconfirmed")
+            track_id=int(raw_id,16)
+            if not 1<=track_id<=10**9:
+                return stop("unsupported","native_track_id_unconfirmed")
+            if track_id in track_ids:
+                return stop("invalid","duplicate_native_track_id")
+            track_ids.add(track_id)
             if "side_data_list" in stream:
                 return stop("unsupported","stream_side_data_unsupported")
             if set(stream)-STREAM_FIELDS:
@@ -99,6 +109,7 @@ def review_av_headers(payload,*,duration_ms,expected_header_sha256=None):
         a0,a1=_interval(a)
         v0,v1=_interval(v)
         result.update(audio_index=a["index"],video_index=v["index"],
+            audio_track_id=int(a["id"],16),video_track_id=int(v["id"],16),
             audio_start_seconds=_ratio(a0),video_start_seconds=_ratio(v0),
             audio_end_seconds=_ratio(a1),video_end_seconds=_ratio(v1),
             audio_start_delta_seconds=_ratio(a0-v0),audio_end_delta_seconds=_ratio(a1-v1))
@@ -113,7 +124,7 @@ def review_av_headers(payload,*,duration_ms,expected_header_sha256=None):
             return stop("mismatch","selected_duration_mismatch")
         if _seconds(container["start_time"])!=0 or _seconds(container["duration"])!=wanted:
             return stop("mismatch","container_interval_mismatch")
-        selected={key:value for key,value in a.items() if key!="disposition"}
+        selected={key:value for key,value in a.items() if key not in ("disposition","id")}
         selection=_stream_selection([selected],a["index"],0,duration_ms)
         identity={"kind":result["kind"],"duration_ms":duration_ms,
             "streams":sorted(streams,key=lambda row:row["index"]),

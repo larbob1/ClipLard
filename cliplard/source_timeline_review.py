@@ -90,6 +90,7 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
     if (type(tracks) is not list or len(tracks)!=2
             or any(type(row) is not dict or row.get("handler") not in ("soun","vide")
                    or row.get("edit") not in ("absent","identity")
+                   or not _integer(row.get("track_id"),1,10**9)
                    or not _integer(row.get("media_timescale"),1,10**9)
                    or not _integer(row.get("media_duration"),1,2**53-1)
                    for row in tracks)):
@@ -111,7 +112,10 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or header["declared_intervals_match"] is not True
             or not _hex(header["header_sha256"],64)):
         raise ValueError("Invalid matched A/V header review")
-    # Unique handler and media-grid reconciliation, not native track-ID proof.
+    # Explicit track IDs must agree with the independently parsed tkhd IDs.
+    if (header.get("audio_track_id")!=by_handler["soun"]["track_id"]
+            or header.get("video_track_id")!=by_handler["vide"]["track_id"]):
+        return finish("mismatch","mov_native_track_id_changed")
     if (Fraction(selection["time_base_num"],selection["time_base_den"])!=
             Fraction(1,by_handler["soun"]["media_timescale"])
             or header.get("video_time_base")!=[1,by_handler["vide"]["media_timescale"]]):
@@ -159,6 +163,8 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or final.get("header_sha256")!=header["header_sha256"]
             or final.get("audio_frame_selection")!=selection
             or final.get("video_index")!=header["video_index"]
+            or final.get("audio_track_id")!=header["audio_track_id"]
+            or final.get("video_track_id")!=header["video_track_id"]
             or final.get("video_time_base")!=header["video_time_base"]):
         return finish("mismatch","av_header_changed")
     boundary()

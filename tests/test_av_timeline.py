@@ -11,9 +11,9 @@ from cliplard.media_tools import _run
 
 class AVTimelineTests(unittest.TestCase):
     def fixture(self):
-        return {"streams":[{"index":0,"codec_name":"mpeg4","codec_type":"video",
+        return {"streams":[{"index":0,"id":"0x1","codec_name":"mpeg4","codec_type":"video",
             "time_base":"1/12800","start_pts":0,"duration_ts":12800,"disposition":{"attached_pic":0}},
-            {"index":1,"codec_name":"pcm_s16le","codec_type":"audio","sample_rate":"16000","channels":1,
+            {"index":1,"id":"0x2","codec_name":"pcm_s16le","codec_type":"audio","sample_rate":"16000","channels":1,
             "time_base":"1/16000","start_pts":0,"duration_ts":16000,"disposition":{"attached_pic":0}}],
             "format":{"start_time":"0.000000","duration":"1.000000"},"programs":[],"stream_groups":[]}
 
@@ -26,6 +26,7 @@ class AVTimelineTests(unittest.TestCase):
         self.assertEqual(report["status"],"matched")
         self.assertTrue(report["declared_intervals_match"])
         self.assertEqual(report["audio_frame_selection"]["stream_index"],1)
+        self.assertEqual((report["video_track_id"],report["audio_track_id"]),(1,2))
         self.assertEqual(report["audio_frame_selection"]["origin_ms"],0)
         digest=report["header_sha256"]
         data["streams"].reverse()
@@ -63,7 +64,7 @@ class AVTimelineTests(unittest.TestCase):
 
     def test_ambiguous_tracks_dispositions_and_side_data(self):
         for mutation,reason in (
-            (lambda d:d["streams"].append({**d["streams"][1],"index":2}),"ambiguous_or_extra_streams"),
+            (lambda d:d["streams"].append({**d["streams"][1],"index":2,"id":"0x3"}),"ambiguous_or_extra_streams"),
             (lambda d:d["streams"].append(d["streams"][1]),"duplicate_stream_index"),
             (lambda d:d["streams"][0].update(disposition={"attached_pic":1}),"attached_picture_unsupported"),
             (lambda d:d["streams"][1].update(side_data_list=[]),"stream_side_data_unsupported"),
@@ -121,3 +122,12 @@ class AVTimelineTests(unittest.TestCase):
                 self.assertEqual(report["reason"],reason)
                 self.assertEqual(report["status"],"matched" if reason is None else "mismatch")
                 self.assertFalse(report["av_sync_verified"])
+
+
+    def test_native_track_id_validation(self):
+        for value,reason in ((None,"native_track_id_unconfirmed"),("1","native_track_id_unconfirmed"),
+                             ("0x0","native_track_id_unconfirmed"),("0x1","duplicate_native_track_id"),
+                             ("0xFFFFFFFF","native_track_id_unconfirmed"),(True,"native_track_id_unconfirmed")):
+            data=self.fixture()
+            data["streams"][1]["id"]=value
+            self.assertEqual(self.review(data)["reason"],reason)
