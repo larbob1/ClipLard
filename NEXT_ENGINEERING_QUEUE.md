@@ -196,3 +196,5 @@ Cycle 443: R013 source evidence checkpoint recorded in RELEASE_ACCEPTANCE.md; na
 Cycle 444: metadata historical recovery bridge staged (96 fixed handlers, 45 stdin, 51 argument routes); strict reference/chronology/classification and negative authority checks, isolated and static tests. Cycle 441/442 matrices passed; cycle 443 Linux passed, Windows pending. UI/hook unchanged, native compile and new CI pending. Next app-owned session integration.
 
 Cycle 445: integrated historical metadata observation into controller and explicit UI; unavailable/stale inspection cannot clear uncertainty, acknowledgement required, no automatic retry or attribution. Cycle 444 desktop/Linux passed; new CI and native interaction pending. Next equivalent translation backend.
+
+Cycle 446: historical translation revision CLI staged separately from managed file recovery. Exact scope/target/head, canonical integrity, text shape and chronology checks; no source/export reads, cue alignment claim, write attribution or authorization. Two fixture tests pending; cycle 445 desktop/Linux passed. Next IPC and frontend contract.

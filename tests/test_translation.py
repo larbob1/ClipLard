@@ -831,3 +831,73 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(_texts(["\U0001f600"*500]),["\U0001f600"*500])
         with self.assertRaises(ValueError):
             _texts(["\U0001f600"*501])
+
+    def test_historical_translation_recovery_survives_supersession_and_missing_media(self):
+        from unittest.mock import patch
+        from cliplard.desktop_translation_recovery import report
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            first=self.edit(conn,["Private fixture translation"],origin="manual")
+            self.review(conn,first)
+            second=self.edit(conn,["Later fixture"],origin="manual")
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        self.source.unlink()
+        self.output.unlink()
+        ref={"mode":"approve","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":1,"sha256":first["sha256"],"base_sha256":base}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with patch("cliplard.translation._source",side_effect=AssertionError("no current source")):
+            result=report(self.data,json.dumps(ref),clock=self.clock)
+        self.assertEqual((result["status"],result["approval_status"]),("matching","recorded_approved"))
+        self.assertEqual(result["head"]["sha256"],second["sha256"])
+        self.assertEqual(result["target"]["revision"],1)
+        self.assertEqual(result["export_state"],"exported")
+        for flag in ("texts_disclosed","source_bytes_checked","export_bytes_checked","current_eligibility_checked",
+                     "cue_alignment_checked","write_attempt_verified","absence_proves_failure","publishing_enabled"):
+            self.assertIs(result[flag],False)
+        self.assertNotIn("Private fixture translation",json.dumps(result))
+        self.assertEqual(path.read_bytes(),before)
+        conflict=report(self.data,json.dumps({**ref,"base_sha256":"0"*64}),clock=self.clock)
+        self.assertEqual((conflict["status"],conflict["approval_status"]),("conflicting","unknown"))
+        absent=report(self.data,json.dumps({**ref,"revision":3}),clock=self.clock)
+        self.assertEqual(absent["status"],"absent")
+        other=report(self.data,json.dumps({**ref,"target_language":"fr"}),clock=self.clock)
+        self.assertEqual((other["status"],other["head"]),("absent",None))
+
+    def test_historical_translation_recovery_validates_scope_and_stored_text_shape(self):
+        from cliplard.desktop_translation_recovery import report
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            first=self.edit(conn)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+        ref={"mode":"save","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":1,"sha256":first["sha256"],"base_sha256":base}
+        self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock)["approval_status"],"recorded_unapproved")
+        for changed in ({"campaign_id":other},{"clip_id":"0"*32},{"revision":True},{"mode":"open"},
+                        {"target_language":"EN"},{"sha256":"x"},{"path":"fixture"}):
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                report(self.data,json.dumps({**ref,**changed}),clock=self.clock)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref),clock=lambda:19)
+        missing=self.root/"missing-translation-recovery"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(ref),clock=self.clock)
+        self.assertFalse(missing.exists())
+        with database(self.data) as conn:
+            raw,digest=conn.execute("SELECT payload_json,payload_sha256 FROM translation_revisions").fetchone()
+            data=json.loads(raw)
+            malformed=[raw+" ",raw.replace('"schema_version":1','"schema_version":1,"schema_version":1')]
+            for changed in ({"texts":[]},{"texts":["x"*501]},{"texts":[""]},{"source_language":"es"},{"schema_version":True}):
+                malformed.append(json.dumps({**data,**changed},sort_keys=True,separators=(",",":"),ensure_ascii=True))
+            for bad in malformed:
+                conn.execute("UPDATE translation_revisions SET payload_json=?,payload_sha256=?",
+                             (bad,hashlib.sha256(bad.encode()).hexdigest()))
+                conn.commit()
+                with self.assertRaises(ValueError):
+                    report(self.data,json.dumps(ref),clock=self.clock)
+            conn.execute("UPDATE translation_revisions SET payload_json=?,payload_sha256=?",(raw,digest))
+            conn.commit()
+        self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock)["status"],"matching")
