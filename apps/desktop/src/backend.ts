@@ -1,4 +1,6 @@
 import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
+import {validateAdvisoryCaptionPageSelection,serializeAdvisoryCaptionCorrections,verifyAdvisoryCaptionTextPage,
+  type AdvisoryCaptionReplacement,type AdvisoryCaptionTextPage} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1159,4 +1161,33 @@ export async function replayAdvisoryDraft(parent:AdvisoryLineageItem,item:Adviso
   if(result.parent.recorded_at!==recorded_at||!matchAdvisoryLineageItem(result.parent,projection))
     throw Error("Replayed advisory parent differs");
   return result;
+}
+
+function captionReplaySnapshot(replay:AdvisoryDraftReplay):AdvisoryDraftReplay{
+  const selected=structuredClone(replay);
+  return parseAdvisoryDraftReplay(selected,selected.campaign_id,selected.lineage_sha256,selected.item);
+}
+
+/** Read only: the initial page may discover the base; further pages pin it. */
+export async function readAdvisoryCaptionPage(replay:AdvisoryDraftReplay,page:number,expectedBase:string|null=null,
+  expectedRevision:string|null=null):Promise<AdvisoryCaptionTextPage>{
+  const selected=captionReplaySnapshot(replay);
+  validateAdvisoryCaptionPageSelection(page,expectedBase);
+  if(expectedRevision!==null)validateDraftDigest(expectedRevision);
+  const result=await invoke<unknown>("backend_advisory_caption_page",{
+    campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,page,expectedBase
+  });
+  return await verifyAdvisoryCaptionTextPage(result,selected,page,expectedBase,[],expectedRevision);
+}
+
+/** Read-only transient corrections; never persist text or authorize export. */
+export async function previewAdvisoryCaptionCorrections(replay:AdvisoryDraftReplay,page:number,expectedBase:string,
+  replacements:AdvisoryCaptionReplacement[],expectedRevision:string|null=null):Promise<AdvisoryCaptionTextPage>{
+  const selected=captionReplaySnapshot(replay),patches=structuredClone(replacements);
+  if(expectedRevision!==null)validateDraftDigest(expectedRevision);
+  const correctionJson=serializeAdvisoryCaptionCorrections(page,expectedBase,patches,selected.compatibility.cue_count);
+  const result=await invoke<unknown>("backend_advisory_caption_correction_preview",{
+    campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,correctionJson
+  });
+  return await verifyAdvisoryCaptionTextPage(result,selected,page,expectedBase,patches,expectedRevision);
 }

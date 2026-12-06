@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect fixed read-only native advisory caption page and correction preview routes; preserve private text in bounded UTF-8 stdin and await frontend digest verification.
 - Add strict desktop advisory caption page and correction contracts with independent revision and unchanged cue digest verification.
 - Expose read-only advisory caption text pages and correction previews through bounded UTF-8 stdin CLI input.
 - Reconstruct original advisory caption cues from saved drafts and expose bounded eligibility-checked internal text pages.
