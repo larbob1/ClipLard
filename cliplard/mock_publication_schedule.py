@@ -119,6 +119,8 @@ def reserve(conn,payload,*,clock=time.time,expected_draft_sha256=None,expected_p
     now=_epoch(int(clock()))
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_pair_writer_locked
+        require_pair_writer_locked(conn,"reservation")
         row,_,digest=_checked_plan(conn,data,now,expected_draft_sha256)
         if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
             raise ValueError("Reservation preparation changed; prepare again")

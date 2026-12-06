@@ -126,11 +126,11 @@ def upgrade_48_locked(conn):
         raise ValueError("Expanded journal inventory changed")
 
 
-def read_locked(conn):
-    """Validate the complete staged two-kind inventory in one transaction."""
+def read_locked(conn,*,expanded=False):
+    """Validate the exact selected inventory in one transaction."""
     if not conn.in_transaction:
         raise ValueError("Journal inventory requires active transaction")
-    return read_state(conn)
+    return _read_state(conn,legacy=False,expanded=expanded)
 
 
 def require_idle_writer_locked(conn,kind):
@@ -143,6 +143,26 @@ def require_idle_writer_locked(conn,kind):
     if kind not in KINDS:
         raise ValueError("Unsupported local recovery writer")
     if read_locked(conn)[kind]["phase"]!="idle":
+        raise ValueError("Local recovery slot unavailable; review unresolved intent")
+
+
+def require_pair_writer_locked(conn,kind):
+    """Guard ordinary mock draft/reservation writers in staged schema 48.
+
+    The active schema 47 has no slots for these kinds. Only an explicit
+    schema 48 database may use the expanded inventory; no fallback on
+    missing/corrupt slots, and no admission or authority is inferred.
+    """
+    if not conn.in_transaction or kind not in ("draft","reservation"):
+        raise ValueError("Invalid pair writer transaction")
+    version=conn.execute("PRAGMA user_version").fetchone()[0]
+    if version==47:
+        # A mismatched expanded table must not silently disable protection.
+        read_locked(conn)
+        return
+    if version!=48:
+        raise ValueError("Unsupported pair writer schema")
+    if read_locked(conn,expanded=True)[kind]["phase"]!="idle":
         raise ValueError("Local recovery slot unavailable; review unresolved intent")
 
 
@@ -190,18 +210,18 @@ def inspect(conn):
         return read_locked(conn)
 
 
-def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at):
+def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at,expanded=False):
     """Insert a new intent in the caller's existing immediate transaction."""
     if not conn.in_transaction:
         raise ValueError("Journal admission requires active transaction")
-    if kind not in KINDS or not isinstance(reference,dict):
+    if kind not in (KINDS_48 if expanded else KINDS) or not isinstance(reference,dict):
         raise ValueError("Invalid local recovery admission")
     _generation(expected_generation)
     _epoch(admitted_at)
     raw=drafts._json(reference)
     _reference(kind,raw)
     digest=drafts._digest(raw)
-    current=read_locked(conn)[kind]
+    current=read_locked(conn,expanded=expanded)[kind]
     if current["generation"]!=expected_generation or current["reference"] is not None:
         raise ValueError("Local recovery slot unavailable")
     generation=_generation(uuid.uuid4().hex)
@@ -213,7 +233,7 @@ def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at):
         (generation,raw,digest,admitted_at,kind,expected_generation)).rowcount
     if changed!=1:
         raise ValueError("Local recovery admission changed")
-    return read_locked(conn)[kind]
+    return read_locked(conn,expanded=expanded)[kind]
 
 
 def admit(conn,kind,reference,*,expected_generation,admitted_at):
@@ -226,14 +246,17 @@ def admit(conn,kind,reference,*,expected_generation,admitted_at):
                              admitted_at=admitted_at)
 
 
-def rotate_restored_locked(conn):
+def rotate_restored_locked(conn,*,expanded=False):
     """Fence stale references in a new restored copy; preserve unresolved intent."""
-    before=read_locked(conn)
-    for kind in KINDS:
+    before=read_locked(conn,expanded=expanded)
+    previous={r["generation"] for r in before.values()}
+    used=set()
+    for kind in (KINDS_48 if expanded else KINDS):
         old=before[kind]["generation"]
         fresh=_generation(uuid.uuid4().hex)
-        if fresh==old:
+        if fresh in previous or fresh in used:
             raise ValueError("Local recovery generation did not advance")
+        used.add(fresh)
         phase="idle" if before[kind]["reference"] is None else "spent"
         changed=conn.execute("UPDATE local_write_recovery SET generation=?,phase=? WHERE kind=? AND generation=?",
                              (fresh,phase,kind,old)).rowcount
@@ -241,7 +264,7 @@ def rotate_restored_locked(conn):
             raise ValueError("Local recovery restore fence changed")
         before[kind]["generation"]=fresh
         before[kind]["phase"]=phase
-    if read_locked(conn)!=before:
+    if read_locked(conn,expanded=expanded)!=before:
         raise ValueError("Restored local recovery inventory changed")
 
 
@@ -291,31 +314,32 @@ def fenced_database_write(conn,kind,reference,*,generation,admitted_at):
 MAX_REVIEW_AGE=300
 
 
-def _review_locked(conn,kind,now):
-    if kind not in KINDS:
+def _review_locked(conn,kind,now,*,expanded=False):
+    if kind not in (KINDS_48 if expanded else KINDS):
         raise ValueError("Unsupported local recovery kind")
     _epoch(now)
-    record=read_locked(conn)[kind]
+    record=read_locked(conn,expanded=expanded)[kind]
     if record["reference"] is None or now<record["admitted_at"]:
         raise ValueError("Local recovery review unavailable")
-    reader=desktop_metadata_recovery if kind=="metadata" else desktop_translation_recovery
+    reader={"metadata":desktop_metadata_recovery,"subtitle":desktop_translation_recovery,
+            "draft":desktop_draft_recovery,"reservation":desktop_slot_recovery}[kind]
     observation=reader.observe_locked(conn,record["reference"],now)
     return {"schema_version":1,"kind":kind,"generation":record["generation"],
             "phase":record["phase"],"admitted_at":record["admitted_at"],
             "reference_sha256":record["reference_sha256"],"observation":observation}
 
 
-def review_intent(conn,kind,*,now):
+def review_intent(conn,kind,*,now,expanded=False):
     """Read a journal-bound recorded-only observation, not a write receipt."""
     if conn.in_transaction:
         raise ValueError("Local recovery review requires idle connection")
     with conn:
         conn.execute("BEGIN")
-        review=_review_locked(conn,kind,now)
+        review=_review_locked(conn,kind,now,expanded=expanded)
         return {**review,"review_sha256":drafts._digest(drafts._json(review))}
 
 
-def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now=None,clock=None):
+def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now=None,clock=None,expanded=False):
     """Clear only the exact explicitly reviewed unchanged observation.
 
     The immediate transaction serializes with fenced DB writers. If clearing
@@ -325,7 +349,7 @@ def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirme
     """
     if conn.in_transaction:
         raise ValueError("Local recovery acknowledgement requires idle connection")
-    if kind not in KINDS or confirmed is not True or not _hex(review_sha256):
+    if kind not in (KINDS_48 if expanded else KINDS) or confirmed is not True or not _hex(review_sha256):
         raise ValueError("Invalid local recovery acknowledgement")
     _generation(generation)
     _epoch(reviewed_at)
@@ -339,11 +363,11 @@ def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirme
         current_time=_epoch(int(clock())) if clock is not None else now
         if not reviewed_at<=current_time<=reviewed_at+MAX_REVIEW_AGE:
             raise ValueError("Local recovery review expired")
-        before=read_locked(conn)
+        before=read_locked(conn,expanded=expanded)
         current=before[kind]
         if current["generation"]!=generation or current["reference"] is None or reviewed_at<current["admitted_at"]:
             raise ValueError("Local recovery generation changed")
-        fresh=_review_locked(conn,kind,current_time)
+        fresh=_review_locked(conn,kind,current_time,expanded=expanded)
         # Recompute every evidence field from current storage; only the review
         # clock is normalized, since advancing time alone is not evidence drift.
         fresh["observation"]["observed_at"]=reviewed_at
@@ -358,7 +382,7 @@ def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirme
             (next_generation,kind,generation,current["phase"],current["reference_sha256"])).rowcount
         before[kind]={"generation":next_generation,"reference":None,"reference_sha256":None,
                       "admitted_at":None,"phase":"idle"}
-        if changed!=1 or read_locked(conn)!=before:
+        if changed!=1 or read_locked(conn,expanded=expanded)!=before:
             raise ValueError("Local recovery acknowledgement changed")
         return {"kind":kind,"generation":next_generation,"acknowledged":True,
                 "write_attempt_verified":False,"retry_authorized":False,"publishing_enabled":False}

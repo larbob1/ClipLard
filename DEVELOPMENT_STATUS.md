@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a62f2537b555355e06e832a94fe3e7084c8870c5
+Prior baseline: 3b701d02517fa7821e140323982f2b8b67ee7f7b
 
 ## Implemented
+- Cycle 477: cycle 476 desktop CI 47672697622 and both Linux Python jobs 47672697689 passed; Windows pending; cycle 474 full Python matrix 47672221287 passed. Staged explicit expanded backend review/acknowledgement dispatch, fresh observation comparison, four-kind restore generation rotation and ordinary draft/reservation writer exclusion under immediate locks for schema 48 fixtures. Active schema 47 ordinary pair writers validate existing journal inventory; live expanded routes/migration remain inactive. Three synthetic regressions cover pair review/acknowledgement, evidence drift, writer exclusion, independent idle slots, restore rotation and malformed inventory. New CI pending; no native or real publication authority.
 - Cycle 476: cycle 475 desktop CI 47672476719 passed; cycle 474 three Python jobs 47672221287 passed at inspection, Windows 3.13 pending. Staged complete draft/reservation historical evidence display projection (scope, expected and recorded digests, chronology, scheduled UTC/local time, timezone, spacing and journal identity), expanded offline absent/matching/conflicting assertions, and full schema-47 prefix fixture migration/rollback test with integrity and object inventory verification. Audited health and backup hooks: existing table inventory unchanged, current schema pin and journal reader/restore rotation require coordinated activation. Active schema 47 and two-kind UI unchanged; new CI pending.
 - Cycle 475: cycle 474 both Linux Python jobs 47672221287 passed; Windows pending, cycle 473 three jobs passed at inspection. Staged isolated four-kind inventory/acknowledgement contracts and strict draft/reservation historical observation parsing, reference and review digest verification, chronology checks and rejection of authority flags; added offline synthetic contract suite. Existing two-kind frontend and schema 47 remain active. Schema 48 health/migration/backup and bridge activation, evidence presentation and writer safeguards remain outstanding. New CI pending.
 - Cycle 474: cycle 473 both Linux jobs in Python CI 47671980925 passed; Windows pending, cycle 472 Linux jobs passed at inspection. Staged exact four-kind schema 48 DDL, transactional migration helper rotating all existing generations and preserving unresolved reference/digest/time as spent, canonical draft/reservation reference validation and bounded expanded inventory inspection. Three synthetic tests cover old ready/spent records, idle new slots, stale generation refusal, corrupt inventory and rollback. Production migration remains schema 47 and two-kind active inventory; old readers refuse expanded schema. Schema-pinned health, backup, frontend and migration matrix coordination remains required. New CI pending.
@@ -91,8 +92,8 @@ Prior baseline: a62f2537b555355e06e832a94fe3e7084c8870c5
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 476 CI and remaining cycle 474 Windows jobs; correct failures first.
-2. R016 stage backend expanded review dispatch, four-kind restore rotation and legacy draft/reservation idle guards before coordinating live schema 48/desktop activation.
+1. Verify cycle 477 CI and remaining cycle 476 Windows jobs; correct failures first.
+2. R016 coordinate active schema 48 migration, health/backup validation, fixed native/desktop recovery allowlists and inventory/evidence presentation. Keep pair durable admission disabled until its writer bodies are fenced.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

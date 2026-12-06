@@ -458,3 +458,49 @@ class PublicationScheduleTests(unittest.TestCase):
                 self.assertTrue(conn.in_transaction)
                 conn.rollback()
             self.assertEqual(report(self.data,json.dumps(reference)),expected)
+
+    def test_staged_expanded_reservation_review_and_legacy_writer_exclusion(self):
+        from cliplard import local_write_recovery as journal
+        from cliplard.desktop_slot_reservation import report
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        reference=self.recovery_reference(plan)
+        payload=json.dumps({k:request[k] for k in ("campaign_id","draft_id","scheduled_at","timezone","spacing_seconds")}|
+                           {"confirmed":True})
+        with database(self.data) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_48_locked(conn)
+                conn.execute("PRAGMA user_version = 48")
+            def admit():
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    slot=journal.read_locked(conn,expanded=True)["reservation"]
+                    return journal._admit_locked(conn,"reservation",reference,
+                        expected_generation=slot["generation"],admitted_at=20,expanded=True)
+            def ack(review):
+                return journal.acknowledge_intent(conn,"reservation",generation=review["generation"],
+                    reviewed_at=review["observation"]["observed_at"],review_sha256=review["review_sha256"],
+                    confirmed=True,now=22,expanded=True)
+            admit()
+            with self.assertRaisesRegex(ValueError,"Local recovery slot unavailable"):
+                reserve(conn,payload,clock=self.clock)
+            self.assertFalse(conn.in_transaction)
+            absent=journal.review_intent(conn,"reservation",now=20,expanded=True)
+            self.assertEqual(absent["observation"]["state"],"absent")
+            self.assertFalse(absent["observation"]["reservation_attempt_verified"])
+            self.assertTrue(ack(absent)["acknowledged"])
+            created=reserve(conn,payload,clock=lambda:21)
+            admit()
+            matching=journal.review_intent(conn,"reservation",now=21,expanded=True)
+            self.assertEqual(matching["observation"]["state"],"matching")
+            self.assertEqual(matching["observation"]["record"]["slot"],created)
+            with conn:
+                conn.execute("UPDATE mock_publication_slots SET created_at=22 WHERE draft_id=?",(draft["id"],))
+            with self.assertRaisesRegex(ValueError,"observation changed"):
+                ack(matching)
+            fresh=journal.review_intent(conn,"reservation",now=22,expanded=True)
+            self.assertFalse(ack(fresh)["retry_authorized"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)

@@ -267,3 +267,35 @@ class LocalWriteRecoveryTests(unittest.TestCase):
                 self.conn.execute("UPDATE local_write_recovery SET reference_json=?,reference_sha256=?,admitted_at=20,phase='spent' WHERE kind=?",
                                   (raw,hashlib.sha256(raw.encode()).hexdigest(),kind))
             self.assertEqual(journal._read_state(self.conn,legacy=False,expanded=True)[kind]["reference"],reference)
+
+    def test_staged_expanded_restore_rotates_every_slot_and_retains_references(self):
+        draft={"campaign_id":"a"*32,"clip_id":"b"*32,"account_id":"c"*32,"platform":"youtube",
+               "metadata_sha256":"d"*64,"export_provenance_sha256":"e"*64}
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+            self.conn.execute("PRAGMA user_version = 48")
+            slot=journal.read_locked(self.conn,expanded=True)["draft"]
+            journal._admit_locked(self.conn,"draft",draft,expected_generation=slot["generation"],
+                                  admitted_at=20,expanded=True)
+        before=journal._read_state(self.conn,legacy=False,expanded=True)
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.rotate_restored_locked(self.conn,expanded=True)
+        after=journal._read_state(self.conn,legacy=False,expanded=True)
+        old={r["generation"] for r in before.values()}
+        self.assertEqual(len({r["generation"] for r in after.values()}),4)
+        for kind in journal.KINDS_48:
+            self.assertNotIn(after[kind]["generation"],old)
+            self.assertEqual(after[kind],{**before[kind],"generation":after[kind]["generation"],
+                            "phase":"spent" if before[kind]["reference"] else "idle"})
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(ValueError):
+                journal.require_pair_writer_locked(self.conn,"draft")
+            journal.require_pair_writer_locked(self.conn,"reservation")
+            self.conn.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+            with self.assertRaises(ValueError):
+                journal.require_pair_writer_locked(self.conn,"reservation")
+            self.conn.rollback()
+        self.assertEqual(journal._read_state(self.conn,legacy=False,expanded=True),after)

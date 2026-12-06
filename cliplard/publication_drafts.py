@@ -123,6 +123,8 @@ def create(conn,payload,*,clock=time.time,expected_plan_sha256=None,expected_sel
         raise ValueError("Invalid expected draft plan")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_pair_writer_locked
+        require_pair_writer_locked(conn,"draft")
         account,raw,plan,digest=_checked_plan(conn,cid,clip,aid,data["metadata"],clock,expected_selection)
         if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
             raise ValueError("Draft preparation changed; prepare again")

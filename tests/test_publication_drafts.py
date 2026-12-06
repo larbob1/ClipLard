@@ -609,3 +609,51 @@ class DraftTests(unittest.TestCase):
                 self.assertTrue(conn.in_transaction)
                 conn.rollback()
             self.assertEqual(report(self.data,json.dumps(reference)),expected)
+
+    def test_staged_expanded_draft_review_and_legacy_writer_exclusion(self):
+        from cliplard import local_write_recovery as journal
+        from cliplard.desktop_draft_create import report
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],
+                 "metadata":{"title":"Example clip","description":"Offline fixture"}}
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        reference={k:plan[k] for k in ("campaign_id","clip_id","account_id","platform",
+                                       "metadata_sha256","export_provenance_sha256")}
+        with database(self.data) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_48_locked(conn)
+                conn.execute("PRAGMA user_version = 48")
+            def admit():
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    slot=journal.read_locked(conn,expanded=True)["draft"]
+                    return journal._admit_locked(conn,"draft",reference,
+                        expected_generation=slot["generation"],admitted_at=20,expanded=True)
+            def ack(review):
+                return journal.acknowledge_intent(conn,"draft",generation=review["generation"],
+                    reviewed_at=review["observation"]["observed_at"],review_sha256=review["review_sha256"],
+                    confirmed=True,now=21,expanded=True)
+            admit()
+            with self.assertRaisesRegex(ValueError,"Local recovery slot unavailable"):
+                create(conn,self.request(account),clock=self.clock)
+            self.assertFalse(conn.in_transaction)
+            absent=journal.review_intent(conn,"draft",now=20,expanded=True)
+            self.assertEqual(absent["observation"]["state"],"absent")
+            self.assertFalse(absent["observation"]["creation_attempt_verified"])
+            self.assertTrue(ack(absent)["acknowledged"])
+            created=create(conn,self.request(account),clock=self.clock)
+            admit()
+            matching=journal.review_intent(conn,"draft",now=20,expanded=True)
+            self.assertEqual(matching["observation"]["record"]["id"],created["id"])
+            self.assertEqual(matching["observation"]["state"],"matching")
+            with conn:
+                conn.execute("UPDATE publication_drafts SET created_at=21 WHERE id=?",(created["id"],))
+            with self.assertRaisesRegex(ValueError,"observation changed"):
+                ack(matching)
+            fresh=journal.review_intent(conn,"draft",now=21,expanded=True)
+            self.assertFalse(ack(fresh)["retry_authorized"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
