@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from cliplard.seek_timing_reference import source_pcm,measure_pcm,CASES,DURATION_MS
-from cliplard.seek_timing_fixture import PROFILES,run_timing_fixture,validate_probe
+from cliplard.seek_timing_fixture import PROFILES,run_timing_fixture,validate_probe,_review_spooled_reference
 
 
 class TimingFixtureTests(unittest.TestCase):
@@ -85,7 +85,38 @@ class TimingFixtureTests(unittest.TestCase):
                 self.assertTrue(candidate["all_cases_match"])
                 self.assertTrue(candidate["repeat_decode_matches"])
                 self.assertEqual(len(candidate["cases"]),len(CASES))
+                streamed=result["streamed_slice_review"]
+                self.assertIsNotNone(streamed)
+                self.assertTrue(streamed["reference_fingerprint_matches"])
+                self.assertTrue(streamed["all_cases_match"])
+                self.assertEqual(streamed["reference"],candidate["reference"])
+                self.assertEqual(streamed["cases"],candidate["cases"])
                 self.assertFalse(result["native_seek_verified"])
                 self.assertFalse(result["admission_allowed"])
                 if result["status"]=="matched":
                     self.assertTrue(all(row["matches_sequential_slice"] for row in result["cases"]))
+
+
+    def test_streamed_review_compares_full_identity_and_exact_slices(self):
+        from cliplard.sequential_pcm_spool import spool_reference
+        reference=source_pcm(16000)
+        for mutated in (False,True):
+            with self.subTest(mutated=mutated):
+                # One changed sample outside every measured marker interior
+                # must still fail the exact byte comparison.
+                pcm=bytes([reference[0]^1])+reference[1:] if mutated else reference
+                with patch("cliplard.seek_timing_fixture.decode_spooled_reference",
+                           return_value=spool_reference(iter((pcm,)),DURATION_MS,byte_budget=len(pcm))) as stream:
+                    review=_review_spooled_reference("fixture-tool","fixture-media",reference)
+                    stream.assert_called_once_with("fixture-tool","fixture-media",DURATION_MS,
+                        byte_budget=len(reference),confirmed=True,timeout=30)
+                self.assertEqual(review["reference_fingerprint_matches"],not mutated)
+                self.assertEqual(review["all_cases_match"],not mutated)
+                self.assertEqual(len(review["cases"]),len(CASES))
+                self.assertTrue(all(row["interior_markers_match"] for row in review["cases"]))
+
+    def test_streamed_review_rejects_short_reference(self):
+        with patch("cliplard.seek_timing_fixture.decode_spooled_reference",
+                   side_effect=AssertionError("must not launch")):
+            with self.assertRaises(ValueError):
+                _review_spooled_reference(None,None,source_pcm(16000)[:-2])

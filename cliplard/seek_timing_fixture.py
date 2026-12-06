@@ -14,6 +14,8 @@ import wave
 from .media_tools import _input,_tool,_run
 from .segmented_audio import _seconds,AudioWindow
 from .sequential_pcm import decode_reference
+from .pcm_stream import decode_spooled_reference
+from .long_execution_receipt import pcm_identity
 from .transcription_runtime_review import _fingerprint
 from .seek_timing_reference import (source_pcm,measure_pcm,DURATION_MS,CASES,
                                     MARGIN_MS,MAX_INTERIOR_ERROR)
@@ -49,6 +51,25 @@ def validate_probe(payload,rate,offset):
         raise ValueError("Unexpected fixture timeline") from exc
 
 
+def _review_spooled_reference(ffmpeg,media,sequential):
+    """Compare independent streamed decode with the bounded fixture reference."""
+    expected=pcm_identity(sequential,DURATION_MS)
+    with decode_spooled_reference(ffmpeg,media,DURATION_MS,
+            byte_budget=len(sequential),confirmed=True,timeout=30) as ref:
+        identity=ref.identity()
+        rows=[]
+        for index,(start,end) in enumerate(CASES):
+            part=ref.window(AudioWindow(index,start,end,start,end))
+            measured=measure_pcm(part,start,end)
+            measured["matches_sequential_slice"]=part==sequential[start*32:end*32]
+            rows.append(measured)
+        matches=identity==expected
+        return {"reference":identity,"reference_fingerprint_matches":matches,
+                "cases":rows,"all_cases_match":matches and all(
+                    row["sample_count_matches"] and row["interior_markers_match"] and
+                    row["matches_sequential_slice"] for row in rows)}
+
+
 def run_timing_fixture(ffmpeg,ffprobe,*,profile,confirmed=False):
     if confirmed is not True or type(profile) is not str or profile not in PROFILES:
         raise ValueError("Explicit supported fixture selection required")
@@ -58,7 +79,8 @@ def run_timing_fixture(ffmpeg,ffprobe,*,profile,confirmed=False):
         "interior_margin_ms":MARGIN_MS,"max_allowed_interior_error":MAX_INTERIOR_ERROR,
         "status":"unavailable","reason":"tool_unavailable","tool_fingerprints":None,
         "source_pcm_sha256":None,"container_sha256":None,"fixture_timeline_checked":False,
-        "sequential":None,"cases":[],"sequential_slice_review":None,"production_extractor_used":False,
+        "sequential":None,"cases":[],"sequential_slice_review":None,"streamed_slice_review":None,
+        "production_extractor_used":False,
         "native_seek_verified":False,"runtime_verified":False,"trusted_producer_verified":False,
         "admission_allowed":False,"cache_authorized":False,"rendering_enabled":False,"publishing_enabled":False}
     if ffmpeg is None or ffprobe is None:
@@ -123,6 +145,8 @@ def run_timing_fixture(ffmpeg,ffprobe,*,profile,confirmed=False):
                     "cases":slices,"all_cases_match":candidate.pcm==sequential and all(
                         c["sample_count_matches"] and c["interior_markers_match"] and
                         c["matches_sequential_slice"] for c in slices)}
+                stage="streamed_candidate_failed"
+                result["streamed_slice_review"]=_review_spooled_reference(ffmpeg,media,sequential)
             stage="tool_or_fixture_changed"
             if (before!={"ffmpeg":_fingerprint(decoder),"ffprobe":_fingerprint(probe)}
                     or _fingerprint(media)["sha256"]!=result["container_sha256"]):

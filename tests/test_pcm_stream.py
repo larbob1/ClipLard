@@ -112,3 +112,46 @@ class PCMStreamTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"no space"),decode_spooled_reference(
                         tool,source,1000,byte_budget=32000,confirmed=True):
                     self.fail("Disk check")
+
+
+    def test_actual_child_failure_cleans_spool_and_reaps_before_retry(self):
+        from cliplard.sequential_pcm_spool import require_disk_space
+        launch=subprocess.Popen
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve()
+            tool=root/"ffmpeg.exe"
+            source=root/"fixture.mkv"
+            tool.touch()
+            source.touch()
+            children=[]
+            spools=[]
+            def disk(directory,required):
+                require_disk_space(directory,required)
+                spools.append(Path(directory))
+            for code in ("import sys;sys.stdout.buffer.write(b'x'*31)",
+                         "import sys;sys.stdout.buffer.write(b'x'*33)",
+                         "import sys;sys.stdout.buffer.write(b'x'*32);sys.exit(7)",
+                         "import time;time.sleep(30)"):
+                with self.subTest(code=code):
+                    def tracked(args,**kwargs):
+                        child=launch(self.command(code),**kwargs)
+                        children.append(child)
+                        return child
+                    with patch("cliplard.pcm_stream.subprocess.Popen",side_effect=tracked),patch(
+                            "cliplard.sequential_pcm_spool.require_disk_space",side_effect=disk):
+                        with self.assertRaises(ValueError),decode_spooled_reference(
+                                tool,source,1,byte_budget=32,confirmed=True,timeout=1 if "sleep" in code else 10):
+                            self.fail("Failed decoder must not expose reference")
+                    self.assertIsNotNone(children[-1].poll())
+                    self.assertFalse(spools[-1].exists())
+            def good(args,**kwargs):
+                child=launch(self.command("import sys;sys.stdout.buffer.write(b'x'*32)"),**kwargs)
+                children.append(child)
+                return child
+            with patch("cliplard.pcm_stream.subprocess.Popen",side_effect=good),patch(
+                    "cliplard.sequential_pcm_spool.require_disk_space",side_effect=disk):
+                with decode_spooled_reference(tool,source,1,byte_budget=32,confirmed=True,timeout=10) as ref:
+                    self.assertEqual(ref.window(AudioWindow(0,0,1,0,1)),b"x"*32)
+                    self.assertIsNotNone(children[-1].poll())
+            self.assertEqual(len(children),5)
+            self.assertTrue(all(not path.exists() for path in spools))
