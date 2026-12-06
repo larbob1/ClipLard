@@ -2,7 +2,7 @@
 
 Schema 41 installs the isolated metadata-only table transactionally. The DDL lives in
 `cliplard/long_lineage_schema.py` and is exercised in disposable SQLite fixtures.
-An internal explicit advisory save API is implemented; no CLI or desktop write route is enabled. Existing production tables remain unchanged.
+An explicitly confirmed advisory save CLI and read-only history are implemented; no desktop write route is enabled. Existing production tables remain unchanged.
 
 ## Record semantics
 
@@ -29,12 +29,11 @@ be interpreted as current permission or production eligibility.
 
 - Transactional migration, health inventory, backup column validation and
   historical downgrade fixtures integrated; regression execution pending.
-- Define bounded history/read and explicit save APIs; verify current source
-  eligibility and exact canonical digest before any write.
+- Explicit CLI save revalidates current source eligibility and exact digest; bounded history checks canonical manifest digests but does not revalidate permission or journals.
 - Keep legacy source-prefix transcripts and existing production foreign keys
   unchanged. Future caption/render adapters must consume explicit source
   origin and clip-local offsets; no automatic production conversion.
 - Require native inference and media-duration evidence and a separate production
   authorization design before any promotion.
 
-This is an internal advisory metadata save API, not a production adapter.
+This is an advisory metadata save and history API, not a production adapter.

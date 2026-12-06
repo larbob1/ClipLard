@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 1e91817964b575e81e570bc04f021d51d62c84f8
+Prior baseline: d3fe39db0bf287aa5d1bd7c50091843f233dd15c
 
 ## Implemented
-- Cycle 211: cycle 209 failed all four jobs; cycle 210 corrective Linux jobs passed, Windows pending at inspection. Added internal confirmed advisory lineage metadata save, shared locked journal reconstruction, exact review/proposal/lineage checks under BEGIN IMMEDIATE, current source eligibility recheck, duplicate/conflict detection and separate nonauthorizing save response. No legacy transcript/candidate writes, CLI or desktop save route. Added synthetic rejection, idempotency, conflict, changed journal and revoked permission regression fixture. Source verification only; CI pending. Source hashing under writer lock is a conservative performance tradeoff; external files are not locked by SQLite.
-- Prior cycle: schema 41 historical migration regression correction.
+- Cycle 212: cycle 210 corrective CI three jobs passed, one Windows pending; cycle 211 Linux jobs passed, Windows pending. Added confirmed advisory save CLI opening existing exact-schema database read/write without migration, and paginated read-only historical metadata CLI with canonical manifest hash validation, campaign isolation and fixed nonauthorization flags. History is not current permission or journal verification; no transcript text or source paths returned. Added synthetic CLI save/idempotency/history, database byte preservation, revoked permission historical review and digest corruption tests. Source verification only; CI pending. No desktop writes, production conversion or publishing.
+- Prior cycle: internal writer-locked advisory save.
 
 ## Next
-1. Verify CI and resolve any failures before exposing save.
-2. Add explicit advisory-only CLI save and bounded historical read APIs.
+1. Verify CI and resolve regressions.
+2. Add strict desktop save/history contracts; expand paging and concurrency tests.
 3. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.

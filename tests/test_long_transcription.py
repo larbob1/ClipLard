@@ -883,6 +883,63 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save(conn,self.cid,self.rid,clock=lambda:12,confirmed=True,**options)
 
+    def test_advisory_lineage_cli_save_and_historical_read(self):
+        from cliplard.long_clip_lineage import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.long_lineage_history import history,history_report
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        with database(self.data) as conn:
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Synthetic."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,self.rid,clock=lambda:12,**settings)
+            proposal=review["candidates"][0]["proposal_sha256"]
+            projection=preview(conn,self.cid,self.rid,clock=lambda:12,
+                expected_review_sha256=review["review_sha256"],proposal_sha256=proposal,**settings)
+        args=["--data-dir",str(self.data),"long-transcription-lineage-save",self.cid,self.rid,
+              "--expected-review-sha256",review["review_sha256"],"--proposal-sha256",proposal,
+              "--expected-lineage-sha256",projection["lineage_sha256"],"--min-ms","1000","--target-ms","1000","--max-ms","2000"]
+        # Use deterministic time for the synthetic permission fixture.
+        from cliplard.long_clip_lineage import save as actual_save
+        def fixed_save(*args,**kwargs):
+            return actual_save(*args,clock=lambda:12,**kwargs)
+        with patch("cliplard.long_lineage_history.save",side_effect=fixed_save), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            for created in (True,False):
+                with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                    self.assertEqual(main(args+["--confirm-advisory-save"]),0)
+                self.assertIs(json.loads(out.getvalue())["created"],created)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            self.assertEqual(main(["--data-dir",str(self.data),"long-transcription-lineage-history",self.cid]),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result["total"],1)
+        self.assertEqual(result["items"][0]["lineage_sha256"],projection["lineage_sha256"])
+        self.assertTrue(result["manifest_digests_checked"])
+        self.assertFalse(result["current_permission_verified"])
+        self.assertFalse(result["candidate_creation_authorized"])
+        self.assertEqual(db.read_bytes(),before)
+        self.assertEqual(history_report(self.data,self.other)["total"],0)
+        self.assertEqual(history_report(self.data,self.cid,page=40000)["page"],0)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            self.assertEqual(history(conn,self.cid)["items"],result["items"])
+            conn.execute("UPDATE advisory_clip_lineage SET clip_transcript_sha256=?",("e"*64,))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                history(conn,self.cid)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash

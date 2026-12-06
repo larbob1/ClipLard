@@ -466,6 +466,21 @@ def main(argv=None) -> int:
     lineage.add_argument("--max-ms",type=int,default=60000)
     lineage.add_argument("--keyword",action="append",default=[])
     lineage.add_argument("--limit",type=int,default=5)
+    lineage_save=commands.add_parser("long-transcription-lineage-save",help="Explicitly save advisory lineage metadata only")
+    lineage_save.add_argument("campaign_id")
+    lineage_save.add_argument("run_id")
+    lineage_save.add_argument("--expected-review-sha256",required=True)
+    lineage_save.add_argument("--proposal-sha256",required=True)
+    lineage_save.add_argument("--expected-lineage-sha256",required=True)
+    lineage_save.add_argument("--confirm-advisory-save",action="store_true",required=True)
+    lineage_save.add_argument("--min-ms",type=int,default=15000)
+    lineage_save.add_argument("--target-ms",type=int,default=30000)
+    lineage_save.add_argument("--max-ms",type=int,default=60000)
+    lineage_save.add_argument("--keyword",action="append",default=[])
+    lineage_save.add_argument("--limit",type=int,default=5)
+    lineage_history=commands.add_parser("long-transcription-lineage-history",help="Read-only historical advisory lineage metadata")
+    lineage_history.add_argument("campaign_id")
+    lineage_history.add_argument("--page",type=int,default=0)
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -892,7 +907,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -947,6 +962,18 @@ def main(argv=None) -> int:
         if args.command == "long-transcription-evidence":
             from .long_attempt_evidence import report
             print(json.dumps(report(args.data_dir,args.campaign_id,args.run_id)))
+            return 0
+        if args.command == "long-transcription-lineage-save":
+            from .long_lineage_history import save_report
+            print(json.dumps(save_report(args.data_dir,args.campaign_id,args.run_id,
+                confirmed=args.confirm_advisory_save,expected_review_sha256=args.expected_review_sha256,
+                proposal_sha256=args.proposal_sha256,expected_lineage_sha256=args.expected_lineage_sha256,
+                min_ms=args.min_ms,target_ms=args.target_ms,max_ms=args.max_ms,
+                keywords=tuple(args.keyword),limit=args.limit)))
+            return 0
+        if args.command == "long-transcription-lineage-history":
+            from .long_lineage_history import history_report
+            print(json.dumps(history_report(args.data_dir,args.campaign_id,page=args.page)))
             return 0
         if args.command == "long-transcription-clip-lineage":
             from .long_clip_lineage import report
