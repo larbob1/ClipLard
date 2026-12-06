@@ -23,6 +23,7 @@ const scripts=[
   "test-draft-inventory.mjs",
   "test-draft-review.mjs",
   "test-mock-account-contract.mjs",
+  "test-export-compatibility.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",

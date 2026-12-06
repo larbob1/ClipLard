@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add bounded native export compatibility bridge and strict desktop fixture response validation with independently recomputed blockers.
 - Stage bounded hash-bound desktop export compatibility CLI without arbitrary cover selection; allow a bounded 60-second dependency inventory test subprocess timeout for slower runners.
 - Strictly project mock account inventory and change responses, validate deterministic ordering and simulated transitions, and improve unavailable-inventory and stale-state guidance.
 - Fix mock draft preview named-type export compatibility with static import inventory; move mock account and export compatibility inspections to read-only access and static fixture capability commands to database-free paths.

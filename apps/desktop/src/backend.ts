@@ -1,3 +1,4 @@
+import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
 import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
 import {parseClipReferences,type ClipReferences} from "./clipReferenceContract";
@@ -629,6 +630,13 @@ export async function readDraftCompatibility(draft:DraftReviewIdentity,options:D
   const d=structuredClone(draft),o=structuredClone(options);
   if(!validDraftReviewOptions(d,o))throw Error("Invalid draft compatibility selection");
   return parseDraftCompatibility(await invokeDraftReview({mode:"review",campaign_id:d.campaign_id,draft_id:d.id,options:o}),d,o);
+}
+
+export async function readExportCompatibility(draft:DraftReviewIdentity,preset:ExportPreset):Promise<ExportCompatibility>{
+  const d=structuredClone(draft),p=structuredClone(preset);
+  if(!validDraftReviewIdentity(d)||!validExportPreset(p,d.platform))throw Error("Invalid export compatibility selection");
+  const v=await invoke<unknown>("backend_export_compatibility",{payload:{campaign_id:d.campaign_id,draft_id:d.id,draft_sha256:d.payload_sha256,preset:p}});
+  return parseExportCompatibility(v,d,p);
 }
 
 export async function readMockDraftPreview(campaignId:string,draftId:string):Promise<MockDraftPreview>{

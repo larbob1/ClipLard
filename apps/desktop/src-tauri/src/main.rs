@@ -790,6 +790,33 @@ async fn backend_draft_review(payload:serde_json::Value)->Result<serde_json::Val
 }
 
 #[tauri::command]
+async fn backend_export_compatibility(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid export compatibility request.")?;
+    if obj.len()!=4||!["campaign_id","draft_id","draft_sha256","preset"].iter().all(|k|obj.contains_key(*k))||
+       !obj["campaign_id"].as_str().is_some_and(|v|hex_id(v,32))||!obj["draft_id"].as_str().is_some_and(|v|hex_id(v,32))||
+       !obj["draft_sha256"].as_str().is_some_and(|v|hex_id(v,64)){return Err("Invalid draft reference.".into());}
+    let p=obj["preset"].as_object().ok_or("Invalid fixture preset.")?;
+    if p.len()!=9||!["schema_version","platform","aspect","min_duration_ms","max_duration_ms","max_title_chars","max_description_chars","max_caption_chars","cover_required"].iter().all(|k|p.contains_key(*k)){
+        return Err("Invalid fixture preset fields.".into());
+    }
+    let (title,description)=match p["platform"].as_str(){
+        Some("youtube")=>(100,5000),Some("instagram"|"facebook"|"tiktok")=>(100,2200),Some("snapchat")=>(80,250),
+        _=>return Err("Invalid fixture platform.".into()),
+    };
+    let within=|key:&str,lo:u64,hi:u64|p[key].as_u64().is_some_and(|v|(lo..=hi).contains(&v));
+    if p["schema_version"].as_u64()!=Some(1)||!matches!(p["aspect"].as_str(),Some("9:16"|"16:9"|"1:1"|"4:5"))||
+       !within("min_duration_ms",1000,120000)||!within("max_duration_ms",1000,120000)||
+       p["min_duration_ms"].as_u64()>p["max_duration_ms"].as_u64()||!within("max_title_chars",1,title)||
+       !within("max_description_chars",0,description)||!within("max_caption_chars",1,500)||!p["cover_required"].is_boolean(){
+        return Err("Invalid fixture preset limits.".into());
+    }
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid export compatibility request.")?;
+    if bytes.len()>2048{return Err("Export compatibility request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-export-compatibility"],Some(bytes)))
+        .await.map_err(|_|"Export compatibility unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_mock_draft_preview(campaign_id:String,draft_id:String)->Result<serde_json::Value,String>{
     if !hex_id(&campaign_id,32)||!hex_id(&draft_id,32){return Err("Invalid draft identifier.".into());}
     tauri::async_runtime::spawn_blocking(move||run_backend(&["mock-draft-preview",&campaign_id,&draft_id]))
@@ -916,7 +943,7 @@ async fn backend_setup_diagnostics()->Result<serde_json::Value,String>{
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
