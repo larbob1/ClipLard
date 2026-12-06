@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseUtcReservationTime:T,validReservationLocalTime:L,validReservationZone:Z,makeReservationSelection:S,parseReservationPlan:P,matchesReservationPlan:M,canonicalReservationPlan:C,parseReservationReceipt:R,reservationConfirmationReady:Q,beginReservationSession:B,settleReservationSession:F,resetReservationSession:X,slotRecoveryReference:Y,validSlotRecoveryReference:V,parseSlotRecovery:PR,beginSlotRecovery:BR,settleSlotRecovery:SR}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
+const {parseUtcReservationTime:T,validReservationLocalTime:L,validReservationZone:Z,makeReservationSelection:S,parseReservationPlan:P,matchesReservationPlan:M,canonicalReservationPlan:C,parseReservationReceipt:R,reservationConfirmationReady:Q,beginReservationSession:B,settleReservationSession:F,resetReservationSession:X,slotRecoveryReference:Y,validSlotRecoveryReference:V,parseSlotRecovery:PR,beginSlotRecovery:BR,settleSlotRecovery:SR,parseRecordedAttemptDetail:AD}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64);
 const d={id:a,campaign_id:b,clip_id:c,account_id:c,platform:"youtube",payload_sha256:h,created_at:20,metadata:{title:"Example",description:""}};
 assert.equal(T("1970-01-01T00:10"),600);
@@ -99,3 +99,36 @@ assert.equal(observed.owner,uncertain);
 assert.equal(uncertain.state,"uncertain");
 assert.equal(BR(uncertain,observed).state,"checking");
 console.log("Reservation recovery projection and ownership assertions passed");
+
+const attemptRaw={schema_version:1,reference:rr,slot,as_of:731,attempts:[
+  {attempt:1,state:"rate_limited",started_at:600,updated_at:610,retry_at:730},
+  {attempt:2,state:"ambiguous",started_at:730,updated_at:731,retry_at:null}
+],attempt_count:2,state:"ambiguous",clock_regressed:false,requires_reconciliation:true,
+read_only:true,simulated:true,attempt_history_checked:true,draft_payload_integrity_checked:true,
+media_integrity_checked:false,account_readiness_checked:false,local_eligibility_checked:false,retry_authorized:false,
+reconciliation_performed:false,dispatch_performed:false,platform_contacted:false,publication_permission_verified:false,published:false,publishing_enabled:false};
+const detail=AD(attemptRaw,rr);
+assert.equal(detail.attempt_count,2);
+assert.equal(detail.attempts[0].retry_at,730);
+assert.equal(Object.hasOwn(detail,"retry_authorized"),false);
+assert.equal(AD({...attemptRaw,as_of:730,clock_regressed:true},rr).clock_regressed,true);
+assert.equal(AD({...attemptRaw,attempts:[],attempt_count:0,state:"not_started",requires_reconciliation:false},rr).state,"not_started");
+const [first,second]=attemptRaw.attempts;
+for(const bad of [
+  {...attemptRaw,reference:{...rr,draft_sha256:"b".repeat(64)}},
+  {...attemptRaw,slot:{...slot,spacing_seconds:301}},
+  {...attemptRaw,slot:{...slot,local_time:"1970-01-01T01:10:00+01:00"}},
+  {...attemptRaw,as_of:730},{...attemptRaw,attempt_count:3},{...attemptRaw,state:"accepted"},{...attemptRaw,requires_reconciliation:false},
+  {...attemptRaw,attempts:[first,{...second,attempt:3}]},
+  {...attemptRaw,attempts:[{...first,started_at:599},second]},
+  {...attemptRaw,attempts:[{...first,retry_at:669},second]},
+  {...attemptRaw,attempts:[first,{...second,started_at:729}]},
+  {...attemptRaw,attempts:[{...first,state:"accepted",retry_at:null},second]},
+  {...attemptRaw,attempts:[first,{...second,retry_at:800}]},
+  {...attemptRaw,attempts:[first,{...second,idempotency_key:h}]},
+  {...attemptRaw,attempts:[first,second,second,second],attempt_count:4},
+  {...attemptRaw,retry_authorized:true},{...attemptRaw,platform_contacted:true},
+  {...attemptRaw,attempt_history_checked:false},{...attemptRaw,published:true},
+  {...attemptRaw,account_readiness_checked:true},{...attemptRaw,extra:"path"}
+])assert.throws(()=>AD(bad,rr));
+console.log("Recorded publication attempt detail scope and history assertions passed");

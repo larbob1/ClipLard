@@ -150,3 +150,38 @@ export function settleSlotRecovery(current:ReservationSession,check:SlotRecovery
   if(check!==expected||check.state!=="checking"||current!==check.owner||current.state!=="uncertain")return check;
   return result===null?{state:"unavailable",owner:current}:{state:"observed",owner:current,result};
 }
+
+export type RecordedAttemptState="pending"|"ambiguous"|"accepted"|"not_found"|"rate_limited"|"rejected";
+export type RecordedAttempt={attempt:number;state:RecordedAttemptState;started_at:number;updated_at:number;retry_at:number|null};
+export type RecordedAttemptDetail={reference:SlotRecoveryReference;slot:ReservationReceipt["slot"];as_of:number;attempts:RecordedAttempt[];attempt_count:number;state:RecordedAttemptState|"not_started";clock_regressed:boolean;requires_reconciliation:boolean};
+const recordedState=(v:unknown):v is RecordedAttemptState=>v==="pending"||v==="ambiguous"||v==="accepted"||v==="not_found"||v==="rate_limited"||v==="rejected";
+const cooldownState=(v:unknown)=>v==="not_found"||v==="rate_limited";
+export function parseRecordedAttemptDetail(v:unknown,r:SlotRecoveryReference):RecordedAttemptDetail{
+  const trueFlags=["read_only","simulated","attempt_history_checked","draft_payload_integrity_checked"];
+  const falseFlags=["media_integrity_checked","account_readiness_checked","local_eligibility_checked","retry_authorized","reconciliation_performed","dispatch_performed","platform_contacted","publication_permission_verified","published","publishing_enabled"];
+  if(!validSlotRecoveryReference(r)||!object(v)||!exact(v,["schema_version","reference","slot","as_of","attempts","attempt_count","state","clock_regressed","requires_reconciliation",...trueFlags,...falseFlags])||
+    v.schema_version!==1||!validSlotRecoveryReference(v.reference)||!recoveryKeys.every(k=>r[k]===(v.reference as SlotRecoveryReference)[k])||
+    !trueFlags.every(k=>v[k]===true)||!falseFlags.every(k=>v[k]===false)||!int(v.as_of,0,epoch)||!Array.isArray(v.attempts)||v.attempts.length>3||v.attempt_count!==v.attempts.length)
+    throw Error("Invalid recorded attempt detail");
+  const s=v.slot;
+  if(!object(s)||!exact(s,["draft_id","campaign_id","account_id","scheduled_at","timezone","local_time","spacing_seconds","created_at","simulated","published","publishing_enabled"])||
+    s.draft_id!==r.draft_id||s.campaign_id!==r.campaign_id||s.account_id!==r.account_id||s.scheduled_at!==r.scheduled_at||s.timezone!==r.timezone||
+    s.spacing_seconds!==r.spacing_seconds||!validReservationLocalTime(r.scheduled_at,r.timezone,s.local_time)||!int(s.created_at,0,r.scheduled_at)||
+    s.simulated!==true||s.published!==false||s.publishing_enabled!==false)throw Error("Invalid recorded attempt slot");
+  const items:RecordedAttempt[]=[];
+  for(const a of v.attempts){
+    if(!object(a)||!exact(a,["attempt","state","started_at","updated_at","retry_at"])||a.attempt!==items.length+1||!recordedState(a.state)||
+      !int(a.started_at,r.scheduled_at,epoch)||!int(a.updated_at,a.started_at,epoch))throw Error("Invalid recorded attempt");
+    const retry=a.retry_at;
+    if(cooldownState(a.state)?!int(retry,a.updated_at+60,Math.min(epoch,a.updated_at+86400)):retry!==null)throw Error("Invalid recorded cooldown");
+    const prior=items[items.length-1];
+    if(prior&&(prior.retry_at===null||!cooldownState(prior.state)||a.started_at<prior.retry_at))throw Error("Invalid recorded attempt sequence");
+    items.push({attempt:items.length+1,state:a.state,started_at:a.started_at,updated_at:a.updated_at,retry_at:retry as number|null});
+  }
+  const last=items[items.length-1],state=last?.state??"not_started";
+  const regressed=v.as_of<Math.max(s.created_at,last?.updated_at??0),reconcile=state==="pending"||state==="ambiguous";
+  if(v.state!==state||v.clock_regressed!==regressed||v.requires_reconciliation!==reconcile)throw Error("Inconsistent recorded attempt summary");
+  return {reference:{campaign_id:r.campaign_id,draft_id:r.draft_id,draft_sha256:r.draft_sha256,account_id:r.account_id,platform:r.platform,export_provenance_sha256:r.export_provenance_sha256,scheduled_at:r.scheduled_at,timezone:r.timezone,spacing_seconds:r.spacing_seconds},
+    slot:{draft_id:r.draft_id,campaign_id:r.campaign_id,account_id:r.account_id,scheduled_at:r.scheduled_at,timezone:r.timezone,spacing_seconds:r.spacing_seconds,local_time:s.local_time,created_at:s.created_at},
+    as_of:v.as_of,attempts:items,attempt_count:items.length,state,clock_regressed:regressed,requires_reconciliation:reconcile};
+}
