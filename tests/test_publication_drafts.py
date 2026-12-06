@@ -267,6 +267,114 @@ class DraftTests(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue()),expected)
         self.assertEqual(path.read_bytes(),before)
 
+    def test_desktop_recovery_matches_record_not_creation_attempt(self):
+        from cliplard.desktop_draft_create import report as creation
+        from cliplard.desktop_draft_recovery import report as recovery
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],
+                 "metadata":{"title":"Reviewed title","description":"Private fixture text"}}
+        plan=creation(self.data,json.dumps(request),clock=self.clock)
+        reference={key:plan[key] for key in ("campaign_id","clip_id","account_id","platform",
+                                             "metadata_sha256","export_provenance_sha256")}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        absent=recovery(self.data,json.dumps(reference))
+        self.assertEqual(absent["state"],"absent")
+        self.assertIsNone(absent["record"])
+        self.assertFalse(absent["payload_integrity_checked"])
+        self.assertFalse(absent["absence_proves_failure"])
+        self.assertEqual(path.read_bytes(),before)
+        receipt=creation(self.data,json.dumps({**request,"mode":"create","confirmed":True,
+                                                "plan_sha256":plan["plan_sha256"]}),clock=self.clock)
+        # The historical row remains discoverable even after local media disappears
+        # and the fixture is revoked. Recovery never requalifies the draft.
+        self.source.unlink()
+        self.output.unlink()
+        with database(self.data) as conn:
+            change(conn,json.dumps({"action":"revoke","id":account["id"],"revision":account["revision"],
+                                    "confirmed":True}),clock=self.clock)
+        before=path.read_bytes()
+        with (patch("cliplard.publication_inspection.confirmed_write_database",side_effect=AssertionError("no writes")),
+              patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media check")),
+              patch("cliplard.mock_accounts.detail",side_effect=AssertionError("no readiness check"))):
+            result=recovery(self.data,json.dumps(reference))
+            self.assertEqual(result["state"],"matching")
+            self.assertEqual(result["reference"],reference)
+            self.assertEqual(result["record"]["id"],receipt["draft"]["id"])
+            self.assertTrue(result["payload_integrity_checked"])
+            self.assertTrue(result["read_only"])
+            for key in ("creation_attempt_verified","absence_proves_failure","media_integrity_checked",
+                        "local_eligibility_checked","account_readiness_checked","publication_permission_verified",
+                        "draft_written","publishing_enabled"):
+                self.assertIs(result[key],False)
+            for other in ({**reference,"metadata_sha256":"0"*64},
+                          {**reference,"export_provenance_sha256":"0"*64},
+                          {**reference,"platform":"tiktok"}):
+                conflict=recovery(self.data,json.dumps(other))
+                self.assertEqual(conflict["state"],"conflicting")
+                self.assertEqual(conflict["record"],result["record"])
+            self.assertNotIn("Private fixture text",json.dumps(result))
+            self.assertNotIn(str(self.root),json.dumps(result))
+        self.assertEqual(path.read_bytes(),before)
+
+    def test_desktop_recovery_unavailable_scope_and_corrupt_record(self):
+        from cliplard.desktop_draft_recovery import report as recovery
+        with database(self.data) as conn:
+            account=self.account(conn)
+            draft=create(conn,self.request(account),clock=self.clock)
+            provenance=conn.execute("SELECT provenance_sha256 FROM publication_drafts WHERE id=?",
+                                    (draft["id"],)).fetchone()[0]
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+        reference={"campaign_id":self.cid,"clip_id":self.clip,"account_id":account["id"],
+                   "platform":account["platform"],"metadata_sha256":draft["payload_sha256"],
+                   "export_provenance_sha256":provenance}
+        for invalid in ({**reference,"campaign_id":other},{**reference,"clip_id":"0"*32},
+                        {**reference,"account_id":"0"*32},{**reference,"metadata_sha256":"bad"},
+                        {**reference,"extra":"private"},{**reference,"platform":True}):
+            with self.assertRaises(ValueError):
+                recovery(self.data,json.dumps(invalid))
+        # A malformed record must not be reported as absent or matching.
+        for raw in ('{}','x'*16385,'{"description":"Offline fixture","title":"Example clip","title":"Example clip"}'):
+            with database(self.data) as conn:
+                conn.execute("UPDATE publication_drafts SET payload_json=?,payload_sha256=? WHERE id=?",
+                             (raw,hashlib.sha256(raw.encode()).hexdigest(),draft["id"]))
+            with self.assertRaises(ValueError):
+                recovery(self.data,json.dumps(reference))
+
+    def test_desktop_recovery_cli_strict_and_noncreating(self):
+        from cliplard.desktop_draft_recovery import report as recovery
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            account=self.account(conn)
+        reference={"campaign_id":self.cid,"clip_id":self.clip,"account_id":account["id"],
+                   "platform":account["platform"],"metadata_sha256":"a"*64,"export_provenance_sha256":"b"*64}
+        expected=recovery(self.data,json.dumps(reference))
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            recovery(missing,json.dumps(reference))
+        self.assertFalse(missing.exists())
+        for raw in ('{"campaign_id":"a","campaign_id":"b"}',"x"*1025):
+            with self.assertRaises(ValueError):
+                recovery(self.data,raw)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no initializing opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics")),
+              patch("cliplard.__main__.sys.stdin") as stdin,
+              redirect_stdout(StringIO()) as out,redirect_stderr(StringIO())):
+            stdin.buffer.read.return_value=json.dumps(reference).encode()
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-draft-recovery"]),0)
+            self.assertEqual(json.loads(out.getvalue()),expected)
+        self.assertEqual(path.read_bytes(),before)
+
     def test_desktop_draft_prepare_and_explicit_creation(self):
         from cliplard.desktop_draft_create import report
         from unittest.mock import patch
