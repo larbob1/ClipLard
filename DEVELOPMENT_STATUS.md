@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a32d53bd265077c43a70ee25e31cea3ea35eeaae
+Prior baseline: 6c04082c5699bad9d3eb169463da5fa6ef2852d4
 
 ## Implemented
-- Cycle 312: cycle 311 Linux CI 47616897311 passed both jobs (1111 discovered, 1091 passed, 20 skips Linux 3.13), including large PCM arithmetic case. Added optional direct local stsd/dref checks and pure paired chunk-overlap reviewer; eight tests including optional native fixture. Actual isolated generated MOV box dump confirmed expected reference/sample entry structure; full native harness not executed. New CI pending. No worker activation, database migration or authority change.
+- Cycle 313: cycle 312 Linux CI 47617243733 passed both jobs (1119 discovered, 1098 passed, 21 skips Linux 3.13), including cross-track overlap. Staged optional actual MOV chunk table capture and mdat range derivation, required local references, paired layout and timing-bound digest. Five tests including optional native fixture. New CI pending. No native tool run, unified mandatory layout integration, database migration, worker activation or authority change.
 
 ## Next
 1. Verify CI; correct regressions first.
-2. Connect actual bounded stsz/stsc/stco/co64 capture and mdat intervals to paired layout review within direct MOV inspection; then integrate reference/layout evidence into combined source identity.
-3. Full native fixture execution, codec payload semantics, loaded runtime, performance and production admission remain deferred.
+2. Require reference/layout evidence in unified source-bound review; version combined fingerprint and extend fixtures.
+3. Native fixture execution, codec payload semantics, loaded runtime, performance and production admission remain deferred.
 
 NOT RELEASE READY.

@@ -170,3 +170,5 @@ Cycle 310 requires direct sample timing reconciliation in the unified metadata d
 Cycle 311 stages pure supplied sample/chunk layout review only. Source-bound table location, local data references, cross-track range overlap and native execution remain pending. No acceptance checkbox completed.
 
 Cycle 312 stages optional direct local reference inspection and pure paired chunk-overlap checking. Source-bound actual layout traversal, codec payload semantics, native fixture execution and production admission remain pending. No acceptance checkbox completed.
+
+Cycle 313 stages opt-in actual chunk table traversal and paired layout comparison under existing direct MOV inspector. Combined source-bound mandatory reference/layout check and native acceptance remain pending. No acceptance checkbox completed.

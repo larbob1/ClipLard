@@ -1,7 +1,7 @@
 """Narrow bounded MOV edit-list inspection, not a general ISO BMFF validator.
 
 Only inspect selected top/movie/track/media/edit box headers and small timing
-payloads, optionally including bounded stts tables. Never read mdat payloads.
+payloads, optionally including bounded sample and chunk tables. Never read mdat payloads.
 Caller owns verified source bytes,
 permission and runtime checks. No native playback or production authority.
 """
@@ -18,6 +18,7 @@ from .long_execution_receipt import MAX_AUDIO_MS,MAX_SOURCE_BYTES,_integer,_hex
 from .transcription_runtime_review import _same_opened_file
 from .mov_sample_timing import review_stts,MAX_ENTRIES,MAX_SAMPLES,MAX_TICKS
 from .mov_local_references import review_local_references,MAX_DESCRIPTION_BYTES
+from .mov_chunk_layout import review_track_pair,MAX_CHUNKS,MAX_RUNS,MAX_VARIABLE_SAMPLES
 
 MAX_BOXES=4096
 MAX_TRACKS=2
@@ -137,7 +138,7 @@ class _Reader:
 
 
     def sample_timing(self,box,handler,expected,media_duration,*,media_scale,
-                      check_local_references=False):
+                      check_local_references=False,layout_tables=None):
         rows=self.boxes(*box,MINF)
         self.one(rows,b"vmhd" if handler=="vide" else b"smhd")
         if any(kind==(b"smhd" if handler=="vide" else b"vmhd") for kind,_,_ in rows):
@@ -188,6 +189,23 @@ class _Reader:
             if local["status"]!="matched":
                 raise _Reject(local["status"],"local_reference_"+str(local["reason"]))
             result.update(direct_local_reference_checked=True,reference_sha256=local["reference_sha256"])
+        if layout_tables is not None:
+            size_box=self.one(table,b"stsz")
+            mapping_box=self.one(table,b"stsc")
+            offset_box=self.one(table,b"stco",required=False)
+            width=4
+            if offset_box is None:
+                offset_box=self.one(table,b"co64")
+                width=8
+            def capture(box,limit):
+                start,end=box
+                if end-start>limit:
+                    raise _Reject("incomplete","layout_table_budget")
+                return self.read(start,end-start)
+            layout_tables[handler]={"stsz":capture(size_box,12+4*MAX_VARIABLE_SAMPLES),
+                "stsc":capture(mapping_box,8+12*MAX_RUNS),
+                "offsets":capture(offset_box,8+width*MAX_CHUNKS),
+                "offset_width":width,"expected_samples":expected["expected_samples"]}
         return result
 
 
@@ -197,12 +215,15 @@ def _signature(info):
 
 def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha256=None,
                       sample_expectations=None,expected_sample_sha256=None,
-                      check_local_references=False):
-    """Review only direct standard edit lists and declared track durations.
+                      check_local_references=False,check_chunk_layout=False,
+                      expected_layout_sha256=None):
+    """Review selected direct MOV timing, reference and layout metadata.
 
     Optional sample expectations require constant stts timing and matching
-    stsz counts by handler. Chunk mappings, sample bytes and other opaque
-    metadata remain unreviewed. A match means only the selected checks passed;
+    stsz counts by handler. Optional chunk review requires local references
+    and checks actual table ranges against mdat payload boundaries. Sample
+    bytes, codec child semantics and other opaque metadata remain unreviewed.
+    A match means only the selected checks passed;
     it does not certify all container timing semantics or decoded contents.
     """
     if (confirmed is not True or not _integer(duration_ms,1,MAX_AUDIO_MS)
@@ -210,6 +231,10 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
         raise ValueError("Explicit MOV edit review required")
     if type(check_local_references) is not bool or (check_local_references and sample_expectations is None):
         raise ValueError("Local reference review requires sample expectations")
+    if type(check_chunk_layout) is not bool or (check_chunk_layout and not check_local_references):
+        raise ValueError("Chunk layout review requires local reference review")
+    if expected_layout_sha256 is not None and (not check_chunk_layout or not _hex(expected_layout_sha256,64)):
+        raise ValueError("Invalid direct layout fingerprint")
     if sample_expectations is not None:
         if type(sample_expectations) is not dict or set(sample_expectations)!={"vide","soun"}:
             raise ValueError("Invalid sample timing expectations")
@@ -235,6 +260,9 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
         "reason":None,"duration_ms":duration_ms,"checked_boxes":0,"tracks":[],
         "sample_timing_checked":False,"sample_timing_sha256":None,
         "direct_local_references_checked":False,"data_references_verified":False,
+        "chunk_layout_checked":False,"cross_track_layout_checked":False,
+        "chunk_layout_sha256":None,"expected_layout_matched":False,
+        "layout_tracks":[],"media_bytes_verified":False,
         "expected_sample_matched":False,"sample_tracks":[],
         "edit_sha256":None,"expected_edit_matched":False,"direct_edits_checked":False,
         "container_timing_verified":False,"native_continuity_verified":False,
@@ -252,6 +280,10 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
             top=reader.boxes(0,before.st_size,TOP)
             if not any(k==b"mdat" for k,_,_ in top):
                 raise _Reject("invalid","media_data_missing")
+            mdat_ranges=tuple((start,end) for kind,start,end in top if kind==b"mdat")
+            if check_chunk_layout and any(start>=end for start,end in mdat_ranges):
+                raise _Reject("unsupported","empty_media_data")
+            layout_tables={} if check_chunk_layout else None
             movie=reader.boxes(*reader.one(top,b"moov"),MOVIE)
             movie_scale,movie_duration=reader.timing(reader.one(movie,b"mvhd"))
             wanted=Fraction(duration_ms,1000)
@@ -284,7 +316,8 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                     "media_timescale":media_scale,"media_duration":media_duration})
                 if sample_expectations is not None:
                     sample=reader.sample_timing(minf,handler,sample_expectations[handler],media_duration,
-                        media_scale=media_scale,check_local_references=check_local_references)
+                        media_scale=media_scale,check_local_references=check_local_references,
+                        layout_tables=layout_tables)
                     result["sample_tracks"].append({"track_id":tid,"handler":handler,**sample})
             identity={"kind":result["kind"],"duration_ms":duration_ms,
                 "movie_timescale":movie_scale,"movie_duration":movie_duration,
@@ -307,6 +340,30 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                     if sample_digest!=expected_sample_sha256:
                         raise _Reject("mismatch","sample_timing_fingerprint_changed")
                     result["expected_sample_matched"]=True
+            if check_chunk_layout:
+                pair=review_track_pair(layout_tables["vide"],layout_tables["soun"],
+                    source_size=before.st_size,mdat_ranges=mdat_ranges)
+                if pair["status"]!="matched":
+                    raise _Reject(pair["status"],"chunk_layout_"+str(pair["reason"]))
+                # Bind the direct timing/local-reference evidence as well as the
+                # paired layout. Never return raw table data or interval arrays.
+                layout_tracks=[]
+                for track in result["sample_tracks"]:
+                    row=pair["video" if track["handler"]=="vide" else "audio"]
+                    layout_tracks.append({"track_id":track["track_id"],"handler":track["handler"],
+                        "sample_count":row["sample_count"],"checked_chunks":row["checked_chunks"],
+                        "covered_bytes":row["covered_bytes"],"layout_sha256":row["layout_sha256"]})
+                layout_identity={"kind":"mov-direct-chunk-layout-v1",
+                    "sample_timing_sha256":sample_digest,"pair_sha256":pair["pair_sha256"],
+                    "tracks":sorted(layout_tracks,key=lambda row:row["track_id"])}
+                layout_digest=hashlib.sha256(json.dumps(layout_identity,sort_keys=True,separators=(",",":"),
+                    ensure_ascii=True,allow_nan=False).encode("ascii")).hexdigest()
+                result.update(chunk_layout_checked=True,cross_track_layout_checked=True,
+                    chunk_layout_sha256=layout_digest,layout_tracks=layout_tracks)
+                if expected_layout_sha256 is not None:
+                    if layout_digest!=expected_layout_sha256:
+                        raise _Reject("mismatch","chunk_layout_fingerprint_changed")
+                    result["expected_layout_matched"]=True
         except _Reject as exc:
             result.update(status=exc.status,reason=exc.reason)
         result["checked_boxes"]=reader.count

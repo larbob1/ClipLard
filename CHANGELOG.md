@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage opt-in direct MOV chunk-layout inspection with bounded table capture, actual mdat intervals, local-reference prerequisite and paired layout digest.
 - Stage optional direct local MOV reference inspection and bounded two-track chunk overlap review.
 - Stage bounded supplied MOV sample/chunk byte-layout validation with strict table extents, single-description mapping and media-data range containment.
 - Require MOV sample timing/count reconciliation in combined source-bound timeline schema 4; bind sample timing digest and reject incomplete table evidence.
