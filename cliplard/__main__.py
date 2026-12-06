@@ -534,6 +534,31 @@ def main(argv=None) -> int:
         caption_read.add_argument("draft_sha256")
     caption_page.add_argument("--page",type=int,default=0)
     caption_page.add_argument("--expected-base-sha256")
+    revision_prepare=commands.add_parser("long-transcription-caption-revision-prepare",
+        help="Prepare exact private caption revision from bounded UTF-8 JSON stdin; no save")
+    revision_save=commands.add_parser("long-transcription-caption-revision-save",
+        help="Explicitly save correction text in the local unencrypted database and its backups")
+    revision_history=commands.add_parser("long-transcription-caption-revision-history",
+        help="Read-only metadata history, never caption text")
+    revision_lookup=commands.add_parser("long-transcription-caption-revision-lookup",
+        help="Read-only exact stored revision metadata")
+    revision_replay=commands.add_parser("long-transcription-caption-revision-replay",
+        help="Explicit read-only saved correction page with current eligibility")
+    for revision_command in (revision_prepare,revision_save,revision_history,revision_lookup,revision_replay):
+        revision_command.add_argument("campaign_id")
+        revision_command.add_argument("lineage_sha256")
+        revision_command.add_argument("draft_sha256")
+    for revision_write in (revision_prepare,revision_save):
+        revision_write.add_argument("--expected-revision-sha256",required=True)
+    revision_save.add_argument("--expected-record-sha256",required=True)
+    revision_save.add_argument("--confirm-private-caption-storage",action="store_true",required=True,
+        help="Confirm replacement text will be stored unencrypted locally and included in database backups")
+    for revision_read in (revision_lookup,revision_replay):
+        revision_read.add_argument("record_sha256")
+    for revision_page in (revision_history,revision_replay):
+        revision_page.add_argument("--page",type=int,default=0)
+    revision_replay.add_argument("--expected-base-sha256",required=True)
+    revision_replay.add_argument("--expected-revision-sha256",required=True)
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -960,7 +985,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -1051,6 +1076,40 @@ def main(argv=None) -> int:
             raw=read_bounded_json(sys.stdin.buffer,advisory_caption_pages.MAX_INPUT)
             print(json.dumps(advisory_caption_pages.correction_report(args.data_dir,args.campaign_id,
                 args.lineage_sha256,args.draft_sha256,raw)))
+            return 0
+        if args.command in ("long-transcription-caption-revision-prepare","long-transcription-caption-revision-save"):
+            from . import advisory_caption_pages,advisory_caption_storage
+            raw=read_bounded_json(sys.stdin.buffer,advisory_caption_pages.MAX_INPUT)
+            request=advisory_caption_pages.parse_correction_request(raw)
+            if request["page"]!=0:
+                raise ValueError("Caption revision storage requires page zero envelope")
+            options={"expected_base_sha256":request["expected_base_sha256"],
+                     "expected_revision_sha256":args.expected_revision_sha256,
+                     "replacements":request["replacements"]}
+            scope=(args.data_dir,args.campaign_id,args.lineage_sha256,args.draft_sha256)
+            if args.command=="long-transcription-caption-revision-prepare":
+                result=advisory_caption_storage.prepare_report(*scope,**options)
+            else:
+                result=advisory_caption_storage.save_report(*scope,**options,
+                    expected_record_sha256=args.expected_record_sha256,
+                    confirmed=args.confirm_private_caption_storage)
+            print(json.dumps(result))
+            return 0
+        if args.command == "long-transcription-caption-revision-history":
+            from .advisory_caption_history import history_report
+            print(json.dumps(history_report(args.data_dir,args.campaign_id,args.lineage_sha256,
+                args.draft_sha256,page=args.page)))
+            return 0
+        if args.command == "long-transcription-caption-revision-lookup":
+            from .advisory_caption_history import lookup_report
+            print(json.dumps(lookup_report(args.data_dir,args.campaign_id,args.lineage_sha256,
+                args.draft_sha256,args.record_sha256)))
+            return 0
+        if args.command == "long-transcription-caption-revision-replay":
+            from .advisory_caption_recovery import replay_report
+            print(json.dumps(replay_report(args.data_dir,args.campaign_id,args.lineage_sha256,
+                args.draft_sha256,args.record_sha256,page=args.page,expected_base_sha256=args.expected_base_sha256,
+                expected_revision_sha256=args.expected_revision_sha256)))
             return 0
         if args.command == "long-transcription-draft-prepare":
             from .advisory_edit_drafts import prepare_report

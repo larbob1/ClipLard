@@ -1157,6 +1157,53 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertNotIn("record_json",json.dumps(recovered))
             self.assertEqual(recovery.replay_page(conn,*scope,row[1],page=249,**recovery_options),recovered)
             self.assertEqual(db.read_bytes(),before_history)
+            revision_prefix=["--data-dir",str(self.data)]
+            revision_command="long-transcription-caption-revision-"
+            prepare_argv=revision_prefix+[revision_command+"prepare",*scope,
+                "--expected-revision-sha256",corrected["revision_sha256"]]
+            save_argv=revision_prefix+[revision_command+"save",*scope,
+                "--expected-revision-sha256",corrected["revision_sha256"],
+                "--expected-record-sha256",row[1],"--confirm-private-caption-storage"]
+            history_argv=revision_prefix+[revision_command+"history",*scope,"--page","2"]
+            lookup_argv=revision_prefix+[revision_command+"lookup",*scope,row[1]]
+            replay_argv=revision_prefix+[revision_command+"replay",*scope,row[1],
+                "--expected-base-sha256",corrected["base_sha256"],
+                "--expected-revision-sha256",corrected["revision_sha256"],"--page","249"]
+            real_prepare=revision_storage.prepare_report
+            real_save=revision_storage.save_report
+            real_replay=recovery.replay_report
+            def revision_cli(argv,body=None):
+                stream=SimpleNamespace(buffer=BytesIO(body if body is not None else b""))
+                with patch("cliplard.__main__.sys.stdin",stream),redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err:
+                    code=main(argv)
+                if code!=0:
+                    self.assertNotIn("Corrected",out.getvalue()+err.getvalue())
+                    self.assertNotIn("PRIVATE_REJECTED",out.getvalue()+err.getvalue())
+                    return code,None
+                return code,json.loads(out.getvalue())
+            with patch.object(revision_storage,"prepare_report",side_effect=lambda *a,**kw:real_prepare(*a,clock=lambda:15,**kw)), \
+                 patch.object(revision_storage,"save_report",side_effect=lambda *a,**kw:real_save(*a,clock=lambda:15,**kw)), \
+                 patch.object(recovery,"replay_report",side_effect=lambda *a,**kw:real_replay(*a,clock=lambda:15,**kw)), \
+                 patch("cliplard.__main__.database",side_effect=AssertionError("no implicit migration")):
+                body=correction_raw.encode("utf-8")
+                self.assertEqual(revision_cli(prepare_argv,body),(0,prepared_revision))
+                self.assertEqual(revision_cli(save_argv,body),(0,{**saved_revision,"created":False}))
+                self.assertEqual(revision_cli(history_argv),(0,history_result))
+                self.assertEqual(revision_cli(lookup_argv),(0,looked))
+                self.assertEqual(revision_cli(replay_argv),(0,recovered))
+                with self.assertRaises(SystemExit):
+                    revision_cli(save_argv[:-1],body)
+                for invalid_body in (b"{}",b" "*(MAX_INPUT+1),bytes([255]),
+                    json.dumps({**correction,"page":1}).encode(),
+                    json.dumps({**correction,"replacements":[{**correction["replacements"][0],"text":"PRIVATE_REJECTED <tag>"}]}).encode()):
+                    self.assertNotEqual(revision_cli(prepare_argv,invalid_body)[0],0)
+                    self.assertNotEqual(revision_cli(save_argv,invalid_body)[0],0)
+                wrong_record=save_argv.copy()
+                wrong_record[wrong_record.index("--expected-record-sha256")+1]="0"*64
+                self.assertNotEqual(revision_cli(wrong_record,body)[0],0)
+                self.assertNotEqual(revision_cli(replay_argv[:-1]+["250"])[0],0)
+            self.assertEqual(db.read_bytes(),before_history)
+
             for invalid in ({"page":True},{"page":250},{"expected_base_sha256":"0"*64},
                             {"expected_revision_sha256":"0"*64}):
                 with self.subTest(invalid=invalid),self.assertRaises(ValueError):

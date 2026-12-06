@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose bounded CLI preparation, confirmed saving, historical metadata and recovery for persistent advisory caption revisions.
 - Exercise actual caption revision storage quotas, concurrent saves and multi-page recovery with synthetic fixtures.
 - Add exact stored advisory caption revision recovery with fresh eligibility and bounded text pages.
 - Add bounded text-free advisory caption revision history and exact record lookup with stored integrity checks.
