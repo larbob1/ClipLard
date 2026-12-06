@@ -268,6 +268,29 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_editor.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_recovery.MAX_INPUT)",cli)
 
+    def test_shared_backend_input_delivery_and_route_caps(self):
+        rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
+        launcher=rust.split("fn run_backend_input(",1)[1].split("#[cfg(test)]",1)[0]
+        self.assertIn("data.is_empty() || data.len() > 32768",launcher)
+        self.assertIn("let result = write_backend_input(stdin, &data);",launcher)
+        self.assertIn("sender.send(result)",launcher)
+        self.assertNotIn("let _ = stdin.write_all",launcher)
+        self.assertLess(launcher.index("input_result.recv_timeout"),launcher.index("serde_json::from_slice"))
+        self.assertIn("Backend input delivery incomplete; inspect before retrying.",launcher)
+        self.assertEqual(launcher.count("Instant::now() + Duration::from_secs(10)"),1)
+        stdin_routes=[]
+        for block in rust.split("#[tauri::command]")[1:]:
+            if "Some(bytes)" not in block:
+                continue
+            name=re.search(r"async fn (\w+)",block).group(1)
+            caps=re.findall(r"bytes\.len\(\)\s*>\s*(\d+)",block)
+            self.assertEqual(len(caps),1,name)
+            self.assertLessEqual(int(caps[0]),32768,name)
+            self.assertRegex(block,r'run_backend_input\(&\["[a-z0-9-]+"\],Some\(bytes\)\)')
+            stdin_routes.append(name)
+        self.assertEqual(len(stdin_routes),44)
+        self.assertEqual(len(EXPECTED_HANDLERS)-len(stdin_routes),51)
+
     def test_short_caption_ui_requires_app_owned_confirmed_write(self):
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"CaptionEditorPanel.tsx").read_text(encoding="utf-8")

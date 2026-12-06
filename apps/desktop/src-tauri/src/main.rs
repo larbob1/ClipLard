@@ -29,7 +29,16 @@ fn run_backend(args: &[&str]) -> Result<serde_json::Value, String> {
     run_backend_input(args, None)
 }
 
+fn write_backend_input(mut sink: impl Write, data: &[u8]) -> std::io::Result<()> {
+    sink.write_all(data)?;
+    sink.flush()
+}
+
 fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json::Value, String> {
+    // Defense in depth. Individual routes retain their smaller caps.
+    if input.as_ref().is_some_and(|data| data.is_empty() || data.len() > 32768) {
+        return Err("Invalid backend input size.".into());
+    }
     let python = std::env::var_os("CLIPLARD_PYTHON")
         .map(PathBuf::from)
         .ok_or("Configure CLIPLARD_PYTHON with the absolute path to the installed backend interpreter.")?;
@@ -50,19 +59,34 @@ fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json
         command.creation_flags(0x08000000);
     }
     let mut child = command.spawn().map_err(|_| "Could not start the backend.")?;
-    if let Some(data) = input {
-        let mut stdin = child.stdin.take().ok_or("Backend input unavailable.")?;
-        thread::spawn(move || { let _ = stdin.write_all(&data); });
-    }
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let input_result = if let Some(data) = input {
+        let Some(stdin) = child.stdin.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Backend input unavailable.".into());
+        };
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        thread::spawn(move || {
+            // The pipe is closed before reporting success. Never accept a
+            // receipt when the request was only partially delivered.
+            let result = write_backend_input(stdin, &data);
+            let _ = sender.send(result);
+        });
+        Some(receiver)
+    } else { None };
     // Drain stdout while the process runs to avoid a full-pipe deadlock.
-    let stdout = child.stdout.take().ok_or("Backend output unavailable.")?;
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Backend output unavailable.".into());
+    };
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     thread::spawn(move || {
         let mut bytes = Vec::new();
         let result = stdout.take(65537).read_to_end(&mut bytes).map(|_| bytes);
         let _ = sender.send(result);
     });
-    let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break,
@@ -75,6 +99,11 @@ fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json
             }
         }
     }
+    if let Some(input_result) = input_result {
+        input_result.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_| "Backend input delivery unverified; inspect before retrying.")?
+            .map_err(|_| "Backend input delivery incomplete; inspect before retrying.")?;
+    }
     let bytes = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .map_err(|_| "Backend output timed out.")?
         .map_err(|_| "Backend output unreadable.")?;
@@ -82,6 +111,34 @@ fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json
         return Err("Backend status exceeded expected size.".into());
     }
     serde_json::from_slice(&bytes).map_err(|_| "Invalid backend status response.".into())
+}
+
+#[cfg(test)]
+mod backend_input_tests {
+    use super::write_backend_input;
+    use std::io::{self, Write};
+
+    struct ShortWriter { written: usize, limit: usize }
+    impl Write for ShortWriter {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            if self.written >= self.limit {
+                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "fixture pipe closed"));
+            }
+            let count = data.len().min(2).min(self.limit - self.written);
+            self.written += count;
+            Ok(count)
+        }
+        fn flush(&mut self) -> io::Result<()> { Ok(()) }
+    }
+    #[test]
+    fn input_delivery_checks_short_writes() {
+        let mut complete = ShortWriter { written: 0, limit: 6 };
+        assert!(write_backend_input(&mut complete, b"abcdef").is_ok());
+        assert_eq!(complete.written, 6);
+        let mut broken = ShortWriter { written: 0, limit: 3 };
+        assert_eq!(write_backend_input(&mut broken, b"abcdef").unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+        assert_eq!(broken.written, 3);
+    }
 }
 
 #[tauri::command]
