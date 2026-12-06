@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5d2b0620d2b26da9decad95ed580b643d0f9667f
+Prior baseline: 585ba7999d4e0819d4a8dac000c7676f04a0701e
 
 ## Implemented
-- Cycle 335: cycle 334 Python CI 47622095251 both Linux jobs passed; Windows pending at inspection. Cycle 332 full Python matrix passed. Added fixed 2048-byte draft compatibility IPC, strict projected reference/result validation bound to draft identity, exact approved selection helper, title/description comparison consistency and subtitle-only translation checks. Added isolated behavior suite and updated static route inventory; new CI pending. UI not exposed yet; no schema or publication authority changes.
+- Cycle 336: cycle 335 desktop CI 47622360288 and both Linux Python CI 47622360306 jobs passed; Windows pending at inspection. Added explicit offline metadata and optional approved subtitle compatibility UI within draft previews, including calendar-pinned previews. Separate reference load and review, exact selection and reset fences, immutable comparison table, reviewed hashtags and subtitle summary. Twelve additional isolated assertions; new CI pending. No new IPC, database schema or publication authority.
 
 ## Next
-1. Verify cycle 335 desktop/Python CI and fix regressions first.
-2. Add explicit metadata and optional translation compatibility review controls to existing draft previews.
+1. Verify cycle 336 desktop CI and fix regressions first.
+2. Audit draft review workflow and remaining independent desktop review improvements, including output identity and reference refresh behavior.
 3. Native desktop/media acceptance, inference and production admission remain deferred.
 
 NOT RELEASE READY.

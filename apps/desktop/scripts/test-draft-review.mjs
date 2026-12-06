@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {parseDraftReferences:P,selectDraftReview:S,parseDraftCompatibility:C,validDraftReviewOptions:V}=await loadContract(new URL("../src/draftReviewContract.ts",import.meta.url));
+const {parseDraftReferences:P,selectDraftReview:S,parseDraftCompatibility:C,validDraftReviewOptions:V,selectedCompatibilityOptions:U}=await loadContract(new URL("../src/draftReviewContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64),h2="b".repeat(64);
 const d={id:a,campaign_id:b,clip_id:c,account_id:a,platform:"youtube",payload_sha256:h,created_at:10,metadata:{title:"Old",description:"Original"}};
 const head={revision:1,sha256:h2,created_at:10,approved_at:12};
@@ -21,3 +21,17 @@ assert.deepEqual(C({...result,translation:translated},d,ot).translation,translat
 for(const bad of [{...result,title_matches:false},{...result,draft_metadata_matches:true},{...result,metadata_sha256:h},{...result,platform:"tiktok"},{...result,draft_written:true},{...result,published:true},{...result,reviewed_hashtags:["#Example","#example"]},{...result,metadata_origin:"extractive_fixture_v1"},{...result,proposed_metadata:{title:"Old",description:"New",private:"x"}},{...result,proposed_metadata:{title:"Old",description:"\u0000"}},{...result,translation:translated},{...result,semantic_accuracy_verified:true}])assert.throws(()=>C(bad,d,o));
 for(const t of [{...translated,target_language:"fr"},{...translated,revision:2},{...translated,cue_count:2001},{...translated,subtitle_payload_sha256:"bad"}])assert.throws(()=>C({...result,translation:t},d,ot));
 console.log("Draft review contract assertions passed");
+
+assert.equal(U(d,refs,"none",""),null);
+assert.equal(U(d,refs,"none","es"),null);
+assert.deepEqual(U(d,refs,"metadata",""),o);
+assert.equal(U(d,refs,"metadata","es"),null);
+assert.equal(U(d,refs,"subtitles",""),null);
+assert.deepEqual(U(d,refs,"subtitles","es"),ot);
+assert.equal(U(d,refs,"subtitles","fr"),null);
+assert.equal(U(d,null,"metadata",""),null);
+assert.equal(U({...d,id:b},refs,"metadata",""),null);
+assert.equal(U(d,P({...raw,metadata:{...head,approved_at:null}},d),"metadata",""),null);
+assert.equal(U(d,P({...raw,translations:[{...tr,approved_at:null}]},d),"subtitles","es"),null);
+assert.equal(U(d,refs,"unexpected","es"),null);
+console.log("12 explicit draft compatibility selection assertions passed");

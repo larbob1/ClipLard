@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose explicit offline metadata/subtitle compatibility review in draft previews, with immutable draft comparisons and refresh/reset safeguards.
 - Add fixed bounded desktop draft compatibility bridge and strict identity-bound reference/result validation ahead of UI integration.
 - Stage bounded recorded metadata and translation revision lookup and exact read-only draft compatibility CLI contract.
 - Inspect valid calendar reservation drafts directly in an explicitly scoped offline preview, with identity matching and selection reset.

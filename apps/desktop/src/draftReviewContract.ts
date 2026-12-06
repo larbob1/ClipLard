@@ -84,3 +84,11 @@ export function parseDraftCompatibility(v:unknown,d:DraftReviewIdentity,o:DraftR
   return {review_sha256:v.review_sha256,account_revision:v.account_revision,export_provenance_sha256:v.export_provenance_sha256,title_matches:title,description_matches:description,draft_metadata_matches:title&&description,
     proposed_metadata:{title:v.proposed_metadata.title,description:v.proposed_metadata.description},reviewed_hashtags:[...v.reviewed_hashtags],metadata_origin:v.metadata_origin,extractive_match:v.extractive_match,translation};
 }
+
+export type DraftReviewChoice="none"|"metadata"|"subtitles";
+// UI requires a positive choice; merely loading references is not submission.
+export function selectedCompatibilityOptions(d:DraftReviewIdentity,r:DraftReferences|null,choice:DraftReviewChoice,target:string):DraftReviewOptions|null{
+  if(choice==="metadata"&&target==="")return selectDraftReview(d,r,null);
+  if(choice==="subtitles"&&lang(target))return selectDraftReview(d,r,target);
+  return null;
+}
