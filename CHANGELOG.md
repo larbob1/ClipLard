@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage bounded exact constant-cadence video-frame metadata review with gap, overlap, duplicate, ordering, duration and complete-coverage checks.
 - Stage source-bound composed A/V header and streamed audio-frame metadata review with source/executable boundary checks and digest fencing.
 - Stage independent bounded A/V declared stream-origin and endpoint review using exact rational comparisons and unambiguous track selection.
 - Stage bounded incremental FFprobe frame metadata streaming, shared JSON/compact validation and stable header checks; accept only empty auxiliary FFprobe sections.

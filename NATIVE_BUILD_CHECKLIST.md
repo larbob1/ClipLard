@@ -150,3 +150,5 @@ Cycle 300 stages incremental compact frame enumeration. Native acceptance must c
 Cycle 301 stages narrow exact declared A/V interval checks. Matching headers do not establish actual audiovisual synchronization, video continuity or edit-list semantics. Native fixture tests and composed source-bound review remain pending. No acceptance checkbox completed.
 
 Cycle 302 stages a source-bound composed metadata review. Native acceptance must still establish video frame continuity, edit-list semantics, actual source decode and loaded runtime, plus permission/resource lifecycle. Mocked probe calls and pure parser matches are not native acceptance. No acceptance checkbox completed.
+
+Cycle 303 stages pure supplied progressive CFR video-frame metadata continuity review. Native acceptance must independently establish selected cadence, time base, explicit durations, presentation order, side data, full EOF and decoded contents. VFR, B-frame/reordered, interlaced and repeat-picture cases remain unsupported. No acceptance checkbox completed.
