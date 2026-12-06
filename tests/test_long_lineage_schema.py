@@ -1,0 +1,65 @@
+"""Exercise proposed lineage SQL in disposable memory only, not a live migration."""
+import sqlite3
+import unittest
+
+from cliplard.long_lineage_schema import DDL
+from cliplard.migrations import migrate, SCHEMA_VERSION
+
+
+class LongLineageSchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.conn=sqlite3.connect(":memory:")
+        self.addCleanup(self.conn.close)
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
+        self.assertIsNone(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_clip_lineage'").fetchone())
+        for statement in DDL:
+            self.conn.execute(statement)
+        self.cid="a"*32
+        self.other="b"*32
+        self.rid="c"*32
+        for cid in (self.cid,self.other):
+            self.conn.execute("INSERT INTO campaigns(id,name) VALUES (?,?)",(cid,"Fixture"))
+        self.conn.execute("INSERT INTO source_videos(path,size_bytes,mtime_ns) VALUES ('fixture.mp4',1,1)")
+        self.conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.cid,"fixture.mp4"))
+        self.conn.execute("INSERT INTO long_transcription_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (self.rid,self.cid,"fixture.mp4","1"*64,"fixture","synthetic","2"*64,1,"cpu",601000,300000,0,10))
+        self.conn.commit()
+        self.row={"lineage_sha256":"3"*64,"campaign_id":self.cid,"run_id":self.rid,
+            "journal_sha256":"4"*64,"review_sha256":"5"*64,"proposal_sha256":"6"*64,
+            "attempt_evidence_sha256":"7"*64,"config_sha256":"2"*64,"permission_sha256":"1"*64,
+            "clip_transcript_sha256":"8"*64,"simulated":1,"complete_evidence":0,
+            "source_audio_ms":601000,"source_start_ms":600000,"source_end_ms":601000,
+            "clip_audio_ms":1000,"segment_count":1,"word_count":1,"recorded_at":12}
+
+    def insert(self,**overrides):
+        row={**self.row,**overrides}
+        self.conn.execute("INSERT INTO advisory_clip_lineage ("+",".join(row)+") VALUES ("+
+            ",".join("?" for _ in row)+")",tuple(row.values()))
+
+    def test_source_origin_and_isolation(self):
+        self.insert()
+        self.assertEqual(self.conn.execute("SELECT source_start_ms,source_end_ms,clip_audio_ms FROM advisory_clip_lineage").fetchone(),
+            (600000,601000,1000))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+        self.assertEqual(self.conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
+
+    def test_duplicate_and_cross_campaign_rejected(self):
+        self.insert()
+        for overrides in ({},{"lineage_sha256":"9"*64},{"lineage_sha256":"9"*64,"campaign_id":self.other},
+                          {"lineage_sha256":"9"*64,"run_id":"d"*32}):
+            with self.subTest(overrides=overrides),self.assertRaises(sqlite3.IntegrityError):
+                self.insert(**overrides)
+
+    def test_invalid_fields_rejected(self):
+        for overrides in ({"lineage_sha256":None},{"journal_sha256":"z"*64},{"review_sha256":"A"*64},
+                          {"permission_sha256":"1"*63},{"source_audio_ms":7200001},{"source_start_ms":-1},
+                          {"source_end_ms":601001},{"clip_audio_ms":1001},{"source_start_ms":600000.5},
+                          {"segment_count":0},{"segment_count":65},{"word_count":2001},{"word_count":-1},
+                          {"simulated":2},{"complete_evidence":1},{"recorded_at":-1}):
+            with self.subTest(overrides=overrides),self.assertRaises(sqlite3.IntegrityError):
+                self.insert(**overrides)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)
