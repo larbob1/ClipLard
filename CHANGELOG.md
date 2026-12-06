@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add schema 47 explicit single-use journal phase; consume admissions before database mutation bodies and preserve older/restored unresolved intents as spent.
 - Stage exact journal generation/reference database-only write transaction fence with rollback and contention fixtures; not wired to production writes.
 - Correct historical downgrade fixtures for schema 46 and the missing journal table validation assertion without weakening migration safeguards.
 - Install two-kind journal in schema 46; validate health/backup inventory and rotate restored-copy generations without clearing unresolved intent. Production write admission remains unwired.

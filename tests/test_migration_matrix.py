@@ -235,6 +235,16 @@ class MigrationMatrixTests(unittest.TestCase):
             self.assertFalse(conn.in_transaction)
             self.assertEqual(_snapshot(conn),before)
 
+    def test_schema_47_invalid_legacy_journal_rolls_back(self):
+        with closing(_open(":memory:")) as conn:
+            self.fixture(conn,46)
+            conn.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+            conn.commit()
+            before=_snapshot(conn)
+            with self.assertRaises(ValueError):
+                migrate(conn)
+            self.assertEqual(_snapshot(conn),before)
+
     def test_future_version_and_caller_transaction_not_mutated(self):
         with closing(_open(":memory:")) as conn:
             self.fixture(conn,SCHEMA_VERSION)

@@ -105,8 +105,9 @@ class BackupTests(unittest.TestCase):
             restored=journal.inspect(conn)
         for kind in journal.KINDS:
             self.assertNotEqual(restored[kind]["generation"],admitted[kind]["generation"])
-            self.assertEqual({k:v for k,v in restored[kind].items() if k!="generation"},
-                             {k:v for k,v in admitted[kind].items() if k!="generation"})
+            self.assertEqual({k:v for k,v in restored[kind].items() if k not in ("generation","phase")},
+                             {k:v for k,v in admitted[kind].items() if k not in ("generation","phase")})
+            self.assertEqual(restored[kind]["phase"],"spent" if admitted[kind]["reference"] is not None else "idle")
         with database(self.data) as conn:
             self.assertEqual(journal.inspect(conn),admitted)
         self.assertEqual(self.snapshot.read_bytes(),before)

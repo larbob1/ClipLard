@@ -102,7 +102,10 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         self.assertFalse(self.conn.in_transaction)
         with closing(sqlite3.connect(self.path)) as other:
             self.assertEqual(other.execute("SELECT value FROM fixture_mutations").fetchall(),[("fixture",)])
+            before["metadata"]["phase"]="spent"
             self.assertEqual(journal.inspect(other),before)
+            with self.assertRaises(ValueError),journal.fenced_database_write(other,"metadata",self.reference,generation=admitted["generation"],admitted_at=20):
+                self.fail("Admission executed twice")
 
     def test_fence_rejects_wrong_identity_and_delayed_writer(self):
         admitted=self.admit()
@@ -123,8 +126,9 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         self.assertEqual(fresh["reference"],admitted["reference"])
         with self.assertRaises(ValueError),self.fenced(admitted):
             self.fail("Delayed writer entered body")
-        with self.fenced(fresh):
-            pass
+        self.assertEqual(fresh["phase"],"spent")
+        with self.assertRaises(ValueError),self.fenced(fresh):
+            self.fail("Restored intent was re-executable")
 
     def test_fenced_body_failure_rolls_back_but_retains_admitted_intent(self):
         self.conn.execute("CREATE TABLE fixture_mutations (value TEXT)")
@@ -135,11 +139,11 @@ class LocalWriteRecoveryTests(unittest.TestCase):
                 writer.execute("INSERT INTO fixture_mutations VALUES ('fixture')")
                 raise RuntimeError("fixture failure")
         self.assertEqual(self.conn.execute("SELECT * FROM fixture_mutations").fetchall(),[])
+        before["metadata"]["phase"]="spent"
         self.assertEqual(journal.inspect(self.conn),before)
         with self.assertRaises(ValueError):
             with self.fenced(admitted) as writer:
-                writer.execute("INSERT INTO fixture_mutations VALUES ('fixture')")
-                writer.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+                self.fail("Failed admission executed twice")
         self.assertEqual(self.conn.execute("SELECT * FROM fixture_mutations").fetchall(),[])
         self.assertEqual(journal.inspect(self.conn),before)
 
@@ -151,3 +155,27 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         self.assertTrue(self.conn.in_transaction)
         self.conn.rollback()
         self.assertEqual(journal.inspect(self.conn)["metadata"],admitted)
+
+    def test_fenced_body_journal_tampering_rolls_back_without_replay(self):
+        admitted=self.admit()
+        with self.assertRaises(ValueError),self.fenced(admitted) as writer:
+            writer.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+        after=journal.inspect(self.conn)
+        self.assertEqual(after["metadata"],{**admitted,"phase":"spent"})
+        self.assertIsNone(after["subtitle"]["reference"])
+
+    def test_schema46_upgrade_conservatively_preserves_old_intent(self):
+        with closing(sqlite3.connect(":memory:")) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.initialize_46_locked(conn)
+                raw=journal.drafts._json(self.reference)
+                conn.execute("UPDATE local_write_recovery SET reference_json=?,reference_sha256=?,admitted_at=20 WHERE kind='metadata'",
+                             (raw,hashlib.sha256(raw.encode()).hexdigest()))
+                before=journal._read_state(conn,legacy=True)
+                journal.upgrade_47_locked(conn)
+            self.assertEqual(journal.inspect(conn),before)
+            self.assertEqual(before["metadata"]["phase"],"spent")
+            with self.assertRaises(ValueError),journal.fenced_database_write(conn,"metadata",self.reference,
+                generation=before["metadata"]["generation"],admitted_at=20):
+                self.fail("Legacy intent executed")

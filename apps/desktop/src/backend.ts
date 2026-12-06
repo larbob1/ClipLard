@@ -1046,7 +1046,7 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
      (r.reason!==null&&(typeof r.reason!=="string"||!reasons.includes(r.reason))))throw new Error("Invalid diagnostic state");
   if(mode==="health"){
     if(!strictEnum(r.status,[...common,"checks_passed","issues_detected"])||r.repair_performed!==false||r.migration_performed!==false||
-      r.external_file_integrity_checked!==false||r.expected_database_schema!==46||!object(r.checks)||
+      r.external_file_integrity_checked!==false||r.expected_database_schema!==47||!object(r.checks)||
       !strictEnum(r.checks.schema_inventory,["pass","fail","not_run"])||
       !strictEnum(r.checks.quick_check,["pass","fail","not_run"])||!strictEnum(r.checks.foreign_keys,["pass","fail","not_run"])||
       !strictEnum(r.checks.execution_observations,["pass","fail","not_run"])||
@@ -1057,16 +1057,16 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
       !diagnosticNames(r.missing_expected_tables,64)||!diagnosticNames(r.missing_expected_indexes,32)||
       !diagnosticCount(r.unexpected_object_count)||!diagnosticCount(r.foreign_key_issues_at_least)||
       !diagnosticCount(r.logical_database_bytes)||!diagnosticCount(r.freelist_bytes)||
-      (r.status==="checks_passed"&&(r.database_schema!==46||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
+      (r.status==="checks_passed"&&(r.database_schema!==47||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
   }else if(mode==="plans"){
     if(!strictEnum(r.status,[...common,"complete"])||r.queries_executed!==false||r.index_changes!==false||r.benchmark_performed!==false||
       !Array.isArray(r.plans)||r.plans.length>planKeys.length||!r.plans.every(validPlan)||
-      (r.status==="complete"&&(r.database_schema!==46||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
+      (r.status==="complete"&&(r.database_schema!==47||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
   }else{
     if(!strictEnum(r.status,[...common,"complete"])||r.before_utc!==beforeUtc||r.scope!=="all_campaigns_and_global_records"||
       r.deletion_performed!==false||r.recovery_performed!==false||r.media_files_checked!==false||r.safe_to_delete_verified!==false||r.counts_additive!==false||
       !Array.isArray(r.groups)||r.groups.length>retentionKeys.length||!r.groups.every(validRetention)||
-      (r.status==="complete"&&(r.database_schema!==46||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
+      (r.status==="complete"&&(r.database_schema!==47||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
   }
   return v as unknown as MaintenanceReview;
 }

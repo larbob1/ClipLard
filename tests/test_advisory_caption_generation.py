@@ -21,7 +21,7 @@ class CaptionGenerationTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         migrate(self.conn)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(SCHEMA_VERSION,))
-        self.assertEqual(SCHEMA_VERSION,46)
+        self.assertEqual(SCHEMA_VERSION,47)
         self.original="a"*64
         self.selection="b"*64
         self.conn.execute("UPDATE advisory_caption_generation SET generation=? WHERE id=1",(self.original,))
