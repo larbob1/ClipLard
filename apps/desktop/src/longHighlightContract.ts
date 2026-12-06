@@ -492,3 +492,122 @@ export function parseAdvisoryDraftReplay(v:unknown,campaignId:string,lineageSha2
     {trim_start_ms:recipe.trim_start_ms,trim_end_ms:recipe.trim_end_ms,mode:recipe.mode},recipe.compatibility_sha256);
   return v as unknown as AdvisoryDraftReplay;
 }
+
+
+export interface AdvisoryCaptionReplacement {index:number;expected_cue_sha256:string;text:string}
+export interface AdvisoryCaptionCue {index:number;start_ms:number;end_ms:number;source_start_ms:number;source_end_ms:number;
+  text:string;original_cue_sha256:string;manually_changed:boolean}
+export interface AdvisoryCaptionTextPage extends DraftDisabled {
+  schema_version:1;campaign_id:string;lineage_sha256:string;draft_sha256:string;compatibility_sha256:string;
+  base_sha256:string;revision_sha256:string;changed_count:number;duration_ms:number;page:number;page_size:8;total:number;
+  cues:AdvisoryCaptionCue[];srt_sha256:string|null;srt_bytes:number;advisory_only:true;read_only:true;timing_unchanged:true;
+  current_eligibility_checked:true;persisted:false;transcript_modified:false;
+}
+export const advisoryCaptionInputLimit=16384;
+export const advisoryCaptionPageSize=8;
+const captionPageKeys=["schema_version","campaign_id","lineage_sha256","draft_sha256","compatibility_sha256",
+  "base_sha256","revision_sha256","changed_count","duration_ms","page","page_size","total","cues","srt_sha256","srt_bytes",
+  "advisory_only","read_only","timing_unchanged","current_eligibility_checked","persisted","transcript_modified",...draftDisabled] as const;
+const cueKeys=["index","start_ms","end_ms","source_start_ms","source_end_ms","text"] as const;
+function captionText(v:unknown):v is string{
+  return typeof v==="string"&&v.length<=1000&&Array.from(v).length>=1&&Array.from(v).length<=500&&
+    !/[\p{Cc}\p{Cs}]/u.test(v)&&!/^[\p{White_Space}]*$/u.test(v);
+}
+export function validAdvisoryCaptionReplacementText(v:unknown):v is string{
+  return captionText(v)&&!/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069<>{}]/u.test(v)&&
+    !v.includes("-->")&&!/^ | $|  /.test(v)&&!Array.from(v).some(c=>c!==" "&&/\p{White_Space}/u.test(c));
+}
+function checkCaptionReplacements(replacements:unknown,total:number):AdvisoryCaptionReplacement[]{
+  if(!Array.isArray(replacements)||replacements.length>total)throw Error("Invalid caption replacements");
+  let previous=-1;
+  for(const item of replacements){
+    if(!object(item)||!exact(item,["index","expected_cue_sha256","text"])||
+      !integer(item.index,previous+1,total-1)||!hex(item.expected_cue_sha256,64)||
+      !validAdvisoryCaptionReplacementText(item.text))throw Error("Invalid caption replacement");
+    previous=item.index;
+  }
+  return replacements as AdvisoryCaptionReplacement[];
+}
+export function serializeAdvisoryCaptionCorrections(page:number,baseSha256:string,replacements:AdvisoryCaptionReplacement[],total:number):string{
+  if(!integer(page,0,249)||!hex(baseSha256,64)||!integer(total,0,2000))throw Error("Invalid caption correction selection");
+  const checked=checkCaptionReplacements(replacements,total);
+  const raw=JSON.stringify({page,expected_base_sha256:baseSha256,replacements:checked});
+  if(new TextEncoder().encode(raw).length>advisoryCaptionInputLimit)throw Error("Invalid caption correction input size");
+  return raw;
+}
+export function validateAdvisoryCaptionPageSelection(page:number,baseSha256:string|null):void{
+  if(!integer(page,0,249)||(baseSha256!==null&&!hex(baseSha256,64))||(page!==0&&baseSha256===null))
+    throw Error("Invalid caption page selection");
+}
+/** The selected replay is metadata only. Its exact compatibility identity,
+ * cue count and source origin constrain all returned text pages. */
+export function parseAdvisoryCaptionTextPage(v:unknown,replay:AdvisoryDraftReplay,page:number,expectedBase:string|null,
+  replacements:AdvisoryCaptionReplacement[]=[],expectedRevision:string|null=null):AdvisoryCaptionTextPage{
+  validateAdvisoryCaptionPageSelection(page,expectedBase);
+  const checked=parseAdvisoryDraftReplay(replay,replay.campaign_id,replay.lineage_sha256,replay.item);
+  const c=checked.compatibility,total=c.cue_count;
+  if(!integer(total,0,2000)||(expectedRevision!==null&&!hex(expectedRevision,64))||
+    (replacements.length>0&&expectedBase===null))throw Error("Invalid caption editor selection");
+  const patches=checkCaptionReplacements(replacements,total);
+  if(expectedBase!==null)serializeAdvisoryCaptionCorrections(page,expectedBase,patches,total);
+  if(!object(v)||!exact(v,captionPageKeys)||v.schema_version!==1||v.campaign_id!==checked.campaign_id||
+    v.lineage_sha256!==checked.lineage_sha256||v.draft_sha256!==checked.draft_sha256||
+    v.compatibility_sha256!==c.compatibility_sha256||!hex(v.base_sha256,64)||!hex(v.revision_sha256,64)||
+    (expectedBase!==null&&v.base_sha256!==expectedBase)||(expectedRevision!==null&&v.revision_sha256!==expectedRevision)||
+    v.changed_count!==patches.length||v.duration_ms!==c.duration_ms||v.total!==total||v.page_size!==8||
+    v.page!==Math.min(page,Math.max(0,Math.ceil(total/8)-1))||!integer(v.page,0,249)||
+    !Array.isArray(v.cues)||v.cues.length!==Math.min(8,total-v.page*8)||
+    !integer(v.srt_bytes,0,1048576)||(total===0?(v.srt_sha256!==null||v.srt_bytes!==0):
+    (!hex(v.srt_sha256,64)||v.srt_bytes===0))||
+    (patches.length===0&&(v.srt_sha256!==c.srt_sha256||v.srt_bytes!==c.srt_bytes))||
+    v.advisory_only!==true||v.read_only!==true||v.timing_unchanged!==true||v.current_eligibility_checked!==true||
+    v.persisted!==false||v.transcript_modified!==false||!draftDisabled.every(k=>v[k]===false))
+    throw Error("Invalid caption text page response");
+  const byIndex=new Map(patches.map(p=>[p.index,p]));
+  let previous=0,coverage=0;
+  for(const [offset,cue] of v.cues.entries()){
+    if(!object(cue)||!exact(cue,[...cueKeys,"original_cue_sha256","manually_changed"])||
+      cue.index!==v.page*8+offset||!integer(cue.start_ms,previous,c.duration_ms-1)||
+      !integer(cue.end_ms,cue.start_ms+1,c.duration_ms)||cue.source_start_ms!==c.source_start_ms+cue.start_ms||
+      cue.source_end_ms!==c.source_start_ms+cue.end_ms||!captionText(cue.text)||!hex(cue.original_cue_sha256,64))
+      throw Error("Invalid caption cue");
+    const patch=byIndex.get(cue.index as number);
+    if(cue.manually_changed!==Boolean(patch)||(patch&&(cue.text!==patch.text||cue.original_cue_sha256!==patch.expected_cue_sha256)))
+      throw Error("Invalid caption correction result");
+    coverage+=cue.end_ms-cue.start_ms;previous=cue.end_ms;
+  }
+  if(coverage>c.cue_coverage_ms||(total<=8&&coverage!==c.cue_coverage_ms))throw Error("Invalid caption page coverage");
+  return v as unknown as AdvisoryCaptionTextPage;
+}
+// Canonical objects have only ASCII keys, integers and well-formed Unicode text.
+// Sort keys recursively, not via a JSON.stringify global property whitelist.
+function canonicalCaptionValue(v:unknown):string{
+  if(Array.isArray(v))return "["+v.map(canonicalCaptionValue).join(",")+"]";
+  if(object(v))return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonicalCaptionValue(v[k])).join(",")+"}";
+  const raw=JSON.stringify(v);
+  if(typeof raw!=="string")throw Error("Invalid caption canonical value");
+  return raw;
+}
+async function captionHash(v:unknown):Promise<string>{
+  const bytes=new TextEncoder().encode(canonicalCaptionValue(v));
+  const digest=await globalThis.crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
+/** Verify the revision hash and every unchanged cue hash independently.
+ * For changed cues, compare against the original hash supplied in the patch.
+ * The backend validates all original cues and the full base each request;
+ * one page alone cannot independently prove the full base or SRT bytes. */
+export async function verifyAdvisoryCaptionTextPage(v:unknown,replay:AdvisoryDraftReplay,page:number,expectedBase:string|null,
+  replacements:AdvisoryCaptionReplacement[]=[],expectedRevision:string|null=null):Promise<AdvisoryCaptionTextPage>{
+  const patches=structuredClone(replacements);
+  const checked=parseAdvisoryCaptionTextPage(structuredClone(v),structuredClone(replay),page,expectedBase,patches,expectedRevision);
+  const revision={schema_version:1,kind:"advisory-caption-text-revision-v1",base_sha256:checked.base_sha256,replacements:patches};
+  if(await captionHash(revision)!==checked.revision_sha256)throw Error("Invalid caption revision fingerprint");
+  for(const cue of checked.cues){
+    if(cue.manually_changed)continue;
+    const original={index:cue.index,start_ms:cue.start_ms,end_ms:cue.end_ms,
+      source_start_ms:cue.source_start_ms,source_end_ms:cue.source_end_ms,text:cue.text};
+    if(await captionHash(original)!==cue.original_cue_sha256)throw Error("Invalid original caption fingerprint");
+  }
+  return checked;
+}

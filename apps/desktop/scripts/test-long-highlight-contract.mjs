@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import {createHash,webcrypto} from "node:crypto";
 import {readFileSync} from "node:fs";
 import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -224,3 +225,44 @@ assert.throws(()=>DL({...draftLookup,found:false},campaign,lineageDigest,draftDi
 assert.throws(()=>DR({...draftReplay,compatibility:{...compatibility,expected_compatibility_matched:false}},campaign,lineageDigest,draftItem),/Invalid/);
 assert.throws(()=>DR({...draftReplay,item:{...draftItem,recipe:{...recipe,limit:6}}},campaign,lineageDigest,draftItem),/Invalid/);
 console.log("Advisory edit draft contract assertions passed");
+
+
+if(!globalThis.crypto)Object.defineProperty(globalThis,"crypto",{value:webcrypto});
+const canonical=v=>Array.isArray(v)?"["+v.map(canonical).join(",")+"]":
+  v&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}":JSON.stringify(v);
+const hash=v=>createHash("sha256").update(canonical(v),"utf8").digest("hex");
+const textBase="a".repeat(64);
+const originalCue={index:0,start_ms:0,end_ms:900,source_start_ms:600000,source_end_ms:600900,text:"Original café."};
+const originalCueHash=hash(originalCue);
+const revisionFor=replacements=>hash({schema_version:1,kind:"advisory-caption-text-revision-v1",base_sha256:textBase,replacements});
+const textPage={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,
+  compatibility_sha256:compatibility.compatibility_sha256,base_sha256:textBase,revision_sha256:revisionFor([]),
+  changed_count:0,duration_ms:1000,page:0,page_size:8,total:1,cues:[{...originalCue,original_cue_sha256:originalCueHash,manually_changed:false}],
+  srt_sha256:compatibility.srt_sha256,srt_bytes:compatibility.srt_bytes,advisory_only:true,read_only:true,timing_unchanged:true,
+  current_eligibility_checked:true,persisted:false,transcript_modified:false,...disabled};
+assert.deepEqual(TP(textPage,draftReplay,0,null),textPage);
+assert.deepEqual(await TV(textPage,draftReplay,0,null),textPage);
+assert.deepEqual(await TV(textPage,draftReplay,249,textBase,[],textPage.revision_sha256),textPage);
+const corrections=[{index:0,expected_cue_sha256:originalCueHash,text:"Corrected 😀 café."}];
+assert.deepEqual(JSON.parse(TC(0,textBase,corrections,1)),{page:0,expected_base_sha256:textBase,replacements:corrections});
+const editedPage={...textPage,revision_sha256:revisionFor(corrections),changed_count:1,srt_sha256:"0".repeat(64),srt_bytes:55,
+  cues:[{...textPage.cues[0],text:corrections[0].text,manually_changed:true}]};
+assert.deepEqual(await TV(editedPage,draftReplay,0,textBase,corrections),editedPage);
+for(const change of [{total:2},{page:1},{page_size:25},{cues:[]},{current_eligibility_checked:false},
+  {persisted:true},{transcript_modified:true},{editing_authorized:true},{srt_sha256:null},{srt_bytes:0},{extra:true},
+  {cues:[{...textPage.cues[0],source_end_ms:600901}]},{cues:[{...textPage.cues[0],index:1}]},
+  {cues:[{...textPage.cues[0],start_ms:1}]},{cues:[{...textPage.cues[0],manually_changed:true}]}])
+  assert.throws(()=>TP({...textPage,...change},draftReplay,0,null),/Invalid/);
+await assert.rejects(()=>TV({...textPage,revision_sha256:"0".repeat(64)},draftReplay,0,null),/Invalid/);
+await assert.rejects(()=>TV({...textPage,cues:[{...textPage.cues[0],text:"Altered."}]},draftReplay,0,null),/Invalid/);
+await assert.rejects(()=>TV({...editedPage,cues:[{...editedPage.cues[0],text:"Other."}]},draftReplay,0,textBase,corrections),/Invalid/);
+assert.throws(()=>TP(textPage,draftReplay,1,null),/Invalid/);
+assert.throws(()=>TP(textPage,draftReplay,0,"0".repeat(64)),/Invalid/);
+assert.throws(()=>TP(textPage,draftReplay,0,textBase,[],"0".repeat(64)),/Invalid/);
+for(const text of [""," "," leading","trailing ","a  b","a\u00a0b","a\nb","<tag>","{tag}","-->","a\u202eb","\ud800","x".repeat(501)])
+  assert.equal(TT(text),false);
+assert.equal(TT("😀".repeat(500)),true);
+assert.equal(TT("a\uFEFFb"),true);
+assert.throws(()=>TC(0,textBase,[...corrections,...corrections],1),/Invalid/);
+assert.throws(()=>TC(0,textBase,Array.from({length:10},(_,index)=>({index,expected_cue_sha256:originalCueHash,text:"😀".repeat(500)})),10),/Invalid/);
+console.log("Advisory caption text contracts and digest assertions passed");
