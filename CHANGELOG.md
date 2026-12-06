@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Define bounded canonical long-window observation identity and exact PCM hash helper without granting runtime trust or admission.
 - Bind exact conversion review and recorded provenance inventory in a separate same-snapshot prerequisite report.
 - Inventory exact recorded long-run provenance without claiming native execution attestation or production admission.
 - Add a fail-closed proposed local captioned render intent contract with exact review binding and explicit admission prerequisites.

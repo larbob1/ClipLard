@@ -1,0 +1,14 @@
+# Experimental long-window observation boundary
+
+Cycle 275, schema unchanged (44). The internal long_execution_receipt module is a pure, closed version-1 observation identity, not a trusted receipt producer or consumer. It binds campaign/run, attempt and window, source byte digest and size, permission/config/runtime-review digests, requested source and core coordinates, device, exact raw PCM digest and byte count (16 kHz mono s16le), and canonical transcript payload digest. Source size and timing limits match current default worker bounds. All fields are scalars; no path, transcript text, PCM bytes, command, token or caller-supplied trust flag is stored. Sorted compact ASCII JSON is hashed with SHA-256. A matching prior digest only establishes equality with that prior identity; even an attacker can generate a self-consistent digest.
+
+## Future producer/consumer requirements
+
+1. Only the existing resource-slot-owning configured worker may produce a durable observation, inside an exact claimed attempt, from bytes it actually copied and verified against permission. Never accept caller-supplied hashes as observations or reopen the original source. Capture actual snapshot byte identity with the verified copy; recheck permission, run and claim before completion.
+2. Capture raw PCM from the actual bounded extraction used for inference, not from a second decode, expected byte count, or WAV container hash. Bind the actual provider input and actual canonical payload before completion. Requested coordinates and exact sample length do not prove native seek accuracy.
+3. Runtime review is metadata/executable byte review only. Record loaded package/library identity and native seek/duration validation separately; do not infer either from this observation or experimental historical attempt records. No backfill.
+4. A future schema must bind the observation to the active run/window/attempt and resource owner in the same writer transaction as completed payload, rejecting stale ownership, permission, configuration or mismatching hashes. Failures, interrupted attempts, cache hits and fixture-only executions cannot fabricate native observations.
+5. A future consumer must reconstruct independent expected context from the exact stored journal and current eligibility, validate all final-window receipts and their coverage, and enforce actual runtime/seek validation and explicit production admission. A supplied digest or self-consistent JSON is never authority. Do not expose receipt ingestion through CLI/IPC.
+6. No migration, persistence, worker integration, cache reuse, rendering, publishing or native execution is implemented by this cycle. No existing receipt or review formats are changed.
+
+Synthetic tests cover malformed fields, strict integers, bounds, deterministic canonicalization, exact PCM bytes, prior digest drift and disabled authority. Run: python -m unittest discover -s tests -p test_long_execution_receipt.py -v.
