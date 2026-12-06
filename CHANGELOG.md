@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Bridge four bounded subtitle editor operations to native IPC with strict TypeScript cue, receipt, canonical revision/plan and SRT digest verification.
 - Add atomic, explicitly confirmed desktop subtitle saves and separate exact approvals, including rollback if a bounded receipt cannot be produced; preserve cue timings and all publication safeguards.
 - Stage bounded read-only desktop subtitle editor loading and exact manual preparation preserving source cue timings, with source/export integrity, revision fences and subtitle payload digests.
 - Add approved clip-library candidate selection into Publishing metadata authoring, preserving exact campaign/candidate scope and app-level write guards; retain manual selection fallback.

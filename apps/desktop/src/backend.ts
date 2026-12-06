@@ -1,3 +1,4 @@
+import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
 import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
 import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
@@ -700,6 +701,16 @@ export async function browseMetadataEditor(request:MetadataBrowseRequest):Promis
       if(await metadataHash(canonicalRevisionPayload(item))!==item.sha256)throw Error("Metadata history digest mismatch");
     }
   }
+  return result;
+}
+export async function reviewSubtitleEditor(request:SubtitleRequest):Promise<SubtitleResult>{
+  const r=structuredClone(request);
+  if(!validSubtitleRequest(r))throw Error("Invalid subtitle request");
+  const result=parseSubtitleResult(await invoke<unknown>("backend_subtitle_editor",{payload:r}),r);
+  if(result.current&&await metadataHash(canonicalSubtitleRevision(result.current))!==result.current.sha256)throw Error("Subtitle revision digest mismatch");
+  if(result.plan&&(await metadataHash(canonicalSubtitleRevision(result.plan))!==result.plan.payload_sha256||
+      await metadataHash(canonicalSubtitlePlan(result.plan))!==result.plan.plan_sha256||
+      await metadataHash(canonicalSubtitleSrt(result.source_cues,result.plan.texts,result.duration_ms))!==result.plan.subtitle_payload_sha256))throw Error("Subtitle preparation digest mismatch");
   return result;
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{

@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3923737a9f0c5030c0aca2f406f7f4d840e645e1
+Prior baseline: 6d5c7032b33e8577a89f8ca9a3edd1148843e4d1
 
 ## Implemented
-- Cycle 368: cycle 367 Python CI 47630094113 both Linux jobs passed; Windows pending at inspection. R004 explicitly confirmed save and separate exact approval, existing-schema immediate transactions, source/export/base/head/approval revalidation and bounded full-receipt rollback, including stale plan and repeated operation rejection. Two synthetic regression methods added. CI pending. No schema, native route, sidecar generation or publication authority change.
+- Cycle 369: cycle 368 Python CI 47630264413 both Linux jobs passed, Windows pending at inspection. R004 fixed bounded subtitle IPC route, strict TypeScript scope and immutable cue timing, canonical revision/plan and SRT digests independently checked through Web Crypto, isolated regression suite and static route inventory. New CI pending; native compilation and full React acceptance unverified. No schema, sidecar or publication authority changes.
 
 ## Next
-1. Verify cycle 368 Python CI and correct regressions first.
-2. R004: fixed native bridge and strict frontend request/response contract, canonical revision/plan and timing verification, then editor UI and uncertain-write handling.
+1. Verify cycle 369 Python/desktop CI and correct regressions first.
+2. R004: interactive subtitle editor, exact source snapshot comparison, separate save/approval and app-lifetime uncertain-write recovery.
 3. Native acceptance and restart durability remain deferred; continue R005–R006 independently.
 
 NOT RELEASE READY.
