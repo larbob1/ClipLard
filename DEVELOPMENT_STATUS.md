@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4171dc76175e696d9b8f61ff69c777298ae33d1d
+Prior baseline: 931882a581677616842c5dcf0588062cb60adfb8
 
 ## Implemented
-- Cycle 290: cycle 289 Python CI 47611405550 passed both Linux jobs (993 discovered, 982 passed, eleven skips Linux 3.13; native FFmpeg unavailable). Expanded fixed lossless fixture profiles to Matroska/PCM, Matroska/FLAC, MOV/PCM, AVI/PCM; added profile/unsupported/drift tests and optional native profile subtests. Direct isolated FFmpeg 7.1.5 experiment matched 18/18 windows across three added profiles, not full harness execution or owner acceptance. New CI pending. Schema 45 unchanged; no production admission or trusted native attestation.
+- Cycle 291: cycle 290 Linux CI 47611607172 passed both jobs (996 tests, 984 passed, 12 skips Linux 3.13 including native fixtures). Direct isolated FFmpeg 7.1.5 timing experiments exposed sample-count and sequential-slice discrepancies after resampled seeks. Added independent analytic marker timeline and fixed four-profile bounded timing diagnostic with actual stream origin validation and six regression cases including optional native. Production extraction unchanged. New CI pending; direct experiment is not full harness/owner acceptance. Schema 45 unchanged; no production authority.
 
 ## Next
-1. Verify Python CI, distinguish native passes and skips.
-2. Establish explicit timeline-origin and resampling validation boundaries with independent synthetic references and unsupported outcomes; do not alter production extraction assumptions without measured evidence.
-3. Platform-specific loaded runtime capture design, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
+1. Verify Python CI and optional native outcomes.
+2. Investigate bounded sequential resampling reference strategy, exact sample alignment and resource cost; do not relax production extraction constraints or imply general seek verification.
+3. Loaded-runtime capture, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

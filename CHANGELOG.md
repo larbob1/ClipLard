@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add independent marker timing diagnostics for offset and resampled lossless fixtures; report exact sample-count and sequential-slice discrepancies without changing extraction safeguards.
 - Expand deterministic lossless seek diagnostics to Matroska/FLAC, MOV/PCM and AVI/PCM; reject unsupported profile selections and detect executable drift on sequential mismatch.
 - Add deterministic disposable lossless Matroska PCM seek fixture and optional native regression test with independent sequential and absolute window comparisons.
 - Add bounded offline absolute PCM reference comparisons and update reviewed read-only desktop IPC test inventories.
