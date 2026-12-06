@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add bounded read-only mock draft identity inventory for upcoming desktop selection, separate from draft preview or readiness checks.
 - Block known stale clip revision references against a loaded snapshot; clear revision fields after failed refresh and explain bounded branding omissions.
 - Filter composition review profiles to caption-enabled layouts, require explicit compatible selection and display recorded geometry/encoder requirements without claiming capability.
 - Add bounded current branding reference lookup and explicit composition selection without reading template payloads or logo assets.

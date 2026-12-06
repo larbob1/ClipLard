@@ -68,6 +68,58 @@ class DraftTests(unittest.TestCase):
     def draft(self,conn):
         return create(conn,self.request(self.account(conn)),clock=self.clock)
 
+    def test_desktop_inventory_identity_only_and_scope(self):
+        from cliplard.desktop_draft_inventory import preview as inventory,report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            conn.execute("UPDATE publication_drafts SET payload_json='{}' WHERE id=?",(draft["id"],))
+            conn.commit()
+            self.source.unlink()
+            self.output.unlink()
+            before=conn.total_changes
+            with (patch("cliplard.publication_drafts._decode",side_effect=AssertionError("no payload decode")),
+                  patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media check")),
+                  patch("cliplard.mock_accounts.detail",side_effect=AssertionError("no account readiness check"))):
+                found=inventory(conn,self.cid,0)
+                self.assertEqual(found,report(self.data,json.dumps({"campaign_id":self.cid,"page":0})))
+            self.assertEqual(found["items"],[{key:draft[key] for key in ("id","clip_id","account_id","platform","created_at")}])
+            self.assertEqual(found["total"],1)
+            self.assertEqual(inventory(conn,other,0)["items"],[])
+            self.assertEqual(inventory(conn,self.cid,39)["page"],0)
+            self.assertEqual(conn.total_changes,before)
+            for key in ("payload_integrity_checked","local_eligibility_checked","account_readiness_checked",
+                        "publication_permission_verified","publishing_enabled"):
+                self.assertIs(found[key],False)
+            self.assertNotIn("metadata",str(found))
+
+    def test_desktop_inventory_pagination_and_strict_request(self):
+        from cliplard.desktop_draft_inventory import preview as inventory,report
+        with database(self.data) as conn:
+            # Real fixture accounts and one exported clip; each draft is unique per account.
+            for i in range(26):
+                create(conn,self.request(self.account(conn)),clock=self.clock)
+            first=inventory(conn,self.cid,0)
+            second=inventory(conn,self.cid,1)
+            self.assertEqual(first["total"],26)
+            self.assertEqual(len(first["items"]),25)
+            self.assertEqual(len(second["items"]),1)
+            ids=[row["id"] for row in first["items"]+second["items"]]
+            self.assertEqual(ids,sorted(set(ids)))
+            for invalid in (True,-1,40,0.0):
+                with self.assertRaises(ValueError):
+                    inventory(conn,self.cid,invalid)
+        for request in ({"campaign_id":self.cid,"page":True},{"campaign_id":self.cid,"page":0,"extra":1},
+                        {"campaign_id":"bad","page":0}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(request))
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps({"campaign_id":self.cid,"page":0}))
+        self.assertFalse(missing.exists())
+
     def test_persistence_and_preview(self):
         with database(self.data) as conn:
             draft=self.draft(conn)
