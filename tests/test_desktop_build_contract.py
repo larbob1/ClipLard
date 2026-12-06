@@ -514,6 +514,18 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn('parseTranslationRecovery(await invoke<unknown>("backend_translation_recovery",{payload:r}),r)',frontend)
         self.assertIn('"test-translation-recovery.mjs"',(DESKTOP/"scripts"/"check-offline.mjs").read_text(encoding="utf-8"))
 
+    def test_journal_recovery_panel_is_app_owned_and_explicit(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"JournalRecoveryPanel.tsx").read_text(encoding="utf-8")
+        self.assertEqual(app.count("<JournalRecoveryPanel/>"),1)
+        self.assertLess(app.index("<JournalRecoveryPanel/>"),app.index('{active === "Dashboard" ?'))
+        for marker in ("beginJournalAcknowledgement(current.current,owner,confirmed===owner)",
+                       "settleJournalAcknowledgement(current.current,operation,result)",
+                       "Refresh journal inventory","do not repeat the acknowledgement",
+                       "This is not a startup clearance or permission to retry"):
+            self.assertIn(marker,panel)
+        self.assertNotIn("localStorage",panel)
+
     def test_journal_recovery_bridge_is_bounded_and_fixed(self):
         rust=(DESKTOP/"src-tauri"/"src"/"main.rs").read_text(encoding="utf-8")
         frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")

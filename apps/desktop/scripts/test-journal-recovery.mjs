@@ -26,3 +26,27 @@ for(const kind of ["metadata","subtitle"]){
   for(const bad of [{generation:request.generation},{acknowledged:false},{retry_authorized:true},{kind:"draft"}])assert.throws(()=>receipt(envelope("acknowledge",{...result,...bad}),request));
 }
 console.log("Two-kind journal inventory, review digest and acknowledgement receipt assertions passed");
+
+const {beginJournalInventory,beginJournalReview,beginJournalAcknowledgement,settleJournalInventory,settleJournalReview,settleJournalAcknowledgement}=await loadContract(new URL("../src/journalRecoveryContract.ts",import.meta.url));
+const idle={state:"idle"};
+const load=beginJournalInventory(idle);
+assert.equal(beginJournalInventory(load),null);
+const shown=settleJournalInventory(load,load,{metadata:1,subtitle:0});
+assert.equal(beginJournalReview(shown,"subtitle"),null);
+const inspect=beginJournalReview(shown,"metadata");
+assert.equal(beginJournalReview(inspect,"metadata"),null);
+const owner={kind:"metadata",generation:"a".repeat(32),review_sha256:"b".repeat(64),observation:{observed_at:21}};
+const selected=settleJournalReview(inspect,inspect,owner);
+assert.equal(selected.state,"reviewed");
+assert.equal(beginJournalAcknowledgement(selected,{...owner},true),null);
+assert.equal(beginJournalAcknowledgement(selected,owner,false),null);
+const ack=beginJournalAcknowledgement(selected,owner,true);
+assert.equal(ack.request.reviewed_at,21);
+assert.equal(beginJournalAcknowledgement(ack,owner,true),null);
+assert.equal(settleJournalReview(ack,inspect,owner),ack);
+assert.equal(settleJournalInventory(ack,load,{metadata:0,subtitle:0}),ack);
+assert.deepEqual(settleJournalAcknowledgement(ack,ack,null),{state:"unavailable"});
+assert.deepEqual(settleJournalAcknowledgement(ack,ack,{kind:"metadata",generation:"c".repeat(32),acknowledged:true}),idle);
+assert.equal(settleJournalAcknowledgement(shown,ack,{kind:"metadata",generation:"c".repeat(32),acknowledged:true}),shown);
+assert.deepEqual(settleJournalReview(inspect,inspect,{...owner,kind:"subtitle"}),{state:"unavailable"});
+assert.deepEqual(settleJournalInventory(load,load,null),{state:"unavailable"});

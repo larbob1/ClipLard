@@ -234,3 +234,5 @@ Cycle 462: cycle 461 Linux passed, Windows pending. Added bounded existing-schem
 Cycle 463: cycle 462 Linux passed, cycle 460 full matrix passed. Fixed 1024-byte native bridge, typed inventory/review/acknowledgement response validation, existing nested historical parsers and digest checks staged; 98 fixed handlers. New CI pending; UI and production mutation wiring remain absent. Next app-owned review controls.
 
 Cycle 464: cycle 462 full Python matrix passed, cycle 463 desktop passed; cycle 463 Linux static IPC inventory failed due to three direct invoke sites for one handler. Consolidated into one typed helper and strengthened three-mode assertions. Static inventory 98 unique names across registration, definitions and frontend invocation; corrective CI pending. No production wiring or UI yet.
+
+Cycle 465: cycle 464 corrective desktop/Linux passed. Added app-owned two-kind journal recovery panel, manual inventory, exact review, object-bound explicit confirmation, stale response fences and refresh after acknowledgement or uncertainty. Isolated state tests and static UI check staged. No production write admission or full startup clearance. New CI pending.

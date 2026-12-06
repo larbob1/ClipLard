@@ -83,3 +83,7 @@ Fixed local CLI `desktop-journal-recovery` accepts bounded 1024-byte JSON stdin 
 ## Cycle 463 typed native recovery bridge
 
 Fixed native handler validates exact inventory/review/acknowledgement fields, kinds, digest/epoch and true confirmation before fixed 1024-byte JSON stdin delivery. Frontend response contracts reject unexpected authority flags and full-coverage claims; reuse historical metadata/translation observation parsers and verify canonical reference/review SHA-256 digests using Web Crypto. Receipt must match requested kind and rotate generation. Isolated and static tests staged, actual native IPC and Web Crypto integration unverified. No production writes or UI integration yet.
+
+## Cycle 465 app-owned recovery UI
+
+Persistent JournalRecoveryPanel is mounted outside workspace selection. Manual inventory displays two supported kinds only, review shows recorded scope/target/head and limitations, confirmation is tied to the exact reviewed object. A single in-flight operation plus identity-checked settlement invalidates previous review; acknowledgement never infers current inventory and unknown outcome requires refresh rather than retry. No localStorage, write permission or startup gate integration. Source and isolated/static tests staged; actual WebView keyboard/focus, restart and IPC interaction remain unverified.

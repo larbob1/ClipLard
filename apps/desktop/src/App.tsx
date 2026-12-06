@@ -1,5 +1,6 @@
 import {useInlineFocus} from "./useInlineFocus";
 import {sessionSummary} from "./sessionSummary";
+import {JournalRecoveryPanel} from "./JournalRecoveryPanel";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { readBackendStatus, jobStates, taskStates, changeCampaignState, readCampaignDetail, saveCampaign, type CampaignSave, type CampaignStatus, type BackendStatus, type TaskCounts } from "./backend";
 
@@ -251,6 +252,7 @@ export function App() {
             learning:learningWrite.state.state,
             metadataImport:metadataImport.state.state,
           })}</p>
+          <JournalRecoveryPanel/>
           {active!=="Publishing"&&draftCreation.state.state!=="idle"&&<section className="panel" aria-label="Local draft creation session"><p role="status">{draftCreation.state.state==="pending"?"Confirmed local draft creation is awaiting a result.":draftCreation.state.state==="uncertain"?"Local draft creation result unverified; inspect recorded drafts before retrying.":"A local simulated draft was saved in this session."}</p><button type="button" onClick={()=>navigate("Publishing")}>Review draft creation in Publishing</button></section>}
           <ReservationSessionPanel key={reservation.state.state==="idle"?"idle":reservation.state.reference.plan_sha256} controller={reservation} onCalendar={()=>navigate("Schedule")} onDismissed={restoreWorkspaceFocus}/>
           <MetadataWriteSessionPanel key={metadataWrite.state.state==="idle"?"idle":metadataWrite.state.reference.mode+":"+metadataWrite.state.reference.sha256} controller={metadataWrite} onPublishing={()=>navigate("Publishing")} onDismissed={restoreWorkspaceFocus}/>

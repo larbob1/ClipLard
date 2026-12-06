@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add app-owned two-kind journal recovery interface and isolated review/acknowledgement state transitions; no mutation admission yet.
 - Consolidate journal inventory, review and acknowledgement behind one fixed typed IPC invocation helper.
 - Add fixed bounded native journal recovery bridge and typed digest-checked review contracts for the two supported kinds.
 - Expose bounded local two-kind journal recovery CLI and sample trusted acknowledgement clock after lock acquisition.

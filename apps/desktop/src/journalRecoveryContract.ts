@@ -50,3 +50,33 @@ export function parseJournalReceipt(v:unknown,request:JournalAcknowledgement):Jo
   if(!exact(r,["kind","generation","acknowledged","write_attempt_verified","retry_authorized","publishing_enabled"])||r.kind!==request.kind||!hex(r.generation,32)||r.generation===request.generation||r.acknowledged!==true||r.write_attempt_verified!==false||r.retry_authorized!==false||r.publishing_enabled!==false)throw Error("Invalid journal receipt");
   return {kind:request.kind,generation:r.generation,acknowledged:true};
 }
+
+
+// App-lifetime presentation state. Inventory is a snapshot, not a write gate.
+export type JournalView={state:"unavailable"|"idle"}|{state:"inventory";inventory:JournalInventory}|{state:"reviewed";inventory:JournalInventory;review:JournalReview}|JournalOperation;
+export type JournalOperation={state:"loading";action:"inventory"}|{state:"loading";action:"review";kind:JournalKind;inventory:JournalInventory}|{state:"loading";action:"acknowledge";request:JournalAcknowledgement};
+export function beginJournalInventory(current:JournalView):JournalOperation|null{
+  return current.state==="loading"?null:{state:"loading",action:"inventory"};
+}
+export function beginJournalReview(current:JournalView,kind:JournalKind):JournalOperation|null{
+  if(!validJournalKind(kind)||(current.state!=="inventory"&&current.state!=="reviewed")||current.inventory[kind]!==1)return null;
+  return {state:"loading",action:"review",kind,inventory:{...current.inventory}};
+}
+export function beginJournalAcknowledgement(current:JournalView,owner:JournalReview,confirmed:boolean):JournalOperation|null{
+  if(current.state!=="reviewed"||current.review!==owner||confirmed!==true||current.inventory[owner.kind]!==1)return null;
+  const request={mode:"acknowledge",kind:owner.kind,generation:owner.generation,reviewed_at:owner.observation.observed_at,review_sha256:owner.review_sha256,confirmed:true} as const;
+  return validJournalAcknowledgement(request)?{state:"loading",action:"acknowledge",request}:null;
+}
+export function settleJournalInventory(current:JournalView,operation:JournalOperation,result:JournalInventory|null):JournalView{
+  if(current!==operation||operation.action!=="inventory")return current;
+  return result?{state:"inventory",inventory:{...result}}:{state:"unavailable"};
+}
+export function settleJournalReview(current:JournalView,operation:JournalOperation,result:JournalReview|null):JournalView{
+  if(current!==operation||operation.action!=="review")return current;
+  return result&&result.kind===operation.kind?{state:"reviewed",inventory:operation.inventory,review:result}:{state:"unavailable"};
+}
+export function settleJournalAcknowledgement(current:JournalView,operation:JournalOperation,result:JournalReceipt|null):JournalView{
+  if(current!==operation||operation.action!=="acknowledge")return current;
+  // Never infer a fresh inventory from an acknowledgement receipt.
+  return result&&result.kind===operation.request.kind&&result.generation!==operation.request.generation&&result.acknowledged===true?{state:"idle"}:{state:"unavailable"};
+}
