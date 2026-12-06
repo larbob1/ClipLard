@@ -367,3 +367,93 @@ class MetadataEditorTests(unittest.TestCase):
             conn.commit()
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(selection),clock=self.clock)
+
+    def test_desktop_metadata_confirmed_save_and_separate_approval(self):
+        from cliplard.desktop_metadata_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        prep={**selection,"mode":"prepare","expected_revision":0,
+              "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,
+              "metadata":{"title":"Manual title","description":"Local revision","hashtags":["#Example"]}}
+        plan=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        request={**prep,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        with database(self.data) as conn:
+            draft,_=self.draft_review_inputs(conn)
+            # The fixture creates a metadata revision as well as a publication draft.
+            # Retain that revision: the earlier zero-head plan must now be rejected.
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=self.clock)
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        prep.update(expected_revision=opened["current"]["revision"],
+                    expected_head_sha256=opened["current"]["sha256"])
+        plan=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        request={**prep,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        for changed in ({"confirmed":False},{"confirmed":1},{"plan_sha256":"0"*64},
+                        {"metadata":{**prep["metadata"],"title":"Changed"}},
+                        {"expected_base_sha256":"0"*64},{"expected_head_sha256":"0"*64}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**request,**changed}),clock=self.clock)
+        self.assertEqual(path.read_bytes(),before)
+        saved=report(self.data,json.dumps(request),clock=lambda:21)
+        self.assertTrue(saved["revision_written"])
+        self.assertFalse(saved["approval_written"])
+        self.assertFalse(saved["current"]["approved"])
+        self.assertEqual(saved["current"]["sha256"],plan["payload_sha256"])
+        self.assertEqual(saved["plan"],plan)
+        self.assertEqual(saved["current"]["created_at"],21)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=lambda:22)
+        approval={**selection,"mode":"approve","confirmed":True,"expected_revision":saved["current"]["revision"],
+                  "expected_base_sha256":saved["base_sha256"],"expected_head_sha256":saved["current"]["sha256"]}
+        for changed in ({"confirmed":False},{"expected_revision":1},{"expected_head_sha256":"0"*64},
+                        {"expected_base_sha256":"0"*64},{"platform":"tiktok"}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**approval,**changed}),clock=lambda:22)
+        approved=report(self.data,json.dumps(approval),clock=lambda:22)
+        self.assertTrue(approved["approval_written"])
+        self.assertFalse(approved["revision_written"])
+        self.assertTrue(approved["current"]["approved"])
+        self.assertEqual(approved["current"]["approved_at"],22)
+        self.assertEqual(approved["current"]["sha256"],saved["current"]["sha256"])
+        self.assertFalse(approved["draft_written"])
+        self.assertFalse(approved["publishing_enabled"])
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(approval),clock=lambda:23)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],2)
+            self.assertEqual(conn.execute("SELECT payload_sha256 FROM publication_drafts WHERE id=?",
+                (draft["id"],)).fetchone()[0],draft["payload_sha256"])
+
+    def test_desktop_metadata_write_fences_approval_change_and_revocation(self):
+        from cliplard.desktop_metadata_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        with database(self.data) as conn:
+            first=self.edit(conn,{"title":"Example.","description":"","hashtags":[]})
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        prep={**selection,"mode":"prepare","expected_revision":1,
+              "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":first["sha256"],
+              "metadata":{"title":"Next","description":"","hashtags":[]}}
+        plan=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        request={**prep,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        with database(self.data) as conn:
+            self.review(conn,first)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=lambda:21)
+        plan=report(self.data,json.dumps(prep),clock=lambda:21)["plan"]
+        request["plan_sha256"]=plan["plan_sha256"]
+        saved=report(self.data,json.dumps(request),clock=lambda:21)["current"]
+        approval={**selection,"mode":"approve","confirmed":True,"expected_revision":2,
+                  "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":saved["sha256"]}
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(approval),clock=lambda:22)
+        with database(self.data) as conn:
+            self.assertIsNone(conn.execute("SELECT approved_at FROM metadata_revisions WHERE revision=2").fetchone()[0])
+        missing=self.root/"missing-confirmed-metadata"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request),clock=lambda:22)
+        self.assertFalse(missing.exists())

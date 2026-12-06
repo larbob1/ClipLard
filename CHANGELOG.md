@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add explicitly confirmed atomic metadata revision saving and separate exact current-head approval, preserving immutable draft content and rejecting stale plans or duplicate writes.
 - Stage bounded read-only desktop metadata editor loading and exact manual revision preparation with base/head/approval and canonical payload digests; no writes or approval.
 - Expose recorded simulated publication attempt history from exact calendar row references, with explicit snapshot loading and selection-scoped unavailable states.
 - Add fixed bounded native attempt-detail route and exact frontend historical attempt projection with independently verified sequence, cooldown and summary flags.
