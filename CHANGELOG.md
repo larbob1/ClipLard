@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage isolated advisory caption revision DDL and populated schema-42 structural/rollback fixtures without enabling persistence.
 - Define a bounded canonical private advisory caption revision record with exact replay validation and persistence/privacy boundaries.
 - Add explicit transient desktop caption text editing with per-cue reset, revision-pinned pagination, bounded patch construction and stale-response fencing.
 - Connect fixed read-only native advisory caption page and correction preview routes; preserve private text in bounded UTF-8 stdin and await frontend digest verification.
