@@ -328,6 +328,21 @@ class DesktopBuildContractTests(unittest.TestCase):
         backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
         self.assertIn('verifyLearningProposal(await invoke<unknown>("backend_learning_proposal",{payload:r}),r,metadataHash)',backend)
 
+    def test_learning_proposal_review_is_scoped_and_read_only(self):
+        panel=(DESKTOP/"src"/"LearningInventoryPanel.tsx").read_text(encoding="utf-8")
+        for marker in ("learningProposalSelection(selected,fixture)",
+                       "visibleLearningProposal(proposal,selected,fixture,!blocked)",
+                       "await prepareLearningProposal(proposalRequest)",
+                       "matchesLearningProposal(result,selected,fixture)",
+                       "clearProposal();setFixture",
+                       "clearProposal();setInventory(null)",
+                       "Evaluate synthetic scenario (read only)",
+                       "p.evaluated_semantic", "p.proposed_semantic"):
+            self.assertIn(marker,panel)
+        self.assertNotIn("invoke<",panel)
+        self.assertNotIn("localStorage",panel)
+        self.assertNotIn("applyLearning",panel)
+
     def test_learning_inventory_is_read_only_and_campaign_scoped(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_learning_inventory(",1)[1].split("#[tauri::command]",1)[0]

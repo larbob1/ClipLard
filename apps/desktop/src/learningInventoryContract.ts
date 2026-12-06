@@ -123,3 +123,15 @@ export function matchesLearningProposal(proposal:LearningProposal,inventory:Lear
   const r=learningProposalSelection(inventory,fixture);
   return !!r&&canonicalLearningValue(r)===canonicalLearningValue(proposal.selection)&&proposal.observed_at>=inventory.observed_at&&proposal.revision===inventory.revision&&proposal.semantic===inventory.semantic&&proposal.heuristic===inventory.heuristic;
 }
+
+export function visibleLearningProposal(proposal:LearningProposal|null,inventory:LearningInventory|null,fixture:LearningFixtureId,available:boolean):LearningProposal|null{
+  return available&&proposal&&inventory&&matchesLearningProposal(proposal,inventory,fixture)?proposal:null;
+}
+export function learningProposalReviewStatus(proposal:LearningProposal):string{
+  switch(proposal.evidence.report.status){
+    case "insufficient_samples":return "Rejected: fewer than ten independent source groups in a partition.";
+    case "no_training_gain":return "Rejected: training improvement is below the required mean squared gain.";
+    case "holdout_rejected":return "Rejected: the training-selected candidate did not meet the independent holdout gain requirement.";
+    case "review_proposal":return proposal.can_review_apply?"Eligible for separate review; no change applied.":"Evaluation passed, but the revision capacity is exhausted; no change can be applied.";
+  }
+}

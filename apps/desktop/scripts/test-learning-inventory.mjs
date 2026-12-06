@@ -76,3 +76,22 @@ for(const bad of [{evidence_sha256:sha},{proposal_sha256:sha},{selection:{...sel
 const forgedEvidence={...good.evidence,report:{...good.evidence.report,proposed_semantic:50}};
 await assert.rejects(()=>verifyProposal({...good,evidence:forgedEvidence,evidence_sha256:hash(canonical(forgedEvidence)),proposal_sha256:hash(proposalCanonical(selection,forgedEvidence))},selection,hash));
 console.log("Synthetic fixture evaluation, all 105 baseline/scenario combinations, canonical digests and forged proposal rejection assertions passed");
+
+const {visibleLearningProposal:visibleProposal,learningProposalReviewStatus:reviewStatus}=await loadContract(new URL("../src/learningInventoryContract.ts",import.meta.url));
+assert.equal(visibleProposal(verified,parsed,selection.fixture_id,true),verified);
+assert.equal(visibleProposal(verified,parsed,selection.fixture_id,false),null);
+assert.equal(visibleProposal(verified,null,selection.fixture_id,true),null);
+assert.equal(visibleProposal(null,parsed,selection.fixture_id,true),null);
+assert.equal(visibleProposal(verified,parsed,"flat_scores_v1",true),null);
+assert.equal(visibleProposal(verified,{...parsed,revision:3},selection.fixture_id,true),null);
+assert.equal(visibleProposal(verified,{...parsed,selection:{...parsed.selection,campaign_id:"d".repeat(32)}},selection.fixture_id,true),null);
+assert.equal(visibleProposal(verified,{...parsed,observed_at:22},selection.fixture_id,true),null);
+assert.match(reviewStatus(verified),/Eligible for separate review/);
+const fullProposal=await verifyProposal(await observation(full),full,hash);
+assert.match(reviewStatus(fullProposal),/revision capacity is exhausted/);
+for(const fixture_id of ["flat_scores_v1","holdout_conflict_v1","insufficient_samples_v1"]){
+  const r={...selection,fixture_id},p=await verifyProposal(await observation(r),r,hash);
+  assert.match(reviewStatus(p),/^Rejected:/);
+  assert.equal(p.evidence.report.proposed_semantic,null);
+}
+console.log("Synthetic proposal review visibility, rejection labels and revision capacity assertions passed");
