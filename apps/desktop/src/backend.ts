@@ -807,12 +807,16 @@ export async function readTranslationRecovery(reference:SubtitleWriteReference):
   if(!validTranslationRecoveryReference(r))throw Error("Invalid translation recovery reference");
   return parseTranslationRecovery(await invoke<unknown>("backend_translation_recovery",{payload:r}),r);
 }
+type JournalRecoveryRequest={mode:"inventory"}|{mode:"review";kind:JournalKind}|JournalAcknowledgement;
+function invokeJournalRecovery(payload:JournalRecoveryRequest){
+  return invoke<unknown>("backend_journal_recovery",{payload});
+}
 export async function readJournalInventory():Promise<JournalInventory>{
-  return parseJournalInventory(await invoke<unknown>("backend_journal_recovery",{payload:{mode:"inventory"}}));
+  return parseJournalInventory(await invokeJournalRecovery({mode:"inventory"}));
 }
 export async function readJournalReview(kind:JournalKind):Promise<JournalReview>{
   if(!validJournalKind(kind))throw Error("Invalid journal kind");
-  return parseJournalReview(await invoke<unknown>("backend_journal_recovery",{payload:{mode:"review",kind}}),kind,
+  return parseJournalReview(await invokeJournalRecovery({mode:"review",kind}),kind,
     (v)=>{
       if(!object(v))throw Error("Invalid historical observation");
       if(kind==="metadata"&&validMetadataRecoveryReference(v.reference))return parseMetadataRecovery(v,v.reference);
@@ -823,7 +827,7 @@ export async function readJournalReview(kind:JournalKind):Promise<JournalReview>
 export async function acknowledgeJournal(request:JournalAcknowledgement):Promise<JournalReceipt>{
   const r=structuredClone(request);
   if(!validJournalAcknowledgement(r))throw Error("Invalid journal acknowledgement");
-  return parseJournalReceipt(await invoke<unknown>("backend_journal_recovery",{payload:r}),r);
+  return parseJournalReceipt(await invokeJournalRecovery(r),r);
 }
 export async function readMetadataRecovery(reference:MetadataWriteReference):Promise<MetadataRecoveryResult>{
   const r=structuredClone(reference);

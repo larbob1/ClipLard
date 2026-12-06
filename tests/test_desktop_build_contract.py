@@ -524,7 +524,10 @@ class DesktopBuildContractTests(unittest.TestCase):
                       'run_backend_input(&["desktop-journal-recovery"],Some(bytes))'):
             self.assertIn(value,route)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_journal_recovery.MAX_INPUT)",cli)
-        self.assertIn('parseJournalReceipt(await invoke<unknown>("backend_journal_recovery",{payload:r}),r)',frontend)
+        self.assertEqual(frontend.count('invoke<unknown>("backend_journal_recovery"'),1)
+        self.assertIn('parseJournalInventory(await invokeJournalRecovery({mode:"inventory"}))',frontend)
+        self.assertIn('parseJournalReview(await invokeJournalRecovery({mode:"review",kind}),kind,',frontend)
+        self.assertIn('parseJournalReceipt(await invokeJournalRecovery(r),r)',frontend)
 
     def test_historical_metadata_recovery_bridge_is_fixed_and_read_only(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
