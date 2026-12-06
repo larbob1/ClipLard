@@ -3,12 +3,12 @@
 This is deliberately not a production candidate, render or export gate.
 Recorded evidence and reconstructed bytes cannot attest native inference.
 """
+import json
 import time
 
 from .advisory_caption_generation import read_locked
 from .advisory_caption_history import _select,_counts,_record,_COLUMNS,_bounded
-from .advisory_caption_revision import replay as replay_revision
-from .advisory_caption_text import preview as preview_text
+from .advisory_coordinate_adapter import prepare as prepare_coordinates
 from .advisory_edit_drafts import _reconstruct_saved_locked,_read
 from .advisory_edit_recipe import _hex
 from .long_transcription import _eligible,_encode,_hash
@@ -33,10 +33,8 @@ def review(conn,campaign_id,lineage_sha256,draft_sha256,*,record_sha256,
         run,parent,draft,compatibility,cues=_reconstruct_saved_locked(
             conn,campaign_id,lineage_sha256,draft_sha256,clock=clock)
         recorded_at=None
-        if record_sha256 is None:
-            result=preview_text(draft["recipe"],draft_sha256,compatibility,cues,
-                                expected_base_sha256=expected_base_sha256)
-        else:
+        record_json=None
+        if record_sha256 is not None:
             row=conn.execute("SELECT "+_COLUMNS+" FROM advisory_caption_revisions WHERE "
                 "campaign_id=? AND lineage_sha256=? AND draft_sha256=? AND record_sha256=?",
                 (campaign_id,lineage_sha256,draft_sha256,record_sha256)).fetchone()
@@ -48,11 +46,12 @@ def review(conn,campaign_id,lineage_sha256,draft_sha256,*,record_sha256,
                     not run["created_at"]<=row[6]<=int(clock())):
                 raise ValueError("Selected caption revision differs")
             recorded_at=row[6]
-            result=replay_revision(row[5],record_sha256,draft["recipe"],draft_sha256,compatibility,cues)
-        if (result["base_sha256"]!=expected_base_sha256 or
-                result["revision_sha256"]!=expected_revision_sha256):
-            raise ValueError("Selected caption fingerprints differ")
-        identity={"schema_version":1,"kind":"advisory-conversion-review-v1",
+            record_json=row[5]
+        projection=prepare_coordinates(draft["recipe"],draft_sha256,compatibility,cues,
+            expected_base_sha256=expected_base_sha256,expected_revision_sha256=expected_revision_sha256,
+            record_sha256=record_sha256,record_json=record_json)
+        coordinate=json.loads(projection.manifest_json)
+        identity={"schema_version":2,"kind":"advisory-conversion-review-v2",
             "campaign_id":campaign_id,"lineage_sha256":lineage_sha256,"draft_sha256":draft_sha256,
             "generation":generation,"run_id":parent["run_id"],"journal_sha256":parent["journal_sha256"],
             "attempt_evidence_sha256":parent["attempt_evidence_sha256"],
@@ -62,9 +61,12 @@ def review(conn,campaign_id,lineage_sha256,draft_sha256,*,record_sha256,
             "caption_selection":"original" if record_sha256 is None else "saved_revision",
             "source_audio_ms":compatibility["source_audio_ms"],
             "source_start_ms":compatibility["source_start_ms"],"source_end_ms":compatibility["source_end_ms"],
-            "duration_ms":result["duration_ms"],"base_sha256":result["base_sha256"],
-            "revision_sha256":result["revision_sha256"],"cue_count":len(result["cues"]),
-            "changed_count":result["changed_count"],"srt_sha256":result["srt_sha256"],"srt_bytes":result["srt_bytes"],
+            "duration_ms":coordinate["output_duration_ms"],"base_sha256":coordinate["base_sha256"],
+            "revision_sha256":coordinate["revision_sha256"],"cue_count":coordinate["cue_count"],
+            "changed_count":coordinate["changed_count"],"srt_sha256":coordinate["srt_sha256"],"srt_bytes":coordinate["srt_bytes"],
+            "coordinate_manifest_sha256":projection.manifest_sha256,
+            "caption_time_basis":coordinate["caption_time_basis"],
+            "coordinate_arithmetic_checked":True,
             "simulated":parent["simulated"],
             "all_completed_windows_have_evidence":parent["all_completed_windows_have_evidence"]}
         digest=_hash(_encode(identity))

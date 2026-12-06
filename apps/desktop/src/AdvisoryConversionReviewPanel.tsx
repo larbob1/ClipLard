@@ -80,6 +80,7 @@ export function AdvisoryConversionReviewPanel({parent,draft,choice,onClose}:{
       <dl>
         <dt>Original source interval</dt><dd>{formatTime(result.source_start_ms)} – {formatTime(result.source_end_ms)}</dd>
         <dt>Clip-local duration</dt><dd>{formatTime(result.duration_ms)} (starts at zero)</dd>
+        <dt>Coordinate preparation</dt><dd>Absolute source seek and trim-relative caption arithmetic checked; native seek unverified.</dd>
         <dt>Recorded source coverage</dt><dd>{formatTime(result.source_audio_ms)} (not verified media duration)</dd>
         <dt>Caption cues</dt><dd>{result.cue_count} · {result.changed_count} saved corrections</dd>
         <dt>In-memory subtitle bytes</dt><dd>{result.srt_bytes}</dd>
@@ -89,6 +90,7 @@ export function AdvisoryConversionReviewPanel({parent,draft,choice,onClose}:{
       <ul>{result.blockers.map(blocker=><li key={blocker}>{descriptions[blocker]??blocker}</li>)}</ul>
       <details><summary>Exact review identities</summary><dl>
         <dt>Review fingerprint</dt><dd><code>{result.review_sha256}</code></dd>
+        <dt>Coordinate manifest fingerprint</dt><dd><code>{result.coordinate_manifest_sha256}</code></dd>
         <dt>Database generation</dt><dd><code>{result.generation}</code></dd>
         <dt>Caption base</dt><dd><code>{result.base_sha256}</code></dd>
         <dt>Caption revision</dt><dd><code>{result.revision_sha256}</code></dd>

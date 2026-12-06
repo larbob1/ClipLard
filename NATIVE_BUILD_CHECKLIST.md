@@ -114,3 +114,5 @@ Cycle 268: current fixed route inventory is 63, adding the read-only advisory co
 - [ ] Open and close review during delayed replay; change draft/campaign or navigate away and confirm stale result is not displayed. Verify recovered text clears and removal/history are mutually exclusive with active review.
 - [ ] Check absolute source origin beyond 600 seconds, clip-local duration, caption counts and explicit native/production blockers. Recheck exact prior digest, rotate generation or change eligibility, and confirm prior results are hidden on mismatch. A new review must be explicit.
 - [ ] Confirm no candidate, transcript, media output, render or publication is created. Actual React/native IPC execution unverified.
+
+Cycle 271: conversion review acceptance now checks v2 enclosing digest and independent v1 coordinate manifest digest, explicit trim-relative caption basis, old-review digest rejection and generation rotation. Arithmetic checked does not establish measured duration, actual decoder seek or production authority. Native acceptance remains unchecked.

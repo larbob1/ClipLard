@@ -377,7 +377,7 @@ for(const change of [{generation_changed:false},{status:"unknown"},{latest_marke
 console.log("Advisory caption removal contracts passed");
 
 
-const conversionIdentity={schema_version:1,kind:"advisory-conversion-review-v1",
+const conversionIdentity={schema_version:2,kind:"advisory-conversion-review-v2",
   campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,generation,run_id:saved.run_id,
   journal_sha256:saved.journal_sha256,attempt_evidence_sha256:saved.attempt_evidence_sha256,
   compatibility_sha256:compatibility.compatibility_sha256,parent_recorded_at:saved.recorded_at,
@@ -395,8 +395,24 @@ const conversionBlockers=["native_runtime_provenance_unverified","native_media_d
   "production_coordinate_adapter_not_implemented","production_authorization_not_implemented",
   ...(saved.simulated?["simulated_run"]:[]),
   ...(!saved.all_completed_windows_have_evidence?["incomplete_recorded_attempt_evidence"]:[])];
-const makeConversion=(identity,matched=false)=>({...identity,review_sha256:hash(identity),
-  expected_review_matched:matched,blockers:conversionBlockers,...conversionFlags});
+const coordinateDigest=identity=>hash({schema_version:1,kind:"advisory-coordinate-projection-v1",
+  campaign_id:identity.campaign_id,run_id:identity.run_id,lineage_sha256:identity.lineage_sha256,
+  draft_sha256:identity.draft_sha256,compatibility_sha256:identity.compatibility_sha256,
+  caption_selection:identity.caption_selection,record_sha256:identity.record_sha256,
+  base_sha256:identity.base_sha256,revision_sha256:identity.revision_sha256,
+  recorded_source_coverage_ms:identity.source_audio_ms,source_seek_ms:identity.source_start_ms,
+  source_end_ms:identity.source_end_ms,output_duration_ms:identity.duration_ms,caption_time_basis:"trim_relative_ms",
+  cue_count:identity.cue_count,changed_count:identity.changed_count,source_intervals_sha256:compatibility.cue_intervals_sha256,
+  srt_sha256:identity.srt_sha256,srt_bytes:identity.srt_bytes,simulated:identity.simulated,
+  all_completed_windows_have_evidence:identity.all_completed_windows_have_evidence,
+  advisory_only:true,coordinate_arithmetic_checked:true,current_eligibility_checked:false,runtime_verified:false,
+  media_duration_verified:false,production_lineage_verified:false,legacy_insert_authorized:false,
+  candidate_creation_authorized:false,caption_export_authorized:false,rendering_enabled:false,publishing_enabled:false});
+const makeConversion=(identity,matched=false)=>{
+  const bound={...identity,coordinate_manifest_sha256:coordinateDigest(identity),
+    caption_time_basis:"trim_relative_ms",coordinate_arithmetic_checked:true};
+  return {...bound,review_sha256:hash(bound),expected_review_matched:matched,blockers:conversionBlockers,...conversionFlags};
+};
 const savedSelection={kind:"saved_revision",item:revItem};
 const originalSelection={kind:"original",page:textPage};
 const savedConversion=makeConversion(conversionIdentity);
@@ -409,6 +425,13 @@ const originalConversionIdentity={...conversionIdentity,record_sha256:null,recor
 const originalConversion=makeConversion(originalConversionIdentity);
 assert.deepEqual(await CV(originalConversion,draftReplay,originalSelection),originalConversion);
 assert.notEqual(originalConversion.review_sha256,savedConversion.review_sha256);
+assert.notEqual(originalConversion.coordinate_manifest_sha256,savedConversion.coordinate_manifest_sha256);
+for(const change of [{coordinate_manifest_sha256:"0".repeat(64)},{caption_time_basis:"source_absolute_ms"},
+  {coordinate_arithmetic_checked:false},{schema_version:1,kind:"advisory-conversion-review-v1"}]){
+  const bound={...conversionIdentity,coordinate_manifest_sha256:coordinateDigest(conversionIdentity),
+    caption_time_basis:"trim_relative_ms",coordinate_arithmetic_checked:true,...change};
+  await assert.rejects(()=>CV({...savedConversion,...bound,review_sha256:hash(bound)},draftReplay,savedSelection),/Invalid/);
+}
 for(const change of [{source_start_ms:0},{source_end_ms:1},{duration_ms:1},{source_audio_ms:1},
   {recorded_at:22},{record_sha256:null},{caption_selection:"original"},{base_sha256:"0".repeat(64)},
   {revision_sha256:"0".repeat(64)},{cue_count:2},{changed_count:0},{srt_bytes:1},{srt_sha256:null},
@@ -428,5 +451,6 @@ await assert.rejects(()=>CV(originalConversion,draftReplay,{kind:"original",page
 await assert.rejects(()=>CV(savedConversion,draftReplay,{kind:"saved_revision",item:{...revItem,recorded_at:22}}),/Invalid/);
 const rotatedConversion=makeConversion({...conversionIdentity,generation:"b".repeat(64)});
 assert.deepEqual(await CV(rotatedConversion,draftReplay,savedSelection),rotatedConversion);
+assert.equal(rotatedConversion.coordinate_manifest_sha256,savedConversion.coordinate_manifest_sha256);
 await assert.rejects(()=>CV({...rotatedConversion,expected_review_matched:true},draftReplay,savedSelection,savedConversion.review_sha256),/Invalid/);
 console.log("Advisory conversion review contracts passed");

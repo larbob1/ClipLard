@@ -903,7 +903,8 @@ const conversionIdentityKeys=["schema_version","kind","campaign_id","lineage_sha
   "generation","run_id","journal_sha256","attempt_evidence_sha256","compatibility_sha256",
   "parent_recorded_at","draft_recorded_at","record_sha256","recorded_at","caption_selection",
   "source_audio_ms","source_start_ms","source_end_ms","duration_ms","base_sha256","revision_sha256",
-  "cue_count","changed_count","srt_sha256","srt_bytes","simulated","all_completed_windows_have_evidence"] as const;
+  "cue_count","changed_count","srt_sha256","srt_bytes","simulated","all_completed_windows_have_evidence",
+  "coordinate_manifest_sha256","caption_time_basis","coordinate_arithmetic_checked"] as const;
 const conversionFalse=["runtime_verified","media_duration_verified","production_lineage_verified",
   "legacy_insert_authorized","candidate_creation_authorized","caption_export_authorized",
   "rendering_enabled","publishing_enabled","conversion_ready"] as const;
@@ -912,12 +913,13 @@ const conversionBlockers=["native_runtime_provenance_unverified","native_media_d
   "production_coordinate_adapter_not_implemented","production_authorization_not_implemented"] as const;
 export interface AdvisoryConversionReview extends Record<typeof conversionFalse[number],false>,
   Record<typeof conversionTrue[number],true>{
-  schema_version:1;kind:"advisory-conversion-review-v1";campaign_id:string;lineage_sha256:string;draft_sha256:string;
+  schema_version:2;kind:"advisory-conversion-review-v2";campaign_id:string;lineage_sha256:string;draft_sha256:string;
   generation:string;run_id:string;journal_sha256:string;attempt_evidence_sha256:string;compatibility_sha256:string;
   parent_recorded_at:number;draft_recorded_at:number;record_sha256:string|null;recorded_at:number|null;
   caption_selection:"original"|"saved_revision";source_audio_ms:number;source_start_ms:number;source_end_ms:number;
   duration_ms:number;base_sha256:string;revision_sha256:string;cue_count:number;changed_count:number;
   srt_sha256:string|null;srt_bytes:number;simulated:boolean;all_completed_windows_have_evidence:boolean;
+  coordinate_manifest_sha256:string;caption_time_basis:"trim_relative_ms";coordinate_arithmetic_checked:true;
   review_sha256:string;expected_review_matched:boolean;blockers:string[];
 }
 /** Validate the exact explicit caption selection before invoking any bridge. */
@@ -957,7 +959,18 @@ export async function verifyAdvisoryConversionReview(v:unknown,replay:AdvisoryDr
     throw Error("Invalid advisory conversion review");
   const {record_sha256,recorded_at,base_sha256,revision_sha256,cue_count,changed_count,srt_sha256,srt_bytes}=
     await advisoryConversionSelectionMetadata(checked,selected);
-  const identity={schema_version:1,kind:"advisory-conversion-review-v1",
+  const coordinate={schema_version:1,kind:"advisory-coordinate-projection-v1",
+    campaign_id:checked.campaign_id,run_id:p.run_id,lineage_sha256:checked.lineage_sha256,draft_sha256:checked.draft_sha256,
+    compatibility_sha256:c.compatibility_sha256,caption_selection:selected.kind,record_sha256,base_sha256,revision_sha256,
+    recorded_source_coverage_ms:c.source_audio_ms,source_seek_ms:c.source_start_ms,source_end_ms:c.source_end_ms,
+    output_duration_ms:c.duration_ms,caption_time_basis:"trim_relative_ms",cue_count,changed_count,
+    source_intervals_sha256:c.cue_intervals_sha256,srt_sha256,srt_bytes,
+    simulated:p.simulated,all_completed_windows_have_evidence:p.all_completed_windows_have_evidence,
+    advisory_only:true,coordinate_arithmetic_checked:true,current_eligibility_checked:false,
+    runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,legacy_insert_authorized:false,
+    candidate_creation_authorized:false,caption_export_authorized:false,rendering_enabled:false,publishing_enabled:false};
+  const coordinate_manifest_sha256=await captionHash(coordinate);
+  const identity={schema_version:2,kind:"advisory-conversion-review-v2",
     campaign_id:checked.campaign_id,lineage_sha256:checked.lineage_sha256,draft_sha256:checked.draft_sha256,
     generation:response.generation,run_id:p.run_id,journal_sha256:p.journal_sha256,
     attempt_evidence_sha256:p.attempt_evidence_sha256,compatibility_sha256:c.compatibility_sha256,
@@ -965,7 +978,8 @@ export async function verifyAdvisoryConversionReview(v:unknown,replay:AdvisoryDr
     caption_selection:selected.kind,source_audio_ms:c.source_audio_ms,source_start_ms:c.source_start_ms,
     source_end_ms:c.source_end_ms,duration_ms:c.duration_ms,base_sha256,revision_sha256,
     cue_count,changed_count,srt_sha256,srt_bytes,simulated:p.simulated,
-    all_completed_windows_have_evidence:p.all_completed_windows_have_evidence};
+    all_completed_windows_have_evidence:p.all_completed_windows_have_evidence,
+    coordinate_manifest_sha256,caption_time_basis:"trim_relative_ms",coordinate_arithmetic_checked:true};
   const blockers:string[]=[...conversionBlockers];
   if(p.simulated)blockers.push("simulated_run");
   if(!p.all_completed_windows_have_evidence)blockers.push("incomplete_recorded_attempt_evidence");

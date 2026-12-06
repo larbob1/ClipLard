@@ -1201,6 +1201,35 @@ class LongTranscriptionTests(unittest.TestCase):
                               conversion_review["duration_ms"]),(601000,603000,2000))
             self.assertEqual(conversion_review["srt_sha256"],corrected["srt_sha256"])
             self.assertNotEqual(original_review["review_sha256"],conversion_review["review_sha256"])
+            self.assertEqual(conversion_review["schema_version"],2)
+            self.assertEqual(conversion_review["kind"],"advisory-conversion-review-v2")
+            self.assertNotEqual(original_review["coordinate_manifest_sha256"],conversion_review["coordinate_manifest_sha256"])
+            for reviewed in (original_review,conversion_review):
+                self.assertIs(reviewed["coordinate_arithmetic_checked"],True)
+                self.assertEqual(reviewed["caption_time_basis"],"trim_relative_ms")
+                coordinate={"schema_version":1,"kind":"advisory-coordinate-projection-v1",
+                    **{k:reviewed[k] for k in ("campaign_id","run_id","lineage_sha256","draft_sha256","compatibility_sha256",
+                        "caption_selection","record_sha256","base_sha256","revision_sha256","cue_count","changed_count",
+                        "srt_sha256","srt_bytes","simulated","all_completed_windows_have_evidence")},
+                    "recorded_source_coverage_ms":reviewed["source_audio_ms"],
+                    "source_seek_ms":reviewed["source_start_ms"],"source_end_ms":reviewed["source_end_ms"],
+                    "output_duration_ms":reviewed["duration_ms"],"caption_time_basis":"trim_relative_ms",
+                    "source_intervals_sha256":restored["compatibility"]["cue_intervals_sha256"],
+                    "advisory_only":True,"coordinate_arithmetic_checked":True,"current_eligibility_checked":False,
+                    **{k:False for k in ("runtime_verified","media_duration_verified","production_lineage_verified",
+                        "legacy_insert_authorized","candidate_creation_authorized","caption_export_authorized",
+                        "rendering_enabled","publishing_enabled")}}
+                self.assertEqual(reviewed["coordinate_manifest_sha256"],_hash(_encode(coordinate)))
+                old_identity={k:v for k,v in reviewed.items() if k not in (
+                    "review_sha256","expected_review_matched","blockers","read_only","advisory_only","exact_replay_matched",
+                    "current_eligibility_checked","runtime_verified","media_duration_verified","production_lineage_verified",
+                    "legacy_insert_authorized","candidate_creation_authorized","caption_export_authorized",
+                    "rendering_enabled","publishing_enabled","conversion_ready","coordinate_manifest_sha256",
+                    "caption_time_basis","coordinate_arithmetic_checked")}
+                old_digest=_hash(_encode({**old_identity,"schema_version":1,"kind":"advisory-conversion-review-v1"}))
+                self.assertNotEqual(reviewed["review_sha256"],old_digest)
+            with self.assertRaises(ValueError):
+                conversion.review(conn,*scope,**conversion_options,expected_review_sha256=old_digest,clock=lambda:14)
             self.assertIn("simulated_run",conversion_review["blockers"])
             self.assertIn("incomplete_recorded_attempt_evidence",conversion_review["blockers"])
             self.assertIn("native_runtime_provenance_unverified",conversion_review["blockers"])
@@ -1473,6 +1502,7 @@ class LongTranscriptionTests(unittest.TestCase):
             fresh_conversion=conversion.review(conn,*scope,**conversion_options,clock=lambda:15)
             self.assertEqual(fresh_conversion["generation"],fresh_generation)
             self.assertNotEqual(fresh_conversion["review_sha256"],conversion_review["review_sha256"])
+            self.assertEqual(fresh_conversion["coordinate_manifest_sha256"],conversion_review["coordinate_manifest_sha256"])
             with self.assertRaisesRegex(ValueError,"generation changed"):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             fresh=revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:15)
