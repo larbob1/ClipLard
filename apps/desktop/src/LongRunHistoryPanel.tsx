@@ -1,3 +1,4 @@
+import {LongHighlightPanel} from "./LongHighlightPanel";
 import {AttemptEvidencePanel} from "./AttemptEvidencePanel";
 import {useEffect,useState} from "react";
 import {readLongRunHistory} from "./backend";
@@ -11,6 +12,7 @@ export function LongRunHistoryPanel({refresh}:{refresh:number}){
   const [selection,setSelection]=useState<Selection|null>(null);
   const [outcome,setOutcome]=useState<Outcome|null>(null);
   const [review,setReview]=useState<{history:LongRunHistory;runId:string}|null>(null);
+  const [highlight,setHighlight]=useState<{history:LongRunHistory;runId:string}|null>(null);
   useEffect(()=>{
     if(!selection)return;
     let cancelled=false;
@@ -23,6 +25,7 @@ export function LongRunHistoryPanel({refresh}:{refresh:number}){
   const result=visible?.result;
   const loading=selection!==null&&visible===null;
   const selected=result&&review?.history===result?result.items.find(item=>item.id===review.runId):undefined;
+  const highlightRun=result&&!result.campaign_paused&&highlight?.history===result?result.items.find(item=>item.id===highlight.runId&&item.complete):undefined;
   function navigate(page:number){
     if(selection&&result&&page>=0&&page<=40000)setSelection({...selection,page});
   }
@@ -41,16 +44,19 @@ export function LongRunHistoryPanel({refresh}:{refresh:number}){
         <button type="button" disabled={result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>navigate(result.page+1)}>Next</button>
       </div>
       {result.items.length===0?<p role="status">No long transcription runs recorded.</p>:<div className="table-wrap" role="region" tabIndex={0} aria-label="Long transcription history (scrollable)">
-        <table><caption>Recorded long transcription progress</caption><thead><tr><th scope="col">Run / provenance</th><th scope="col">Device</th><th scope="col">Windows</th><th scope="col">Core coverage</th><th scope="col">Evidence</th></tr></thead>
+        <table><caption>Recorded long transcription progress</caption><thead><tr><th scope="col">Run / provenance</th><th scope="col">Device</th><th scope="col">Windows</th><th scope="col">Core coverage</th><th scope="col">Evidence / review</th></tr></thead>
           <tbody>{result.items.map(item=><tr key={item.id}><td><code>{item.id}</code><p>{item.simulated?"Simulated fixture":"Experimental configured run"}</p><details><summary>Configuration fingerprint</summary><code>{item.config_sha256}</code></details></td>
             <td>{item.device==="cuda"?"GPU (CUDA)":"CPU"}</td>
             <td>{item.window_counts.completed}/{item.window_count} completed<p>{item.window_counts.queued} queued · {item.window_counts.running} running · {item.window_counts.failed} failed</p></td>
             <td><progress aria-label="Recorded core coverage" max={item.total_ms} value={item.completed_core_ms}/><p>{(item.completed_core_ms/1000).toFixed(3)} / {(item.total_ms/1000).toFixed(3)} seconds</p><p>{item.complete?"All windows recorded complete":"Incomplete"}</p></td>
-            <td><button type="button" aria-expanded={selected?.id===item.id} onClick={()=>setReview(selected?.id===item.id?null:{history:result,runId:item.id})}>{selected?.id===item.id?"Close evidence":"Inspect attempts"}</button></td>
+            <td><button type="button" aria-expanded={selected?.id===item.id} onClick={()=>{setHighlight(null);setReview(selected?.id===item.id?null:{history:result,runId:item.id});}}>{selected?.id===item.id?"Close evidence":"Inspect attempts"}</button>
+            <button type="button" disabled={!item.complete||result.campaign_paused} aria-expanded={highlightRun?.id===item.id} onClick={()=>{setReview(null);setHighlight(highlightRun?.id===item.id?null:{history:result,runId:item.id});}}>{highlightRun?.id===item.id?"Close highlights":"Review highlights"}</button>
+            {(!item.complete||result.campaign_paused)&&<p>{result.campaign_paused?"Campaign paused":"Complete all windows to review highlights."}</p>}</td>
           </tr>)}</tbody>
         </table>
       </div>}
       {selected&&<AttemptEvidencePanel key={result.campaign_id+":"+selected.id} campaignId={result.campaign_id} runId={selected.id} configSha256={selected.config_sha256} simulated={selected.simulated}/>}
+      {highlightRun&&<LongHighlightPanel key={result.campaign_id+":"+highlightRun.id} campaignId={result.campaign_id} runId={highlightRun.id} totalMs={highlightRun.total_ms} simulated={highlightRun.simulated}/>}
     </>}
     <p>Stored metadata only: no permission, payload integrity, media duration, runtime or worker liveness verification. No launch, retry, recovery, production conversion or publishing controls.</p>
   </section>;

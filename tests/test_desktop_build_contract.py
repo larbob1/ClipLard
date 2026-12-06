@@ -366,6 +366,25 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertEqual(read_json(DESKTOP/"package.json")["scripts"]["test:long-highlight-contract"],
                          "node scripts/test-long-highlight-contract.mjs")
 
+    def test_long_highlight_panel_requires_explicit_scoped_review(self):
+        history=(DESKTOP/"src"/"LongRunHistoryPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"LongHighlightPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("highlight?.history===result",history)
+        self.assertIn("item.id===highlight.runId&&item.complete",history)
+        self.assertIn("disabled={!item.complete||result.campaign_paused}",history)
+        self.assertIn('key={result.campaign_id+":"+highlightRun.id}',history)
+        self.assertIn("useState<Query|null>(null)",panel)
+        self.assertIn("if(!query)return",panel)
+        self.assertIn("readLongHighlightReview(campaignId,runId,query.settings,query.expected)",panel)
+        self.assertIn("result.simulated===simulated&&result.audio_ms===totalMs",panel)
+        self.assertIn("outcome?.query===query",panel)
+        self.assertIn("if(!cancelled)setOutcome",panel)
+        self.assertIn("expected:result.review_sha256",panel)
+        self.assertIn("setQuery(null);setOutcome(null)",panel)
+        self.assertIn("validateLongHighlightSelection(campaignId,runId,settings,null)",panel)
+        self.assertNotIn("invoke<",panel)
+        self.assertNotIn("controlTask(",panel)
+
     def test_dependency_inventory_does_not_execute_packages(self):
         node=shutil.which("node")
         if node is None:
