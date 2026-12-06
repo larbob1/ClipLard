@@ -10,6 +10,8 @@ MAX_INPUT=16384
 _SELECTION={"mode","campaign_id","candidate_id","platform"}
 _PREPARE={"expected_revision","expected_base_sha256","expected_head_sha256","metadata"}
 _APPROVE={"expected_revision","expected_base_sha256","expected_head_sha256","confirmed"}
+_BROWSE={"expected_revision","expected_base_sha256","expected_head_sha256"}
+HISTORY_PAGE_SIZE=5
 
 
 def _request(raw):
@@ -19,17 +21,20 @@ def _request(raw):
     mode=value.get("mode")
     fields={"open":_SELECTION,"prepare":_SELECTION|_PREPARE,
             "save":_SELECTION|_PREPARE|{"confirmed","plan_sha256"},
-            "approve":_SELECTION|_APPROVE}
+            "approve":_SELECTION|_APPROVE,
+            "history":_SELECTION|_BROWSE|{"page"},
+            "suggest":_SELECTION|_BROWSE}
     if not isinstance(mode,str) or mode not in fields or set(value)!=fields[mode]:
         raise ValueError("Invalid metadata editor fields")
     drafts._id(value["campaign_id"]);drafts._id(value["candidate_id"])
     platform=value["platform"]
     if not isinstance(platform,str) or platform not in drafts.LIMITS:
         raise ValueError("Invalid metadata platform")
-    if mode in ("prepare","save","approve"):
+    if mode in ("prepare","save","approve","history","suggest"):
         revision=value["expected_revision"]
         head=value["expected_head_sha256"]
-        low,high=(1,editor.MAX_REVISIONS) if mode=="approve" else (0,editor.MAX_REVISIONS-1)
+        low=1 if mode=="approve" else 0
+        high=editor.MAX_REVISIONS-1 if mode in ("prepare","save") else editor.MAX_REVISIONS
         if (type(revision) is not int or not low<=revision<=high
                 or not _hex(value["expected_base_sha256"])
                 or (head is not None if revision==0 else not _hex(head))):
@@ -40,6 +45,8 @@ def _request(raw):
             raise ValueError("Explicit metadata confirmation required")
         if mode=="save" and not _hex(value["plan_sha256"]):
             raise ValueError("Invalid prepared metadata plan")
+        if mode=="history" and (type(value["page"]) is not int or not 0<=value["page"]<editor.MAX_REVISIONS//HISTORY_PAGE_SIZE):
+            raise ValueError("Invalid metadata history page")
     return value
 
 
@@ -53,20 +60,65 @@ def _snapshot(conn,cid,identifier,platform,now):
         payload_sha256,created_at,approved_at FROM metadata_revisions
         WHERE candidate_id=? AND platform=? ORDER BY revision DESC LIMIT 1""",
         (editor.MAX_INPUT,identifier,platform)).fetchone()
-    current=None
-    if head is not None:
-        revision,raw,digest,created,approved=head
-        if (type(revision) is not int or not 1<=revision<=editor.MAX_REVISIONS
-                or not _hex(digest) or not isinstance(raw,str)
-                or type(created) is not int or not 0<=created<=now
-                or approved is not None and (type(approved) is not int or not created<=approved<=now)):
-            raise ValueError("Invalid metadata head")
-        data=editor._decode(head,platform)
-        if drafts._json(data)!=raw:
-            raise ValueError("Noncanonical metadata head")
-        current={**editor._public(head,platform,base,texts),
-                 "created_at":created,"approved_at":approved}
+    current=_checked_row(head,platform,base,texts,now) if head is not None else None
     return base,texts,current
+
+
+def _checked_row(row,platform,base,texts,now):
+    revision,raw,digest,created,approved=row
+    if (type(revision) is not int or not 1<=revision<=editor.MAX_REVISIONS
+            or not _hex(digest) or not isinstance(raw,str)
+            or type(created) is not int or not 0<=created<=now
+            or approved is not None and (type(approved) is not int or not created<=approved<=now)):
+        raise ValueError("Invalid metadata revision")
+    data=editor._decode(row,platform)
+    if drafts._json(data)!=raw:
+        raise ValueError("Noncanonical metadata revision")
+    return {**editor._public(row,platform,base,texts),"created_at":created,"approved_at":approved}
+
+
+def _browse_scope(request,base,current):
+    if (request["expected_base_sha256"]!=base
+            or request["expected_revision"]!=(current["revision"] if current else 0)
+            or request["expected_head_sha256"]!=(current["sha256"] if current else None)):
+        raise ValueError("Metadata editor changed; reload before browsing")
+
+
+def _history(conn,request,base,texts,current,now):
+    _browse_scope(request,base,current)
+    identifier,platform=request["candidate_id"],request["platform"]
+    total,minimum,maximum=conn.execute("""SELECT COUNT(*),MIN(revision),MAX(revision)
+        FROM metadata_revisions WHERE candidate_id=? AND platform=?""",
+        (identifier,platform)).fetchone()
+    if (not 0<=total<=editor.MAX_REVISIONS or total!=(current["revision"] if current else 0)
+            or (minimum,maximum)!=((1,total) if total else (None,None))):
+        raise ValueError("Invalid metadata revision sequence")
+    page=min(request["page"],max(0,(total-1)//HISTORY_PAGE_SIZE))
+    # One neighboring newer record checks chronology at the page boundary.
+    offset=page*HISTORY_PAGE_SIZE
+    prefix=1 if offset else 0
+    rows=conn.execute("""SELECT revision,
+        CASE WHEN typeof(payload_json)='text' AND length(CAST(payload_json AS BLOB))<=?
+             THEN payload_json ELSE NULL END,
+        payload_sha256,created_at,approved_at FROM metadata_revisions
+        WHERE candidate_id=? AND platform=? ORDER BY revision DESC LIMIT ? OFFSET ?""",
+        (editor.MAX_INPUT,identifier,platform,HISTORY_PAGE_SIZE+prefix,offset-prefix)).fetchall()
+    if len(rows)!=min(HISTORY_PAGE_SIZE+prefix,total-offset+prefix):
+        raise ValueError("Incomplete metadata history")
+    items=[]
+    for i,row in enumerate(rows):
+        item=_checked_row(row,platform,base,texts,now)
+        if item["revision"]!=total-offset+prefix-i:
+            raise ValueError("Invalid metadata revision ordering")
+        if items:
+            newer=items[-1]
+            if newer["created_at"]<max(item["created_at"],item["approved_at"] or 0):
+                raise ValueError("Invalid metadata revision chronology")
+        items.append(item)
+    items=items[prefix:]
+    if page==0 and items and items[0]!=current:
+        raise ValueError("Metadata head changed")
+    return {"page":page,"page_size":HISTORY_PAGE_SIZE,"total":total,"items":items}
 
 
 def _plan(request,base,texts,current):
@@ -129,6 +181,18 @@ def report(data_dir,raw,*,clock=time.time):
         with conn:
             conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             base,texts,current=_snapshot(conn,cid,identifier,platform,now)
+            if mode in ("history","suggest"):
+                _browse_scope(request,base,current)
+                history=_history(conn,request,base,texts,current,now) if mode=="history" else None
+                suggestion=editor._suggestion(platform,base,texts) if mode=="suggest" else None
+                return {"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":identifier,
+                        "platform":platform,"observed_at":now,"base_sha256":base,
+                        "head_revision":current["revision"] if current else 0,
+                        "head_sha256":current["sha256"] if current else None,
+                        "history":history,"suggestion":suggestion,"read_only":True,
+                        "local_candidate_checked":True,"revision_written":False,"approval_written":False,
+                        "draft_written":False,"semantic_accuracy_verified":False,"platform_contacted":False,
+                        "publication_permission_verified":False,"published":False,"publishing_enabled":False}
             plan=None
             if mode=="prepare":
                 plan=_plan(request,base,texts,current)

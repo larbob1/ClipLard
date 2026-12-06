@@ -457,3 +457,56 @@ class MetadataEditorTests(unittest.TestCase):
         with self.assertRaises(OSError):
             report(missing,json.dumps(request),clock=lambda:22)
         self.assertFalse(missing.exists())
+
+    def test_desktop_metadata_bounded_history_and_suggestions(self):
+        from cliplard.desktop_metadata_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        with database(self.data) as conn:
+            for i in range(7):
+                self.edit(conn,{"title":"Revision "+str(i+1),"description":"","hashtags":[]})
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        browse={**selection,"expected_revision":7,"expected_base_sha256":opened["base_sha256"],
+                "expected_head_sha256":opened["current"]["sha256"]}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        first=report(self.data,json.dumps({**browse,"mode":"history","page":0}),clock=self.clock)
+        self.assertEqual(first["history"]["total"],7)
+        self.assertEqual(first["history"]["page_size"],5)
+        self.assertEqual([v["revision"] for v in first["history"]["items"]],[7,6,5,4,3])
+        last=report(self.data,json.dumps({**browse,"mode":"history","page":199}),clock=self.clock)
+        self.assertEqual(last["history"]["page"],1)
+        self.assertEqual([v["revision"] for v in last["history"]["items"]],[2,1])
+        self.assertIsNone(last["suggestion"])
+        suggestion=report(self.data,json.dumps({**browse,"mode":"suggest"}),clock=self.clock)
+        self.assertIsNone(suggestion["history"])
+        self.assertEqual(suggestion["suggestion"]["metadata"],{"title":"Example.","description":"Example.","hashtags":[]})
+        self.assertTrue(suggestion["suggestion"]["requires_review"])
+        self.assertFalse(suggestion["revision_written"])
+        self.assertFalse(suggestion["approval_written"])
+        self.assertEqual(path.read_bytes(),before)
+        with patch("cliplard.metadata_editor.build_cues",return_value=()):
+            self.assertEqual(report(self.data,json.dumps({**browse,"mode":"suggest"}),clock=self.clock)["suggestion"]["reason"],"no_supported_cue")
+        for changed in ({"page":200},{"page":True},{"expected_revision":6},{"expected_head_sha256":"0"*64},
+                        {"expected_base_sha256":"0"*64},{"confirmed":True}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**browse,"mode":"history","page":0,**changed}),clock=self.clock)
+        with database(self.data) as conn:
+            conn.execute("UPDATE metadata_revisions SET payload_json='{}' WHERE revision=1")
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**browse,"mode":"history","page":1}),clock=self.clock)
+
+    def test_desktop_metadata_empty_history_and_stale_browse(self):
+        from cliplard.desktop_metadata_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        browse={**selection,"expected_revision":0,"expected_base_sha256":opened["base_sha256"],
+                "expected_head_sha256":None}
+        result=report(self.data,json.dumps({**browse,"mode":"history","page":10}),clock=self.clock)
+        self.assertEqual(result["history"],{"page":0,"page_size":5,"total":0,"items":[]})
+        with database(self.data) as conn:
+            self.edit(conn,{"title":"Example.","description":"","hashtags":[]})
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**browse,"mode":"suggest"}),clock=self.clock)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**browse,"mode":"history","page":0}),clock=self.clock)

@@ -52,20 +52,25 @@ def suggest(conn,cid,identifier,platform,*,clock=time.time):
     with conn:
         conn.execute("BEGIN")
         base,texts=_context(conn,cid,identifier,platform,clock)
-        title_limit,desc_limit=drafts.LIMITS[platform]
-        possible=[t for t in texts if t and len(t)<=title_limit]
-        result={"base_sha256":base,"method":"extractive_fixture_v1","requires_review":True,
-                "publishing_enabled":False,"metadata":None,"reason":"no_supported_cue"}
-        for title in possible:
-            metadata={"title":title,"description":title if len(title)<=desc_limit else "",
-                      "hashtags":[]}
-            try:
-                _validate(platform,metadata)
-            except ValueError:
-                continue
-            result.update(metadata=metadata,reason=None)
-            break
-        return result
+        return _suggestion(platform,base,texts)
+
+
+def _suggestion(platform,base,texts):
+    title_limit,desc_limit=drafts.LIMITS[platform]
+    possible=[t for t in texts if t and len(t)<=title_limit]
+    result={"base_sha256":base,"method":"extractive_fixture_v1","requires_review":True,
+            "publishing_enabled":False,"metadata":None,"reason":"no_supported_cue"}
+    for title in possible:
+        metadata={"title":title,"description":title if len(title)<=desc_limit else "",
+                  "hashtags":[]}
+        try:
+            _validate(platform,metadata)
+        except ValueError:
+            continue
+        result.update(metadata=metadata,reason=None)
+        break
+    return result
+
 
 def _head(conn,identifier,platform):
     return conn.execute("""SELECT revision,payload_json,payload_sha256,created_at,approved_at
