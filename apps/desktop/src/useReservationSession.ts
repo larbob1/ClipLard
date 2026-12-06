@@ -3,8 +3,10 @@ import {confirmReservation,readSlotRecovery} from "./backend";
 import {beginReservationSession,settleReservationSession,resetReservationSession,slotRecoveryReference,beginSlotRecovery,settleSlotRecovery,type SlotRecoveryCheck,type ReservationSession,type ReservationSelection,type ReservationPlan} from "./reservationContract";
 import type {DraftReviewIdentity} from "./draftReviewContract";
 
-// App-lifetime guard only; no persistent journal or automatic retry.
-export function useReservationSession(){
+// App-lifetime session; durable intent is managed separately.
+import type {JournalRecoveryController} from "./JournalRecoveryPanel";
+
+export function useReservationSession(journal:JournalRecoveryController){
   const [state,setState]=useState<ReservationSession>({state:"idle"});
   const current=useRef<ReservationSession>(state);
   const [recovery,setRecovery]=useState<SlotRecoveryCheck>({state:"idle"});
@@ -14,9 +16,12 @@ export function useReservationSession(){
   async function confirm(draft:DraftReviewIdentity,selection:ReservationSelection,plan:ReservationPlan,confirmed:boolean){
     const pending=beginReservationSession(current.current,selection,draft,plan,confirmed);
     if(!pending)return false;
+    const claim=journal.claim("reservation");
+    if(!claim)return false;
     updateRecovery({state:"idle"});update(pending);
     try{update(settleReservationSession(current.current,pending,await confirmReservation(draft,selection,plan,confirmed)));}
     catch{update(settleReservationSession(current.current,pending,null));}
+    finally{journal.finish(claim);}
     return true;
   }
   async function checkRecovery(){
@@ -32,6 +37,6 @@ export function useReservationSession(){
     if(next===current.current)return false;
     updateRecovery({state:"idle"});update(next);return true;
   }
-  return {state,confirm,reset,recovery,checkRecovery};
+  return {state,confirm,reset,recovery,checkRecovery,writeAvailable:journal.available("reservation")};
 }
 export type ReservationController=ReturnType<typeof useReservationSession>;

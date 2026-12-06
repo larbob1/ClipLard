@@ -2,8 +2,10 @@ import {useRef,useState} from "react";
 import {createMockDraft,readDraftRecovery} from "./backend";
 import {beginDraftSession,settleDraftSession,resetDraftSession,recoveryReference,beginDraftRecovery,settleDraftRecovery,type DraftRecoveryCheck,type DraftCreationSession,type DraftSelection,type DraftPlan} from "./draftCreateContract";
 
-// App-lifetime only. Never persist metadata or imply a restart-safe journal.
-export function useDraftCreationSession(){
+// App-lifetime session; durable intent is managed separately.
+import type {JournalRecoveryController} from "./JournalRecoveryPanel";
+
+export function useDraftCreationSession(journal:JournalRecoveryController){
   const [state,setState]=useState<DraftCreationSession>({state:"idle"});
   const current=useRef<DraftCreationSession>(state);
   const [recovery,setRecovery]=useState<DraftRecoveryCheck>({state:"idle"});
@@ -13,6 +15,8 @@ export function useDraftCreationSession(){
   async function create(selection:DraftSelection,plan:DraftPlan,confirmed:boolean){
     const pending=beginDraftSession(current.current,selection,plan,confirmed);
     if(!pending)return false;
+    const claim=journal.claim("draft");
+    if(!claim)return false;
     updateRecovery({state:"idle"});update(pending);
     try{
       const receipt=await createMockDraft(selection,plan,confirmed);
@@ -20,6 +24,7 @@ export function useDraftCreationSession(){
     }catch{
       update(settleDraftSession(current.current,pending,null));
     }
+    finally{journal.finish(claim);}
     return true;
   }
   async function checkRecovery(){
@@ -40,6 +45,6 @@ export function useDraftCreationSession(){
     if(next===current.current)return false;
     updateRecovery({state:"idle"});update(next);return true;
   }
-  return {state,create,reset,recovery,checkRecovery};
+  return {state,create,reset,recovery,checkRecovery,writeAvailable:journal.available("draft")};
 }
 export type DraftCreationController=ReturnType<typeof useDraftCreationSession>;

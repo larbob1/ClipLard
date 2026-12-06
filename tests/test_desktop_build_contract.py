@@ -1557,3 +1557,18 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("role=\"status\"",panel)
         self.assertIn("<SetupDiagnosticsPanel/>",(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8"))
         self.assertIn("test-setup-contract.mjs",(DESKTOP/"scripts"/"check-offline.mjs").read_text(encoding="utf-8"))
+
+    def test_fixed_mock_pair_routes_share_app_owned_journal_barrier(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        for kind,hook_name,panel_name in (("draft","DraftCreation","DraftCreatePanel"),("reservation","Reservation","ReservationPanel")):
+            hook=(DESKTOP/"src"/f"use{hook_name}Session.ts").read_text(encoding="utf-8")
+            panel=(DESKTOP/"src"/f"{panel_name}.tsx").read_text(encoding="utf-8")
+            self.assertIn(f"use{hook_name}Session(journalRecovery)",app)
+            self.assertLess(hook.index(f'journal.claim("{kind}")'),hook.index("update(pending)"))
+            self.assertIn("finally{journal.finish(claim);}",hook)
+            self.assertIn("writeAvailable",panel)
+            self.assertIn("does not clear the persistent journal",panel)
+        for kind,module in (("draft","desktop_draft_create"),("reservation","desktop_slot_reservation")):
+            route=(ROOT/"cliplard"/(module+".py")).read_text(encoding="utf-8")
+            self.assertIn(f'admission.admit_fresh(conn,"{kind}",raw,clock=clock)',route)
+            self.assertIn(f'admission.execute_admitted(conn,"{kind}",raw,reference=admitted["reference"]',route)

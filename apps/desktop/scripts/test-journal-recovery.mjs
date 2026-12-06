@@ -92,5 +92,12 @@ const claim=beginJournalWrite(clearInventory,null,"metadata");
 assert.deepEqual(claim,{kind:"metadata"});
 assert.equal(beginJournalWrite(clearInventory,claim,"subtitle"),null);
 assert.equal(beginJournalWrite({state:"idle"},null,"metadata"),null);
-assert.equal(journalWriteAvailable(clearInventory,"draft"),false);
+for(const kind of ["metadata","subtitle","draft","reservation"]){
+  assert.equal(journalWriteAvailable(clearInventory,kind),true);
+  assert.equal(journalWriteAvailable({state:"inventory",inventory:{...clearInventory.inventory,[kind]:1}},kind),false);
+  assert.equal(beginJournalWrite(clearInventory,claim,kind),null);
+  assert.deepEqual(beginJournalWrite(clearInventory,null,kind),{kind});
+}
+assert.equal(journalWriteAvailable(clearInventory,"timeline"),false);
+assert.equal(journalWriteAvailable({state:"inventory",inventory:null},"draft"),false);
 console.log("Supported journal write barrier assertions passed");

@@ -119,12 +119,12 @@ export function journalEvidenceRows(review:RevisionJournalReview):{label:string;
   return rows;
 }
 
-/** Only the two durably admitted revision kinds may use this advisory UI clearance.
+/** Only the four durably admitted desktop kinds may use this advisory UI clearance.
  * Reviewed, missing, pending and unavailable snapshots fail closed.
  * Never represent these four counts as complete ten-kind coverage.
  */
 export function journalWriteAvailable(view:JournalView,kind:JournalKind):boolean{
-  return (kind==="metadata"||kind==="subtitle")&&view.state==="inventory"&&
+  return validJournalKind(kind)&&view.state==="inventory"&&obj(view.inventory)&&
     exact(view.inventory,["metadata","subtitle","draft","reservation"])&&
     (view.inventory.metadata===0||view.inventory.metadata===1)&&
     (view.inventory.subtitle===0||view.inventory.subtitle===1)&&

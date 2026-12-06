@@ -76,9 +76,9 @@ function QueueTable({transcription,render}: {transcription: TaskCounts; render: 
 
 export function App() {
   const [active, setActive] = useState<Section>("Dashboard");
-  const draftCreation=useDraftCreationSession();
-  const reservation=useReservationSession();
   const journalRecovery=useJournalRecovery();
+  const draftCreation=useDraftCreationSession(journalRecovery);
+  const reservation=useReservationSession(journalRecovery);
   const metadataWrite=useMetadataWriteSession(journalRecovery);
   const subtitleWrite=useSubtitleWriteSession(journalRecovery);
   const subtitleExport=useSubtitleExportSession();

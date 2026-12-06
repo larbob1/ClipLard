@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Activate durable mock draft/reservation admission on fixed desktop routes and extend shared four-kind journal write barrier; explicit review and acknowledgement remain required.
 - Stage atomic mock pair journal admission, bounded receipt/evidence checks and single-use execution; live pair routes unchanged.
 - Extract transaction-owned mock pair mutation bodies and extend internal database fencing to all four installed journal kinds; pair production admission remains inactive.
 - Activate schema 48 four-kind journal inventory, migration, historical review/acknowledgement and desktop evidence display; pair writes remain idle-guarded only.

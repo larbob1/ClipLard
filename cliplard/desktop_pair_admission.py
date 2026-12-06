@@ -1,7 +1,7 @@
 """Internal fresh admission for simulated draft and reservation writes.
 
-Not an IPC command or replay API. Live pair routes remain ordinary writers
-until their app-owned acknowledgement lifecycle is coordinated.
+Used by the fixed confirmed desktop pair routes. No replay API, automatic
+acknowledgement or real publication authority.
 """
 import json
 import time

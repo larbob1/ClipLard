@@ -39,7 +39,7 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
   const plan=prepared&&sameDraftSelection(selection,prepared.selection)?prepared.plan:null;
   const focus=useInlineFocus(plan!==null&&session.state==="idle");
   const editingBlocked=busy!==null||session.state!=="idle";
-  const canConfirm=draftConfirmationReady(selection,prepared?.selection??null,plan,confirmed,editingBlocked);
+  const canConfirm=creation.writeAvailable&&draftConfirmationReady(selection,prepared?.selection??null,plan,confirmed,editingBlocked);
   function clearPlan(){setPrepared(null);setConfirmed(false);setNotice("");}
   function resetInputs(){setClipId("");setAccountId("");setInventory(null);setAccounts(null);setTitle("");setDescription("");clearPlan();}
   async function loadExports(page:number){
@@ -67,7 +67,7 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
   async function create(){
     if(lock.current||!canConfirm||!selection||!plan)return;
     lock.current=true;setBusy("create");setNotice("");setConfirmed(false);
-    try{await creation.create(selection,plan,true);}
+    try{if(!await creation.create(selection,plan,true))setNotice("Journal clearance unavailable. Refresh inventory and prepare again.");}
     finally{setPrepared(null);lock.current=false;setBusy(null);}
   }
   function startAgain(reviewed:boolean){
@@ -119,6 +119,7 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
       <label><input type="checkbox" checked={confirmed} disabled={editingBlocked} onChange={e=>setConfirmed(e.target.checked)}/>I reviewed this exact selection and confirm saving one local simulated draft.</label>
       <div className="toolbar"><button type="button" disabled={!canConfirm} onClick={()=>void create()}>Confirm local mock draft creation</button><button type="button" disabled={editingBlocked} onClick={clearPlan}>Cancel preparation</button></div>
     </div></div>}
+    {!creation.writeAvailable&&session.state==="idle"&&<p>Refresh Persistent write recovery and review any unresolved draft intent before confirming.</p>}
     {session.state!=="idle"&&<div className="campaign"><h3>{pending?"Pending local creation":uncertain?"Unverified creation result":"Saved local mock draft"}</h3>
       <p>Campaign: <code>{session.reference.campaign_id}</code> · Export: <code>{session.reference.clip_id}</code></p>
       <p>Simulated {session.reference.platform} fixture: <code>{session.reference.account_id}</code> · revision {session.reference.account_revision}</p>
@@ -127,6 +128,7 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
       <p>Plan SHA-256: <code>{session.reference.plan_sha256}</code></p>
       <p>This record survives workspace navigation and refresh during the current app session only; it is not a persistent recovery journal.</p>
       {pending&&<p>Do not submit another creation while this request is pending.</p>}
+      {!pending&&<p>Session reset does not clear the persistent journal. Refresh its inventory, review and explicitly acknowledge any unresolved draft intent, then refresh again.</p>}
       {uncertain&&<>
         <p>Inspect the exact recorded draft pair before resetting this session. The separate draft inventory is supplementary. Recovery does not establish which request created a row, current readiness or publication permission. Absence or an unavailable result does not prove the write failed.</p>
         <button type="button" disabled={busy!==null||recoveryBusy} onClick={()=>{setRecoveryInspect(false);setRecoveryAcknowledged(false);void creation.checkRecovery();}}>{recoveryBusy?"Looking up recorded draft…":"Check exact recorded draft pair"}</button>

@@ -608,3 +608,51 @@ class PublicationScheduleTests(unittest.TestCase):
                 execute(record)
             clear("matching")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)
+
+    def test_fixed_reservation_cli_retains_intent_until_explicit_acknowledgement(self):
+        from cliplard.desktop_slot_reservation import report
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        confirmed={**request,"mode":"reserve","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        def call(command,payload,expected=0):
+            with (patch("cliplard.desktop_slot_reservation.report",wraps=lambda data,raw:report(data,raw,clock=self.clock)),
+                  patch("cliplard.desktop_journal_recovery.time.time",return_value=20),
+                  patch("cliplard.__main__.sys.stdin") as stdin,
+                  redirect_stdout(StringIO()) as out,redirect_stderr(StringIO())):
+                stdin.buffer.read.return_value=json.dumps(payload).encode()
+                self.assertEqual(main(["--data-dir",str(self.data),command]),expected)
+                return json.loads(out.getvalue()) if expected==0 else None
+        def clear(expected_state,phase):
+            counts=call("desktop-journal-recovery",{"mode":"inventory"})["result"]["inventory"]
+            self.assertEqual(counts["reservation"],1)
+            review=call("desktop-journal-recovery",{"mode":"review","kind":"reservation"})["result"]
+            self.assertEqual(review["phase"],phase)
+            self.assertEqual(review["observation"]["state"],expected_state)
+            ack={"mode":"acknowledge","kind":"reservation","generation":review["generation"],
+                 "reviewed_at":20,"review_sha256":review["review_sha256"],"confirmed":True}
+            call("desktop-journal-recovery",{**ack,"confirmed":False},1)
+            self.assertFalse(call("desktop-journal-recovery",ack)["result"]["retry_authorized"])
+            call("desktop-journal-recovery",ack,1)
+            self.assertEqual(call("desktop-journal-recovery",{"mode":"inventory"})["result"]["inventory"]["reservation"],0)
+        with patch("cliplard.desktop_pair_admission.execute_admitted",side_effect=ValueError("synthetic interrupted admission")):
+            call("desktop-slot-reservation",confirmed,1)
+        with database(self.data) as conn:
+            self.assertEqual(journal.inspect(conn)["reservation"]["phase"],"ready")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],0)
+        call("desktop-slot-reservation",confirmed,1)
+        clear("absent","ready")
+        result=call("desktop-slot-reservation",confirmed)
+        self.assertTrue(result["reservation_written"])
+        self.assertFalse(result["publishing_enabled"])
+        call("desktop-slot-reservation",confirmed,1)
+        clear("matching","spent")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_attempts").fetchone()[0],0)

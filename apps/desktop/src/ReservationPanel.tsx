@@ -27,13 +27,14 @@ export function ReservationPanel({draft,controller,ready}:{draft:DraftReviewIden
     finally{lock.current=false;setBusy(false);}
   }
   async function reserve(){
-    if(lock.current||!selection||!plan||!reservationConfirmationReady(selection,draft,plan,confirmed,blocked))return;
+    if(lock.current||!controller.writeAvailable||!selection||!plan||!reservationConfirmationReady(selection,draft,plan,confirmed,blocked))return;
     lock.current=true;setBusy(true);setConfirmed(false);
-    try{await controller.confirm(draft,selection,plan,true);}
+    try{if(!await controller.confirm(draft,selection,plan,true))setNotice("Journal clearance unavailable. Refresh inventory and prepare again.");}
     finally{setStored(null);lock.current=false;setBusy(false);}
   }
   return <section className="campaign"><h4 ref={focus.fallback} tabIndex={-1}>Prepare offline calendar reservation</h4>
     <p>Reserve a simulated calendar slot for this saved draft only. The UTC date/time is the exact instant; the named timezone determines calendar day and displayed local time. No automatic dispatch or upload.</p>
+    {!controller.writeAvailable&&controller.state.state==="idle"&&<p>Refresh Persistent write recovery and review any unresolved reservation intent before confirming.</p>}
     {!ready&&<p>Reload the offline draft preview after resolving local mock blockers before preparing a reservation.</p>}
     {controller.state.state!=="idle"&&<p>Review the application-level reservation session before preparing another slot.</p>}
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void prepare();}}>
@@ -52,7 +53,7 @@ export function ReservationPanel({draft,controller,ready}:{draft:DraftReviewIden
       <dt>Recorded campaign calendar slots</dt><dd>{plan.calendar_count}</dd><dt>Plan SHA-256</dt><dd><code>{plan.plan_sha256}</code></dd></dl>
       <p>Preparation does not write a reservation. Confirmation repeats the draft, account, provenance, calendar and policy checks. Local eligibility is not publication permission.</p>
       <label><input type="checkbox" checked={confirmed} disabled={blocked} onChange={e=>setConfirmed(e.target.checked)}/>I reviewed this exact date, timezone, account and pacing plan and confirm one local simulated reservation.</label>
-      <div className="toolbar"><button type="button" disabled={!reservationConfirmationReady(selection,draft,plan,confirmed,blocked)} onClick={()=>void reserve()}>Confirm local reservation</button><button type="button" disabled={blocked} onClick={clear}>Cancel preparation</button></div>
+      <div className="toolbar"><button type="button" disabled={!controller.writeAvailable||!reservationConfirmationReady(selection,draft,plan,confirmed,blocked)} onClick={()=>void reserve()}>Confirm local reservation</button><button type="button" disabled={blocked} onClick={clear}>Cancel preparation</button></div>
     </div>}
   </section>;
 }
@@ -72,6 +73,7 @@ export function ReservationSessionPanel({controller,onCalendar,onDismissed}:{con
     <p>Plan SHA-256: <code>{r.plan_sha256}</code></p>
     <p>This session record survives workspace navigation and status refresh, not application restart. No automatic retry or publication.</p>
     {state.state!=="pending"&&<button type="button" onClick={onCalendar}>Open calendar review</button>}
+    {state.state!=="pending"&&<p>Session dismissal does not clear the persistent journal. Refresh its inventory, review and explicitly acknowledge any unresolved reservation intent, then refresh again.</p>}
     {state.state==="uncertain"&&<>
       <p>Compare the stored slot against the prepared draft, provenance and calendar selection. Missing or unavailable data is not proof that the write failed. The backend prevents duplicate reservations for a draft.</p>
       <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.checkRecovery();}}>{checking?"Checking recorded reservation…":"Check exact recorded reservation"}</button>

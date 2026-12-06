@@ -1,5 +1,4 @@
 """Explicit two-step mock draft preparation and confirmed local creation."""
-import json
 import time
 
 from . import publication_drafts as drafts,publication_inspection
@@ -41,10 +40,8 @@ def report(data_dir,raw,*,clock=time.time):
     if mode=="prepare":
         with publication_inspection.database(data_dir) as conn:
             return drafts.prepare(conn,cid,clip,aid,metadata,clock=clock,expected_selection=selection)
-    payload=json.dumps({"campaign_id":cid,"clip_id":clip,"account_id":aid,
-                        "metadata":metadata,"confirmed":True},ensure_ascii=False,separators=(",",":"))
+    from . import desktop_pair_admission as admission
     with publication_inspection.confirmed_write_database(data_dir) as conn:
-        draft=drafts.create(conn,payload,expected_plan_sha256=request["plan_sha256"],clock=clock,expected_selection=selection)
-    return {"schema_version":1,"draft":draft,"plan_sha256":request["plan_sha256"],
-            "draft_written":True,"simulated":True,"publication_permission_verified":False,
-            "published":False,"publishing_enabled":False}
+        admitted=admission.admit_fresh(conn,"draft",raw,clock=clock)
+        return admission.execute_admitted(conn,"draft",raw,reference=admitted["reference"],
+            generation=admitted["generation"],admitted_at=admitted["admitted_at"],clock=clock)

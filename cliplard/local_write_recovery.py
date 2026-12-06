@@ -1,7 +1,7 @@
 """Four-kind durable recovery inventory installed by migrations 46–48.
 
-Fixed desktop CLI metadata/translation writers use durable admission.
-Mock draft/reservation writers are idle-guarded, not durably admitted yet.
+Fixed desktop CLI metadata, translation, mock draft and reservation writers
+use durable admission; ordinary legacy/domain writers are idle-guarded.
 Acknowledgement uses the bounded local command and desktop review interface.
 """
 from contextlib import contextmanager
