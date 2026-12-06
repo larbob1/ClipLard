@@ -83,6 +83,18 @@ class DatabaseHealthTests(unittest.TestCase):
         self.assertNotIn(current,json.dumps(result))
         self.assertEqual(self.path.read_bytes(),before)
 
+    def test_missing_recovery_slot_detected_without_disclosure(self):
+        from cliplard.local_write_recovery import read_state
+        with database(self.data) as conn:
+            generation=read_state(conn)["metadata"]["generation"]
+            conn.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+        before=self.path.read_bytes()
+        result=report(self.data)
+        self.assertEqual(result["status"],"issues_detected")
+        self.assertEqual(result["checks"]["schema_inventory"],"fail")
+        self.assertNotIn(generation,json.dumps(result))
+        self.assertEqual(self.path.read_bytes(),before)
+
     def test_foreign_key_violation_aggregate_only(self):
         with database(self.data):
             pass

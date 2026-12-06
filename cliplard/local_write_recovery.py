@@ -1,9 +1,8 @@
 """Staged durable intent storage primitive for metadata and translation.
 
-Not installed by production migrations or invoked by any production writer.
+Installed by migration 46; not invoked by any production mutation path.
 No acknowledgement/clearing API until worker lifetime and evidence are fenced.
 """
-import sqlite3
 import uuid
 
 from . import desktop_metadata_recovery, desktop_translation_recovery
@@ -58,6 +57,14 @@ def read_locked(conn):
     """Validate the complete staged two-kind inventory in one transaction."""
     if not conn.in_transaction:
         raise ValueError("Journal inventory requires active transaction")
+    return read_state(conn)
+
+
+def read_state(conn):
+    """Validate exact schema and bounded inventory; no logical write."""
+    schema=conn.execute("SELECT type,sql FROM sqlite_schema WHERE name=?", (TABLE,)).fetchall()
+    if schema!=[("table",DDL)]:
+        raise ValueError("Invalid local recovery table structure")
     rows=conn.execute("""SELECT kind,generation,
         CASE WHEN typeof(reference_json)='text' AND length(CAST(reference_json AS BLOB))<=1024
              THEN reference_json END,reference_sha256,admitted_at,reference_json IS NULL
@@ -113,3 +120,20 @@ def admit(conn,kind,reference,*,expected_generation,admitted_at):
         if changed!=1:
             raise ValueError("Local recovery admission changed")
         return read_locked(conn)[kind]
+
+
+def rotate_restored_locked(conn):
+    """Fence stale references in a new restored copy; preserve unresolved intent."""
+    before=read_locked(conn)
+    for kind in KINDS:
+        old=before[kind]["generation"]
+        fresh=_generation(uuid.uuid4().hex)
+        if fresh==old:
+            raise ValueError("Local recovery generation did not advance")
+        changed=conn.execute("UPDATE local_write_recovery SET generation=? WHERE kind=? AND generation=?",
+                             (fresh,kind,old)).rowcount
+        if changed!=1:
+            raise ValueError("Local recovery restore fence changed")
+        before[kind]["generation"]=fresh
+    if read_locked(conn)!=before:
+        raise ValueError("Restored local recovery inventory changed")

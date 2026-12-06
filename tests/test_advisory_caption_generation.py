@@ -21,7 +21,7 @@ class CaptionGenerationTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         migrate(self.conn)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(SCHEMA_VERSION,))
-        self.assertEqual(SCHEMA_VERSION,45)
+        self.assertEqual(SCHEMA_VERSION,46)
         self.original="a"*64
         self.selection="b"*64
         self.conn.execute("UPDATE advisory_caption_generation SET generation=? WHERE id=1",(self.original,))
@@ -111,6 +111,7 @@ class CaptionGenerationTests(unittest.TestCase):
             self.assertEqual(fence.read_locked(self.conn),(self.original,None,None))
 
     def test_v43_upgrade_initializes_once_and_preserves_records(self):
+        self.conn.execute("DROP TABLE local_write_recovery")
         self.conn.execute("DROP TABLE long_window_execution_observations")
         self.conn.execute("DROP TABLE advisory_caption_generation")
         self.conn.execute("PRAGMA user_version=43")

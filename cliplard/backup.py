@@ -78,6 +78,8 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
     read_state(conn)
     from .long_execution_schema import validate_structure
     validate_structure(conn)
+    from .local_write_recovery import read_state as read_recovery_state
+    read_recovery_state(conn)
     if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database references failed validation")
 
@@ -110,6 +112,8 @@ def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotat
                         from .advisory_caption_generation import read_locked,advance_locked
                         current,_,_=read_locked(dst)
                         advance_locked(dst,current)
+                        from .local_write_recovery import rotate_restored_locked
+                        rotate_restored_locked(dst)
                         _validate_snapshot(dst)
         return audit
     except BaseException:

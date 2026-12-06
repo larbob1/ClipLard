@@ -28,6 +28,7 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
         validate_structure(self.conn)
+        self.conn.execute("DROP TABLE local_write_recovery")
         self.conn.execute(f"DROP TABLE {TABLE}")
         self.conn.execute("PRAGMA user_version=44")
         self.cid=create_campaign(self.conn,"Fixture").id
@@ -163,7 +164,7 @@ class LongExecutionStorageTests(unittest.TestCase):
         before=self.conn.execute("SELECT * FROM long_window_attempt_evidence").fetchall()
         windows=self.conn.execute("SELECT * FROM long_transcription_windows").fetchall()
         migrate(self.conn)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(45,))
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(46,))
         validate_structure(self.conn)
         self.assertEqual(self.state(),(("running",None,self.slot),("running",None),1,0))
         self.assertEqual(self.conn.execute("SELECT * FROM long_window_attempt_evidence").fetchall(),before)

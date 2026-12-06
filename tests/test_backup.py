@@ -89,6 +89,35 @@ class BackupTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(self.snapshot.read_bytes(),before)
 
+    def test_recovery_restore_preserves_intent_and_rotates_generations(self):
+        from cliplard import local_write_recovery as journal
+        reference={"campaign_id":"a"*32,"candidate_id":"b"*32,"platform":"youtube",
+                   "mode":"save","revision":1,"sha256":"c"*64,"base_sha256":"d"*64}
+        with database(self.data) as conn:
+            initial=journal.inspect(conn)
+            journal.admit(conn,"metadata",reference,expected_generation=initial["metadata"]["generation"],admitted_at=20)
+            admitted=journal.inspect(conn)
+        backup_database(self.data,self.snapshot)
+        before=self.snapshot.read_bytes()
+        target=self.root/"restored"
+        restore_database(self.snapshot,target)
+        with database(target) as conn:
+            restored=journal.inspect(conn)
+        for kind in journal.KINDS:
+            self.assertNotEqual(restored[kind]["generation"],admitted[kind]["generation"])
+            self.assertEqual({k:v for k,v in restored[kind].items() if k!="generation"},
+                             {k:v for k,v in admitted[kind].items() if k!="generation"})
+        with database(self.data) as conn:
+            self.assertEqual(journal.inspect(conn),admitted)
+        self.assertEqual(self.snapshot.read_bytes(),before)
+
+    def test_missing_recovery_slot_rejects_backup(self):
+        with database(self.data) as conn:
+            conn.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+        with self.assertRaises(ValueError):
+            backup_database(self.data,self.snapshot)
+        self.assertFalse(self.snapshot.exists())
+
     def test_backup_never_overwrites(self):
         self.snapshot.write_bytes(b"keep me")
         with self.assertRaises(FileExistsError):
