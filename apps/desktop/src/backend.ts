@@ -1,5 +1,6 @@
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
 import {parseClipReferences,type ClipReferences} from "./clipReferenceContract";
+import {parseDraftInventory,validDraftInventorySelection,type DraftInventory} from "./draftInventoryContract";
 import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
 import {validateAdvisoryCaptionPageSelection,serializeAdvisoryCaptionCorrections,verifyAdvisoryCaptionTextPage,
   type AdvisoryCaptionReplacement,type AdvisoryCaptionTextPage} from "./longHighlightContract";
@@ -632,6 +633,11 @@ export async function changeMockAccount(payload:MockAccountChange){
     v.id!==payload.id||v.revision!==payload.revision+1||v.state!==(payload.action==="revoke"?"revoked":payload.action==="disconnect"?"disconnected":"authorized")))
       throw new Error("Mock change unverified");
   return v;
+}
+
+export async function readDraftInventory(campaign:string,page:number):Promise<DraftInventory>{
+  if(!validDraftInventorySelection(campaign,page))throw Error("Invalid draft inventory selection");
+  return parseDraftInventory(await invoke<unknown>("backend_draft_inventory",{payload:{campaign_id:campaign,page}}),campaign,page);
 }
 
 export type MockDraftPreview={draft:{id:string;campaign_id:string;clip_id:string;account_id:string;platform:MockPlatform;

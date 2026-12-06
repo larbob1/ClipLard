@@ -116,3 +116,5 @@ The existing `desktop-clip-review` stdin JSON contract also accepts `mode: refer
 The recorded clip reference response is now schema version 2 (database schema unchanged). It additionally returns `branding` (up to 25 ordered current template ID/revision/SHA-256/creation references) and `branding_truncated`. No template payload or logo bytes are accessed; composition preflight still validates the exact current template and style.
 
 The `desktop-draft-inventory` CLI accepts bounded stdin JSON with exact `campaign_id` and `page` (0–39). It opens only an existing compatible database read-only and returns 25 recorded mock draft identities per page (draft, clip, fixture account, platform, creation time), total count, and explicit unchecked integrity/eligibility/readiness flags. It does not inspect metadata payloads, verify media or grant publication permission. Use the separate existing mock preview for checks. Desktop routing is not yet exposed.
+
+The desktop Publishing panel now routes recorded draft inventory through a fixed bounded IPC command; the separate mock draft preview remains unchanged. No real account or platform connection is enabled.

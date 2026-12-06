@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 692653d9ed395b669aa0ec5292df70a33f35aeab
+Prior baseline: f11b3e961dc96e8f41329c44948dea3d5c39bb06
 
 ## Implemented
-- Cycle 331: cycle 330 desktop CI 47621217726 passed. Staged current-schema read-only mock draft identity inventory: 25 per page, 40 pages maximum, deterministic campaign scope/order, strict recorded metadata projection, no payload/media/account readiness checks. New fixed bounded stdin CLI route avoids normal database initialization and persistent diagnostic events. Two fixture regression methods; Python CI pending. Desktop IPC/UI not yet exposed. No database schema or publication authority change.
+- Cycle 332: cycle 331 Python CI 47621426846 both Linux jobs passed, Windows pending at inspection. Connected bounded read-only draft inventory to desktop Publishing, exact IPC validation and projected response, paginated explicit selection, manual fallback, preview identity fence and selection clearing on scope/refresh. 37 pure assertions and updated static route inventory; new CI pending. No database schema, publishing or permission changes.
 
 ## Next
-1. Verify cycle 331 Python CI and fix regressions first.
-2. Connect strict draft inventory response validation and desktop paginated selection to existing mock-only preview.
+1. Verify cycle 332 desktop/Python CI; fix regressions first.
+2. Audit mock calendar and draft review navigation for convenient read-only inspection links.
 3. Native desktop/media acceptance, inference and production admission remain deferred.
 
 NOT RELEASE READY.

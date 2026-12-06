@@ -1,31 +1,66 @@
 import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
-import {validScopedReviewTarget} from "./campaignReviewSelection";
-import {readMockDraftPreview,type MockDraftPreview} from "./backend";
+import {validScopedReviewTarget,reviewSelection} from "./campaignReviewSelection";
+import {readMockDraftPreview,readDraftInventory,type MockDraftPreview} from "./backend";
+import {selectedDraft,matchesDraftIdentity,type DraftInventory} from "./draftInventoryContract";
 
 export function MockDraftPanel({source}:{source:CampaignReviewSource}){
   const [campaign,setCampaign]=useState("");
   const [draft,setDraft]=useState("");
+  const [inventory,setInventory]=useState<DraftInventory|null>(null);
+  const [manual,setManual]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [browsing,setBrowsing]=useState(false);
+  const [inventoryError,setInventoryError]=useState("");
   const [result,setResult]=useState<MockDraftPreview|null>(null);
   const [error,setError]=useState("");
   const lock=useRef(false),hint=useId();
-  const valid=validScopedReviewTarget(source.status,source.loading,campaign,draft);
+  const blocked=busy||browsing;
+  const campaignValid=campaign!==""&&reviewSelection(source.status,source.loading,campaign).selected===campaign;
+  const selected=selectedDraft(inventory,campaign,draft);
+  const valid=validScopedReviewTarget(source.status,source.loading,campaign,draft)&&(manual||selected!==null);
   const clear=()=>{setResult(null);setError("");};
+  function clearSelection(){setDraft("");setInventory(null);setInventoryError("");clear();}
+  async function browse(page:number){
+    if(lock.current||!campaignValid||manual)return;
+    lock.current=true;setBrowsing(true);clearSelection();
+    try{setInventory(await readDraftInventory(campaign,page));}
+    catch{setInventoryError("Draft inventory unavailable. Retry or explicitly enter an exact draft ID.");}
+    finally{lock.current=false;setBrowsing(false);}
+  }
   async function check(){
     if(lock.current||!valid)return;
     lock.current=true;setBusy(true);clear();
-    try{setResult(await readMockDraftPreview(campaign,draft));}
+    try{
+      const value=await readMockDraftPreview(campaign,draft);
+      if(!manual&&(!selected||!matchesDraftIdentity(selected,value.draft))){
+        clearSelection();setInventoryError("Draft record changed. Reload the inventory before previewing.");return;
+      }
+      setResult(value);
+    }
     catch{setError("Preview unavailable. Check the stored draft identifiers and local state.");}
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel"><h2>Offline publication draft preview</h2>
     <p>Create drafts using the local CLI, then explicitly inspect a stored draft here. No media is uploaded. Local processing eligibility is not publication permission.</p>
-    <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void check();}}>
-      <CampaignReviewSelector source={source} value={campaign} busy={busy} onChange={id=>{setCampaign(id);setDraft("");clear();}}/>
-      <label>Draft ID<input required value={draft} maxLength={32} disabled={busy} aria-describedby={hint} onChange={e=>{setDraft(e.target.value);clear();}}/></label>
-      <p id={hint}>{valid?"Selection ready for offline preview.":"Select a campaign and enter its exact 32-character lowercase hexadecimal draft ID."}</p>
-      <button type="submit" disabled={busy||!valid}>{busy?"Checking…":"Run offline preview"}</button>
+    <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void check();}}>
+      <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{setCampaign(id);clearSelection();}}/>
+      <label><input type="checkbox" checked={manual} disabled={blocked} onChange={e=>{setManual(e.target.checked);clearSelection();}}/>Enter exact draft ID manually</label>
+      {manual?<label>Draft ID<input required value={draft} maxLength={32} disabled={blocked} aria-describedby={hint} onChange={e=>{setDraft(e.target.value);clear();}}/></label>:<>
+        <button type="button" disabled={blocked||!campaignValid} onClick={()=>void browse(inventory?.page??0)}>{browsing?"Loading drafts…":inventory?"Refresh draft inventory":"Load recorded drafts"}</button>
+        <p role="status">{browsing?"Loading recorded draft identities…":inventoryError||(inventory?inventory.total+" recorded drafts — page "+(inventory.page+1)+" of "+Math.max(1,Math.ceil(inventory.total/25)):"")}</p>
+        {inventory&&<><div className="toolbar" role="group" aria-label="Draft pagination">
+          <button type="button" disabled={blocked||inventory.page===0} onClick={()=>void browse(inventory.page-1)}>Previous drafts</button>
+          <button type="button" disabled={blocked||inventory.page>=39||(inventory.page+1)*25>=inventory.total} onClick={()=>void browse(inventory.page+1)}>Next drafts</button>
+        </div><label>Recorded draft<select required disabled={blocked||!inventory.items.length} value={selected?.id??""} aria-describedby={hint} onChange={e=>{setDraft(e.target.value);clear();}}>
+          <option value="">Select a draft</option>
+          {inventory.items.map(item=><option key={item.id} value={item.id}>{item.platform} — {new Date(item.created_at*1000).toISOString()} — {item.id}</option>)}
+        </select></label></>}
+        {selected&&<p>Selected clip: <code>{selected.clip_id}</code>. Fixture account: <code>{selected.account_id}</code>.</p>}
+        <p>Inventory records are not eligibility, integrity or account readiness checks. Changing pages clears the selection.</p>
+      </>}
+      <p id={hint}>{valid?"Selection ready for offline preview (not verified).":manual?"Select a campaign and enter its exact 32-character lowercase hexadecimal draft ID.":"Select a campaign, load recorded drafts and choose a draft."}</p>
+      <button type="submit" disabled={blocked||!valid}>{busy?"Checking…":"Run offline preview"}</button>
     </form>
     <p role="status">{busy?"Checking local draft records…":error||(result?"Offline preview loaded.":"")}</p>
     {result&&<article className="campaign"><h3>{result.draft.metadata.title}</h3><p>Campaign ID: <code>{result.draft.campaign_id}</code></p><p>Draft ID: <code>{result.draft.id}</code></p><p>{result.draft.metadata.description}</p>
