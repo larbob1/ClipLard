@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {loadContract} from "./contract-loader.mjs";
 const {validLearningInventoryRequest:valid,parseLearningInventory:parse,visibleLearningInventory:visible,learningPageNavigation:nav}=await loadContract(new URL("../src/learningInventoryContract.ts",import.meta.url));
 const cid="a".repeat(32),sha="b".repeat(64),emptyHash=createHash("sha256").update("{}").digest("hex"),req={campaign_id:cid,page:0};
@@ -193,3 +194,29 @@ assert.equal(ackRecovery(uncertainWrite,unavailableRecovery,true),uncertainWrite
 assert.equal(settleRecovery(idleWrite,checkingRecovery,checkingRecovery,recoveryObservation),checkingRecovery);
 assert.equal(ackRecovery({...uncertainWrite},observedRecovery,true).state,"uncertain");
 console.log("Historical synthetic learning recovery classification, stale owner and acknowledgement assertions passed");
+
+const golden=JSON.parse(readFileSync(new URL("../../../tests/fixtures/learning_parity_v1.json",import.meta.url),"utf8"));
+assert.equal(golden.schema_version,1);
+assert.deepEqual(golden.baselines,Array.from({length:21},(_,i)=>i*5));
+assert.deepEqual(golden.proposal_revisions,[999,1000]);
+assert.equal(golden.reset_revision,999);
+assert.deepEqual(Object.keys(golden.scenario_sha256).sort(),[...fixtures].sort());
+for(const fixture_id of fixtures){
+  const records=[];
+  for(const baseline of golden.baselines)for(const revision of golden.proposal_revisions){
+    const r={campaign_id:golden.campaign_id,expected_revision:revision,expected_semantic:baseline,fixture_id};
+    const p=await verifyProposal(await observation(r),r,hash);
+    records.push({baseline,revision,evidence:p.evidence,evidence_sha256:p.evidence_sha256,
+      proposal_sha256:p.proposal_sha256,can_review_apply:p.can_review_apply});
+  }
+  assert.equal(records.length,42);
+  assert.equal(hash(canonical(records)),golden.scenario_sha256[fixture_id],fixture_id+" cross-language golden fingerprint");
+}
+const goldenResetPlans=[];
+for(const base of golden.baselines){
+  const r={mode:"prepare_reset",campaign_id:golden.campaign_id,expected_revision:golden.reset_revision,expected_semantic:base};
+  goldenResetPlans.push(await changePlan(r,hash));
+  await assert.rejects(()=>changePlan({...r,expected_revision:1000},hash));
+}
+assert.equal(hash(canonical(goldenResetPlans)),golden.reset_sha256,"cross-language reset golden fingerprint");
+console.log("Shared Python-generated golden fingerprints: 210 proposal records, 21 reset plans");

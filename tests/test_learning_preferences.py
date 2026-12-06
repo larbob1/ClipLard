@@ -495,3 +495,40 @@ class LearningPreferencesTests(unittest.TestCase):
         observed=inventory(self.root,json.dumps({"campaign_id":self.cid,"page":0}),clock=lambda:30)
         self.assertEqual(observed["items"][0]["evidence_sha256"],_digest(original))
         self.assertEqual(recovery(self.root,json.dumps(ref),clock=lambda:30)["status"],"matching")
+
+    def test_shared_learning_golden_fingerprints(self):
+        from cliplard import learning_preferences as learning
+        from cliplard.desktop_learning_proposal import FIXTURES,fixture_payload
+        from cliplard.desktop_learning_change import _reset_plan,_request
+        from cliplard.publication_drafts import _json,_digest
+        golden=json.loads((Path(__file__).parent/"fixtures"/"learning_parity_v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(golden["schema_version"],1)
+        self.assertEqual(golden["baselines"],list(range(0,101,5)))
+        self.assertEqual(golden["proposal_revisions"],[999,1000])
+        self.assertEqual(golden["reset_revision"],999)
+        self.assertEqual(set(golden["scenario_sha256"]),set(FIXTURES))
+        cid=golden["campaign_id"]
+        for fid in FIXTURES:
+            records=[]
+            parts,digest=learning._fixtures(fixture_payload(fid))
+            for base in golden["baselines"]:
+                for revision in golden["proposal_revisions"]:
+                    state={"campaign_id":cid,"revision":revision,"semantic":base,"heuristic":100-base}
+                    p=learning._preview(state,parts,digest)
+                    evidence=p["evidence"]
+                    records.append({"baseline":base,"revision":revision,"evidence":evidence,
+                                    "evidence_sha256":_digest(_json(evidence)),
+                                    "proposal_sha256":p["proposal_sha256"],
+                                    "can_review_apply":revision<learning.MAX_REVISIONS and evidence["report"]["status"]=="review_proposal"})
+            with self.subTest(fixture=fid):
+                self.assertEqual(len(records),42)
+                self.assertEqual(_digest(_json(records)),golden["scenario_sha256"][fid])
+        plans=[]
+        for base in golden["baselines"]:
+            rev=golden["reset_revision"]
+            r={"mode":"prepare_reset","campaign_id":cid,"expected_revision":rev,"expected_semantic":base}
+            self.assertEqual(_request(_json(r)),r)
+            plans.append(_reset_plan({"campaign_id":cid,"revision":rev,"semantic":base}))
+            with self.assertRaises(ValueError):
+                _request(_json({**r,"expected_revision":1000}))
+        self.assertEqual(_digest(_json(plans)),golden["reset_sha256"])

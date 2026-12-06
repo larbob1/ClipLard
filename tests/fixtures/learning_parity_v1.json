@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "campaign_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "baselines": [
+    0,
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50,
+    55,
+    60,
+    65,
+    70,
+    75,
+    80,
+    85,
+    90,
+    95,
+    100
+  ],
+  "proposal_revisions": [
+    999,
+    1000
+  ],
+  "reset_revision": 999,
+  "scenario_sha256": {
+    "semantic_gain_v1": "a4b164611288a2f2dae1f4d9c79b0ef3d2d8b4e5e9800fe7e1a77110688fd968",
+    "heuristic_gain_v1": "3be44a99a333f815a7428c80a41c1c1a9230c542b45fa79a88af56a3941d9cbc",
+    "flat_scores_v1": "8191beeb57c7e2194ccdb5988dad1a4b0fade89bc4c09c2e4b70334af8b7e620",
+    "holdout_conflict_v1": "aa1e62c0ba04443e930a0b679ed14ee700a1d6e79ad7f43c17843d8d6d194b0c",
+    "insufficient_samples_v1": "f7e54f5a0be6f522c076ef334e68da6a50434f1b5e84ea055e34483b9111265c"
+  },
+  "reset_sha256": "e804433bcf421d795b2cd2fd16e5e72e4196649ee814b8343837617f8af3ac42"
+}

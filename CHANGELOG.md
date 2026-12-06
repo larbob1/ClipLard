@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed shared cross-language synthetic learning parity fingerprints for 210 proposal records and 21 reset plans at revision capacity boundaries.
 - Harden synthetic learning recorded-history canonical integrity, byte bounds and accepted evaluation structure; record R012 native acceptance and begin R013 parity audit.
 - Connect read-only synthetic learning historical recovery to desktop with independent classification and explicit acknowledgement of uncertain writes; no retry or attribution.
 - Stage read-only historical synthetic learning recovery with exact target/prior/head observations and matching/conflicting/absent classification; no attribution or retry.
