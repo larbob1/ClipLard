@@ -139,6 +139,7 @@ class DraftTests(unittest.TestCase):
 
     def test_schema31_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE long_window_execution_observations")
             conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
             conn.execute("DROP INDEX advisory_draft_campaign_identity")

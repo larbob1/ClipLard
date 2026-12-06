@@ -97,6 +97,7 @@ class InspectionTests(unittest.TestCase):
         with database(self.data) as conn:
             with self.assertRaises(ValueError):
                 inspection_history(conn,self.other,self.sid)
+            conn.execute("DROP TABLE long_window_execution_observations")
             conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
             conn.execute("DROP INDEX advisory_draft_campaign_identity")

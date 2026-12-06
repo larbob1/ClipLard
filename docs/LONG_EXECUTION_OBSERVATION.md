@@ -28,3 +28,7 @@ The staged table stores only the closed scalar identity plus its digest, with a 
 ## Cycle 279 — schema installation
 
 Migration 45 installs an empty observation table transactionally; no historical receipt is fabricated. Database health and backup/restore now check its expected columns, primary/unique keys and composite foreign-key relationships. This is a structural check, not a full SQL definition comparison or canonical row digest review. Current-schema snapshots remain required; retain pre-upgrade backups. Desktop caption removal response validators now expect database schema 45, without changing their response version. Populated schema-44 migration, idempotence, snapshot rejection and DDL conflict rollback are covered by disposable fixtures. Configured worker persistence remains disabled pending read-side receipt validation and CI.
+
+## Cycle 280 — regression correction
+
+Both Linux jobs for cycle 279 failed because historical tests manually downgraded the database version without dropping the newly installed table. Corrected all 28 affected historical fixture sites in 25 test modules, removing the child observation table before its historical parents. These are disposable fixtures, not a supported downgrade path. Production migration remains strict and rejects unexpected pre-existing objects; no IF NOT EXISTS bypass, data deletion, or new receipt storage behavior was introduced. Corrective CI is pending.

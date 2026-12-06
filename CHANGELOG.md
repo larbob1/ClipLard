@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct 28 historical migration fixtures to remove the schema-45 observation table before replaying earlier prefixes; keep production migration strict.
 - Install schema 45 observation table without backfill; update snapshot and health structural checks and desktop schema contracts.
 - Stage a bounded durable execution observation schema and atomic completion helper with isolated rollback fixtures; no migration or worker activation.
 - Reconcile ephemeral configured-window execution observations against active attempt ownership, permission and canonical payload before completion.
