@@ -46,6 +46,31 @@ class LongTranscriptionTests(unittest.TestCase):
     def control(self,conn,index,action,attempts=1):
         return control_window(conn,self.cid,self.rid,index,action,expected_attempts=attempts,confirmed=True,clock=lambda:12)
 
+    def test_caption_revision_storage_requires_existing_current_database(self):
+        import sqlite3
+        from cliplard.advisory_caption_storage import save_report,prepare_report
+        missing=self.data.parent/"absent"
+        scope=("a"*32,"b"*64,"c"*64)
+        options={"expected_base_sha256":"d"*64,"expected_revision_sha256":"e"*64,
+                 "replacements":[{"index":0,"expected_cue_sha256":"f"*64,"text":"Synthetic."}]}
+        with self.assertRaises(ValueError):
+            save_report(missing,*scope,**options,expected_record_sha256="0"*64,confirmed=False)
+        with self.assertRaises((ValueError,OSError,sqlite3.Error)):
+            save_report(missing,*scope,**options,expected_record_sha256="0"*64,confirmed=True)
+        self.assertFalse(missing.exists())
+        missing.mkdir()
+        path=missing/"cliplard.sqlite3"
+        with sqlite3.connect(path) as conn:
+            conn.execute("CREATE TABLE fixture(value TEXT)")
+            conn.execute("PRAGMA user_version=42")
+        conn.close()
+        before=path.read_bytes()
+        with self.assertRaises(ValueError):
+            prepare_report(missing,*scope,**options)
+        with self.assertRaises(ValueError):
+            save_report(missing,*scope,**options,expected_record_sha256="0"*64,confirmed=True)
+        self.assertEqual(path.read_bytes(),before)
+
     def test_resume_and_deterministic_merge(self):
         with database(self.data) as conn:
             with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
@@ -1057,8 +1082,70 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.commit()
             for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+            from cliplard import advisory_caption_storage as revision_storage
+            from cliplard.advisory_caption_revision import decode as decode_revision
+            scope=(self.cid,lineage_digest,draft_digest)
+            revision_options={"expected_base_sha256":text_page["base_sha256"],
+                "expected_revision_sha256":corrected["revision_sha256"],"replacements":correction["replacements"]}
+            before=db.read_bytes()
+            prepared_revision=revision_storage.prepare_report(self.data,*scope,**revision_options,clock=lambda:14)
+            self.assertEqual(revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:14),prepared_revision)
+            self.assertEqual(db.read_bytes(),before)
+            self.assertFalse(prepared_revision["persisted"])
+            self.assertNotIn("Corrected",json.dumps(prepared_revision))
+            self.assertNotIn("replacements",prepared_revision)
+            save_options={**revision_options,"expected_record_sha256":prepared_revision["record_sha256"],"confirmed":True}
+            for change in ({"confirmed":False},{"confirmed":1},{"expected_record_sha256":"0"*64},
+                           {"expected_revision_sha256":"0"*64},{"expected_base_sha256":"0"*64}):
+                with self.subTest(change=change),self.assertRaises(ValueError):
+                    revision_storage.save(conn,*scope,**{**save_options,**change},clock=lambda:14)
+            with self.assertRaises(ValueError):
+                revision_storage.save(conn,self.other,*scope[1:],**save_options,clock=lambda:14)
+            with self.assertRaises(ValueError):
+                revision_storage.save(conn,*scope,**save_options,clock=lambda:11)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                revision_storage.save(conn,*scope,**save_options,clock=lambda:14)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            with patch.object(revision_storage,"_eligible",side_effect=[None,ValueError("source changed")]):
+                with self.assertRaises(ValueError):
+                    revision_storage.save(conn,*scope,**save_options,clock=lambda:14)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],0)
+            saved_revision=revision_storage.save_report(self.data,*scope,**save_options,clock=lambda:14)
+            self.assertTrue(saved_revision["created"])
+            self.assertTrue(saved_revision["persisted"])
+            self.assertFalse(saved_revision["caption_export_authorized"])
+            self.assertNotIn("Corrected",json.dumps(saved_revision))
+            self.assertEqual(revision_storage.save(conn,*scope,**save_options,clock=lambda:15),
+                             {**saved_revision,"created":False})
+            row=conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions").fetchone()
+            self.assertEqual(decode_revision(*row[:2])["replacements"],correction["replacements"])
+            self.assertEqual(row[2],14)
+            another={**correction,"replacements":[{**correction["replacements"][0],"text":"Another correction."}]}
+            other_preview=correction_report(self.data,*scope,json.dumps(another),clock=lambda:15)
+            other_options={**revision_options,"replacements":another["replacements"],
+                           "expected_revision_sha256":other_preview["revision_sha256"]}
+            other_record=revision_storage.prepare(conn,*scope,**other_options,clock=lambda:15)
+            for quota in ("MAX_REVISIONS_PER_DRAFT","MAX_REVISIONS_PER_LINEAGE"):
+                with patch.object(revision_storage,quota,1):
+                    with self.assertRaisesRegex(ValueError,"limit reached"):
+                        revision_storage.save(conn,*scope,**other_options,expected_record_sha256=other_record["record_sha256"],
+                                              confirmed=True,clock=lambda:15)
+                    self.assertFalse(revision_storage.save(conn,*scope,**save_options,clock=lambda:15)["created"])
+            conn.execute("UPDATE advisory_caption_revisions SET record_json='{}'")
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Conflicting"):
+                revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
+            conn.execute("UPDATE advisory_caption_revisions SET record_json=?",(row[0],))
+            conn.commit()
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],1)
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
+            with self.assertRaises(ValueError):
+                revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
+            self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions").fetchone(),row)
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,rid,clock=lambda:12,**options)
             with self.assertRaises(ValueError):

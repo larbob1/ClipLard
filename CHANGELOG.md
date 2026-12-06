@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add internal confirmed advisory caption revision preparation/save with text-free receipts, exact writer-locked replay and quota enforcement.
 - Install advisory caption revision schema 43 transactionally; update snapshot and health inventory and historical migration fixtures.
 - Stage isolated advisory caption revision DDL and populated schema-42 structural/rollback fixtures without enabling persistence.
 - Define a bounded canonical private advisory caption revision record with exact replay validation and persistence/privacy boundaries.
