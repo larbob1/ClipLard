@@ -154,3 +154,5 @@ Cycle 302 stages a source-bound composed metadata review. Native acceptance must
 Cycle 303 stages pure supplied progressive CFR video-frame metadata continuity review. Native acceptance must independently establish selected cadence, time base, explicit durations, presentation order, side data, full EOF and decoded contents. VFR, B-frame/reordered, interlaced and repeat-picture cases remain unsupported. No acceptance checkbox completed.
 
 Cycle 304 stages bounded native progressive MPEG-4 video frame metadata streaming. Confirm actual target FFprobe output grammar, explicit duration, cadence and presentation flags with synthetic native fixtures; unsupported versions remain deferred. No native acceptance checkbox completed.
+
+Cycle 305 composes both metadata streams and corrects an observed FFprobe 7.1.5 omitted field_order header compatibility issue while requiring explicit progressive per-frame flags. Combined schema 2 is not native continuity or admission authority. Run complete native fixture harness, including container edit-list semantics, before production review. No acceptance checkbox completed.

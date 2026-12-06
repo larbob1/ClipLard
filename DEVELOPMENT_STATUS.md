@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 43e827ea9347f7307ea2854edcfbd39744c4c116
+Prior baseline: 07d4b5c57d13b6e52ac635d96d9f0c83eb7cb31a
 
 ## Implemented
-- Cycle 304: cycle 303 Linux CI 47614753285 passed both jobs (1071 discovered, 1055 passed, 16 skips Linux 3.13). Staged bounded native video-frame metadata streaming, strict declared cadence/presentation/header/EOF checks and six regression tests including optional native MOV fixture. New CI pending. No actual native fixture execution, continuity attestation, worker activation, schema or authority change.
+- Cycle 305: cycle 304 Linux CI 47614979686 passed both jobs (1077 discovered, 1060 passed, 17 skips Linux 3.13). Combined source-bound A/V metadata schema 2 now binds video stream time base, exact frame coverage and fingerprint alongside audio and header identities. Corrected actual FFprobe 7.1.5 omitted field_order header case with strict per-frame presentation validation. Three additional tests; new CI pending. Native command experiment only, no full native harness execution. No worker activation, schema migration or authority change.
 
 ## Next
-1. Verify Python CI; correct regressions first.
-2. Validate actual native video adapter on synthetic fixtures and compose audio/video frame reviews with pinned source and header identities, retaining explicit unsupported cases.
-3. Edit-list semantics, VFR/reordering, native long-duration acceptance, live resources, loaded runtime, native desktop/inference and production admission remain deferred.
+1. Verify Python CI; resolve regressions first.
+2. Execute actual native fixture harness when available; stage bounded MOV edit-list inspection and explicit supported/unsupported semantics before any production review.
+3. Long-duration native acceptance, broader formats, live resources, loaded runtime, native desktop/inference and production admission remain deferred.
 
 NOT RELEASE READY.

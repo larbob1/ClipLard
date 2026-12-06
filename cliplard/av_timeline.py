@@ -56,7 +56,7 @@ def review_av_headers(payload,*,duration_ms,expected_header_sha256=None):
         "status":"invalid","reason":"malformed_probe","audio_index":None,"video_index":None,
         "audio_start_seconds":None,"video_start_seconds":None,"audio_end_seconds":None,
         "video_end_seconds":None,"audio_start_delta_seconds":None,"audio_end_delta_seconds":None,
-        "header_sha256":None,"expected_header_matched":False,"audio_frame_selection":None,
+        "header_sha256":None,"expected_header_matched":False,"audio_frame_selection":None,"video_time_base":None,
         "declared_intervals_match":False,"native_continuity_verified":False,"av_sync_verified":False,
         "runtime_verified":False,"trusted_producer_verified":False,"admission_allowed":False,
         "cache_authorized":False,"rendering_enabled":False,"publishing_enabled":False}
@@ -123,7 +123,9 @@ def review_av_headers(payload,*,duration_ms,expected_header_sha256=None):
         result.update(header_sha256=digest,declared_intervals_match=True)
         if expected_header_sha256 is not None and digest!=expected_header_sha256:
             return stop("mismatch","header_fingerprint_changed")
-        result.update(audio_frame_selection=selection,expected_header_matched=expected_header_sha256 is not None)
+        base=Fraction(v["time_base"])
+        result.update(audio_frame_selection=selection,video_time_base=_ratio(base),
+                      expected_header_matched=expected_header_sha256 is not None)
         return stop("matched",None)
     except _Rejected as exc:
         return stop(exc.status,exc.reason)

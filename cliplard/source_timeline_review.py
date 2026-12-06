@@ -2,8 +2,8 @@
 
 Caller owns the verified private snapshot, permission and reservation.
 No worker hook, decoder execution, source acquisition or authority upgrade.
-Equal declared intervals and supplied audio-frame timing do not establish
-video continuity, native enumeration, edit-list semantics or A/V content sync.
+Equal declared intervals and enumerated audio/video-frame timing do not
+establish native enumeration, pixel fidelity, edit-list semantics or A/V content sync.
 """
 import hashlib
 import json
@@ -11,6 +11,8 @@ from pathlib import Path
 
 from .av_timeline import probe_av_headers
 from .audio_timeline_stream import probe_stream
+from .video_timeline_stream import probe_video_stream
+from fractions import Fraction
 from .eligibility import _fingerprint as _source_fingerprint
 from .transcription_runtime_review import _fingerprint as _tool_fingerprint
 from .long_execution_receipt import _hex,_integer,MAX_SOURCE_BYTES,MAX_AUDIO_MS
@@ -56,11 +58,12 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         if report.get("probe_executable")!=before:
             raise ValueError("Timeline probe executable differs")
 
-    result={"schema_version":1,"kind":"source-bound-timeline-review-v1",
+    result={"schema_version":2,"kind":"source-bound-timeline-review-v2",
         "status":"incomplete","reason":None,"duration_ms":duration_ms,
         **identity,"probe_executable":before,"header_sha256":None,"audio_timeline_sha256":None,
-        "review_sha256":None,"expected_review_matched":False,
+        "video_timeline_sha256":None,"review_sha256":None,"expected_review_matched":False,
         "declared_intervals_match":False,"audio_metadata_continuity_checked":False,
+        "video_metadata_continuity_checked":False,
         "source_boundaries_matched":False,"native_continuity_verified":False,
         "av_sync_verified":False,"runtime_verified":False,"trusted_producer_verified":False,
         "admission_allowed":False,"cache_authorized":False,
@@ -97,18 +100,44 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or timeline.get("covered_samples")!=duration_ms*selection["sample_rate"]//1000):
         return finish("mismatch","audio_header_selection_changed")
     boundary()
+    video=probe_video_stream(tool,snapshot,stream_index=header["video_index"],
+        duration_ms=duration_ms,confirmed=True,cancelled=cancelled)
+    check_tool(video)
+    if video["status"]!="matched":
+        return finish(video["status"],"video_timeline_"+str(video["reason"]))
+    visual=video["timeline"]
+    if (type(visual) is not dict or visual.get("stream_index")!=header["video_index"]
+            or visual.get("origin_ms")!=0 or visual.get("duration_ms")!=duration_ms
+            or visual.get("metadata_continuity_checked") is not True
+            or not _hex(visual.get("timeline_sha256"),64)
+            or not all(_integer(visual.get(k),1,2**53-1) for k in
+                ("time_base_num","time_base_den","covered_ticks","expected_ticks",
+                 "checked_frames","expected_frames","frame_period_ticks"))
+            or [visual["time_base_num"],visual["time_base_den"]]!=header["video_time_base"]
+            or visual["covered_ticks"]!=visual["expected_ticks"]
+            or visual["checked_frames"]!=visual["expected_frames"]
+            or visual["checked_frames"]*visual["frame_period_ticks"]!=visual["covered_ticks"]
+            or Fraction(visual["covered_ticks"]*visual["time_base_num"],visual["time_base_den"])
+                !=Fraction(duration_ms,1000)):
+        return finish("mismatch","video_header_selection_changed")
+    boundary()
     final=probe_av_headers(tool,snapshot,duration_ms=duration_ms,
         expected_header_sha256=header["header_sha256"],confirmed=True,cancelled=cancelled)
     check_tool(final)
     if (final["status"]!="matched" or final.get("expected_header_matched") is not True
             or final.get("header_sha256")!=header["header_sha256"]
-            or final.get("audio_frame_selection")!=selection):
+            or final.get("audio_frame_selection")!=selection
+            or final.get("video_index")!=header["video_index"]
+            or final.get("video_time_base")!=header["video_time_base"]):
         return finish("mismatch","av_header_changed")
     result.update(audio_timeline_sha256=timeline["timeline_sha256"],
-                  audio_metadata_continuity_checked=True)
-    bound={"schema_version":1,"kind":result["kind"],**identity,
+                  audio_metadata_continuity_checked=True,
+                  video_timeline_sha256=visual["timeline_sha256"],
+                  video_metadata_continuity_checked=True)
+    bound={"schema_version":2,"kind":result["kind"],**identity,
         "duration_ms":duration_ms,"probe_executable":before,
-        "header_sha256":header["header_sha256"],"audio_timeline_sha256":timeline["timeline_sha256"]}
+        "header_sha256":header["header_sha256"],"audio_timeline_sha256":timeline["timeline_sha256"],
+        "video_timeline_sha256":visual["timeline_sha256"]}
     result["review_sha256"]=hashlib.sha256(json.dumps(bound,sort_keys=True,separators=(",",":"),
         ensure_ascii=True,allow_nan=False).encode("ascii")).hexdigest()
     if expected_review_sha256 is not None:

@@ -42,7 +42,7 @@ def _selection(streams,index,duration_ms):
         raise _Rejected("mismatch","selected_stream_changed")
     if "side_data_list" in s:
         raise _Rejected("unsupported","stream_side_data_unsupported")
-    if set(s)!=STREAM_FIELDS:
+    if set(s)-STREAM_FIELDS or not STREAM_FIELDS-{"field_order"}<=set(s):
         raise _Rejected("unsupported","unreviewed_or_missing_video_fields")
     if s["codec_type"]!="video" or s["codec_name"]!="mpeg4":
         raise _Rejected("unsupported","video_codec_unsupported")
@@ -50,7 +50,10 @@ def _selection(streams,index,duration_ms):
     if (type(disposition) is not dict or set(disposition)!={"attached_pic"}
             or not _integer(disposition["attached_pic"],0,0)):
         raise _Rejected("unsupported","video_disposition_unsupported")
-    if not _integer(s["has_b_frames"],0,0) or s["field_order"]!="progressive":
+    # Some native MPEG-4 headers omit field_order even for progressive
+    # video. Accept absence only with explicit progressive flags on EVERY
+    # enumerated frame; a declared nonprogressive/unknown value still fails.
+    if not _integer(s["has_b_frames"],0,0) or ("field_order" in s and s["field_order"]!="progressive"):
         raise _Rejected("unsupported","video_presentation_unsupported")
     base=_ratio(s["time_base"],10**9)
     nominal=_ratio(s["r_frame_rate"],10**6)

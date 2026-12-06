@@ -56,6 +56,15 @@ class VideoTimelineStreamTests(unittest.TestCase):
             with self.subTest(reason=reason),self.assertRaisesRegex(ValueError,reason):
                 _selection([{**HEADER["streams"][0],**changes}],0,1000)
 
+    def test_absent_field_order_requires_explicit_progressive_frame_flags(self):
+        stream=HEADER["streams"][0].copy()
+        del stream["field_order"]
+        self.assertEqual(_selection([stream],0,1000),SELECTION)
+        self.assertEqual(review_stream((frame(0).replace(b"|interlaced_frame=0",b""),),SELECTION)["reason"],
+                         "malformed_frame")
+        self.assertEqual(review_stream((frame(0).replace(b"interlaced_frame=0",b"interlaced_frame=1"),),SELECTION)["reason"],
+                         "frame_presentation_unsupported")
+
     def test_command_eof_and_stable_header(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()

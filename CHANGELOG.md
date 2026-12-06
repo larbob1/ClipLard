@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Compose audio and video frame metadata with source/header identities (combined schema 2); handle omitted MPEG-4 field_order only with explicit progressive per-frame flags.
 - Stage bounded native video-frame metadata streaming with strict declared cadence and presentation validation, fixed stream selection and stable header checks.
 - Stage bounded exact constant-cadence video-frame metadata review with gap, overlap, duplicate, ordering, duration and complete-coverage checks.
 - Stage source-bound composed A/V header and streamed audio-frame metadata review with source/executable boundary checks and digest fencing.
