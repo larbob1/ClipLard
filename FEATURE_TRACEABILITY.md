@@ -81,3 +81,19 @@ See [WORK_PACKAGE_EVIDENCE.md](WORK_PACKAGE_EVIDENCE.md) for the reconciled pack
 See [ACCEPTANCE_GROUPS.md](ACCEPTANCE_GROUPS.md) for the consolidated acceptance groups and [FOLLOW_UP_BACKLOG.md](FOLLOW_UP_BACKLOG.md) for separately identified independent follow-ups. Original checklist scope is preserved.
 
 Cycle 138: all 55 source rows and relative anchors verified against the live repository tree; 220 original checklist IDs preserved. See [FOLLOW_UP_EVIDENCE.md](FOLLOW_UP_EVIDENCE.md) for the later follow-up checkpoint. D006 remains open.
+
+## Cycle 344 — current offline desktop checkpoint
+
+Reviewed baseline `0ace2ee4bfea46682d138e090f8e869aab015298` (2026-12-06). Recounted 55 unique W package rows, 55 evidence rows and 220 unique original checklist IDs. Latest full Python matrix [47623897310](https://github.com/larbob1/ClipLard/actions/runs/47623897310) at `92f9b0f` passed all four Linux/Windows jobs; Linux 3.13 reported 1156 discovered, 1134 passed, 22 skipped. Desktop offline validation [47624105215](https://github.com/larbob1/ClipLard/actions/runs/47624105215) passed at the reviewed baseline. There are 68 fixed native command declarations and 68 frontend invocation sites. These are suite-level and source-level facts, not native acceptance. Historical rows above remain intact.
+
+| Scope | Current source evidence | Remaining independent gap |
+|---|---|---|
+| W007 | [PermissionEditor](apps/desktop/src/PermissionEditor.tsx) shows warning and impact summaries | Broader related worker/record coverage; native acceptance |
+| W023/W026/W028/W031 | [ClipReviewPanel](apps/desktop/src/ClipReviewPanel.tsx) exposes revision-bound and export quality review | Full editing, persistence and native output validation |
+| W038 | [MockAccountsPanel](apps/desktop/src/MockAccountsPanel.tsx) and [mockAccountContract](apps/desktop/src/mockAccountContract.ts) expose validated simulated accounts | Native interaction; real accounts remain separately gated |
+| W039 | [MockDraftPanel](apps/desktop/src/MockDraftPanel.tsx) and [desktop_draft_inventory](cliplard/desktop_draft_inventory.py) expose paginated read-only preview | Explicit mock draft creation in desktop; current creation is CLI-only |
+| W040/W041 | [ScheduleReviewPanel](apps/desktop/src/ScheduleReviewPanel.tsx) exposes read-only calendar/attempt summaries and pinned draft previews | Explicit offline reservation form and detail inspection; no automatic retries |
+| W043 | [ExportCompatibilityPanel](apps/desktop/src/ExportCompatibilityPanel.tsx) exposes configurable read-only fixture checks | Persistent presets, native acceptance and separately confirmed cover inspection |
+| W044/W045 | [DraftCompatibilityPanel](apps/desktop/src/DraftCompatibilityPanel.tsx) exposes approved metadata and subtitle reference checks | Desktop metadata/subtitle authoring and review, not automatic revision consumption |
+
+Next independent work is the R001–R006 queue in [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md). This is a selective review of current source gaps, not a full per-feature acceptance audit or a new count of original features. D001–D032 are not waived; D006 remains open. **NOT RELEASE READY.**

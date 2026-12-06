@@ -71,3 +71,7 @@ Reviewed source `e46de9f188cc6a9b61226a22e21a8e35bbf99e97`, [run 47578911721](ht
 ## Later regression checkpoint (cycle 150)
 
 Reviewed source `c2eba3f0c26131d6ae9ef44dfba908590ff7178a`, [run 47579878965](https://github.com/larbob1/ClipLard/actions/runs/47579878965). Linux Python 3.13 [job 145861675753](https://github.com/larbob1/ClipLard/actions/runs/47579878965/job/145861675753): 791 tests, 783 passed, eight skipped (seven native media, one installed compiler unavailable). Both Linux jobs skipped the compiler-backed check explicitly; N001 remains open. Windows status pending at review. No React typecheck or native build evidence. **NOT RELEASE READY**.
+
+## Later regression checkpoint (cycle 344)
+
+Python baseline `92f9b0f2b31369df9609cefae2231a63d176f9d9`, [run 47623897310](https://github.com/larbob1/ClipLard/actions/runs/47623897310): all four jobs passed; Linux Python 3.13 [job 146000899098](https://github.com/larbob1/ClipLard/actions/runs/47623897310/job/146000899098) reported 1156 discovered, 1134 passed, 22 skipped. Desktop offline validation at `0ace2ee4bfea46682d138e090f8e869aab015298`, [run 47624105215](https://github.com/larbob1/ClipLard/actions/runs/47624105215), passed. Current source inventory contains 68 fixed native commands and 68 frontend invocation sites. This does not establish native compilation, all command interactions, actual model/media quality or production eligibility. Original inventory still unavailable. **NOT RELEASE READY.** No gate waived.

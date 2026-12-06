@@ -75,3 +75,7 @@ Next: group overlapping requirements by dependency and produce a prioritized ind
 Cycle 122: acceptance overlap and independent follow-up planning documented in ACCEPTANCE_GROUPS.md and FOLLOW_UP_BACKLOG.md. No new runtime validation or per-feature acceptance claim.
 
 The later [FOLLOW_UP_EVIDENCE.md](FOLLOW_UP_EVIDENCE.md) records separately scoped follow-up evidence from baseline f9413e2; historical module observations above remain specific to their original job.
+
+## Cycle 344 evidence refresh
+
+The historical package-level test counts above are unchanged. Latest reviewed full Python matrix [47623897310](https://github.com/larbob1/ClipLard/actions/runs/47623897310) at `92f9b0f` passed all four jobs (Linux 3.13: 1156 discovered, 1134 passed, 22 skipped). Desktop offline validation [47624105215](https://github.com/larbob1/ClipLard/actions/runs/47624105215) passed at `0ace2ee`. See the current checkpoint in [FEATURE_TRACEABILITY.md](FEATURE_TRACEABILITY.md) for selected publishing/permission/editor source anchors and remaining boundaries. No native acceptance or actual model quality is established.

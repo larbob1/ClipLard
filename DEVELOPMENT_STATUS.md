@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 92f9b0f2b31369df9609cefae2231a63d176f9d9
+Prior baseline: 0ace2ee4bfea46682d138e090f8e869aab015298
 
 ## Implemented
-- Cycle 343: cycle 342 desktop CI 47623897291 and both Linux Python CI 47623897310 jobs passed; Windows pending at inspection. Cycle 340 and 341 full matrices passed. Added explicit offline export compatibility controls to loaded draft previews, including calendar-pinned drafts. Canonical numeric form validation, defaults reset, selection-bound results and six-check comparison table, cover limitation and provenance disclosures. 33 added form/scope assertions; new CI pending. No new IPC, schema or publication authority.
+- Cycle 344: cycle 343 desktop CI 47624105215 passed; cycle 342 Python CI 47623897310 all four passed. Linux 3.13: 1156 discovered, 1134 passed, 22 skipped. Recounted 55 package/evidence rows, 220 unique original checklist IDs and 68 fixed native/frontend routes. Updated selective source traceability and release evidence checkpoint, prioritized six independent offline workflow units, added static queue preservation guard. New CI pending. No functional runtime code, schema or publication authority changes.
 
 ## Next
-1. Verify cycle 343 desktop CI and correct regressions first.
-2. Audit publication review completeness and remaining independent task packages; prioritize bounded end-to-end offline workflow improvements.
-3. Native desktop/media acceptance, inference and production admission remain deferred.
+1. Verify cycle 344 Python CI and correct regressions first.
+2. R001: design and implement exact bounded mock draft creation selection and confirmation backend, preserving immutable export/account references and all existing local eligibility checks.
+3. Continue R002–R006 in NEXT_ENGINEERING_QUEUE.md; native desktop/media acceptance, inference and production admission remain deferred.
 
 NOT RELEASE READY.

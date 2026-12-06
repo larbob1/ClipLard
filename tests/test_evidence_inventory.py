@@ -47,6 +47,18 @@ class EvidenceInventoryTests(unittest.TestCase):
                     self.assertTrue(path.is_relative_to(ROOT))
                     self.assertTrue(path.is_file())
 
+    def test_current_offline_workflow_queue_preserved(self):
+        queue=read("NEXT_ENGINEERING_QUEUE.md")
+        rows=re.findall(r"^\| (R\d{3}) \| P[012] \| ([^|]+) \|",queue,re.M)
+        self.assertEqual(Counter(identifier for identifier,_ in rows),
+                         Counter(f"R{i:03d}" for i in range(1,7)))
+        for identifier,scope in rows:
+            linked=re.findall(r"W\d{3}",scope)
+            self.assertTrue(linked,identifier)
+            self.assertTrue(set(linked)<=WORK,identifier)
+        self.assertIn("D006 remains open",read("FEATURE_TRACEABILITY.md"))
+        self.assertIn("does not authorize local machine access or live operations",queue)
+
     def test_release_boundaries_preserved(self):
         release=read("RELEASE_ACCEPTANCE.md")
         self.assertEqual(Counter(re.findall(r"^\| (G\d{2}) [^|\n]+ \|",release,re.M)),Counter(GATES))
