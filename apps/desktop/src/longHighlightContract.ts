@@ -893,3 +893,74 @@ export function parseAdvisoryCaptionRemovalReceipt(v:unknown,generation:string,d
     throw Error("Invalid caption removal receipt lookup");
   return v as unknown as AdvisoryCaptionRemovalReceipt;
 }
+
+
+// A conversion review is advisory evidence only, never a launch token.
+export type AdvisoryConversionSelection=
+  {kind:"original";page:AdvisoryCaptionTextPage}|
+  {kind:"saved_revision";item:AdvisoryCaptionRevisionItem};
+const conversionIdentityKeys=["schema_version","kind","campaign_id","lineage_sha256","draft_sha256",
+  "generation","run_id","journal_sha256","attempt_evidence_sha256","compatibility_sha256",
+  "parent_recorded_at","draft_recorded_at","record_sha256","recorded_at","caption_selection",
+  "source_audio_ms","source_start_ms","source_end_ms","duration_ms","base_sha256","revision_sha256",
+  "cue_count","changed_count","srt_sha256","srt_bytes","simulated","all_completed_windows_have_evidence"] as const;
+const conversionFalse=["runtime_verified","media_duration_verified","production_lineage_verified",
+  "legacy_insert_authorized","candidate_creation_authorized","caption_export_authorized",
+  "rendering_enabled","publishing_enabled","conversion_ready"] as const;
+const conversionTrue=["read_only","advisory_only","exact_replay_matched","current_eligibility_checked"] as const;
+const conversionBlockers=["native_runtime_provenance_unverified","native_media_duration_and_seek_unverified",
+  "production_coordinate_adapter_not_implemented","production_authorization_not_implemented"] as const;
+export interface AdvisoryConversionReview extends Record<typeof conversionFalse[number],false>,
+  Record<typeof conversionTrue[number],true>{
+  schema_version:1;kind:"advisory-conversion-review-v1";campaign_id:string;lineage_sha256:string;draft_sha256:string;
+  generation:string;run_id:string;journal_sha256:string;attempt_evidence_sha256:string;compatibility_sha256:string;
+  parent_recorded_at:number;draft_recorded_at:number;record_sha256:string|null;recorded_at:number|null;
+  caption_selection:"original"|"saved_revision";source_audio_ms:number;source_start_ms:number;source_end_ms:number;
+  duration_ms:number;base_sha256:string;revision_sha256:string;cue_count:number;changed_count:number;
+  srt_sha256:string|null;srt_bytes:number;simulated:boolean;all_completed_windows_have_evidence:boolean;
+  review_sha256:string;expected_review_matched:boolean;blockers:string[];
+}
+/** Bind the result to freshly verified draft replay and one explicit caption
+ * selection. The generation is supplied by the backend; a prior digest is
+ * required to detect drift across reviews. No inference or permission attestation. */
+export async function verifyAdvisoryConversionReview(v:unknown,replay:AdvisoryDraftReplay,
+  selection:AdvisoryConversionSelection,expectedReview:string|null=null):Promise<AdvisoryConversionReview>{
+  const response=structuredClone(v),snapshot=structuredClone(replay),selected=structuredClone(selection);
+  const checked=parseAdvisoryDraftReplay(snapshot,snapshot.campaign_id,snapshot.lineage_sha256,snapshot.item);
+  const p=checked.parent,d=checked.item,c=checked.compatibility;
+  if(!object(response)||!exact(response,[...conversionIdentityKeys,"review_sha256","expected_review_matched",
+    "blockers",...conversionTrue,...conversionFalse])||!hex(response.generation,64)||!hex(response.review_sha256,64)||
+    (expectedReview!==null&&!hex(expectedReview,64))||response.expected_review_matched!==(expectedReview!==null)||
+    (expectedReview!==null&&response.review_sha256!==expectedReview)||
+    !conversionTrue.every(k=>response[k]===true)||!conversionFalse.every(k=>response[k]===false))
+    throw Error("Invalid advisory conversion review");
+  let record_sha256:string|null=null,recorded_at:number|null=null;
+  let base_sha256:string,revision_sha256:string,cue_count:number,changed_count:number,srt_sha256:string|null,srt_bytes:number;
+  if(selected.kind==="original"){
+    const original=await verifyAdvisoryCaptionTextPage(selected.page,checked,selected.page.page,null,[],null);
+    base_sha256=original.base_sha256;revision_sha256=original.revision_sha256;cue_count=original.total;
+    changed_count=0;srt_sha256=original.srt_sha256;srt_bytes=original.srt_bytes;
+  }else if(selected.kind==="saved_revision"){
+    const item=revisionItem(selected.item,d);
+    if(item.cue_count!==c.cue_count)throw Error("Invalid advisory conversion cue count");
+    record_sha256=item.record_sha256;recorded_at=item.recorded_at;base_sha256=item.base_sha256;
+    revision_sha256=item.revision_sha256;cue_count=item.cue_count;changed_count=item.changed_count;
+    srt_sha256=item.srt_sha256;srt_bytes=item.srt_bytes;
+  }else throw Error("Invalid advisory conversion selection");
+  const identity={schema_version:1,kind:"advisory-conversion-review-v1",
+    campaign_id:checked.campaign_id,lineage_sha256:checked.lineage_sha256,draft_sha256:checked.draft_sha256,
+    generation:response.generation,run_id:p.run_id,journal_sha256:p.journal_sha256,
+    attempt_evidence_sha256:p.attempt_evidence_sha256,compatibility_sha256:c.compatibility_sha256,
+    parent_recorded_at:p.recorded_at,draft_recorded_at:d.recorded_at,record_sha256,recorded_at,
+    caption_selection:selected.kind,source_audio_ms:c.source_audio_ms,source_start_ms:c.source_start_ms,
+    source_end_ms:c.source_end_ms,duration_ms:c.duration_ms,base_sha256,revision_sha256,
+    cue_count,changed_count,srt_sha256,srt_bytes,simulated:p.simulated,
+    all_completed_windows_have_evidence:p.all_completed_windows_have_evidence};
+  const blockers:string[]=[...conversionBlockers];
+  if(p.simulated)blockers.push("simulated_run");
+  if(!p.all_completed_windows_have_evidence)blockers.push("incomplete_recorded_attempt_evidence");
+  if(!cue_count)blockers.push("no_complete_caption_cues");
+  if(!conversionIdentityKeys.every(k=>response[k]===identity[k])||!exactStrings(response.blockers,blockers)||
+    await captionHash(identity)!==response.review_sha256)throw Error("Invalid advisory conversion review identity");
+  return response as unknown as AdvisoryConversionReview;
+}

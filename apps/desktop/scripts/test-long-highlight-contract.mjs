@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash,webcrypto} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR,verifyAdvisoryCaptionRemovalPreview:MP,parseAdvisoryCaptionRemovalResult:MR,parseAdvisoryCaptionRemovalReceipt:ML}=await loadContract(new URL("../src/longHighlightContract.ts",import.meta.url));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR,verifyAdvisoryCaptionRemovalPreview:MP,parseAdvisoryCaptionRemovalResult:MR,parseAdvisoryCaptionRemovalReceipt:ML,verifyAdvisoryConversionReview:CV}=await loadContract(new URL("../src/longHighlightContract.ts",import.meta.url));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -375,3 +375,58 @@ for(const change of [{generation_changed:false},{status:"unknown"},{latest_marke
   {expected_generation:"b".repeat(64)},{selection_sha256:nextRemoval.selection_sha256},{limitations:[]}])
   assert.throws(()=>readReceipt({...removalReceipt,...change}),/Invalid/);
 console.log("Advisory caption removal contracts passed");
+
+
+const conversionIdentity={schema_version:1,kind:"advisory-conversion-review-v1",
+  campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,generation,run_id:saved.run_id,
+  journal_sha256:saved.journal_sha256,attempt_evidence_sha256:saved.attempt_evidence_sha256,
+  compatibility_sha256:compatibility.compatibility_sha256,parent_recorded_at:saved.recorded_at,
+  draft_recorded_at:draftItem.recorded_at,record_sha256:revItem.record_sha256,recorded_at:revItem.recorded_at,
+  caption_selection:"saved_revision",source_audio_ms:compatibility.source_audio_ms,
+  source_start_ms:compatibility.source_start_ms,source_end_ms:compatibility.source_end_ms,
+  duration_ms:compatibility.duration_ms,base_sha256:revItem.base_sha256,revision_sha256:revItem.revision_sha256,
+  cue_count:revItem.cue_count,changed_count:revItem.changed_count,srt_sha256:revItem.srt_sha256,srt_bytes:revItem.srt_bytes,
+  simulated:saved.simulated,all_completed_windows_have_evidence:saved.all_completed_windows_have_evidence};
+const conversionFlags={read_only:true,advisory_only:true,exact_replay_matched:true,current_eligibility_checked:true,
+  runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,legacy_insert_authorized:false,
+  candidate_creation_authorized:false,caption_export_authorized:false,rendering_enabled:false,publishing_enabled:false,
+  conversion_ready:false};
+const conversionBlockers=["native_runtime_provenance_unverified","native_media_duration_and_seek_unverified",
+  "production_coordinate_adapter_not_implemented","production_authorization_not_implemented",
+  ...(saved.simulated?["simulated_run"]:[]),
+  ...(!saved.all_completed_windows_have_evidence?["incomplete_recorded_attempt_evidence"]:[])];
+const makeConversion=(identity,matched=false)=>({...identity,review_sha256:hash(identity),
+  expected_review_matched:matched,blockers:conversionBlockers,...conversionFlags});
+const savedSelection={kind:"saved_revision",item:revItem};
+const originalSelection={kind:"original",page:textPage};
+const savedConversion=makeConversion(conversionIdentity);
+assert.deepEqual(await CV(savedConversion,draftReplay,savedSelection),savedConversion);
+const exactConverted=makeConversion(conversionIdentity,true);
+assert.deepEqual(await CV(exactConverted,draftReplay,savedSelection,savedConversion.review_sha256),exactConverted);
+const originalConversionIdentity={...conversionIdentity,record_sha256:null,recorded_at:null,caption_selection:"original",
+  base_sha256:textPage.base_sha256,revision_sha256:textPage.revision_sha256,cue_count:textPage.total,
+  changed_count:0,srt_sha256:textPage.srt_sha256,srt_bytes:textPage.srt_bytes};
+const originalConversion=makeConversion(originalConversionIdentity);
+assert.deepEqual(await CV(originalConversion,draftReplay,originalSelection),originalConversion);
+assert.notEqual(originalConversion.review_sha256,savedConversion.review_sha256);
+for(const change of [{source_start_ms:0},{source_end_ms:1},{duration_ms:1},{source_audio_ms:1},
+  {recorded_at:22},{record_sha256:null},{caption_selection:"original"},{base_sha256:"0".repeat(64)},
+  {revision_sha256:"0".repeat(64)},{cue_count:2},{changed_count:0},{srt_bytes:1},{srt_sha256:null},
+  {journal_sha256:"0".repeat(64)},{attempt_evidence_sha256:"0".repeat(64)},{simulated:!saved.simulated},
+  {all_completed_windows_have_evidence:!saved.all_completed_windows_have_evidence},{draft_recorded_at:0},
+  {generation:"bad"},{campaign_id:run}]){
+  await assert.rejects(()=>CV(makeConversion({...conversionIdentity,...change}),draftReplay,savedSelection),/Invalid/);
+}
+for(const change of [{review_sha256:"0".repeat(64)},{expected_review_matched:true},{blockers:[]},
+  {conversion_ready:true},{production_lineage_verified:true},{rendering_enabled:true},{candidate_creation_authorized:true},
+  {runtime_verified:true},{media_duration_verified:true},{publishing_enabled:true},{caption_export_authorized:true},
+  {legacy_insert_authorized:true},{current_eligibility_checked:false},{read_only:false},{text:"private"}])
+  await assert.rejects(()=>CV({...savedConversion,...change},draftReplay,savedSelection),/Invalid/);
+await assert.rejects(()=>CV(savedConversion,draftReplay,originalSelection),/Invalid/);
+await assert.rejects(()=>CV(originalConversion,draftReplay,savedSelection),/Invalid/);
+await assert.rejects(()=>CV(originalConversion,draftReplay,{kind:"original",page:editedPage}),/Invalid/);
+await assert.rejects(()=>CV(savedConversion,draftReplay,{kind:"saved_revision",item:{...revItem,recorded_at:22}}),/Invalid/);
+const rotatedConversion=makeConversion({...conversionIdentity,generation:"b".repeat(64)});
+assert.deepEqual(await CV(rotatedConversion,draftReplay,savedSelection),rotatedConversion);
+await assert.rejects(()=>CV({...rotatedConversion,expected_review_matched:true},draftReplay,savedSelection,savedConversion.review_sha256),/Invalid/);
+console.log("Advisory conversion review contracts passed");
