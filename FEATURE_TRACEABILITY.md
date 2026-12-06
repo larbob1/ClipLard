@@ -97,3 +97,18 @@ Reviewed baseline `0ace2ee4bfea46682d138e090f8e869aab015298` (2026-12-06). Recou
 | W044/W045 | [DraftCompatibilityPanel](apps/desktop/src/DraftCompatibilityPanel.tsx) exposes approved metadata and subtitle reference checks | Desktop metadata/subtitle authoring and review, not automatic revision consumption |
 
 Next independent work is the R001–R006 queue in [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md). This is a selective review of current source gaps, not a full per-feature acceptance audit or a new count of original features. D001–D032 are not waived; D006 remains open. **NOT RELEASE READY.**
+
+## Cycle 385 — R001–R006 source evidence refresh
+
+Baseline `d437bb11df2b31ae1ffe15d1ae73519d93d6c79e`. Recounted **55 unique W packages, 55 traceability rows, 220 unique checklist IDs**. Existing checkboxes and historical evidence remain unchanged; unchecked does not mean unimplemented, checked does not waive native gates. The missing original 379-entry inventory remains D006.
+
+| Follow-up | Representative current source | Remaining boundary |
+|---|---|---|
+| R001 / W038–W039 | [DraftCreatePanel](apps/desktop/src/DraftCreatePanel.tsx), [desktop_draft_create](cliplard/desktop_draft_create.py), [desktop_draft_recovery](cliplard/desktop_draft_recovery.py) | Native acceptance and restart-durable session recovery; mock only |
+| R002 / W040–W041 | [ReservationPanel](apps/desktop/src/ReservationPanel.tsx), [RecordedAttemptPanel](apps/desktop/src/RecordedAttemptPanel.tsx), [desktop_slot_recovery](cliplard/desktop_slot_recovery.py) | Native timezone/interaction, restart durability; no live dispatch |
+| R003 / W044 | [MetadataEditorPanel](apps/desktop/src/MetadataEditorPanel.tsx), [desktop_metadata_editor](cliplard/desktop_metadata_editor.py) | Native acceptance; no automatic draft replacement |
+| R004 / W045 | [SubtitleEditorPanel](apps/desktop/src/SubtitleEditorPanel.tsx), [desktop_subtitle_editor](cliplard/desktop_subtitle_editor.py) | Native acceptance, sidecar export UI, cross-language golden parity |
+| R005 / W013 | [TranscriptQualityPanel](apps/desktop/src/TranscriptQualityPanel.tsx), [desktop_transcript_quality](cliplard/desktop_transcript_quality.py), [desktop_transcript_inventory](cliplard/desktop_transcript_inventory.py) | Recorded timing only; no speech accuracy or actual inference validation |
+| R006 / W004 | [MetadataImportPanel](apps/desktop/src/MetadataImportPanel.tsx), [desktop_metadata_import](cliplard/desktop_metadata_import.py), [desktop_metadata_import_recovery](cliplard/desktop_metadata_import_recovery.py) | Native picker/acceptance, restart durability, persistent metadata browse surface |
+
+Cycle 383 full Python matrix passed; cycle 384 desktop contracts passed and both Linux Python jobs passed. Windows cycle 384 still running at review. See [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md) for R007–R013. No original scope deleted; no global completion percentage or release readiness claimed.
