@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 8b630682b33564e7b1771004adb263c83284ffff
+Prior baseline: 6703e4e3ede4bfd7a42b9309202585abab9b3860
 
 ## Implemented
+- Cycle 407: cycle 405 Python CI 47655255945 all four passed; cycle 406 desktop CI 47655504602 and both Linux Python jobs 47655504589 passed, Windows pending. Audited R010 composition handoff: exact current template digest, same caption profile style and approved trim-relative cues are already required. Added synthetic editor-to-composition regression for trusted ASS font/color substitution digest, no logo reads or native execution, stale revision and mismatched style rejection. Recorded native acceptance and remaining logo/restart/render boundaries. New Python CI pending; no native acceptance claim.
 - Cycle 406: cycle 404 Python CI 47655074850 all four passed; cycle 405 Python CI 47655255945 both Linux jobs passed, Windows pending. Connected read-only branding recovery via fixed 1 KiB native route, strict independent frontend classification and app-owned observation with explicit acknowledgement. Matching records never become verified receipts; echoed plan digest is not stored proof. No settings or asset disclosure, retries or restart durability. Added isolated recovery and static UI/routing assertions. New CI pending; native execution unverified.
 - Cycle 405: cycle 403 Python CI 47654821965 all four passed; cycle 404 desktop CI 47655074862 and both Linux jobs 47655074850 passed, Windows pending at inspection. Added read-only exact branding revision recovery CLI with campaign/template/revision scope, bounded canonical historical and current-head payload verification, matching/conflicting/absent classification and no settings or logo path/bytes disclosure. Matching records are not write attribution; plan digest is an echoed reference, not recorded proof. Three synthetic regression methods. New Python CI pending; desktop recovery and restart durability remain outstanding.
 - Cycle 404: cycle 402 Python CI 47654569297 all four passed; cycle 403 desktop CI 47654821987 and both Linux jobs 47654821965 passed, Windows pending. Added interactive logo-free branding creation/revision editor from scoped inventory, stable random identity before preparation, font/color/style controls and static caption sample, exact plan confirmation and app-owned pending/verified/uncertain save guard. Existing logo-bearing templates remain read-only. Uncertain saves block further branding writes for this app session; no automatic retry, historical recovery or restart durability yet. Added isolated session and static UI assertions. New CI pending; no native execution or rendered preview.
@@ -22,9 +23,9 @@ Prior baseline: 8b630682b33564e7b1771004adb263c83284ffff
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 406 desktop/Python CI and remaining cycle 405 jobs; correct failures first.
-2. Audit branding composition handoff and native acceptance requirements.
-3. Continue R011 approved subtitle sidecar preparation; native asset selection remains separately gated.
+1. Verify cycle 407 Python CI and remaining cycle 406 jobs; correct failures first.
+2. R011 inspect existing approved subtitle export API; implement bounded read-only exact SRT/VTT preparation.
+3. R011 desktop contract and explicit non-overwriting export; native asset/destination selection remains separately gated.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

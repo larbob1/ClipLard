@@ -195,3 +195,13 @@ Reviewed source `5efa7733dd5994988b629a8f1f92ad164aa5a391`. Current fixed route 
 - [ ] Interrupt save and approval results, inspect exact recorded historical references after revocation, test matching/conflicting/absent/unavailable and explicit acknowledgement. No automatic retry. Confirm app-session scope and record restart-durability gap rather than claiming persisted recovery.
 - [ ] Review approved current caption in composition with exact trim/profile; reject intersecting or rounding-lost cues, superseded and unapproved revisions. Verify actual media output and native integration only in approved separate render test.
 - [ ] Verify keyboard focus, accessible input names, cue removal, confirmation/error announcements and reflow. Record exact commit, OS, tools, results and sanitized evidence; no WCAG or release claim.
+
+## Branding template acceptance — cycle 407 (R010)
+
+Reviewed source `6703e4e3ede4bfd7a42b9309202585abab9b3860`; fixed IPC inventory 88. Use disposable synthetic fixtures and approved Windows/Linux build environments. All checks remain outstanding for native acceptance.
+
+- [ ] Actual frontend typecheck/build and Tauri build; exercise branding inventory, preparation/save and recovery IPC, exact field/size rejection and bounded stdin. No logo path or private settings in diagnostic logs.
+- [ ] Browse campaign-scoped heads, empty/clamped pages and refresh. Verify recorded logo metadata does not trigger asset access; logo-bearing templates remain read-only. Create stable identity, edit name/font/color/style, prepare and separately confirm append; reject stale head, repeated confirmation and changed settings.
+- [ ] Verify static style sample is clearly illustrative; actual font availability, ASS glyph bounds, safe zones and decoded output require separate native media tests. Check keyboard, focus, color input and reflow.
+- [ ] Interrupt write response; inspect exact matching/conflicting/absent/unavailable observation including superseded head; require acknowledgement and fresh inventory, no automatic retry. Record restart durability as outstanding.
+- [ ] Compose current exact branding with approved captions and matching profile; reject stale revision and style mismatch. Verify actual native logo selection/confirmation and composition only after separate asset handling review; no arbitrary path access or publication.

@@ -603,3 +603,67 @@ class CaptionEditorTests(unittest.TestCase):
             self.save(conn,self.open(conn))
         with self.assertRaises(ValueError):
             inspect()
+
+    def test_desktop_branding_editor_composition_exact_current_handoff(self):
+        import hashlib
+        from unittest.mock import patch
+        from cliplard.desktop_branding_editor import report as brand_report
+        from cliplard.desktop_clip_review import report as clip_report
+        from cliplard.timeline_editor import open_editor as open_timeline,save_edit
+        from cliplard.caption_styles import encode_ass
+        from cliplard.captions import Cue
+        with database(self.data) as conn:
+            timeline=open_timeline(conn,self.cid,self.candidate,clock=self.clock)
+            saved_timeline=save_edit(conn,self.cid,self.candidate,
+                {**timeline["decision"],"start_ms":2000,"end_ms":4000},
+                expected_revision=timeline["revision"],expected_base_sha256=timeline["base_sha256"],clock=self.clock)
+            caption=self.save(conn,self.open(conn),[{"start_ms":1000,"end_ms":3000,"text":"PRIVATE_CAPTION"}])
+            self.approve(conn,caption)
+        req={"mode":"prepare","campaign_id":self.cid,"template_id":"a"*32,
+             "expected_revision":0,"expected_head_sha256":None,"name":"PRIVATE_BRAND",
+             "font":"mono","color":"#12AB34","caption_style":"outline"}
+        def edit(r):
+            return brand_report(self.data,json.dumps(r),clock=self.clock)
+        def save_brand(r):
+            p=edit(r)["plan"]
+            return edit({**r,"mode":"save","confirmed":True,"plan_sha256":p["plan_sha256"]})["head"]
+        head=save_brand(req)
+        options={"revision":saved_timeline["revision"],"revision_sha256":saved_timeline["revision_sha256"],
+                 "profile":"vertical-crop-outline-h264-aac-v1","caption_revision":caption["revision"],
+                 "caption_sha256":caption["sha256"],"template_id":head["template_id"],
+                 "template_revision":head["revision"],"template_sha256":head["sha256"]}
+        review={"mode":"composition","campaign_id":self.cid,"target_id":self.candidate,"options":options}
+        def inspect(opts):
+            return clip_report(self.data,json.dumps({**review,"options":opts}),clock=self.clock)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("subprocess.Popen",side_effect=AssertionError("No native execution")),patch("cliplard.branding.read_logo",side_effect=AssertionError("No logo reads")):
+            result=inspect(options)
+            self.assertTrue(result["summary"]["branding_checked"])
+            self.assertEqual(result["summary"]["included_cue_count"],1)
+            plain=encode_ass((Cue(0,2000,"PRIVATE_CAPTION"),),duration_ms=2000,style="outline")
+            lines=plain.decode("utf-8").splitlines(keepends=True)
+            for i,line in enumerate(lines):
+                if line.startswith("Style: Default,"):
+                    fields=line.rstrip("\n").split(",")
+                    fields[1]="DejaVu Sans Mono"
+                    fields[3]=fields[4]="&H0034AB12"
+                    lines[i]=",".join(fields)+"\n"
+                    break
+            # Independently derive the expected trusted style substitution while
+            # preserving the encoder's existing line ending.
+            expected="".join(lines).encode("utf-8")
+            self.assertEqual(result["summary"]["caption_payload_sha256"],hashlib.sha256(expected).hexdigest())
+            self.assertIn("branding_render_integration_pending",result["notes"])
+            self.assertFalse(result["native_render_verified"])
+            self.assertFalse(result["rendering_enabled"])
+            self.assertNotIn("PRIVATE_CAPTION",json.dumps(result))
+            self.assertNotIn("PRIVATE_BRAND",json.dumps(result))
+            with self.assertRaises(ValueError):
+                inspect({**options,"template_sha256":"0"*64})
+        self.assertEqual(db.read_bytes(),before)
+        changed=save_brand({**req,"expected_revision":1,"expected_head_sha256":head["sha256"],"caption_style":"box"})
+        with self.assertRaises(ValueError):
+            inspect(options)
+        with self.assertRaisesRegex(ValueError,"style and profile mismatch"):
+            inspect({**options,"template_revision":changed["revision"],"template_sha256":changed["sha256"]})
