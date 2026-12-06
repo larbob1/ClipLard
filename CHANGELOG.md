@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage atomic mock pair journal admission, bounded receipt/evidence checks and single-use execution; live pair routes unchanged.
 - Extract transaction-owned mock pair mutation bodies and extend internal database fencing to all four installed journal kinds; pair production admission remains inactive.
 - Activate schema 48 four-kind journal inventory, migration, historical review/acknowledgement and desktop evidence display; pair writes remain idle-guarded only.
 - Stage expanded backend journal review, acknowledgement and restoration rotation; guard ordinary pair writers against unresolved schema 48 intents.

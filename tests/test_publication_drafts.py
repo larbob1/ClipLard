@@ -712,3 +712,58 @@ class DraftTests(unittest.TestCase):
             self.assertEqual(journal.inspect(conn)["draft"]["phase"],"spent")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
             clear()
+
+    def test_atomic_draft_admission_and_bounded_receipt(self):
+        from cliplard import desktop_pair_admission as admission,local_write_recovery as journal
+        from unittest.mock import patch
+        from cliplard.desktop_draft_create import report
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],
+                 "metadata":{"title":"Example clip","description":"Offline fixture"}}
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        raw=json.dumps(confirmed)
+        with database(self.data) as conn:
+            before=journal.inspect(conn)
+            def admit():
+                return admission.admit_fresh(conn,"draft",raw,clock=self.clock)
+            def execute(record,clock=self.clock):
+                return admission.execute_admitted(conn,"draft",raw,reference=record["reference"],
+                    generation=record["generation"],admitted_at=record["admitted_at"],clock=clock)
+            def clear(expected):
+                review=journal.review_intent(conn,"draft",now=20)
+                self.assertEqual(review["observation"]["state"],expected)
+                receipt=journal.acknowledge_intent(conn,"draft",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+                self.assertFalse(receipt["retry_authorized"])
+            with self.assertRaises(ValueError):
+                admission.admit_fresh(conn,"draft",json.dumps({**confirmed,"plan_sha256":"0"*64}),clock=self.clock)
+            times=iter((20,19))
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                admission.admit_fresh(conn,"draft",raw,clock=lambda:next(times))
+            self.assertEqual(journal.inspect(conn),before)
+            record=admit()
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                admit()
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                execute(record,clock=lambda:19)
+            self.assertEqual(journal.inspect(conn)["draft"]["phase"],"spent")
+            clear("absent")
+            record=admit()
+            with patch.object(admission,"MAX_RECEIPT",1):
+                with self.assertRaisesRegex(ValueError,"receipt too large"):
+                    execute(record)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],0)
+            clear("absent")
+            record=admit()
+            result=execute(record)
+            self.assertTrue(result["draft_written"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertEqual(journal.inspect(conn)["draft"]["phase"],"spent")
+            with self.assertRaises(ValueError):
+                execute(record)
+            clear("matching")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)

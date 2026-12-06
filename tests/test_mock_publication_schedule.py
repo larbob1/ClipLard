@@ -556,3 +556,55 @@ class PublicationScheduleTests(unittest.TestCase):
             self.assertEqual(journal.inspect(conn)["reservation"]["phase"],"spent")
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)
             clear()
+
+    def test_atomic_reservation_admission_and_bounded_receipt(self):
+        from cliplard import desktop_pair_admission as admission,local_write_recovery as journal
+        from unittest.mock import patch
+        from cliplard.desktop_slot_reservation import report
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        plan=report(self.data,json.dumps(request),clock=self.clock)
+        confirmed={**request,"mode":"reserve","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        raw=json.dumps(confirmed)
+        with database(self.data) as conn:
+            before=journal.inspect(conn)
+            def admit():
+                return admission.admit_fresh(conn,"reservation",raw,clock=self.clock)
+            def execute(record,clock=self.clock):
+                return admission.execute_admitted(conn,"reservation",raw,reference=record["reference"],
+                    generation=record["generation"],admitted_at=record["admitted_at"],clock=clock)
+            def clear(expected):
+                review=journal.review_intent(conn,"reservation",now=20)
+                self.assertEqual(review["observation"]["state"],expected)
+                receipt=journal.acknowledge_intent(conn,"reservation",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+                self.assertFalse(receipt["retry_authorized"])
+            with self.assertRaises(ValueError):
+                admission.admit_fresh(conn,"reservation",json.dumps({**confirmed,"plan_sha256":"0"*64}),clock=self.clock)
+            times=iter((20,19))
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                admission.admit_fresh(conn,"reservation",raw,clock=lambda:next(times))
+            self.assertEqual(journal.inspect(conn),before)
+            record=admit()
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                admit()
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                execute(record,clock=lambda:19)
+            self.assertEqual(journal.inspect(conn)["reservation"]["phase"],"spent")
+            clear("absent")
+            record=admit()
+            with patch.object(admission,"MAX_RECEIPT",1):
+                with self.assertRaisesRegex(ValueError,"receipt too large"):
+                    execute(record)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],0)
+            clear("absent")
+            record=admit()
+            result=execute(record)
+            self.assertTrue(result["reservation_written"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertEqual(journal.inspect(conn)["reservation"]["phase"],"spent")
+            with self.assertRaises(ValueError):
+                execute(record)
+            clear("matching")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)

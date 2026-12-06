@@ -10,7 +10,7 @@ MAX_INPUT=drafts.MAX_INPUT
 _FIELDS={"mode","campaign_id","clip_id","account_id","metadata","output_sha256","account_revision","platform"}
 
 
-def report(data_dir,raw,*,clock=time.time):
+def _request(raw):
     request=parse_request(raw,MAX_INPUT)
     if not isinstance(request,dict):
         raise ValueError("Invalid desktop draft request")
@@ -27,11 +27,20 @@ def report(data_dir,raw,*,clock=time.time):
     metadata=request["metadata"]
     if not isinstance(metadata,dict) or set(metadata)!={"title","description"} or not all(isinstance(v,str) for v in metadata.values()):
         raise ValueError("Invalid draft metadata fields")
+    if mode!="prepare" and (request["confirmed"] is not True or not _hex(request["plan_sha256"])):
+        raise ValueError("Explicit exact draft confirmation required")
+    return request
+
+
+def report(data_dir,raw,*,clock=time.time):
+    request=_request(raw)
+    mode=request["mode"]
+    cid,clip,aid=(request[k] for k in ("campaign_id","clip_id","account_id"))
+    selection={k:request[k] for k in ("output_sha256","account_revision","platform")}
+    metadata=request["metadata"]
     if mode=="prepare":
         with publication_inspection.database(data_dir) as conn:
             return drafts.prepare(conn,cid,clip,aid,metadata,clock=clock,expected_selection=selection)
-    if request["confirmed"] is not True or not _hex(request["plan_sha256"]):
-        raise ValueError("Explicit exact draft confirmation required")
     payload=json.dumps({"campaign_id":cid,"clip_id":clip,"account_id":aid,
                         "metadata":metadata,"confirmed":True},ensure_ascii=False,separators=(",",":"))
     with publication_inspection.confirmed_write_database(data_dir) as conn:
