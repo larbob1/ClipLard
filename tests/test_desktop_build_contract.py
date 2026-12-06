@@ -268,6 +268,20 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_editor.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_caption_recovery.MAX_INPUT)",cli)
 
+    def test_explicit_editor_focus_navigation_is_scoped(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        self.assertIn("pendingFocus.current=null;",app)
+        self.assertIn("if(!intent||intent.section!==active)return;",app)
+        self.assertIn("},[active,focusRequest]);",app)
+        self.assertIn('requestWorkspaceFocus("Clips","caption")',app)
+        self.assertIn('requestWorkspaceFocus("Clips","timeline")',app)
+        self.assertIn('navigate("Publishing","metadata")',app)
+        self.assertIn('navigate("Publishing","subtitle")',app)
+        for panel,heading in (("CaptionEditorPanel","caption"),("TimelineEditorPanel","timeline"),
+                ("MetadataEditorPanel","metadata"),("SubtitleEditorPanel","subtitle")):
+            source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
+            self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1}>',source)
+
     def test_legacy_paginated_response_scope_guards(self):
         backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
         self.assertIn("matchesClampedPage(page,result.page,result.campaign_count,result.page_size)",backend)

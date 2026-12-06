@@ -174,3 +174,5 @@ Cycle 432: corrected cycle 431's overstrict static route regression (44/44 stdin
 Cycle 433: duplicate response key guard staged after bounded JSON parsing, using existing dependency and original-byte key inspection. Cycle 432 desktop/Linux CI passed; native Rust fixtures still require native compilation. Next legacy frontend response contract checks.
 
 Cycle 434: eight legacy paginated list readers now check exact clamped page identity and dense rows; task/library/discovery explicit filters checked. Isolated and static assertions staged. No native acceptance or exhaustive validator coverage claim. Next keyboard/focus accessibility review.
+
+Cycle 435: explicit editor destination focus source changes and static wiring regression; actual WebView/assistive technology testing remains deferred. Next labels, live statuses, scroll regions and focus recovery.

@@ -1,5 +1,5 @@
 import {useInlineFocus} from "./useInlineFocus";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { readBackendStatus, jobStates, taskStates, changeCampaignState, readCampaignDetail, saveCampaign, type CampaignSave, type CampaignStatus, type BackendStatus, type TaskCounts } from "./backend";
 
 import { CampaignEditor, type EditorSpec } from "./CampaignEditor";
@@ -63,6 +63,8 @@ const sections = [
 ] as const;
 
 type Section = typeof sections[number][0];
+type EditorDestination="caption"|"timeline"|"metadata"|"subtitle";
+const editorHeadings:Record<EditorDestination,string>={caption:"caption-editor-heading",timeline:"timeline-editor-heading",metadata:"metadata-editor-heading",subtitle:"subtitle-editor-heading"};
 
 function QueueTable({transcription,render}: {transcription: TaskCounts; render: TaskCounts}) {
   return <div className="table-wrap" tabIndex={0} role="region" aria-label="Scrollable media task counts"><table><caption>Media task counts by state</caption><thead><tr><th scope="col">State</th><th scope="col">Transcription</th><th scope="col">Rendering</th></tr></thead>
@@ -88,13 +90,19 @@ export function App() {
   const [subtitleTarget,setSubtitleTarget]=useState<SubtitleExportTarget|null>(null);
   const navigationScope=useRef(0);
   const pageHeading = useRef<HTMLHeadingElement>(null);
-  const previousSection = useRef<Section>(active);
-  useEffect(() => {
-    if (previousSection.current !== active) {
-      previousSection.current = active;
-      pageHeading.current?.focus();
-    }
-  }, [active]);
+  const pendingFocus=useRef<{section:Section;editor:EditorDestination|null}|null>(null);
+  const [focusRequest,setFocusRequest]=useState(0);
+  function requestWorkspaceFocus(section:Section,editor:EditorDestination|null=null){
+    pendingFocus.current={section,editor};
+    setFocusRequest(n=>n+1);
+  }
+  useLayoutEffect(()=>{
+    const intent=pendingFocus.current;
+    pendingFocus.current=null;
+    if(!intent||intent.section!==active)return;
+    const destination=intent.editor?document.getElementById(editorHeadings[intent.editor]):null;
+    (destination??pageHeading.current)?.focus();
+  },[active,focusRequest]);
   const [status, setStatus] = useState<BackendStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [request, setRequest] = useState(0);
@@ -174,7 +182,9 @@ export function App() {
     ).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [request, page]);
-  function navigate(name:Section){
+  function navigate(name:Section,editorDestination:EditorDestination|null=null){
+    if(name===active&&!editorDestination)return;
+    requestWorkspaceFocus(name,editorDestination);
     if(name===active)return;
     navigationScope.current++;
     if(name!=="Publishing"){setMetadataTarget(null);setSubtitleTarget(null);}
@@ -182,18 +192,22 @@ export function App() {
     setEditor(null);setConfirmResume(null);setWorkflowCampaign(null);setActive(name);
   }
   function openCandidateCaption(target:MetadataCandidateTarget){
-    if(active==="Clips"&&captionWrite.state.state==="idle")setCaptionTarget({...target});
+    if(active==="Clips"&&captionWrite.state.state==="idle"){
+      setCaptionTarget({...target});requestWorkspaceFocus("Clips","caption");
+    }
   }
   function openCandidateTimeline(target:MetadataCandidateTarget){
-    if(active==="Clips"&&timelineWrite.state.state==="idle")setTimelineTarget({...target});
+    if(active==="Clips"&&timelineWrite.state.state==="idle"){
+      setTimelineTarget({...target});requestWorkspaceFocus("Clips","timeline");
+    }
   }
   function openCandidateMetadata(target:MetadataCandidateTarget){
     if(active!=="Clips"||metadataWrite.state.state!=="idle")return;
-    setSubtitleTarget(null);setMetadataTarget(target);navigate("Publishing");
+    setSubtitleTarget(null);setMetadataTarget(target);navigate("Publishing","metadata");
   }
   function openExportSubtitle(target:SubtitleExportTarget){
     if(active!=="Clips"||subtitleWrite.state.state!=="idle"||subtitleExport.state.state!=="idle")return;
-    setMetadataTarget(null);setSubtitleTarget(target);navigate("Publishing");
+    setMetadataTarget(null);setSubtitleTarget(target);navigate("Publishing","subtitle");
   }
   const step=onboardingStep(loading,status);
   const reviewSource={status,loading,onPage:goToPage};

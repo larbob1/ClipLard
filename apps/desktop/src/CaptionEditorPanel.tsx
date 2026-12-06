@@ -44,7 +44,7 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel" aria-label="Local short candidate caption editor">
-    <h2>Caption editor</h2><p>Edit candidate-relative text and timing in a separate local revision. Manual edits are not original transcript evidence. No video rendering or publishing occurs.</p>
+    <h2 id="caption-editor-heading" tabIndex={-1}>Caption editor</h2><p>Edit candidate-relative text and timing in a separate local revision. Manual edits are not original transcript evidence. No video rendering or publishing occurs.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Approved candidate record: <code>{candidate}</code> · Campaign <code>{campaign}</code>.</p>
         <button type="button" disabled={blocked} onClick={onClearPinned}>Clear selected candidate and enter an ID manually</button></>:<>

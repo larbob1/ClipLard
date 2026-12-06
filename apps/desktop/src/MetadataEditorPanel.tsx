@@ -70,7 +70,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="panel" aria-label="Local metadata editor"><h2>Local metadata editor</h2>
+  return <section className="panel" aria-label="Local metadata editor"><h2 id="metadata-editor-heading" tabIndex={-1}>Local metadata editor</h2>
     <p>Author a new immutable metadata revision for an approved clip candidate. Select Edit metadata in the Clips library or enter an exact candidate ID manually. Saving and approving are separate local actions; existing drafts are not changed.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from approved candidate records in Clips.</p>

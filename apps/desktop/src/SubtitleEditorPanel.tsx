@@ -73,7 +73,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
     try{await exportController.submit(exportRequest,preview,selected);}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="panel" aria-label="Local subtitle editor"><h2>Local subtitle editor</h2>
+  return <section className="panel" aria-label="Local subtitle editor"><h2 id="subtitle-editor-heading" tabIndex={-1}>Local subtitle editor</h2>
     <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference or publication occurs. Approved subtitle sidecar preparation is read-only. Separate explicit confirmation creates a local managed subtitle file without modifying the media.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from finalized export records in Clips.</p><p>Campaign: <code>{campaign}</code> · Export: <code>{clip}</code></p>

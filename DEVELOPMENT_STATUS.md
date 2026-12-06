@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d11dfc8fb9923688d5617074fa0290223e5e18eb
+Prior baseline: bb8aa4376c4e496fdf703a65926a1daffa2fb641
 
 ## Implemented
+- Cycle 435: cycle 434 desktop CI 47662196861 and both Linux Python jobs 47662196926 passed; Windows pending at inspection. Audited existing keyboard skip link, heading focus, native buttons and nonmodal inline review. Added explicit library-to-editor heading focus for caption/timeline/metadata/subtitle, including repeated same-section selection, with a one-shot scoped navigation intent and layout effect; routine refreshes do not request focus. Static wiring regression added. Actual WebView keyboard and assistive technology validation remain deferred. New CI pending.
 - Cycle 434: cycle 432 Python matrix 47661686154 all four passed; cycle 433 desktop CI 47661933666 and both Linux Python jobs 47661933644 passed, Windows pending at inspection. Hardened eight legacy list routes against unrelated but internally consistent returned pages, preserving Python's last-page clamping; dense rows guard, task kind/state and library/discovery state filter checks. Added isolated pagination contract regression and static wiring checks; new CI pending. Search text cannot always be rechecked from redacted response fields. Native and broader response audit remain unverified.
 - Cycle 433: cycle 432 desktop CI 47661686146 and both Linux Python jobs 47661686154 passed, confirming cycle 431's static assertion correction; Windows pending at inspection. Added bounded native duplicate response-key rejection using existing serde_json validation followed by original-byte object-scope inspection and parser-decoded key equality, including nested objects and escaped equivalent names. No new dependency; ordinary repeated keys in separate objects and JSON-like text inside string values remain valid. Native Rust fixtures and static guards staged; native compile/test and new CI pending. Legacy frontend validators remain next.
 - Cycle 432: cycle 431 desktop CI 47661385762 passed; both Linux Python jobs 47661385742 failed on one newly added static assertion (valid fixed stdin routes with typed arguments were rejected); Windows pending at inspection. Corrected the assertion to permit only fixed flags and typed argument references, matched all 44 actual stdin routes using the revised pattern. Added native shared bounded object response envelope check, rejecting invalid JSON/nonobject envelopes before frontend per-command validation, with Rust fixture and static guard. No native compile/run evidence. New CI pending; duplicate response-key semantics and broader per-route review remain open.
@@ -49,9 +50,9 @@ Prior baseline: d11dfc8fb9923688d5617074fa0290223e5e18eb
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 434 CI and remaining prior jobs; correct failures first.
-2. R013 keyboard navigation and focus/source accessibility audit; retain further legacy validator defects in reliability queue.
-3. R013 source accessibility/error-state audit; no native acceptance claim.
+1. Verify cycle 435 CI and remaining prior jobs; correct failures first.
+2. R013 source accessibility audit of labels, status announcements, scroll regions and focus recovery.
+3. R013 error-state reliability and final regression review; no native acceptance claim.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

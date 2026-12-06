@@ -61,7 +61,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
     edit({...decision,keyframes:decision.keyframes.map((k,j)=>j===i?{...k,[field]:numberValue(value)}:k)});
   }
   return <section className="panel" aria-label="Non-destructive timeline editor">
-    <h2>Timeline editor</h2>
+    <h2 id="timeline-editor-heading" tabIndex={-1}>Timeline editor</h2>
     <p>Trim an approved candidate and edit crop keyframes against recorded geometry. Edits are separate local revisions, not rendered video. Loading checks current source and permission.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from approved candidate records.</p><p>Campaign: <code>{campaign}</code> · Candidate: <code>{candidate}</code></p>
