@@ -81,7 +81,10 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
         <h3>Prepared revision {selected.plan.next_revision}</h3><p>Plan SHA-256: <code>{selected.plan.plan_sha256}</code></p><p>Revision SHA-256: <code>{selected.plan.payload_sha256}</code></p>
         <p>SRT: {selected.plan.preview.srt_bytes} bytes · {selected.plan.preview.ass_rounding_dropped_cues} cues dropped by ASS centisecond rounding.</p>
         <ul>{selected.plan.preview.styles.map(s=><li key={s.style}>{s.style}: {s.status}{s.status==="compiled"?" · "+s.bytes+" bytes":""}</li>)}</ul>
-        <p>Encoder diagnostics are backend-reported, not independent rendered-output verification.</p>
+        <p>SRT bytes and SHA-256 were independently checked against these exact cues. ASS style diagnostics remain backend-reported, not rendered-output verification.</p>
+        {selected.plan.preview.ass_rounding_dropped_cues>0&&<p role="status">Some cues are too short for ASS timing. Composition review rejects any included cue lost after trim-relative rounding; revise timing before relying on this for video captions.</p>}
+        {selected.plan.preview.styles.every(s=>s.status==="unavailable")&&<p role="status">No fixed style compiled for the full candidate. The text revision may still be saved, but this does not establish render compatibility.</p>}
+        <p>Composition review separately checks the approved caption revision, selected trim and profile.</p>
         <label><input type="checkbox" checked={saveAck} disabled={blocked} onChange={e=>setSaveAck(e.target.checked)}/>I reviewed the exact cue text and timing and confirm saving a new local revision.</label>
         <button type="button" disabled={blocked||!save} onClick={()=>void write("save")}>Confirm caption save</button>
       </div>}

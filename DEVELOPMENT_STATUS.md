@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3136334be9c0b055749d3beb2408b504c07e9fed
+Prior baseline: 87ca9dd36824a1e8b2b18a6eff7580b10fae5383
 
 ## Implemented
+- Cycle 399: cycle 398 desktop CI 47653628833 passed and both Linux Python jobs 47653628861 passed; Windows pending at inspection. Independently verify prepared SRT bytes and SHA-256 with Python-compatible text normalization, exact timestamps and UTF-8 byte count; reject self-consistent forged plan diagnostics and backward observation time. Clarified ASS rounding/style diagnostics and composition limits. Added synthetic desktop save/approve/composition handoff regression and matching Unicode golden SRT fixtures; composition already rejects stale/unapproved references, intersecting cues and lost trim-relative timing. No native render or actual media verification. New CI pending.
 - Cycle 398: cycle 396 Python matrix 47649610017 and cycle 397 matrix 47649820228 passed all four jobs each. Added fixed 1 KiB native historical caption recovery route, exact frontend reference/response validation and independent classification, app-owned read-only inspection with explicit observation acknowledgement. Matching records and approvals are not write attribution; absent is not proof of failure. No automatic retry, current eligibility claim, source or payload disclosure, rendering or publishing. Added runtime contract and static routing/UI regressions. Restart durability and native execution remain deferred; new CI pending.
 - Cycle 397: cycle 396 desktop CI 47649610129 passed; both Linux Python jobs in 47649610017 passed, Windows pending at inspection. Added existing-schema-only read-only historical caption revision and approval observation CLI with exact scope/reference, bounded canonical recorded payload checks, target/head comparison and independent approval status. Supports legacy larger heads; no source reads, cue disclosure, current eligibility, write attribution, retries or mutations. Added three synthetic regression methods. Native route and frontend recovery acknowledgement remain outstanding; new CI pending.
 - Cycle 396: cycle 395 desktop offline CI 47649150365 passed; Python workflow path filters excluded the frontend-only commit. Added short-caption Clips editor with approved-candidate selection/manual fallback, candidate-relative cue editing, static style illustrations and backend encoder diagnostic review, separate exact save and approval confirmation, revision history and app-owned pending/verified/uncertain guard. Uncertain writes cannot be dismissed or retried in-session; historical recovery not yet implemented. Added isolated guard assertions and Python static UI regression. No media rendering, saved styles, publication or native validation. New CI pending.
@@ -14,9 +15,8 @@ Prior baseline: 3136334be9c0b055749d3beb2408b504c07e9fed
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 398 Python and desktop CI; correct failures first.
-2. Review R009 caption editor source and composition compatibility, and identify remaining native acceptance coverage.
-3. Select next dependency-ready independent task.
+1. Verify cycle 399 Python and desktop CI and remaining cycle 398 jobs; correct failures first.
+2. Review R009 source acceptance coverage and next dependency-ready independent task.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

@@ -122,12 +122,30 @@ export function parseCaptionResult(v:unknown,r:CaptionRequest):CaptionResult{
   }
   return {mode:r.mode,campaign_id:r.campaign_id,candidate_id:r.candidate_id,observed_at:now,duration_ms:duration,base_sha256:base,status,caption_mode:captionMode,cues,head,history,history_truncated:v.history_truncated,plan};
 }
+// Match Python captions._clean and encode_srt for validated desktop cues.
+export function canonicalCaptionSrt(cues:CaptionCue[],duration:number):string{
+  if(!int(duration,1000,120000)||!validCaptionCues(cues,duration))throw Error("Invalid caption SRT input");
+  const stamp=(ms:number)=>[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,"0")).join(":")+","+String(ms%1000).padStart(3,"0");
+  const markup:Record<string,string>={"<":"＜",">":"＞","{":"｛","}":"｝"};
+  const payload=cues.map((c,i)=>{
+    const clean=c.text.replace(/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g," ").replace(/^ +| +$/g,"").replace(/[<>{}]/g,t=>markup[t]);
+    if(!clean)throw Error("Empty caption SRT");
+    return String(i+1)+"\n"+stamp(c.start_ms)+" --> "+stamp(c.end_ms)+"\n"+clean+"\n\n";
+  }).join("");
+  if(new TextEncoder().encode(payload).length>1048576)throw Error("Oversized caption SRT");
+  return payload;
+}
 export async function verifyCaptionResult(v:unknown,r:CaptionRequest,hash:(s:string)=>Promise<string>):Promise<CaptionResult>{
   const result=parseCaptionResult(v,r);
   if(result.status==="current"&&result.head&&await hash(canonicalCaptionRevision(result.base_sha256,result.caption_mode,result.cues))!==result.head.sha256)
     throw Error("Caption head digest mismatch");
   if(result.plan&&(await hash(canonicalCaptionRevision(result.plan.base_sha256,result.plan.caption_mode,result.plan.cues))!==result.plan.payload_sha256||
     await hash(canonicalCaptionPlan(result.plan))!==result.plan.plan_sha256))throw Error("Caption plan digest mismatch");
+  if(result.plan){
+    const srt=canonicalCaptionSrt(result.plan.cues,result.plan.duration_ms);
+    if(new TextEncoder().encode(srt).length!==result.plan.preview.srt_bytes||await hash(srt)!==result.plan.preview.srt_sha256)
+      throw Error("Caption SRT diagnostic mismatch");
+  }
   return result;
 }
 
@@ -144,7 +162,7 @@ export function captionPreparation(s:CaptionResult,m:CaptionMode,cues:CaptionCue
 }
 export function sameCaptionSnapshot(a:CaptionResult,b:CaptionResult):boolean{
   return a.campaign_id===b.campaign_id&&a.candidate_id===b.candidate_id&&a.base_sha256===b.base_sha256&&
-    a.duration_ms===b.duration_ms&&a.status===b.status&&a.caption_mode===b.caption_mode&&
+    a.duration_ms===b.duration_ms&&b.observed_at>=a.observed_at&&a.status===b.status&&a.caption_mode===b.caption_mode&&
     canonicalCaptionValue(a.head)===canonicalCaptionValue(b.head)&&canonicalCaptionValue(a.cues)===canonicalCaptionValue(b.cues);
 }
 export function captionSaveRequest(s:CaptionResult,m:CaptionMode,cues:CaptionCue[],confirmed:boolean):CaptionWriteRequest|null{

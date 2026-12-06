@@ -547,3 +547,59 @@ class CaptionEditorTests(unittest.TestCase):
         result=report(self.data,json.dumps(ref),clock=self.clock)
         self.assertEqual(result["status"],"matching")
         self.assertEqual(result["head"]["sha256"],second["sha256"])
+
+    def test_desktop_caption_srt_golden_unicode_and_composition_handoff(self):
+        from cliplard.desktop_caption_editor import report as editor_report
+        from cliplard.desktop_clip_review import report as clip_report
+        from cliplard.timeline_editor import open_editor as open_timeline,save_edit
+        from cliplard.captions import Cue,encode_srt
+        from unittest.mock import patch
+        import hashlib
+        special=(Cue(1001,61002," \u00a0A\u2003<word> {x} 😀\u202f "),)
+        golden="1\n00:00:01,001 --> 00:01:01,002\nA ＜word＞ ｛x｝ 😀\n\n".encode("utf-8")
+        self.assertEqual(encode_srt(special,duration_ms=62000),golden)
+        with database(self.data) as conn:
+            timeline=open_timeline(conn,self.cid,self.candidate,clock=self.clock)
+            saved_timeline=save_edit(conn,self.cid,self.candidate,
+                {**timeline["decision"],"start_ms":2000,"end_ms":4000},
+                expected_revision=timeline["revision"],expected_base_sha256=timeline["base_sha256"],clock=self.clock)
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"caption_mode":"segments"}
+        def edit(r):
+            return editor_report(self.data,json.dumps(r),clock=self.clock)
+        opened=edit(req)
+        cues=[{"start_ms":0,"end_ms":1000,"text":"Before"},
+              {"start_ms":1000,"end_ms":3000,"text":"PRIVATE_CAPTION"},
+              {"start_ms":3000,"end_ms":4000,"text":"After"}]
+        prepare={**req,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                 "expected_base_sha256":opened["base_sha256"],"expected_approved_at":None,"cues":cues}
+        plan=edit(prepare)["plan"]
+        expected=("1\n00:00:00,000 --> 00:00:01,000\nBefore\n\n"
+                  "2\n00:00:01,000 --> 00:00:03,000\nPRIVATE_CAPTION\n\n"
+                  "3\n00:00:03,000 --> 00:00:04,000\nAfter\n\n").encode()
+        self.assertEqual(plan["preview"]["srt_sha256"],hashlib.sha256(expected).hexdigest())
+        self.assertEqual(plan["preview"]["srt_bytes"],len(expected))
+        saved=edit({**prepare,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]})
+        options={"revision":saved_timeline["revision"],"revision_sha256":saved_timeline["revision_sha256"],
+                 "profile":"vertical-crop-outline-h264-aac-v1","caption_revision":saved["head"]["revision"],
+                 "caption_sha256":saved["head"]["sha256"],"template_id":None,"template_revision":None,"template_sha256":None}
+        review={"mode":"composition","campaign_id":self.cid,"target_id":self.candidate,"options":options}
+        def inspect():
+            return clip_report(self.data,json.dumps(review),clock=self.clock)
+        with self.assertRaises(ValueError):
+            inspect()
+        approval={k:v for k,v in prepare.items() if k not in ("caption_mode","cues")}
+        edit({**approval,"mode":"approve","expected_revision":saved["head"]["revision"],
+              "expected_head_sha256":saved["head"]["sha256"],"confirmed":True})
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("subprocess.Popen",side_effect=AssertionError("native execution not permitted")):
+            result=inspect()
+        self.assertEqual(result["summary"]["included_cue_count"],1)
+        self.assertEqual(result["summary"]["excluded_cue_count"],2)
+        self.assertNotIn("PRIVATE_CAPTION",json.dumps(result))
+        self.assertFalse(result["rendering_enabled"])
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            self.save(conn,self.open(conn))
+        with self.assertRaises(ValueError):
+            inspect()

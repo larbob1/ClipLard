@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {validCaptionRequest:V,validCaptionCues:C,canonicalCaptionRevision:R,canonicalCaptionPlan:P,verifyCaptionResult:verify}=await loadContract(new URL("../src/captionEditorContract.ts",import.meta.url));
+const {validCaptionRequest:V,validCaptionCues:C,canonicalCaptionRevision:R,canonicalCaptionPlan:P,canonicalCaptionSrt:SRT,sameCaptionSnapshot:sameSnapshot,verifyCaptionResult:verify}=await loadContract(new URL("../src/captionEditorContract.ts",import.meta.url));
 const hash=async s=>createHash("sha256").update(s).digest("hex");
 const scope={campaign_id:"a".repeat(32),candidate_id:"b".repeat(32)},base="c".repeat(64);
 const open={...scope,mode:"open",caption_mode:"segments"};
@@ -13,7 +13,9 @@ assert.match(R(base,"segments",cues),/Caf\\u00e9 \\ud83d\\ude00/);
 for(const bad of [[{...cues[0],text:"\u200b"}],[{...cues[0],text:"\ud800"}],[{...cues[0],end_ms:true}],[cues[0],{...cues[1],start_ms:899}],Array(101).fill(cues[0]),[]])assert.equal(C(bad),false);
 const prepare={...open,mode:"prepare",expected_revision:0,expected_head_sha256:null,expected_base_sha256:base,expected_approved_at:null,cues};
 for(const bad of [{expected_approved_at:1},{expected_head_sha256:base},{expected_revision:true},{extra:true},{caption_mode:"other"}])assert.equal(V({...prepare,...bad}),false);
-const preview={srt_sha256:base,srt_bytes:100,ass_rounding_dropped_cues:0,styles:["box","outline","word-highlight","word-pop"].map(style=>({style,status:"compiled",sha256:base,bytes:200}))};
+const expectedSrt="1\n00:00:00,000 --> 00:00:00,900\nCafé 😀\n\n2\n00:00:00,900 --> 00:00:01,200\nNext\n\n";
+assert.equal(SRT(cues,2000),expectedSrt);
+const preview={srt_sha256:await hash(expectedSrt),srt_bytes:Buffer.byteLength(expectedSrt),ass_rounding_dropped_cues:0,styles:["box","outline","word-highlight","word-pop"].map(style=>({style,status:"compiled",sha256:base,bytes:200}))};
 const plan={...scope,base_sha256:base,expected_revision:0,expected_head_sha256:null,expected_approved_at:null,next_revision:1,caption_mode:"segments",duration_ms:2000,cues,payload_sha256:await hash(R(base,"segments",cues)),preview,plan_sha256:""};
 plan.plan_sha256=await hash(P(plan));
 const pr={...raw,mode:"prepare",plan};
@@ -88,3 +90,14 @@ const aRef=uncertainApproval.reference;
 assert.equal(validRef(aRef),true);
 assert.equal(parseRecovery({...obs,reference:aRef,target:saved.head,head:saved.head,approval_status:"recorded_unapproved"},aRef).approval_status,"recorded_unapproved");
 console.log("Caption historical recovery classification, approval observation and acknowledgement assertions passed");
+
+const special=[{start_ms:1001,end_ms:61002,text:" \u00a0A\u2003<word> {x} 😀\u202f " }];
+assert.equal(SRT(special,62000),"1\n00:00:01,001 --> 00:01:01,002\nA ＜word＞ ｛x｝ 😀\n\n");
+assert.throws(()=>SRT([{...special[0],end_ms:62001}],62000));
+assert.equal(sameSnapshot(opened,{...prepared,observed_at:19}),false);
+for(const patch of [{srt_sha256:base},{srt_bytes:preview.srt_bytes+1}]){
+  const forged={...plan,preview:{...preview,...patch}};
+  forged.plan_sha256=await hash(P(forged));
+  await assert.rejects(()=>verify({...pr,plan:forged},prepare,hash),/SRT diagnostic mismatch/);
+}
+console.log("Independent SRT byte and digest parity, forged plan and monotonic preparation assertions passed");
