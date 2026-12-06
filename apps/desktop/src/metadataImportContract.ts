@@ -93,3 +93,42 @@ export function parseImportResult(v:unknown,r:ImportRequest):ImportResult{
   }else if(v.receipt!==null)throw Error("Unexpected import receipt");
   return {mode:r.mode,campaign_id:r.campaign_id,observed_at:v.observed_at,plan,receipt};
 }
+
+export type ImportPreviewRequest=Extract<ImportRequest,{mode:"preview"}>;
+export type ImportApplyRequest=Extract<ImportRequest,{mode:"apply"}>;
+export type ImportPreviewSnapshot={request:ImportPreviewRequest;result:ImportResult};
+export type ImportWriteReference={campaign_id:string;provider:ImportProvider;plan_sha256:string;file_sha256:string;selected_count:number;items:{source_id:string;entry_sha256:string;prior_sha256:string|null;prior_last_seen:number|null;already_linked:boolean}[]};
+export type ImportWriteSession={state:"idle"}|{state:"pending"|"uncertain";reference:ImportWriteReference}|{state:"verified";reference:ImportWriteReference;observed_at:number;receipt:ImportReceipt};
+export function matchesImportPreview(snapshot:ImportPreviewSnapshot|null,r:ImportPreviewRequest,available:boolean):boolean{
+  if(!available||!snapshot||!validImportRequest(r)||r.mode!=="preview")return false;
+  const s=snapshot.request,p=snapshot.result.plan;
+  return validImportRequest(s)&&s.mode==="preview"&&snapshot.result.mode==="preview"&&snapshot.result.receipt===null&&
+    s.campaign_id===r.campaign_id&&s.provider===r.provider&&s.path===r.path&&s.feed_id===r.feed_id&&s.limit===r.limit&&
+    equalTerms(s.include,r.include)&&equalTerms(s.exclude,r.exclude)&&snapshot.result.campaign_id===r.campaign_id&&
+    p.campaign_id===r.campaign_id&&p.provider===r.provider&&p.feed_id===r.feed_id&&p.limit===r.limit&&equalTerms(p.include,r.include)&&equalTerms(p.exclude,r.exclude);
+}
+export function confirmedImportRequest(snapshot:ImportPreviewSnapshot|null,r:ImportPreviewRequest,available:boolean,confirmed:boolean):ImportApplyRequest|null{
+  if(confirmed!==true||!snapshot||!matchesImportPreview(snapshot,r,available)||snapshot.result.plan.selected_count===0)return null;
+  const request={...r,include:[...r.include],exclude:[...r.exclude],mode:"apply" as const,confirmed:true as const,plan_sha256:snapshot.result.plan.plan_sha256};
+  return validImportRequest(request)?request:null;
+}
+export function beginImportWrite(state:ImportWriteSession,r:ImportApplyRequest,snapshot:ImportPreviewSnapshot):ImportWriteSession|null{
+  if(state.state!=="idle"||!validImportRequest(r)||r.mode!=="apply")return null;
+  const {confirmed,plan_sha256,...selection}=r;
+  const expected=confirmedImportRequest(snapshot,{...selection,mode:"preview"},true,confirmed);
+  if(!expected||expected.plan_sha256!==plan_sha256)return null;
+  const p=snapshot.result.plan;
+  return {state:"pending",reference:{campaign_id:p.campaign_id,provider:p.provider,plan_sha256:p.plan_sha256,file_sha256:p.file_sha256,selected_count:p.selected_count,
+    items:p.items.map(({source_id,entry_sha256,prior_sha256,prior_last_seen,already_linked})=>({source_id,entry_sha256,prior_sha256,prior_last_seen,already_linked}))}};
+}
+export function settleImportWrite(current:ImportWriteSession,pending:ImportWriteSession,result:ImportResult|null,snapshot:ImportPreviewSnapshot):ImportWriteSession{
+  if(current!==pending||pending.state!=="pending")return current;
+  const reference=pending.reference;
+  if(!result||result.mode!=="apply"||result.campaign_id!==reference.campaign_id||result.plan.plan_sha256!==reference.plan_sha256||
+    result.observed_at<snapshot.result.observed_at||!result.receipt||result.receipt.applied_count!==reference.selected_count||
+    canonicalImportPlan(result.plan)!==canonicalImportPlan(snapshot.result.plan))return {state:"uncertain",reference};
+  return {state:"verified",reference,observed_at:result.observed_at,receipt:result.receipt};
+}
+export function dismissVerifiedImport(state:ImportWriteSession,acknowledged:boolean):ImportWriteSession{
+  return state.state==="verified"&&acknowledged===true?{state:"idle"}:state;
+}

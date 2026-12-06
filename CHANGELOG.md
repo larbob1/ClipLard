@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add Discovery metadata import form, scoped read-only preview and explicit apply with shared-record disclosure, app-owned pending/verified/uncertain guard and receipt acknowledgement. Uncertain imports stay blocked pending recovery implementation.
 - Add fixed bounded native metadata import route, strict frontend request/plan/receipt contracts and independent path and canonical plan digest checks; no file-byte or description verification claimed by frontend.
 - Add separately confirmed metadata-only import apply with exact file path/bytes, prior metadata and association digest revalidation under a writer transaction, advancing observation time, shared-metadata disclosure and bounded verified receipts before commit.
 - Address local strict TypeScript diagnostics in cost estimates and export compatibility; retain runtime validation. Correct metadata preview's Windows pathname/handle comparison using bounded independent handle reads and exact byte/identity comparison. Record owner-provided local validation evidence and remaining native blockers.
