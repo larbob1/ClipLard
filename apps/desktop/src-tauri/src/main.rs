@@ -110,12 +110,26 @@ fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json
     if bytes.len() > 65536 {
         return Err("Backend status exceeded expected size.".into());
     }
-    serde_json::from_slice(&bytes).map_err(|_| "Invalid backend status response.".into())
+    decode_backend_response(&bytes)
+}
+
+fn decode_backend_response(bytes: &[u8]) -> Result<serde_json::Value, String> {
+    if bytes.is_empty() || bytes.len() > 65536 {
+        return Err("Invalid backend response size.".into());
+    }
+    let value: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|_| "Invalid backend status response.")?;
+    // All fixed desktop commands return structured objects. The frontend
+    // still checks the individual response shape, scope and receipt.
+    if !value.is_object() {
+        return Err("Invalid backend response envelope.".into());
+    }
+    Ok(value)
 }
 
 #[cfg(test)]
 mod backend_input_tests {
-    use super::write_backend_input;
+    use super::{write_backend_input, decode_backend_response};
     use std::io::{self, Write};
 
     struct ShortWriter { written: usize, limit: usize }
@@ -129,6 +143,15 @@ mod backend_input_tests {
             Ok(count)
         }
         fn flush(&mut self) -> io::Result<()> { Ok(()) }
+    }
+    #[test]
+    fn response_envelope_rejects_nonobjects_and_invalid_json() {
+        assert!(decode_backend_response(b"{\"ok\":true}\n").is_ok());
+        for invalid in [b"".as_slice(), b"null", b"[]", b"true", b"1", b"\"text\"",
+                        b"{} {}", b"{\"x\":NaN}", b"{\"x\":1e400}", b"{\"x\":"] {
+            assert!(decode_backend_response(invalid).is_err());
+        }
+        assert!(decode_backend_response(&vec![b' '; 65537]).is_err());
     }
     #[test]
     fn input_delivery_checks_short_writes() {

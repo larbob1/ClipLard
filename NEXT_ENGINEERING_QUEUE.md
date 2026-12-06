@@ -168,3 +168,5 @@ Cycle 429: R013 subtitle parity source fix and shared exact byte vectors staged;
 Cycle 430: R013 metadata import plan golden fingerprint and malformed document/keyword checks staged; native file policy and actual native acceptance remain separate. Next malformed IPC and response audit.
 
 Cycle 431: static dispatch audit covers 95 fixed IPC names (44 stdin, 51 argument routes); staged shared input delivery confirmation and short-write native fixture. No native compilation evidence. Continue malformed response and request parity review before source accessibility audit.
+
+Cycle 432: corrected cycle 431's overstrict static route regression (44/44 stdin patterns matched); staged shared native response envelope checks and fixtures. Rust compile and repository CI pending; continue malformed response/request review.

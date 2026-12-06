@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: aadaf7977d2d8d7aeb9995e0dbca145ec741349e
+Prior baseline: 6de08d6ae91786c774e9221d25bb5c77dfcd70ac
 
 ## Implemented
+- Cycle 432: cycle 431 desktop CI 47661385762 passed; both Linux Python jobs 47661385742 failed on one newly added static assertion (valid fixed stdin routes with typed arguments were rejected); Windows pending at inspection. Corrected the assertion to permit only fixed flags and typed argument references, matched all 44 actual stdin routes using the revised pattern. Added native shared bounded object response envelope check, rejecting invalid JSON/nonobject envelopes before frontend per-command validation, with Rust fixture and static guard. No native compile/run evidence. New CI pending; duplicate response-key semantics and broader per-route review remain open.
 - Cycle 431: cycle 430 desktop CI 47661111796 and both Linux Python jobs 47661111301 passed; Windows pending at inspection. Audited static fixed IPC dispatch inventory: 95 handlers, 44 stdin routes with explicit per-route caps, 51 typed argument routes. Shared launcher previously ignored stdin write errors. Added global 32 KiB/nonempty guard, explicit write/flush result channel and deadline-bounded delivery verification before parsing a receipt; missing pipe cleanup and native short-write fixture staged. Existing process deadline/output cap and per-route limits retained. Static regression added; native Rust compile/test unverified, new CI pending. Malformed response and broader per-route review remain open.
 - Cycle 430: cycle 429 desktop CI 47660847483 and both Linux Python jobs 47660847197 passed; cycle 428/429 Windows pending at inspection. Hardened offline YouTube/Twitch document JSON against duplicate keys, nonfinite constants and exponent overflow; reject sparse frontend keyword arrays. Shared fixed metadata plan fingerprint generated with standalone Python from synthetic Unicode, duplicate and filtered entries; actual backend _plan and TypeScript parser/canonical digest regressions staged. No owner files, network or rights changes; new CI pending. Native file policy remains authoritative.
 - Cycle 429: cycle 428 desktop CI 47660597344 and both Linux Python jobs 47660597408 passed; Windows pending at inspection. Fixed subtitle frontend source text whitespace parity (Python accepts U+FEFF source text, JS trim does not) and sparse manual text array rejection. Existing strict translated text category policy remains unchanged. Added shared exact SRT/VTT UTF-8 golden strings for Unicode whitespace, combining marks, markup, ampersands, BOM source and 1 ms/minute/120 s boundaries, malformed text and scalar length regression tests in both languages. No encoder byte change for previously valid manual text; no native test. New CI pending.
@@ -46,8 +47,8 @@ Prior baseline: aadaf7977d2d8d7aeb9995e0dbca145ec741349e
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 431 CI and remaining prior jobs; correct failures first.
-2. R013 malformed IPC response and request parity audit (continue beyond static dispatch inventory).
+1. Verify cycle 432 CI and remaining prior jobs; correct failures first.
+2. R013 malformed IPC response and request parity audit (duplicate response keys and legacy validators).
 3. R013 source accessibility/error-state audit; no native acceptance claim.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct fixed stdin route static assertion and enforce bounded object response envelopes before per-command desktop validation.
 - Require complete backend stdin delivery before accepting native command receipts, with global size guard and deadline-bounded confirmation.
 - Reject ambiguous/nonfinite provider metadata JSON and sparse keyword arrays; add shared exact Unicode metadata import plan fingerprint regression.
 - Align subtitle source whitespace with Python, reject sparse translation arrays, and add shared exact SRT/VTT Unicode and timing regression vectors.
