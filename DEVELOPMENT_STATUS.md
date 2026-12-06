@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b856bf625422fb855ab5b8cdf704f88033083abd
+Prior baseline: 8e4b7c8368dfd27e3b5d57e504ef15e97fe97dc4
 
 ## Implemented
-- Cycle 189: cycle 187 all four CI jobs passed (Windows executable fingerprint correction verified); cycle 188 Linux Python 3.13 job 145888381078 ran 855 tests, 845 passed, ten skipped; both Linux jobs passed, Windows pending at inspection. Schema 40 adds experimental long_window_attempt_evidence for each configured worker claim, transactional terminal payload digest/error/outcome and explicit stopped recovery, preserving prior attempts and leaving legacy/fixture records without fabricated evidence. Updated backup/health inventory and 25 historical downgrade fixture files (including long-transcription tests); added recovery/retry and v39 upgrade regressions, expanded existing worker success/failure regression. New CI pending. No runtime attestation, cache, rendering eligibility, production candidate conversion, actual user DB migration, inference, installations or Codex session. Scope decision: additive table rather than rewriting existing journal, actual native inference/lifecycle process isolation still deferred.
+- Cycle 190: cycle 188 all four CI jobs passed. Cycle 189 both Linux jobs failed one historical rollback fixture (857 discovered, 846 passed, one error, ten skipped on 3.13); fixture used SCHEMA_VERSION-1 instead of fixed v38 for a v39 index conflict. Corrected to v38 and added v40 table-conflict rollback coverage. New schema 40 attempt lifecycle and legacy upgrade regressions passed on Linux; Windows pending at inspection. Added read-only bounded long-transcription-evidence CLI, validates attempt metadata/current window state relationships and distinguishes missing historical evidence, no media or payload reads. Complete merged journal v2 now binds recorded attempt evidence; changed evidence invalidates long-highlight review, legacy review digests require refresh. Added synthetic evidence/CLI and digest drift regression. No production conversion/cache/render authorization or runtime attestation. New CI pending, actual native inference, dependency installation, user DB migration and desktop validation deferred.
 
 ## Next
-1. Verify cycle 189 CI across all four environments, particularly migration fixtures; fix failures first.
-2. Add bounded read-only experimental attempt evidence review and journal binding; no production conversion or automatic dispatch.
+1. Verify cycle 190 CI, fix migration/evidence regressions first.
+2. Prepare read-only desktop long-run management contracts, keep experimental execution and production conversion gated.
 3. Batch local dependency provisioning/native validation only with explicit approval; no live publishing.
 
 NOT RELEASE READY.

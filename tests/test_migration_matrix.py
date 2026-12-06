@@ -143,8 +143,20 @@ class MigrationMatrixTests(unittest.TestCase):
 
     def test_real_ddl_conflict_rolls_back_new_table_and_preserves_existing_index(self):
         with closing(_open(":memory:")) as conn:
-            self.fixture(conn,SCHEMA_VERSION-1)
+            self.fixture(conn,38)
             conn.execute("CREATE INDEX media_runtime_started ON source_videos(size_bytes)")
+            conn.commit()
+            before=_snapshot(conn)
+            with self.assertRaises(sqlite3.OperationalError):
+                migrate(conn)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(_snapshot(conn),before)
+
+    def test_schema_40_table_conflict_rolls_back_without_mutation(self):
+        with closing(_open(":memory:")) as conn:
+            self.fixture(conn,39)
+            conn.execute("CREATE TABLE long_window_attempt_evidence (fixture TEXT)")
+            conn.execute("INSERT INTO long_window_attempt_evidence VALUES ('keep')")
             conn.commit()
             before=_snapshot(conn)
             with self.assertRaises(sqlite3.OperationalError):

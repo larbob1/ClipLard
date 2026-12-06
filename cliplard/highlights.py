@@ -120,6 +120,8 @@ def preview_long_highlights(conn,campaign_id,run_id,*,clock=time.time,
         for candidate in candidates]
     return {"schema_version":1,"run_id":run_id,"campaign_id":campaign_id,
             "journal_sha256":result["journal_sha256"],"review_sha256":review_sha256,
+            "attempt_evidence_sha256":result["attempt_evidence_sha256"],
+            "all_completed_windows_have_evidence":result["all_completed_windows_have_evidence"],
             "expected_review_matched":expected_review_sha256 is not None,
             "audio_ms":merged.audio_ms,"simulated":result["simulated"],
             "method":"heuristic-v1","context_segments_discarded":merged.context_segments_discarded,

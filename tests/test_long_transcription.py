@@ -738,3 +738,56 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT * FROM long_transcription_windows WHERE run_id=? ORDER BY window_index",(self.rid,)).fetchall(),before)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_attempt_evidence").fetchone()[0],0)
             self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+
+    def test_attempt_evidence_review_and_highlight_digest_binding(self):
+        from cliplard.long_attempt_evidence import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=2000,core_ms=1000,context_ms=0,
+                provider="faster-whisper",model="synthetic-row",simulated=False,device="cpu",
+                config_sha256="a"*64,confirmed=True,clock=lambda:10)["id"]
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Synthetic."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),rid))
+            conn.commit()
+            old=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            self.assertFalse(old["all_completed_windows_have_evidence"])
+            empty=preview(conn,self.cid,rid)
+            self.assertEqual(empty["unrecorded_attempts"],2)
+            self.assertEqual(empty["recorded_attempts"],0)
+            for index in (0,1):
+                conn.execute("INSERT INTO long_window_attempt_evidence VALUES (?,?,?,?,?,?,'completed',?,NULL)",
+                    (rid,index,1,"a"*64,"b"*64,11,_hash(payload)))
+            conn.commit()
+            report=preview(conn,self.cid,rid)
+            self.assertTrue(report["all_completed_windows_have_evidence"])
+            self.assertEqual(report["recorded_attempts"],2)
+            self.assertEqual(report["unrecorded_attempts"],0)
+            self.assertFalse(report["runtime_verified"])
+            self.assertFalse(report["candidate_creation_authorized"])
+            new=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            self.assertNotEqual(new["journal_sha256"],old["journal_sha256"])
+            self.assertEqual(new["attempt_evidence_sha256"],report["attempt_evidence_sha256"])
+            with self.assertRaises(ValueError):
+                preview(conn,self.other,rid)
+            with self.assertRaisesRegex(ValueError,"Long highlight review changed"):
+                preview_long_highlights(conn,self.cid,rid,clock=lambda:12,
+                    expected_review_sha256=old["review_sha256"],**settings)
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            self.assertEqual(main(["--data-dir",str(self.data),"long-transcription-evidence",self.cid,rid]),0)
+        self.assertEqual(json.loads(out.getvalue()),report)
+        with database(self.data) as conn:
+            conn.execute("UPDATE long_window_attempt_evidence SET payload_sha256=? WHERE run_id=? AND window_index=0",
+                ("c"*64,rid))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Attempt evidence conflicts"):
+                preview(conn,self.cid,rid)
+            with self.assertRaisesRegex(ValueError,"Attempt evidence conflicts"):
+                preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)

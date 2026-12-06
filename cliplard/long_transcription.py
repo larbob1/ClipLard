@@ -308,10 +308,15 @@ def merged_run(conn,campaign_id,run_id,*,clock=time.time):
                 raise ValueError("Incomplete or changed window result")
             transcripts.append(decode_transcript(payload))
         merged=merge_windows(run["total_ms"],windows,tuple(transcripts))
+        from .long_attempt_evidence import inspect_locked
+        evidence=inspect_locked(conn,run,windows)
         # Hash the complete source/permission/configuration-bound journal.
         # This identifies recorded evidence, not actual inference provenance.
-        journal_sha256=_hash(_encode({"version":1,"run":run,
+        journal_sha256=_hash(_encode({"version":2,"run":run,"attempt_evidence_sha256":evidence["attempt_evidence_sha256"],
             "windows":[[i,state,digest,attempts] for i,state,_,digest,attempts in rows]}))
     _eligible(conn,run,clock)
     return {"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,
-            "journal_sha256":journal_sha256,"publishing_enabled":False}
+            "journal_sha256":journal_sha256,
+            "attempt_evidence_sha256":evidence["attempt_evidence_sha256"],
+            "all_completed_windows_have_evidence":evidence["all_completed_windows_have_evidence"],
+            "publishing_enabled":False}
