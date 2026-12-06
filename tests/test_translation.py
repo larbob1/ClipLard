@@ -1104,3 +1104,60 @@ class TranslationTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT revision,approved_at FROM translation_revisions").fetchall(),[(1,20)])
             self.assertEqual(journal.inspect(conn)["subtitle"]["phase"],"spent")
             clear()
+
+    def test_fresh_subtitle_admission_serializes_preparation_and_retains_failure(self):
+        from contextlib import closing
+        import sqlite3
+        from unittest.mock import patch
+        from cliplard import desktop_write_admission as admission,local_write_recovery as journal
+        from cliplard.desktop_subtitle_editor import report
+        scope={"campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        opened=report(self.data,json.dumps({**scope,"mode":"open"}),clock=self.clock)
+        prep={**scope,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+              "expected_base_sha256":opened["base_sha256"],**{"texts":["Atomic fixture"]}}
+        request={**prep,"mode":"save","confirmed":True,
+                 "plan_sha256":report(self.data,json.dumps(prep),clock=self.clock)["plan"]["plan_sha256"]}
+        path=self.data/"cliplard.sqlite3"
+        with closing(sqlite3.connect(path,timeout=0)) as other,database(self.data) as conn:
+            before=journal.inspect(conn)
+            samples=[]
+            def locked_clock():
+                self.assertTrue(conn.in_transaction)
+                with self.assertRaises(sqlite3.OperationalError):
+                    other.execute("BEGIN IMMEDIATE")
+                self.assertFalse(other.in_transaction)
+                samples.append(20)
+                return 20
+            # A backwards clock before admission commits no intent.
+            times=iter((20,19))
+            with self.assertRaisesRegex(ValueError,"clock regressed"):
+                admission._admit_fresh(conn,"subtitle",json.dumps(request),clock=lambda:next(times))
+            self.assertEqual(journal.inspect(conn),before)
+            self.assertFalse(conn.in_transaction)
+            record=admission._admit_fresh(conn,"subtitle",json.dumps(request),clock=locked_clock)
+            self.assertEqual(samples,[20,20])
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(journal.inspect(other)["subtitle"],record)
+            # Another process cannot admit the same confirmed request.
+            with self.assertRaisesRegex(ValueError,"Local recovery slot unavailable"):
+                admission._admit_fresh(other,"subtitle",json.dumps(request),clock=self.clock)
+            self.assertEqual(journal.inspect(other)["subtitle"],record)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM translation_revisions").fetchone()[0],0)
+            # Revoke eligibility after admission but before the body.
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                admission.execute_admitted(other,"subtitle",json.dumps(request),reference=record["reference"],
+                    generation=record["generation"],admitted_at=record["admitted_at"],clock=self.clock)
+            self.assertEqual(journal.inspect(conn)["subtitle"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM translation_revisions").fetchone()[0],0)
+            review=journal.review_intent(conn,"subtitle",now=20)
+            self.assertEqual(review["observation"]["status"],"absent")
+            self.assertFalse(review["observation"]["absence_proves_failure"])
+            journal.acknowledge_intent(conn,"subtitle",generation=review["generation"],reviewed_at=20,
+                review_sha256=review["review_sha256"],confirmed=True,now=20)
+            self.assertEqual(journal.inspect(other)["subtitle"]["phase"],"idle")
+            # Clearing recovery never grants eligibility.
+            with self.assertRaises(ValueError):
+                admission._admit_fresh(other,"subtitle",json.dumps(request),clock=self.clock)
+            self.assertEqual(journal.inspect(other)["subtitle"]["phase"],"idle")

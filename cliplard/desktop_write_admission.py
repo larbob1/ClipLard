@@ -23,25 +23,46 @@ def _request(kind,raw):
     return editor,request
 
 
+def _prepare_locked(conn,kind,editor,request,now):
+    """Derive the confirmed reference from the caller's current snapshot."""
+    _epoch(now)
+    slot=journal.read_locked(conn)[kind]
+    if slot["phase"]!="idle":
+        raise ValueError("Local recovery slot unavailable")
+    cid=request["campaign_id"]
+    if kind=="metadata":
+        snapshot=metadata._snapshot(conn,cid,request["candidate_id"],request["platform"],now)
+    else:
+        snapshot=subtitle._snapshot(conn,cid,request["clip_id"],request["target_language"],now)
+    reference=editor._write_reference(request,*snapshot)
+    return {"reference":journal._reference(kind,drafts._json(reference)),
+            "expected_generation":slot["generation"]}
+
+
 def prepare(conn,kind,raw,*,now):
-    """Derive a minimal reference and idle generation in one read snapshot."""
+    """Read-only advisory preparation; does not admit a write."""
     if conn.in_transaction:
         raise ValueError("Write preparation requires idle connection")
-    _epoch(now)
     editor,request=_request(kind,raw)
     with conn:
         conn.execute("BEGIN")
-        slot=journal.read_locked(conn)[kind]
-        if slot["phase"]!="idle":
-            raise ValueError("Local recovery slot unavailable")
-        cid=request["campaign_id"]
-        if kind=="metadata":
-            snapshot=metadata._snapshot(conn,cid,request["candidate_id"],request["platform"],now)
-        else:
-            snapshot=subtitle._snapshot(conn,cid,request["clip_id"],request["target_language"],now)
-        reference=editor._write_reference(request,*snapshot)
-        return {"reference":journal._reference(kind,drafts._json(reference)),
-                "expected_generation":slot["generation"]}
+        return _prepare_locked(conn,kind,editor,request,now)
+
+
+def _admit_fresh(conn,kind,raw,*,clock):
+    """Commit an exact confirmed reference while excluding competing writers."""
+    if conn.in_transaction:
+        raise ValueError("Fresh write admission requires idle connection")
+    editor,request=_request(kind,raw)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        now=_epoch(int(clock()))
+        prepared=_prepare_locked(conn,kind,editor,request,now)
+        admitted_at=_epoch(int(clock()))
+        if admitted_at<now:
+            raise ValueError("Local admission clock regressed")
+        return journal._admit_locked(conn,kind,prepared["reference"],
+            expected_generation=prepared["expected_generation"],admitted_at=admitted_at)
 
 
 def _check_receipt(result,reference,kind,now):
@@ -106,9 +127,7 @@ def report(data_dir,kind,raw,*,clock=None):
     if request["mode"] not in ("save","approve"):
         return editor.report(data_dir,raw,clock=clock)
     with publication_inspection.confirmed_write_database(data_dir) as conn:
-        prepared=prepare(conn,kind,raw,now=_epoch(int(clock())))
-        admitted=journal.admit(conn,kind,prepared["reference"],
-            expected_generation=prepared["expected_generation"],admitted_at=_epoch(int(clock())))
+        admitted=_admit_fresh(conn,kind,raw,clock=clock)
         # No lookup of a prior admission, retries or automatic clearing.
         return execute_admitted(conn,kind,raw,reference=admitted["reference"],
             generation=admitted["generation"],admitted_at=admitted["admitted_at"],clock=clock)

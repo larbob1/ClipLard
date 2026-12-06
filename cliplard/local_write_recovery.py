@@ -141,10 +141,10 @@ def inspect(conn):
         return read_locked(conn)
 
 
-def admit(conn,kind,reference,*,expected_generation,admitted_at):
-    """Commit one unresolved intent. Never executes or authorizes a mutation."""
-    if conn.in_transaction:
-        raise ValueError("Journal admission requires idle connection")
+def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at):
+    """Insert a new intent in the caller's existing immediate transaction."""
+    if not conn.in_transaction:
+        raise ValueError("Journal admission requires active transaction")
     if kind not in KINDS or not isinstance(reference,dict):
         raise ValueError("Invalid local recovery admission")
     _generation(expected_generation)
@@ -152,21 +152,29 @@ def admit(conn,kind,reference,*,expected_generation,admitted_at):
     raw=drafts._json(reference)
     _reference(kind,raw)
     digest=drafts._digest(raw)
+    current=read_locked(conn)[kind]
+    if current["generation"]!=expected_generation or current["reference"] is not None:
+        raise ValueError("Local recovery slot unavailable")
+    generation=_generation(uuid.uuid4().hex)
+    if generation==expected_generation:
+        raise ValueError("Local recovery generation did not advance")
+    changed=conn.execute("""UPDATE local_write_recovery
+        SET generation=?,reference_json=?,reference_sha256=?,admitted_at=?,phase='ready'
+        WHERE kind=? AND generation=? AND phase='idle' AND reference_json IS NULL""",
+        (generation,raw,digest,admitted_at,kind,expected_generation)).rowcount
+    if changed!=1:
+        raise ValueError("Local recovery admission changed")
+    return read_locked(conn)[kind]
+
+
+def admit(conn,kind,reference,*,expected_generation,admitted_at):
+    """Commit one unresolved intent. Never executes or authorizes a mutation."""
+    if conn.in_transaction:
+        raise ValueError("Journal admission requires idle connection")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        current=read_locked(conn)[kind]
-        if current["generation"]!=expected_generation or current["reference"] is not None:
-            raise ValueError("Local recovery slot unavailable")
-        generation=_generation(uuid.uuid4().hex)
-        if generation==expected_generation:
-            raise ValueError("Local recovery generation did not advance")
-        changed=conn.execute("""UPDATE local_write_recovery
-            SET generation=?,reference_json=?,reference_sha256=?,admitted_at=?,phase='ready'
-            WHERE kind=? AND generation=? AND phase='idle' AND reference_json IS NULL""",
-            (generation,raw,digest,admitted_at,kind,expected_generation)).rowcount
-        if changed!=1:
-            raise ValueError("Local recovery admission changed")
-        return read_locked(conn)[kind]
+        return _admit_locked(conn,kind,reference,expected_generation=expected_generation,
+                             admitted_at=admitted_at)
 
 
 def rotate_restored_locked(conn):
