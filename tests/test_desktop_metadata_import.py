@@ -130,3 +130,108 @@ class DesktopMetadataImportTests(unittest.TestCase):
         with patch("cliplard.desktop_metadata_import.os.fstat",side_effect=[actual,changed]):
             with self.assertRaises(ValueError):
                 _read(self.file,windows=True)
+
+    def test_confirmed_apply_exact_plan_shared_metadata_and_receipt(self):
+        from cliplard.external_store import list_external
+        self.write([("a","Example updated"),("a","Example ignored"),("b","Example new"),("c","Other")])
+        with database(self.data) as conn:
+            other=create_campaign(conn,"Other").id
+            set_paused(conn,other,False)
+            import_metadata(conn,other,FixtureMetadataProvider((VideoMetadata("youtube","a","creator","Old"),)),
+                            MetadataFilter(),now=10)
+        plan=self.preview()["plan"]
+        self.assertTrue(plan["existing_metadata_shared_across_campaigns"])
+        self.assertEqual(plan["items"][0]["prior_first_seen"],10)
+        self.assertEqual(plan["items"][0]["prior_last_seen"],10)
+        self.assertFalse(plan["items"][0]["already_linked"])
+        req={**self.request,"mode":"apply","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        def apply(now=21,**changes):
+            return report(self.data,json.dumps({**req,**changes}),clock=lambda:now)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        for changes in ({"confirmed":False},{"confirmed":1},{"plan_sha256":"0"*64},{"limit":99},{"include":[]},
+                        {"provider":"twitch"},{"campaign_id":other}):
+            with self.assertRaises(ValueError):
+                apply(**changes)
+        with self.assertRaises(ValueError):
+            apply(now=10)
+        with patch("cliplard.desktop_metadata_import.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                apply()
+        self.assertEqual(db.read_bytes(),before)
+        result=apply()
+        self.assertEqual(result["plan"],plan)
+        self.assertFalse(result["read_only"])
+        self.assertTrue(result["metadata_written"])
+        self.assertFalse(result["permission_granted"])
+        self.assertFalse(result["network_contacted"])
+        receipt=result["receipt"]
+        self.assertEqual((receipt["applied_count"],receipt["created_count"],receipt["updated_count"],receipt["link_created_count"]),(2,1,1,2))
+        self.assertEqual(receipt["items"][0]["first_seen"],10)
+        self.assertEqual(receipt["items"][0]["last_seen"],21)
+        self.assertEqual(receipt["items"][1]["first_seen"],21)
+        self.assertEqual(receipt["items"][1]["rights_status"],"unverified")
+        self.assertNotIn("PRIVATE-DESCRIPTION",json.dumps(result))
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM external_metadata").fetchone()[0],2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_external_candidates").fetchone()[0],3)
+            self.assertEqual(list_external(conn,other)[0]["title"],"Example updated")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM local_permissions").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM campaign_candidates").fetchone()[0],0)
+        after=db.read_bytes()
+        with self.assertRaises(ValueError):
+            apply(now=22)
+        self.assertEqual(db.read_bytes(),after)
+        # A fresh preview of the same metadata permits an explicit newer
+        # observation, but not a repeat at its existing observation time.
+        refreshed=report(self.data,json.dumps(self.request),clock=lambda:22)["plan"]
+        with self.assertRaises(ValueError):
+            apply(now=21,plan_sha256=refreshed["plan_sha256"])
+
+    def test_confirmed_apply_changed_file_path_prior_state_and_pause(self):
+        self.write([("a","Example")])
+        plan=self.preview()["plan"]
+        req={**self.request,"mode":"apply","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        def apply(**changes):
+            return report(self.data,json.dumps({**req,**changes}),clock=lambda:21)
+        copy=self.root/"copy.json"
+        copy.write_bytes(self.file.read_bytes())
+        with self.assertRaises(ValueError):
+            apply(path=str(copy))
+        self.write([("a","Example changed")])
+        with self.assertRaises(ValueError):
+            apply()
+        self.write([("a","Example")])
+        with database(self.data) as conn:
+            import_metadata(conn,self.cid,FixtureMetadataProvider((VideoMetadata("youtube","a","creator","Other"),)),
+                            MetadataFilter(),now=19)
+        with self.assertRaises(ValueError):
+            apply()
+        latest=self.preview()["plan"]
+        with database(self.data) as conn:
+            set_paused(conn,self.cid,True)
+        with self.assertRaises(ValueError):
+            apply(plan_sha256=latest["plan_sha256"])
+        missing=self.root/"missing-apply"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(req),clock=lambda:21)
+        self.assertFalse(missing.exists())
+
+    def test_confirmed_apply_cli_and_empty_selection(self):
+        from cliplard.__main__ import main
+        self.write([("a","Other")])
+        empty=self.preview()["plan"]
+        self.assertEqual(empty["selected_count"],0)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**self.request,"mode":"apply","confirmed":True,
+                                         "plan_sha256":empty["plan_sha256"]}),clock=lambda:21)
+        self.write([("a","Example")])
+        plan=self.preview()["plan"]
+        req={**self.request,"mode":"apply","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+            stdin.buffer=io.BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-metadata-import"]),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result["receipt"]["applied_count"],1)
+        self.assertTrue(result["metadata_written"])
+        self.assertFalse(result["source_registered"])

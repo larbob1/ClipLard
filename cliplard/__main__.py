@@ -286,7 +286,7 @@ def main(argv=None) -> int:
     commands.add_parser("desktop-subtitle-editor",help="Local subtitle editor, timing-preserving preparation and confirmed revision writes")
     commands.add_parser("desktop-transcript-quality",help="Read-only recorded transcript timing quality review")
     commands.add_parser("desktop-transcript-inventory",help="Metadata-only recorded transcript and long-run selection")
-    commands.add_parser("desktop-metadata-import",help="Read-only local metadata import preview")
+    commands.add_parser("desktop-metadata-import",help="Read-only local metadata import preview and separately confirmed apply")
     commands.add_parser("desktop-export-inventory",help="Recorded campaign-scoped exported clip selection")
     dl=commands.add_parser("mock-drafts")
     dl.add_argument("campaign_id")
