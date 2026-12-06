@@ -149,3 +149,59 @@ export function resetMetadataWrite(state:MetadataWriteSession,check:MetadataReco
   if(state.state==="pending"||check.state==="checking"||(state.state==="uncertain"&&(!reviewed||check.state==="idle")))return state;
   return {state:"idle"};
 }
+
+export type MetadataBrowseRequest=MetadataScope&Expected&({mode:"history";page:number}|{mode:"suggest"});
+export type MetadataHistory={page:number;page_size:5;total:number;items:MetadataHead[]};
+export type MetadataSuggestion={metadata:ManualMetadata|null;reason:"no_supported_cue"|null};
+type BrowseScope=MetadataScope&{observed_at:number;base_sha256:string;head_revision:number;head_sha256:string|null};
+export type MetadataBrowseResult=BrowseScope&({mode:"history";history:MetadataHistory;suggestion:null}|{mode:"suggest";history:null;suggestion:MetadataSuggestion});
+export function validMetadataBrowseRequest(v:unknown):v is MetadataBrowseRequest{
+  return obj(v)&&scope(v)&&(v.mode==="history"||v.mode==="suggest")&&
+    exact(v,["mode",...scopeKeys,...expectedKeys,...(v.mode==="history"?["page"]:[])])&&
+    int(v.expected_revision,0,1000)&&hex(v.expected_base_sha256,64)&&
+    (v.expected_revision===0?v.expected_head_sha256===null:hex(v.expected_head_sha256,64))&&
+    (v.mode==="suggest"||int(v.page,0,199));
+}
+export function metadataBrowseRequest(s:MetadataEditorResult,mode:"history"|"suggest",page=0):MetadataBrowseRequest|null{
+  const base={campaign_id:s.campaign_id,candidate_id:s.candidate_id,platform:s.platform,expected_revision:s.current?.revision??0,
+    expected_base_sha256:s.base_sha256,expected_head_sha256:s.current?.sha256??null};
+  const request=mode==="history"?{...base,mode,page}:{...base,mode};
+  return validMetadataBrowseRequest(request)?request:null;
+}
+export function matchesMetadataBrowse(s:MetadataEditorResult,v:MetadataBrowseResult):boolean{
+  return sameScope(s,v)&&s.base_sha256===v.base_sha256&&(s.current?.revision??0)===v.head_revision&&
+    (s.current?.sha256??null)===v.head_sha256&&v.observed_at>=s.observed_at;
+}
+export function parseMetadataBrowseResult(v:unknown,r:MetadataBrowseRequest):MetadataBrowseResult{
+  const negative=["revision_written","approval_written","draft_written","semantic_accuracy_verified","platform_contacted","publication_permission_verified","published","publishing_enabled"];
+  if(!validMetadataBrowseRequest(r)||!obj(v)||!exact(v,["schema_version","mode",...scopeKeys,"observed_at","base_sha256","head_revision","head_sha256","history","suggestion","read_only","local_candidate_checked",...negative])||
+    v.schema_version!==1||v.mode!==r.mode||v.campaign_id!==r.campaign_id||v.candidate_id!==r.candidate_id||v.platform!==r.platform||
+    !int(v.observed_at,0,epoch)||v.base_sha256!==r.expected_base_sha256||v.head_revision!==r.expected_revision||v.head_sha256!==r.expected_head_sha256||
+    v.read_only!==true||v.local_candidate_checked!==true||!negative.every(k=>v[k]===false))throw Error("Invalid metadata browse response");
+  const shared={campaign_id:r.campaign_id,candidate_id:r.candidate_id,platform:r.platform,observed_at:v.observed_at,
+    base_sha256:r.expected_base_sha256,head_revision:r.expected_revision,head_sha256:r.expected_head_sha256};
+  if(r.mode==="history"){
+    const h=v.history,total=r.expected_revision,page=Math.min(r.page,Math.max(0,Math.ceil(total/5)-1));
+    if(v.suggestion!==null||!obj(h)||!exact(h,["page","page_size","total","items"])||h.total!==total||h.page!==page||h.page_size!==5||
+      !Array.isArray(h.items)||h.items.length!==Math.min(5,Math.max(0,total-page*5)))throw Error("Invalid metadata history page");
+    const items:MetadataHead[]=[];
+    for(const raw of h.items){
+      const item=head(raw,r.platform,shared.base_sha256,shared.observed_at),newer=items[items.length-1];
+      if(!item||item.revision!==total-page*5-items.length||
+        (page===0&&items.length===0&&item.sha256!==r.expected_head_sha256)||
+        (newer&&newer.created_at<Math.max(item.created_at,item.approved_at??0)))throw Error("Invalid metadata history order");
+      items.push(item);
+    }
+    return {...shared,mode:"history",history:{page,page_size:5,total,items},suggestion:null};
+  }
+  const s=v.suggestion;
+  if(v.history!==null||!obj(s)||!exact(s,["base_sha256","method","requires_review","publishing_enabled","metadata","reason"])||
+    s.base_sha256!==shared.base_sha256||s.method!=="extractive_fixture_v1"||s.requires_review!==true||s.publishing_enabled!==false)throw Error("Invalid metadata suggestion");
+  if(s.metadata===null){
+    if(s.reason!=="no_supported_cue")throw Error("Invalid missing suggestion reason");
+    return {...shared,mode:"suggest",history:null,suggestion:{metadata:null,reason:"no_supported_cue"}};
+  }
+  if(s.reason!==null||!validManualMetadata(s.metadata,r.platform)||s.metadata.hashtags.length!==0||
+    s.metadata.description!==s.metadata.title)throw Error("Invalid exact cue suggestion");
+  return {...shared,mode:"suggest",history:null,suggestion:{metadata:metadataCopy(s.metadata),reason:null}};
+}

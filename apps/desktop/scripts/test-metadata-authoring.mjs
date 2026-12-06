@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {validMetadataRequest:V,parseMetadataEditorResult:P,canonicalRevisionPayload:C,canonicalMetadataPlan:D,canonicalMetadataValue:J,metadataPreparation:MP,metadataSaveRequest:MS,metadataApprovalRequest:MA,beginMetadataWrite:BW,settleMetadataWrite:SW,beginMetadataRecovery:BR,settleMetadataRecovery:SR,resetMetadataWrite:RW}=await loadContract(new URL("../src/metadataAuthoringContract.ts",import.meta.url));
+const {validMetadataRequest:V,parseMetadataEditorResult:P,canonicalRevisionPayload:C,canonicalMetadataPlan:D,canonicalMetadataValue:J,metadataPreparation:MP,metadataSaveRequest:MS,metadataApprovalRequest:MA,beginMetadataWrite:BW,settleMetadataWrite:SW,beginMetadataRecovery:BR,settleMetadataRecovery:SR,resetMetadataWrite:RW,validMetadataBrowseRequest:VB,metadataBrowseRequest:MB,parseMetadataBrowseResult:PB,matchesMetadataBrowse:MM}=await loadContract(new URL("../src/metadataAuthoringContract.ts",import.meta.url));
 const hash=v=>createHash("sha256").update(v).digest("hex");
 const scope={campaign_id:"a".repeat(32),candidate_id:"b".repeat(32),platform:"youtube"},base="c".repeat(64),metadata={title:"Café 😀",description:"Line\nnext",hashtags:["#Example"]};
 const open={...scope,mode:"open"};
@@ -61,3 +61,29 @@ assert.equal(SR(uncertain,checking,checking,{...approved,mode:"open"}).matches,f
 const approvalPending=BW(idle,approve,saved);
 assert.equal(SW(approvalPending,approvalPending,approved).state,"verified");
 console.log("Metadata authoring write-session and uncertain recovery assertions passed");
+
+const historyRequest=MB(saved,"history",199);
+assert.equal(VB(historyRequest),true);
+const browseRaw={schema_version:1,...scope,mode:"history",observed_at:23,base_sha256:base,head_revision:1,head_sha256:payload_sha256,
+  history:{page:0,page_size:5,total:1,items:[current]},suggestion:null,read_only:true,local_candidate_checked:true,revision_written:false,approval_written:false,
+  draft_written:false,semantic_accuracy_verified:false,platform_contacted:false,publication_permission_verified:false,published:false,publishing_enabled:false};
+const history=PB(browseRaw,historyRequest);
+assert.equal(history.history.items.length,1);
+assert.equal(MM(saved,history),true);
+assert.equal(MM(P(raw,open),history),false);
+assert.equal(MM({...saved,observed_at:24},history),false);
+assert.equal(MB(saved,"history",200),null);
+assert.equal(VB({...historyRequest,confirmed:true}),false);
+for(const bad of [{...browseRaw,head_sha256:base},{...browseRaw,history:{...browseRaw.history,page:1}},
+  {...browseRaw,history:{...browseRaw.history,items:[{...current,revision:2}]}},{...browseRaw,history:{...browseRaw.history,items:[{...current,sha256:base}]}},
+  {...browseRaw,history:{...browseRaw.history,total:2}},{...browseRaw,revision_written:true},{...browseRaw,published:true}])assert.throws(()=>PB(bad,historyRequest));
+const suggestRequest=MB(saved,"suggest");
+const exactCue={title:"Example.",description:"Example.",hashtags:[]};
+const suggestionRaw={...browseRaw,mode:"suggest",history:null,suggestion:{base_sha256:base,method:"extractive_fixture_v1",requires_review:true,publishing_enabled:false,metadata:exactCue,reason:null}};
+assert.deepEqual(PB(suggestionRaw,suggestRequest).suggestion.metadata,exactCue);
+assert.equal(PB({...suggestionRaw,suggestion:{...suggestionRaw.suggestion,metadata:null,reason:"no_supported_cue"}},suggestRequest).suggestion.metadata,null);
+for(const bad of [{...suggestionRaw,suggestion:{...suggestionRaw.suggestion,requires_review:false}},
+  {...suggestionRaw,suggestion:{...suggestionRaw.suggestion,metadata:{...exactCue,description:"Invented"}}},
+  {...suggestionRaw,suggestion:{...suggestionRaw.suggestion,metadata:{...exactCue,hashtags:["#Example"]}}},
+  {...suggestionRaw,suggestion:{...suggestionRaw.suggestion,metadata:null}},{...suggestionRaw,approval_written:true}])assert.throws(()=>PB(bad,suggestRequest));
+console.log("Metadata history and exact cue browse assertions passed");

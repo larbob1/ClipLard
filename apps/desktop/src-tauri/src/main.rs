@@ -889,14 +889,14 @@ async fn backend_attempt_detail(payload:serde_json::Value)->Result<serde_json::V
 async fn backend_metadata_editor(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid metadata editor request.")?;
     let mode=obj.get("mode").and_then(|v|v.as_str()).ok_or("Invalid metadata mode.")?;
-    let fields=match mode{"open"=>4,"prepare"=>8,"save"=>10,"approve"=>8,_=>return Err("Invalid metadata mode.".into())};
+    let fields=match mode{"open"=>4,"prepare"=>8,"save"=>10,"approve"=>8,"history"=>8,"suggest"=>7,_=>return Err("Invalid metadata mode.".into())};
     if obj.len()!=fields||!["campaign_id","candidate_id"].iter().all(|k|obj.get(*k).and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,32)))||
        !matches!(obj.get("platform").and_then(|v|v.as_str()),Some("youtube"|"instagram"|"facebook"|"tiktok"|"snapchat")){
         return Err("Invalid metadata scope.".into());
     }
     if mode!="open"{
         let revision=obj.get("expected_revision").and_then(|v|v.as_u64()).ok_or("Invalid metadata revision.")?;
-        if (if mode=="approve"{revision==0||revision>1000}else{revision>=1000})||
+        if (if mode=="approve"{revision==0||revision>1000}else if mode=="prepare"||mode=="save"{revision>=1000}else{revision>1000})||
            !obj.get("expected_base_sha256").and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,64))||
            !(if revision==0{obj.get("expected_head_sha256").is_some_and(|v|v.is_null())}
              else{obj.get("expected_head_sha256").and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,64))}){
@@ -915,6 +915,9 @@ async fn backend_metadata_editor(payload:serde_json::Value)->Result<serde_json::
     }
     if mode=="save"&&!obj.get("plan_sha256").and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,64)){
         return Err("Invalid metadata plan.".into());
+    }
+    if mode=="history"&&!obj.get("page").and_then(|v|v.as_u64()).is_some_and(|v|v<200){
+        return Err("Invalid metadata history page.".into());
     }
     let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid metadata editor request.")?;
     if bytes.len()>16384{return Err("Metadata request too large.".into());}

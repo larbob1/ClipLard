@@ -1,4 +1,4 @@
-import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
+import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
 import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
@@ -679,13 +679,27 @@ async function metadataHash(value:string):Promise<string>{
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
 }
+function invokeMetadataEditor(payload:MetadataRequest|MetadataBrowseRequest){
+  return invoke<unknown>("backend_metadata_editor",{payload});
+}
 export async function reviewMetadataEditor(request:MetadataRequest):Promise<MetadataEditorResult>{
   const r=structuredClone(request);
   if(!validMetadataRequest(r))throw Error("Invalid metadata request");
-  const result=parseMetadataEditorResult(await invoke<unknown>("backend_metadata_editor",{payload:r}),r);
+  const result=parseMetadataEditorResult(await invokeMetadataEditor(r),r);
   if(result.current&&await metadataHash(canonicalRevisionPayload(result.current))!==result.current.sha256)throw Error("Metadata revision digest mismatch");
   if(result.plan&&(await metadataHash(canonicalRevisionPayload(result.plan))!==result.plan.payload_sha256||
       await metadataHash(canonicalMetadataPlan(result.plan))!==result.plan.plan_sha256))throw Error("Metadata preparation digest mismatch");
+  return result;
+}
+export async function browseMetadataEditor(request:MetadataBrowseRequest):Promise<MetadataBrowseResult>{
+  const r=structuredClone(request);
+  if(!validMetadataBrowseRequest(r))throw Error("Invalid metadata browse request");
+  const result=parseMetadataBrowseResult(await invokeMetadataEditor(r),r);
+  if(result.mode==="history"){
+    for(const item of result.history.items){
+      if(await metadataHash(canonicalRevisionPayload(item))!==item.sha256)throw Error("Metadata history digest mismatch");
+    }
+  }
   return result;
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
