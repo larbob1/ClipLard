@@ -611,3 +611,25 @@ export async function verifyAdvisoryCaptionTextPage(v:unknown,replay:AdvisoryDra
   }
   return checked;
 }
+
+/** Build a fresh, sorted, bounded patch list from one verified visible cue.
+ * null removes an existing correction; no original text cache is needed.
+ * The backend remains authoritative for detecting a replacement equal to the original. */
+export function updateAdvisoryCaptionPatch(page:AdvisoryCaptionTextPage,
+  replacements:AdvisoryCaptionReplacement[],index:number,text:string|null):AdvisoryCaptionReplacement[]{
+  const checked=checkCaptionReplacements(replacements,page.total);
+  if(checked.length!==page.changed_count)throw Error("Invalid caption patch state");
+  const cue=page.cues.find(c=>c.index===index);
+  if(!cue)throw Error("Invalid caption cue selection");
+  const old=checked.find(p=>p.index===index);
+  if(Boolean(old)!==cue.manually_changed||(old&&(old.text!==cue.text||old.expected_cue_sha256!==cue.original_cue_sha256)))
+    throw Error("Invalid caption patch identity");
+  if(text===null&&!old)throw Error("Invalid caption reset");
+  if(text!==null&&(!validAdvisoryCaptionReplacementText(text)||text===cue.text))
+    throw Error("Invalid caption replacement");
+  const next=checked.filter(p=>p.index!==index).map(p=>({...p}));
+  if(text!==null)next.push({index,expected_cue_sha256:cue.original_cue_sha256,text});
+  next.sort((a,b)=>a.index-b.index);
+  serializeAdvisoryCaptionCorrections(page.page,page.base_sha256,next,page.total);
+  return next;
+}

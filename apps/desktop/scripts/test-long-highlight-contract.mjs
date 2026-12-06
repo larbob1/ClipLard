@@ -5,7 +5,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -266,3 +266,16 @@ assert.equal(TT("a\uFEFFb"),true);
 assert.throws(()=>TC(0,textBase,[...corrections,...corrections],1),/Invalid/);
 assert.throws(()=>TC(0,textBase,Array.from({length:10},(_,index)=>({index,expected_cue_sha256:originalCueHash,text:"😀".repeat(500)})),10),/Invalid/);
 console.log("Advisory caption text contracts and digest assertions passed");
+
+assert.deepEqual(UP(textPage,[],0,corrections[0].text),corrections);
+assert.deepEqual(UP(editedPage,corrections,0,null),[]);
+assert.deepEqual(UP(editedPage,corrections,0,"New correction"),[{...corrections[0],text:"New correction"}]);
+assert.equal(corrections[0].text,"Corrected 😀 café.");
+for(const [p,patches,index,value] of [[textPage,[],0,null],[textPage,[],0,originalCue.text],
+  [textPage,[],1,"Other"],[editedPage,[],0,"Other"],[editedPage,[{...corrections[0],text:"Wrong"}],0,null],
+  [textPage,[],0,"<tag>"]])assert.throws(()=>UP(p,patches,index,value),/Invalid/);
+const multi={...textPage,total:10,changed_count:1};
+const offPage=[{index:9,expected_cue_sha256:"b".repeat(64),text:"Off page"}];
+assert.deepEqual(UP(multi,offPage,0,corrections[0].text),[...corrections,...offPage]);
+assert.deepEqual(UP({...editedPage,total:10,changed_count:2},[...corrections,...offPage],0,null),offPage);
+console.log("Advisory caption patch editing assertions passed");

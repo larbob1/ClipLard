@@ -579,6 +579,24 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertNotIn("saveAdvisoryDraft(",panel)
         self.assertNotIn("invoke<",panel)
 
+    def test_advisory_caption_text_editor_is_explicit_and_transient(self):
+        parent=(DESKTOP/"src"/"AdvisoryDraftHistoryPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AdvisoryCaptionTextPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("key={replayResult.result.draft_sha256} replay={replayResult.result}",parent)
+        self.assertIn("useState<Query|null>(null)",panel)
+        self.assertIn("if(!query)return;",panel)
+        self.assertIn("if(!cancelled)setOutcome({replay,query,page})",panel)
+        self.assertIn("outcome?.query===query&&outcome?.replay===replay",panel)
+        self.assertIn("setEdit(null);setError(false);setOutcome(null);setQuery(next)",panel)
+        self.assertIn("revision:page.revision_sha256,patches:query.patches",panel)
+        self.assertIn("previewAdvisoryCaptionCorrections(replay,query.page,query.base,query.patches,query.revision)",panel)
+        self.assertIn("updateAdvisoryCaptionPatch(page,query.patches,index,text)",panel)
+        self.assertIn("change(cue.index,null)",panel)
+        self.assertIn("Close and discard caption text",panel)
+        self.assertIn("Text is hidden",panel)
+        for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console."):
+            self.assertNotIn(forbidden,panel)
+
     def test_advisory_draft_save_panel_is_explicit_and_preview_scoped(self):
         parent=(DESKTOP/"src"/"AdvisoryCaptionCompatibilityPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryDraftSavePanel.tsx").read_text(encoding="utf-8")

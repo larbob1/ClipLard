@@ -1,4 +1,5 @@
 import {useEffect,useId,useState} from "react";
+import {AdvisoryCaptionTextPanel} from "./AdvisoryCaptionTextPanel";
 import {readAdvisoryDraftHistory,readAdvisoryDraftLookup,replayAdvisoryDraft} from "./backend";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import type {AdvisoryLineageItem,AdvisoryDraftItem,AdvisoryDraftHistory,AdvisoryDraftLookup,AdvisoryDraftReplay} from "./longHighlightContract";
@@ -113,9 +114,10 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
             <dt>Caption coverage</dt><dd><progress aria-label="Replayed caption coverage" max={replayResult.result.compatibility.duration_ms} value={replayResult.result.compatibility.cue_coverage_ms}/> {formatTime(replayResult.result.compatibility.cue_coverage_ms)}</dd>
             <dt>Subtitle compatibility</dt><dd>{replayResult.result.compatibility.srt_compatible?"Non-empty in-memory encoding validated":"No complete caption cues"}</dd>
           </dl>
+          <AdvisoryCaptionTextPanel key={replayResult.result.draft_sha256} replay={replayResult.result}/>
         </>}
       </div>}
     </>}
-    <p>Read-only reconstruction, not a production editing session. No media playback, caption text, saving, export, rendering or publishing controls.</p>
+    <p>Read-only reconstruction, not a production editing session. Caption text is available only through an explicit transient preview after exact replay. No media playback, saving of corrections, export, rendering or publishing controls.</p>
   </section>;
 }
