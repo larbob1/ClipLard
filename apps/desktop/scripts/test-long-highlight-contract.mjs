@@ -76,17 +76,17 @@ rejectLineage({...lineage,expected_lineage_matched:true},review,first.proposal_s
 rejectLineage(lineage,review,first.proposal_sha256,configuration,"bad");
 console.log(lineageAssertions+" clip lineage contract assertions passed");
 
-const receipt={schema_version:1,campaign_id:campaign,run_id:run,proposal_sha256:first.proposal_sha256,lineage_sha256:lineageDigest,
+const lineageReceipt={schema_version:1,campaign_id:campaign,run_id:run,proposal_sha256:first.proposal_sha256,lineage_sha256:lineageDigest,
   recorded_at:12,created:true,advisory_only:true,runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,
   legacy_insert_authorized:false,candidate_creation_authorized:false,publishing_enabled:false};
 const checkedLineage=L(lineage,review,first.proposal_sha256,configuration,null);
-assert.deepEqual(S(receipt,checkedLineage),receipt);
-assert.deepEqual(S({...receipt,created:false},checkedLineage),{...receipt,created:false});
+assert.deepEqual(S(lineageReceipt,checkedLineage),lineageReceipt);
+assert.deepEqual(S({...lineageReceipt,created:false},checkedLineage),{...lineageReceipt,created:false});
 for(const change of [{schema_version:2},{campaign_id:run},{run_id:campaign},{proposal_sha256:second.proposal_sha256},
   {lineage_sha256:digest},{recorded_at:-1},{recorded_at:4102444801},{recorded_at:0.5},{created:1},{advisory_only:false},
   {runtime_verified:true},{media_duration_verified:true},{production_lineage_verified:true},{legacy_insert_authorized:true},
   {candidate_creation_authorized:true},{publishing_enabled:true},{source_path:"private"}])
-  assert.throws(()=>S({...receipt,...change},checkedLineage),/Invalid/);
+  assert.throws(()=>S({...lineageReceipt,...change},checkedLineage),/Invalid/);
 const {expected_lineage_matched,read_only,runtime_verified,media_duration_verified,production_lineage_verified,
   legacy_insert_authorized,candidate_creation_authorized,publishing_enabled,...manifest}=lineage;
 const saved={...manifest,recorded_at:12};
@@ -192,9 +192,9 @@ const prepared={schema_version:1,campaign_id:campaign,run_id:run,lineage_sha256:
   journal_revalidated:true,local_source_eligibility_checked:true,...disabled};
 assert.deepEqual(DP(prepared,lineage,settings,compatibility),prepared);
 assert.equal(CE(recipe),JSON.stringify(recipe,Object.keys(recipe).sort()));
-const receipt={schema_version:1,campaign_id:campaign,run_id:run,lineage_sha256:lineageDigest,
+const draftReceipt={schema_version:1,campaign_id:campaign,run_id:run,lineage_sha256:lineageDigest,
   compatibility_sha256:recipe.compatibility_sha256,draft_sha256:draftDigest,recorded_at:20,created:true,advisory_only:true,...disabled};
-assert.deepEqual(DS(receipt,prepared),receipt);
+assert.deepEqual(DS(draftReceipt,prepared),draftReceipt);
 const draftItem={draft_sha256:draftDigest,recorded_at:20,recipe};
 const historical={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,parent:saved,
   parent_manifest_checked:true,read_only:true,historical_only:true,current_permission_verified:false,journal_revalidated:false,...disabled};
@@ -213,7 +213,7 @@ for(const change of [{campaign_id:run},{source_audio_ms:1},{trim_end_ms:999},{mi
   {mode:"words"},{compatibility_sha256:"0".repeat(64)},{keywords:[]},{text:"private"}])
   assert.throws(()=>DP({...prepared,recipe:{...recipe,...change}},lineage,settings,compatibility),/Invalid/);
 for(const change of [{draft_sha256:"0".repeat(64)},{created:1},{recorded_at:-1},{rendering_enabled:true}])
-  assert.throws(()=>DS({...receipt,...change},prepared),/Invalid/);
+  assert.throws(()=>DS({...draftReceipt,...change},prepared),/Invalid/);
 for(const change of [{total:101},{page:1},{items:[]},{current_permission_verified:true},
   {parent:{...saved,source_audio_ms:1}},{items:[{...draftItem,recorded_at:-1}]},{total:2,items:[draftItem,draftItem]}])
   assert.throws(()=>DH({...draftHistory,...change},campaign,lineageDigest,0),/Invalid/);
