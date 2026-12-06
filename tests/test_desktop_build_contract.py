@@ -546,6 +546,12 @@ class DesktopBuildContractTests(unittest.TestCase):
             self.assertIn("disabled={blocked||!save||!controller.writeAvailable}",editor)
             self.assertIn("disabled={blocked||!approval||!controller.writeAvailable}",editor)
 
+    def test_fixed_desktop_revision_cli_routes_use_fresh_journal_admission(self):
+        cli=(ROOT/"cliplard"/"__main__.py").read_text(encoding="utf-8")
+        for kind in ("metadata","subtitle"):
+            self.assertIn(f'print(json.dumps(desktop_write_admission.report(args.data_dir,"{kind}",raw)))',cli)
+        self.assertNotIn("execute_admitted(",cli)
+
     def test_journal_recovery_bridge_is_bounded_and_fixed(self):
         rust=(DESKTOP/"src-tauri"/"src"/"main.rs").read_text(encoding="utf-8")
         frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")

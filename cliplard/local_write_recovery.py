@@ -1,8 +1,8 @@
 """Staged durable intent storage primitive for metadata and translation.
 
-Installed by migrations 46–47. Ordinary metadata/translation writers check
-for unresolved intents, but do not admit new ones. Acknowledgement is exposed
-through the bounded local recovery command and desktop review interface.
+Installed by migrations 46–47. Fixed desktop CLI revision writers use
+durable admission; ordinary legacy/domain writers require an idle slot.
+Acknowledgement uses the bounded local command and desktop review interface.
 """
 from contextlib import contextmanager
 import uuid

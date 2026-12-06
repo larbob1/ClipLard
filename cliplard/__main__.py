@@ -54,7 +54,7 @@ from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
 from .desktop_validation import read_bounded_json
-from . import desktop_journal_recovery
+from . import desktop_journal_recovery,desktop_write_admission
 from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost,desktop_maintenance,desktop_schedule,desktop_clip_review,desktop_draft_inventory,desktop_draft_review,publication_inspection,desktop_export_compatibility,desktop_draft_create,desktop_export_inventory,desktop_draft_recovery,desktop_slot_reservation,desktop_slot_recovery,desktop_attempt_detail,desktop_metadata_editor,desktop_metadata_recovery,desktop_subtitle_editor,desktop_translation_recovery,desktop_transcript_quality,desktop_transcript_inventory,desktop_metadata_import,desktop_metadata_import_recovery,desktop_metadata_library,desktop_timeline_editor,desktop_timeline_recovery,desktop_caption_editor,desktop_caption_recovery,desktop_branding_inventory,desktop_branding_editor,desktop_branding_recovery,desktop_subtitle_sidecar,desktop_subtitle_export,desktop_subtitle_recovery,desktop_learning_inventory,desktop_learning_proposal,desktop_learning_change,desktop_learning_recovery
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
@@ -1137,7 +1137,7 @@ def main(argv=None) -> int:
             return 0
         if args.command=="desktop-subtitle-editor":
             raw=read_bounded_json(sys.stdin.buffer,desktop_subtitle_editor.MAX_INPUT)
-            print(json.dumps(desktop_subtitle_editor.report(args.data_dir,raw)))
+            print(json.dumps(desktop_write_admission.report(args.data_dir,"subtitle",raw)))
             return 0
         if args.command=="desktop-journal-recovery":
             raw=read_bounded_json(sys.stdin.buffer,desktop_journal_recovery.MAX_INPUT)
@@ -1149,7 +1149,7 @@ def main(argv=None) -> int:
             return 0
         if args.command=="desktop-metadata-editor":
             raw=read_bounded_json(sys.stdin.buffer,desktop_metadata_editor.MAX_INPUT)
-            print(json.dumps(desktop_metadata_editor.report(args.data_dir,raw)))
+            print(json.dumps(desktop_write_admission.report(args.data_dir,"metadata",raw)))
             return 0
         if args.command=="desktop-attempt-detail":
             raw=read_bounded_json(sys.stdin.buffer,desktop_attempt_detail.MAX_INPUT)

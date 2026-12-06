@@ -142,7 +142,8 @@ export function MetadataWriteSessionPanel({controller,onPublishing,onDismissed}:
     <h2>Metadata {r.mode==="save"?"save":"approval"} — {state.state==="verified"?"verified":state.state==="pending"?"pending":"unverified"}</h2>
     <p>Campaign: <code>{r.campaign_id}</code> · Candidate: <code>{r.candidate_id}</code> · {r.platform} · revision {r.revision}</p>
     <p>Expected SHA-256: <code>{r.sha256}</code></p>
-    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"Exact local receipt verified. Reload the editor for further work.":"The operation may have written locally. Do not retry. Inspect the exact historical revision before another write."}</p>
+    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"Exact local receipt verified. Review and acknowledge the persistent journal intent, refresh its inventory, and reload the editor for further work.":"The operation may have written locally. Do not retry. Inspect the exact historical revision before another write."}</p>
+    {state.state!=="pending"&&<p>The persistent journal is separate from this session. Dismissing this session does not clear a journal intent. Refresh the journal inventory and explicitly review any unresolved record before another write.</p>}
     {state.state==="uncertain"&&<>
       <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting historical metadata references…":"Inspect exact revision and approval (read only)"}</button>
       <p role="status">{checking?"Checking recorded payload integrity.":check.state==="unavailable"?"Inspection unavailable; no outcome inferred. Retry only the read-only inspection.":check.state==="observed"?"Recorded observation available; the originating write remains uncertain.":""}</p>

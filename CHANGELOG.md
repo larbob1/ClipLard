@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Enable fresh durable admission for fixed desktop metadata/translation revision CLI writes; require explicit historical journal acknowledgement after settlement.
 - Add app-owned two-kind startup inventory and synchronous advisory desktop revision-write barrier; invalidate inventory on claim and settlement.
 - Stage exact same-snapshot fenced metadata/translation execution with checked receipt and recorded-result rollback; no production admission yet.
 - Require valid idle journal slots for ordinary desktop and legacy metadata/translation revision writes under their existing immediate transaction; no new admission yet.

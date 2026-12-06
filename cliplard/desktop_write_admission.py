@@ -1,7 +1,7 @@
-"""Staged two-kind journal preparation and fenced database writer.
+"""Two-kind journal admission for the fixed desktop revision CLI routes.
 
-Production routes do not admit or invoke the staged writer yet. These
-internal helpers are not replay commands and must not be exposed via IPC.
+Only a fresh confirmed request can enter this path. The private executor
+is not a replay command and must not be exposed through IPC.
 """
 import json
 import time
@@ -88,3 +88,27 @@ def execute_admitted(conn,kind,raw,*,reference,generation,admitted_at,clock=time
                 or observation["target"]!=observation["head"]):
             raise ValueError("Fenced editor recorded result mismatch")
         return result
+
+
+def report(data_dir,kind,raw,*,clock=None):
+    """Fixed desktop route: read-only reports or freshly admitted writes.
+
+    Preserve existing response schemas. A successful return is not a
+    journal acknowledgement; the caller must explicitly review and clear
+    the recorded intent through the separate recovery command.
+    """
+    from . import publication_inspection
+    if kind not in journal.KINDS:
+        raise ValueError("Unsupported desktop revision kind")
+    clock=time.time if clock is None else clock
+    editor=metadata if kind=="metadata" else subtitle
+    request=editor._request(raw)
+    if request["mode"] not in ("save","approve"):
+        return editor.report(data_dir,raw,clock=clock)
+    with publication_inspection.confirmed_write_database(data_dir) as conn:
+        prepared=prepare(conn,kind,raw,now=_epoch(int(clock())))
+        admitted=journal.admit(conn,kind,prepared["reference"],
+            expected_generation=prepared["expected_generation"],admitted_at=_epoch(int(clock())))
+        # No lookup of a prior admission, retries or automatic clearing.
+        return execute_admitted(conn,kind,raw,reference=admitted["reference"],
+            generation=admitted["generation"],admitted_at=admitted["admitted_at"],clock=clock)

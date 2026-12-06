@@ -1,6 +1,7 @@
 """Bounded local recovery access for the two installed journal kinds.
 
-No production write admission, replay, external access or ten-kind startup claim.
+No replay, external access or ten-kind startup claim. Desktop CLI metadata
+and translation writes retain intents until explicit reviewed acknowledgement.
 """
 import time
 

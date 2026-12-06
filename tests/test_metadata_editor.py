@@ -947,3 +947,56 @@ class MetadataEditorTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT revision,approved_at FROM metadata_revisions").fetchall(),[(1,20)])
             self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"spent")
             clear()
+
+    def test_desktop_metadata_cli_durable_admission_and_explicit_review(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO,BytesIO
+        from cliplard.__main__ import main
+        from cliplard import local_write_recovery as journal
+        scope={"campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        def call(command,request,expected=0):
+            with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                stdin.buffer=BytesIO(json.dumps(request).encode())
+                self.assertEqual(main(["--data-dir",str(self.data),command]),expected)
+                return json.loads(out.getvalue()) if expected==0 else None
+        def editor(request,expected=0):
+            return call("desktop-metadata-editor",request,expected)
+        def clear(expected_status):
+            inventory=call("desktop-journal-recovery",{"mode":"inventory"})
+            self.assertEqual(inventory["result"]["inventory"],{"metadata":1,"subtitle":0})
+            review=call("desktop-journal-recovery",{"mode":"review","kind":"metadata"})["result"]
+            self.assertEqual(review["observation"]["status"],expected_status)
+            self.assertNotIn("Private fixture title",json.dumps(review))
+            call("desktop-journal-recovery",{"mode":"acknowledge","kind":"metadata",
+                 "generation":review["generation"],"reviewed_at":review["observation"]["observed_at"],
+                 "review_sha256":review["review_sha256"],"confirmed":True})
+            return review
+        opened=editor({**scope,"mode":"open"})
+        prepared={**scope,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                  "expected_base_sha256":opened["base_sha256"],
+                  "metadata":{"title":"Private fixture title","description":"","hashtags":[]}}
+        plan=editor(prepared)["plan"]
+        request={**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        editor({**request,"plan_sha256":"0"*64},1)
+        with database(self.data) as conn:
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"idle")
+        # Inject a failure between committed admission and body entry.
+        with patch("cliplard.desktop_write_admission.execute_admitted",side_effect=ValueError("fixture interruption")):
+            editor(request,1)
+        with database(self.data) as conn:
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"ready")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],0)
+        editor(request,1)
+        self.assertEqual(clear("absent")["phase"],"ready")
+        saved=editor(request)["current"]
+        approval={**scope,"mode":"approve","confirmed":True,"expected_revision":1,
+                  "expected_head_sha256":saved["sha256"],"expected_base_sha256":opened["base_sha256"]}
+        editor(approval,1)
+        observed=clear("matching")
+        self.assertEqual(observed["phase"],"spent")
+        self.assertEqual(observed["observation"]["approval_status"],"recorded_unapproved")
+        self.assertTrue(editor(approval)["current"]["approved"])
+        self.assertEqual(clear("matching")["observation"]["approval_status"],"recorded_approved")
+        with database(self.data) as conn:
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"idle")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],1)

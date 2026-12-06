@@ -361,22 +361,36 @@ class TranslationTests(unittest.TestCase):
         from unittest.mock import patch
         from cliplard.__main__ import main
         selection={"mode":"open","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
-        def call(request):
-            with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+        def call(request,command="desktop-subtitle-editor",expected=0):
+            with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out,contextlib.redirect_stderr(io.StringIO()):
                 stdin.buffer=io.BytesIO(json.dumps(request).encode())
-                self.assertEqual(main(["--data-dir",str(self.data),"desktop-subtitle-editor"]),0)
-            return json.loads(out.getvalue())
+                self.assertEqual(main(["--data-dir",str(self.data),command]),expected)
+            return json.loads(out.getvalue()) if expected==0 else None
+        def clear(approval_status):
+            result=call({"mode":"inventory"},"desktop-journal-recovery")["result"]
+            self.assertEqual(result["inventory"],{"metadata":0,"subtitle":1})
+            review=call({"mode":"review","kind":"subtitle"},"desktop-journal-recovery")["result"]
+            self.assertEqual(review["phase"],"spent")
+            self.assertEqual(review["observation"]["status"],"matching")
+            self.assertEqual(review["observation"]["approval_status"],approval_status)
+            call({"mode":"acknowledge","kind":"subtitle","generation":review["generation"],
+                  "reviewed_at":review["observation"]["observed_at"],
+                  "review_sha256":review["review_sha256"],"confirmed":True},"desktop-journal-recovery")
         opened=call(selection)
         prepared={**selection,"mode":"prepare","expected_revision":0,
                   "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,"texts":["Ejemplo."]}
         plan=call(prepared)["plan"]
         saved=call({**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]})
         self.assertTrue(saved["revision_written"])
-        approved=call({**selection,"mode":"approve","expected_revision":1,"confirmed":True,
-                       "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":saved["current"]["sha256"]})
+        approval={**selection,"mode":"approve","expected_revision":1,"confirmed":True,
+                  "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":saved["current"]["sha256"]}
+        call(approval,expected=1)
+        clear("recorded_unapproved")
+        approved=call(approval)
         self.assertTrue(approved["approval_written"])
         self.assertTrue(approved["current"]["approved"])
         self.assertFalse(approved["sidecar_written"])
+        clear("recorded_approved")
 
     def test_desktop_transcript_quality_scoped_read_only(self):
         import contextlib
