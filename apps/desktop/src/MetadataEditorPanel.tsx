@@ -131,7 +131,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
   </section>;
 }
 
-export function MetadataWriteSessionPanel({controller,onPublishing}:{controller:MetadataWriteController;onPublishing:()=>void}){
+export function MetadataWriteSessionPanel({controller,onPublishing,onDismissed}:{controller:MetadataWriteController;onPublishing:()=>void;onDismissed:()=>void}){
   const [ack,setAck]=useState(false);
   const state=controller.state,check=controller.recovery;
   if(state.state==="idle")return null;
@@ -148,7 +148,7 @@ export function MetadataWriteSessionPanel({controller,onPublishing}:{controller:
       {check.state==="observed"&&<p>Current revision: {check.revision??"None"} · {check.approved?"Approved":"Not approved"} · <code>{check.sha256??"No digest"}</code></p>}
       <label><input type="checkbox" checked={ack} disabled={checking||check.state==="idle"} onChange={e=>setAck(e.target.checked)}/>I reviewed the inspection result and understand the original write outcome remains uncertain.</label>
     </>}
-    {state.state!=="pending"&&<><button type="button" onClick={onPublishing}>Open Publishing</button><button type="button" disabled={checking||state.state==="uncertain"&&(!ack||check.state==="idle")} onClick={()=>{if(controller.reset(ack))setAck(false);}}>Dismiss session and require fresh editor load</button></>}
+    {state.state!=="pending"&&<><button type="button" onClick={onPublishing}>Open Publishing</button><button type="button" disabled={checking||state.state==="uncertain"&&(!ack||check.state==="idle")} onClick={()=>{if(controller.reset(ack)){setAck(false);onDismissed();}}}>Dismiss session and require fresh editor load</button></>}
     <p>App-session guard only; not restart durable. No automatic retry.</p>
   </section>;
 }

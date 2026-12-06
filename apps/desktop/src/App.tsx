@@ -92,6 +92,7 @@ export function App() {
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const pendingFocus=useRef<{section:Section;editor:EditorDestination|null}|null>(null);
   const [focusRequest,setFocusRequest]=useState(0);
+  function restoreWorkspaceFocus(){pageHeading.current?.focus();}
   function requestWorkspaceFocus(section:Section,editor:EditorDestination|null=null){
     pendingFocus.current={section,editor};
     setFocusRequest(n=>n+1);
@@ -238,15 +239,15 @@ export function App() {
             <span className="muted">Stored status records · does not verify live processes</span>
           </div>
           {active!=="Publishing"&&draftCreation.state.state!=="idle"&&<section className="panel" aria-label="Local draft creation session"><p role="status">{draftCreation.state.state==="pending"?"Confirmed local draft creation is awaiting a result.":draftCreation.state.state==="uncertain"?"Local draft creation result unverified; inspect recorded drafts before retrying.":"A local simulated draft was saved in this session."}</p><button type="button" onClick={()=>navigate("Publishing")}>Review draft creation in Publishing</button></section>}
-          <ReservationSessionPanel key={reservation.state.state==="idle"?"idle":reservation.state.reference.plan_sha256} controller={reservation} onCalendar={()=>navigate("Schedule")}/>
-          <MetadataWriteSessionPanel key={metadataWrite.state.state==="idle"?"idle":metadataWrite.state.reference.mode+":"+metadataWrite.state.reference.sha256} controller={metadataWrite} onPublishing={()=>navigate("Publishing")}/>
-          <SubtitleExportSessionPanel key={subtitleExport.state.state==="idle"?"idle":subtitleExport.state.reference.plan_sha256} controller={subtitleExport} onPublishing={()=>navigate("Publishing")}/>
-          <SubtitleWriteSessionPanel key={subtitleWrite.state.state==="idle"?"idle":subtitleWrite.state.reference.mode+":"+subtitleWrite.state.reference.sha256} controller={subtitleWrite} onPublishing={()=>navigate("Publishing")}/>
-          <LearningWriteSessionPanel key={learningWrite.state.state==="idle"?"idle":learningWrite.state.reference.campaign_id+":"+learningWrite.state.reference.revision} controller={learningWrite} onLocalAI={()=>navigate("Local AI")}/>
-          <BrandingWriteSessionPanel key={brandingWrite.state.state==="idle"?"idle":brandingWrite.state.reference.template_id+":"+brandingWrite.state.reference.revision} controller={brandingWrite} onClips={()=>navigate("Clips")}/>
-          <CaptionWriteSessionPanel key={captionWrite.state.state==="idle"?"idle":captionWrite.state.reference.operation+":"+captionWrite.state.reference.sha256} controller={captionWrite} onClips={()=>navigate("Clips")}/>
-          <TimelineWriteSessionPanel key={timelineWrite.state.state==="idle"?"idle":timelineWrite.state.reference.plan_sha256} controller={timelineWrite} onClips={()=>navigate("Clips")}/>
-          <MetadataImportSessionPanel key={metadataImport.state.state==="idle"?"idle":metadataImport.state.reference.plan_sha256} controller={metadataImport} onDiscovery={()=>navigate("Discovery")}/>
+          <ReservationSessionPanel key={reservation.state.state==="idle"?"idle":reservation.state.reference.plan_sha256} controller={reservation} onCalendar={()=>navigate("Schedule")} onDismissed={restoreWorkspaceFocus}/>
+          <MetadataWriteSessionPanel key={metadataWrite.state.state==="idle"?"idle":metadataWrite.state.reference.mode+":"+metadataWrite.state.reference.sha256} controller={metadataWrite} onPublishing={()=>navigate("Publishing")} onDismissed={restoreWorkspaceFocus}/>
+          <SubtitleExportSessionPanel key={subtitleExport.state.state==="idle"?"idle":subtitleExport.state.reference.plan_sha256} controller={subtitleExport} onPublishing={()=>navigate("Publishing")} onDismissed={restoreWorkspaceFocus}/>
+          <SubtitleWriteSessionPanel key={subtitleWrite.state.state==="idle"?"idle":subtitleWrite.state.reference.mode+":"+subtitleWrite.state.reference.sha256} controller={subtitleWrite} onPublishing={()=>navigate("Publishing")} onDismissed={restoreWorkspaceFocus}/>
+          <LearningWriteSessionPanel key={learningWrite.state.state==="idle"?"idle":learningWrite.state.reference.campaign_id+":"+learningWrite.state.reference.revision} controller={learningWrite} onLocalAI={()=>navigate("Local AI")} onDismissed={restoreWorkspaceFocus}/>
+          <BrandingWriteSessionPanel key={brandingWrite.state.state==="idle"?"idle":brandingWrite.state.reference.template_id+":"+brandingWrite.state.reference.revision} controller={brandingWrite} onClips={()=>navigate("Clips")} onDismissed={restoreWorkspaceFocus}/>
+          <CaptionWriteSessionPanel key={captionWrite.state.state==="idle"?"idle":captionWrite.state.reference.operation+":"+captionWrite.state.reference.sha256} controller={captionWrite} onClips={()=>navigate("Clips")} onDismissed={restoreWorkspaceFocus}/>
+          <TimelineWriteSessionPanel key={timelineWrite.state.state==="idle"?"idle":timelineWrite.state.reference.plan_sha256} controller={timelineWrite} onClips={()=>navigate("Clips")} onDismissed={restoreWorkspaceFocus}/>
+          <MetadataImportSessionPanel key={metadataImport.state.state==="idle"?"idle":metadataImport.state.reference.plan_sha256} controller={metadataImport} onDiscovery={()=>navigate("Discovery")} onDismissed={restoreWorkspaceFocus}/>
           {active === "Dashboard" ? <>
             <section className="panel"><h2>Getting started</h2>
               <p>This development workspace uses local media, explicit permissions and simulated publishing only. These suggestions use global record counts, not workflow readiness.</p>

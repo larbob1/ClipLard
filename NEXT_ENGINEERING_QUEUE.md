@@ -180,3 +180,5 @@ Cycle 435: explicit editor destination focus source changes and static wiring re
 Cycle 436: source review of recent editor labels/statuses/scroll regions; focused caption/keyframe removal recovery and persistent count/validation announcements, distinct timeline action names. Static regression staged; native keyboard and assistive technology behavior remain unverified. Continue async error-state/focus review.
 
 Cycle 437: persistent heading focus before 15 explicit guarded async editor operations; no late completion-time focus request, approval, retry or data change. Static regression staged, native interaction/error announcement unverified. Next failure-state and session acknowledgement/dismissal review.
+
+Cycle 438: nine app-wide session panels restore persistent workspace focus only after successful guarded dismissal/reset (15 paths). Static regression staged; actual native focus remains unverified. Next review editor remounts at write start and async failure-state recovery.

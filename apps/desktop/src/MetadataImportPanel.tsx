@@ -72,7 +72,7 @@ export function MetadataImportPanel({source,controller}:{source:CampaignReviewSo
     </div>}
   </section>;
 }
-export function MetadataImportSessionPanel({controller,onDiscovery}:{controller:MetadataImportController;onDiscovery:()=>void}){
+export function MetadataImportSessionPanel({controller,onDiscovery,onDismissed}:{controller:MetadataImportController;onDiscovery:()=>void;onDismissed:()=>void}){
   const [ack,setAck]=useState(false),state=controller.state;
   if(state.state==="idle")return null;
   const r=state.reference,check=controller.recovery,checking=check.state==="checking";
@@ -83,7 +83,7 @@ export function MetadataImportSessionPanel({controller,onDiscovery}:{controller:
     <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"The backend returned a matching verified receipt.":"A local write may have occurred. Do not retry. Inspect the retained record references before another import."}</p>
     {state.state==="verified"&&<><p>{state.receipt.created_count} created · {state.receipt.updated_count} updated · {state.receipt.link_created_count} new campaign links</p>
       <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the import receipt and understand another import requires a fresh preview.</label>
-      <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss verified receipt</button></>}
+      <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack)){setAck(false);onDismissed();}}}>Dismiss verified receipt</button></>}
     {state.state==="uncertain"&&<>
       <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting recorded metadata…":"Inspect recorded metadata (read only)"}</button>
       <p role="status">{checking?"Reading bounded batches of up to ten records.":check.state==="unavailable"?"Complete inspection unavailable; no outcome inferred. Retry the read-only inspection, not the import.":check.state==="observed"?"All retained references inspected. Observations do not prove the original import succeeded or failed.":""}</p>
@@ -99,7 +99,7 @@ export function MetadataImportSessionPanel({controller,onDiscovery}:{controller:
           </table></div>
         </div>)}
         <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed every observation batch, understand the original import remains uncertain, and will require a fresh preview before any further import.</label>
-        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observations and clear session</button>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack)){setAck(false);onDismissed();}}}>Acknowledge observations and clear session</button>
       </>}
     </>}
     <button type="button" onClick={onDiscovery}>Open Discovery</button>

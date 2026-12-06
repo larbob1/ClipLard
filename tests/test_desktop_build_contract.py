@@ -282,6 +282,31 @@ class DesktopBuildContractTests(unittest.TestCase):
             source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
             self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1} ref={editorHeading}>',source)
 
+    def test_session_dismissal_restores_workspace_focus_only_after_success(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        self.assertIn("function restoreWorkspaceFocus(){pageHeading.current?.focus();}",app)
+        self.assertEqual(app.count("onDismissed={restoreWorkspaceFocus}"),9)
+        panels=(
+            ("ReservationPanel","ReservationSessionPanel",1),
+            ("MetadataEditorPanel","MetadataWriteSessionPanel",1),
+            ("SubtitleEditorPanel","SubtitleWriteSessionPanel",1),
+            ("SubtitleEditorPanel","SubtitleExportSessionPanel",2),
+            ("LearningInventoryPanel","LearningWriteSessionPanel",2),
+            ("BrandingEditorPanel","BrandingWriteSessionPanel",2),
+            ("CaptionEditorPanel","CaptionWriteSessionPanel",2),
+            ("TimelineEditorPanel","TimelineWriteSessionPanel",2),
+            ("MetadataImportPanel","MetadataImportSessionPanel",2),
+        )
+        for file,panel,count in panels:
+            with self.subTest(panel=panel):
+                source=(DESKTOP/"src"/(file+".tsx")).read_text(encoding="utf-8")
+                block=source.split("export function "+panel+"(",1)[1].split("\nexport function ",1)[0]
+                self.assertIn("onDismissed:()=>void",block)
+                self.assertEqual(block.count("onDismissed();"),count)
+                self.assertEqual(block.count("{setAck(false);onDismissed();}"),count)
+                self.assertTrue(any("<"+panel+" " in line and "onDismissed={restoreWorkspaceFocus}" in line for line in app.splitlines()))
+                self.assertEqual(block.count("if(controller.dismiss(")+block.count("if(controller.reset("),count)
+
     def test_async_editor_focus_precedes_busy_and_snapshot_removal(self):
         operations={
             "CaptionEditorPanel":("open","prepareRevision","write"),

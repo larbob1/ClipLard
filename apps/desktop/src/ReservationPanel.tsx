@@ -57,7 +57,7 @@ export function ReservationPanel({draft,controller,ready}:{draft:DraftReviewIden
   </section>;
 }
 
-export function ReservationSessionPanel({controller,onCalendar}:{controller:ReservationController;onCalendar:()=>void}){
+export function ReservationSessionPanel({controller,onCalendar,onDismissed}:{controller:ReservationController;onCalendar:()=>void;onDismissed:()=>void}){
   const state=controller.state;
   const [ack,setAck]=useState(false);
   if(state.state==="idle")return null;
@@ -85,6 +85,6 @@ export function ReservationSessionPanel({controller,onCalendar}:{controller:Rese
       </div>}
       <label><input type="checkbox" checked={ack} disabled={checking} onChange={e=>setAck(e.target.checked)}/>I reviewed recorded calendar state and understand the creation result remains uncertain.</label>
     </>}
-    {state.state!=="pending"&&<button type="button" disabled={checking||(state.state==="uncertain"&&!ack)} onClick={()=>{if(controller.reset(state.state==="uncertain"&&ack))setAck(false);}}>{state.state==="uncertain"?"Acknowledge and reset reservation session":"Dismiss verified reservation receipt"}</button>}
+    {state.state!=="pending"&&<button type="button" disabled={checking||(state.state==="uncertain"&&!ack)} onClick={()=>{if(controller.reset(state.state==="uncertain"&&ack)){setAck(false);onDismissed();}}}>{state.state==="uncertain"?"Acknowledge and reset reservation session":"Dismiss verified reservation receipt"}</button>}
   </section>;
 }
