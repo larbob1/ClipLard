@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose a fixed read-only advisory conversion review CLI with mandatory exact caption selection and fingerprint checks.
 - Add internal generation-bound advisory conversion review for exact original or saved corrected captions, with explicit production blockers.
 - Correct duplicate lineage and draft receipt fixture declarations that prevented long-highlight contract execution.
 - Fix offline CI permission assertion and run isolated contracts through Node 24 when the compiler is unavailable, explicitly reporting blocked compiler checks.

@@ -1225,6 +1225,37 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertTrue(conn.in_transaction)
             conn.rollback()
             self.assertEqual(db.read_bytes(),before_conversion)
+            from cliplard.__main__ import main as conversion_main
+            from contextlib import redirect_stdout,redirect_stderr
+            from io import StringIO
+            real_report=conversion.report
+            def fixed_conversion(*args,**kwargs):
+                return real_report(*args,**kwargs,clock=lambda:14)
+            def conversion_cli(args):
+                with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err,patch(
+                        "cliplard.advisory_conversion_review.report",side_effect=fixed_conversion),patch(
+                        "cliplard.__main__.database",side_effect=AssertionError("no implicit migration")):
+                    code=conversion_main(["--data-dir",str(self.data),"long-transcription-conversion-review",*scope,*args])
+                for private in ("Corrected","Private second","record_json","replacements"):
+                    self.assertNotIn(private,out.getvalue()+err.getvalue())
+                return code,json.loads(out.getvalue()) if code==0 else None
+            orig_args=["--original-captions","--expected-base-sha256",original_options["expected_base_sha256"],
+                       "--expected-revision-sha256",original_options["expected_revision_sha256"]]
+            corrected_args=["--record-sha256",row[1],"--expected-base-sha256",conversion_options["expected_base_sha256"],
+                            "--expected-revision-sha256",conversion_options["expected_revision_sha256"]]
+            self.assertEqual(conversion_cli(orig_args),(0,original_review))
+            self.assertEqual(conversion_cli(corrected_args),(0,conversion_review))
+            self.assertEqual(conversion_cli(corrected_args+["--expected-review-sha256",conversion_review["review_sha256"]]),
+                             (0,{**conversion_review,"expected_review_matched":True}))
+            self.assertNotEqual(conversion_cli(corrected_args+["--expected-review-sha256","0"*64])[0],0)
+            bad=corrected_args.copy()
+            bad[1]="0"*64
+            self.assertNotEqual(conversion_cli(bad)[0],0)
+            for invalid in (orig_args[1:],corrected_args+["--original-captions"],corrected_args[:-2],
+                            corrected_args+["--confirm-conversion"]):
+                with self.assertRaises(SystemExit):
+                    conversion_cli(invalid)
+            self.assertEqual(db.read_bytes(),before_conversion)
             history_result=revision_history.history(conn,*scope,page=2)
             self.assertEqual((history_result["total"],history_result["page"],history_result["page_size"]),(1,0,10))
             expected_item={k:v for k,v in saved_revision.items() if k not in ("created","current_eligibility_checked","generation")}

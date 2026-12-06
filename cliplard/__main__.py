@@ -576,6 +576,18 @@ def main(argv=None) -> int:
         removal_identity.add_argument("--expected-selection-sha256",required=True)
     removal_confirmed.add_argument("--confirm-logical-removal",action="store_true",required=True,
         help="Confirm removal of exactly one active database row; backups, WAL, snapshots and freed pages may retain text; outstanding save confirmations become stale")
+    conversion_review=commands.add_parser("long-transcription-conversion-review",
+        help="Review exact advisory edit and caption selection; no production conversion or authorization")
+    conversion_review.add_argument("campaign_id")
+    conversion_review.add_argument("lineage_sha256")
+    conversion_review.add_argument("draft_sha256")
+    caption_selection=conversion_review.add_mutually_exclusive_group(required=True)
+    caption_selection.add_argument("--original-captions",action="store_true",
+        help="Explicitly select unchanged original captions")
+    caption_selection.add_argument("--record-sha256",help="Select one exact saved caption correction record")
+    conversion_review.add_argument("--expected-base-sha256",required=True)
+    conversion_review.add_argument("--expected-revision-sha256",required=True)
+    conversion_review.add_argument("--expected-review-sha256",help="Compare against an earlier exact conversion review")
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -1002,7 +1014,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -1142,6 +1154,12 @@ def main(argv=None) -> int:
         if args.command == "long-transcription-caption-removal-receipt":
             from .advisory_caption_retention import receipt_report
             print(json.dumps(receipt_report(args.data_dir,args.expected_generation,args.expected_selection_sha256)))
+            return 0
+        if args.command == "long-transcription-conversion-review":
+            from .advisory_conversion_review import report
+            print(json.dumps(report(args.data_dir,args.campaign_id,args.lineage_sha256,args.draft_sha256,
+                record_sha256=args.record_sha256,expected_base_sha256=args.expected_base_sha256,
+                expected_revision_sha256=args.expected_revision_sha256,expected_review_sha256=args.expected_review_sha256)))
             return 0
         if args.command == "long-transcription-draft-prepare":
             from .advisory_edit_drafts import prepare_report
