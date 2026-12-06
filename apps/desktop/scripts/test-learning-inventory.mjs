@@ -28,3 +28,51 @@ const adjacent={...raw,semantic:50,heuristic:50,items:[{...first,revision:2,sema
 assert.equal(parse(adjacent,req).semantic,50);
 assert.throws(()=>parse({...adjacent,semantic:55,heuristic:45,items:[{...adjacent.items[0],semantic:55,heuristic:45},first]},req));
 console.log("Synthetic learning inventory scope, weights, ordered history and read-only flags assertions passed");
+
+const {LEARNING_FIXTURES:fixtures,validLearningProposalRequest:validProposal,canonicalLearningValue:canonical,learningFixturePartitions:partitions,evaluateLearningFixture:evaluate,expectedLearningEvidence:evidenceFor,canonicalLearningProposal:proposalCanonical,verifyLearningProposal:verifyProposal,learningProposalSelection:selectProposal,matchesLearningProposal:matchesProposal}=await loadContract(new URL("../src/learningInventoryContract.ts",import.meta.url));
+const hash=s=>createHash("sha256").update(s).digest("hex");
+const cases=[
+ ["review_proposal",45,230400000,193600000,230400000,193600000],
+ ["review_proposal",35,102400000,78400000,102400000,78400000],
+ ["no_training_gain",35,160000000,160000000,null,null],
+ ["holdout_rejected",45,230400000,193600000,102400000,129600000],
+ ["insufficient_samples",null,null,null,null,null]
+];
+for(const [i,id] of fixtures.entries()){
+  const [kind,candidate,t0,t1,h0,h1]=cases[i];
+  const p=evaluate(id,40);
+  assert.equal(p.status,kind);assert.equal(p.evaluated_semantic,candidate);
+  assert.deepEqual(p.training_loss,t0===null?null:{baseline_sum:t0,candidate_sum:t1});
+  assert.deepEqual(p.holdout_loss,h0===null?null:{baseline_sum:h0,candidate_sum:h1});
+  assert.equal(p.proposed_semantic,kind==="review_proposal"?candidate:null);
+  const groups=partitions(id);
+  assert.equal(new Set([...groups.training,...groups.holdout].map(x=>x.source_group)).size,groups.training.length+groups.holdout.length);
+}
+assert.equal(evaluate("semantic_gain_v1",100).status,"no_training_gain");
+assert.equal(evaluate("heuristic_gain_v1",0).status,"no_training_gain");
+const selection=selectProposal(parsed,"semantic_gain_v1");
+assert.equal(validProposal(selection),true);
+assert.equal(selectProposal(null,"semantic_gain_v1"),null);
+for(const bad of [{expected_revision:true},{expected_revision:1001},{expected_semantic:41},{fixture_id:"unknown"},{extra:1},{campaign_id:"bad"}])assert.equal(validProposal({...selection,...bad}),false);
+async function observation(r){
+  const evidence=await evidenceFor(r,hash);
+  return {schema_version:1,selection:r,observed_at:21,revision:r.expected_revision,semantic:r.expected_semantic,heuristic:100-r.expected_semantic,default_semantic:40,evidence,evidence_sha256:hash(canonical(evidence)),proposal_sha256:hash(proposalCanonical(r,evidence)),can_review_apply:r.expected_revision<1000&&evidence.report.status==="review_proposal",simulated:true,read_only:true,recorded_history_checked:true,fixture_generated:true,fixture_rows_disclosed:false,revision_written:false,automatic_apply:false,production_enabled:false,model_training_performed:false,live_metrics_used:false,platform_contacted:false,publishing_enabled:false};
+}
+for(let base=0;base<=100;base+=5)for(const fixture_id of fixtures){
+  const r={...selection,expected_semantic:base,fixture_id};
+  const v=await observation(r),verified=await verifyProposal(v,r,hash);
+  assert.deepEqual(verified.evidence.report,evaluate(fixture_id,base));
+  assert.equal(verified.can_review_apply,verified.evidence.report.status==="review_proposal");
+  if(verified.can_review_apply)assert.equal(Math.abs(verified.evidence.report.proposed_semantic-base),5);
+}
+const full={...selection,expected_revision:1000};
+assert.equal((await verifyProposal(await observation(full),full,hash)).can_review_apply,false);
+const good=await observation(selection),verified=await verifyProposal(good,selection,hash);
+assert.equal(matchesProposal(verified,parsed,selection.fixture_id),true);
+assert.equal(matchesProposal(verified,parsed,"flat_scores_v1"),false);
+assert.equal(matchesProposal(verified,{...parsed,observed_at:22},selection.fixture_id),false);
+assert.equal(matchesProposal(verified,{...parsed,revision:3},selection.fixture_id),false);
+for(const bad of [{evidence_sha256:sha},{proposal_sha256:sha},{selection:{...selection,expected_revision:3}},{can_review_apply:false},{production_enabled:true},{live_metrics_used:true},{fixture_rows_disclosed:true},{model_training_performed:true},{automatic_apply:true},{extra:1}])await assert.rejects(()=>verifyProposal({...good,...bad},selection,hash));
+const forgedEvidence={...good.evidence,report:{...good.evidence.report,proposed_semantic:50}};
+await assert.rejects(()=>verifyProposal({...good,evidence:forgedEvidence,evidence_sha256:hash(canonical(forgedEvidence)),proposal_sha256:hash(proposalCanonical(selection,forgedEvidence))},selection,hash));
+console.log("Synthetic fixture evaluation, all 105 baseline/scenario combinations, canonical digests and forged proposal rejection assertions passed");
