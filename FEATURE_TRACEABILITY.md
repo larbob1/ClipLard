@@ -88,12 +88,12 @@ Reviewed baseline `0ace2ee4bfea46682d138e090f8e869aab015298` (2026-12-06). Recou
 
 | Scope | Current source evidence | Remaining independent gap |
 |---|---|---|
-| W007 | [PermissionEditor](apps/desktop/src/PermissionEditor.tsx) shows warning and impact summaries | Broader related worker/record coverage; native acceptance |
+| Scope W007 | [PermissionEditor](apps/desktop/src/PermissionEditor.tsx) shows warning and impact summaries | Broader related worker/record coverage; native acceptance |
 | W023/W026/W028/W031 | [ClipReviewPanel](apps/desktop/src/ClipReviewPanel.tsx) exposes revision-bound and export quality review | Full editing, persistence and native output validation |
-| W038 | [MockAccountsPanel](apps/desktop/src/MockAccountsPanel.tsx) and [mockAccountContract](apps/desktop/src/mockAccountContract.ts) expose validated simulated accounts | Native interaction; real accounts remain separately gated |
-| W039 | [MockDraftPanel](apps/desktop/src/MockDraftPanel.tsx) and [desktop_draft_inventory](cliplard/desktop_draft_inventory.py) expose paginated read-only preview | Explicit mock draft creation in desktop; current creation is CLI-only |
+| Scope W038 | [MockAccountsPanel](apps/desktop/src/MockAccountsPanel.tsx) and [mockAccountContract](apps/desktop/src/mockAccountContract.ts) expose validated simulated accounts | Native interaction; real accounts remain separately gated |
+| Scope W039 | [MockDraftPanel](apps/desktop/src/MockDraftPanel.tsx) and [desktop_draft_inventory](cliplard/desktop_draft_inventory.py) expose paginated read-only preview | Explicit mock draft creation in desktop; current creation is CLI-only |
 | W040/W041 | [ScheduleReviewPanel](apps/desktop/src/ScheduleReviewPanel.tsx) exposes read-only calendar/attempt summaries and pinned draft previews | Explicit offline reservation form and detail inspection; no automatic retries |
-| W043 | [ExportCompatibilityPanel](apps/desktop/src/ExportCompatibilityPanel.tsx) exposes configurable read-only fixture checks | Persistent presets, native acceptance and separately confirmed cover inspection |
+| Scope W043 | [ExportCompatibilityPanel](apps/desktop/src/ExportCompatibilityPanel.tsx) exposes configurable read-only fixture checks | Persistent presets, native acceptance and separately confirmed cover inspection |
 | W044/W045 | [DraftCompatibilityPanel](apps/desktop/src/DraftCompatibilityPanel.tsx) exposes approved metadata and subtitle reference checks | Desktop metadata/subtitle authoring and review, not automatic revision consumption |
 
 Next independent work is the R001–R006 queue in [NEXT_ENGINEERING_QUEUE.md](NEXT_ENGINEERING_QUEUE.md). This is a selective review of current source gaps, not a full per-feature acceptance audit or a new count of original features. D001–D032 are not waived; D006 remains open. **NOT RELEASE READY.**

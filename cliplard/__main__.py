@@ -54,7 +54,7 @@ from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
 from .desktop_validation import read_bounded_json
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost,desktop_maintenance,desktop_schedule,desktop_clip_review,desktop_draft_inventory,desktop_draft_review,publication_inspection,desktop_export_compatibility
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost,desktop_maintenance,desktop_schedule,desktop_clip_review,desktop_draft_inventory,desktop_draft_review,publication_inspection,desktop_export_compatibility,desktop_draft_create
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -277,6 +277,7 @@ def main(argv=None) -> int:
     mc.add_argument("campaign_id")
     mc.add_argument("--after",type=int)
     commands.add_parser("mock-draft-create")
+    commands.add_parser("desktop-draft-create",help="Prepare or explicitly confirm an exact offline mock draft")
     dl=commands.add_parser("mock-drafts")
     dl.add_argument("campaign_id")
     dp=commands.add_parser("mock-draft-preview")
@@ -1022,8 +1023,12 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-observations","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review","desktop-draft-inventory","desktop-draft-review","mock-drafts","mock-draft-preview","mock-calendar","mock-attempt-status","mock-export-presets","mock-adapter-capabilities","mock-export-compatibility","desktop-export-compatibility"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-observations","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review","desktop-draft-inventory","desktop-draft-review","mock-drafts","mock-draft-preview","mock-calendar","mock-attempt-status","mock-export-presets","mock-adapter-capabilities","mock-export-compatibility","desktop-export-compatibility","desktop-draft-create"),**counts)
     try:
+        if args.command=="desktop-draft-create":
+            raw=read_bounded_json(sys.stdin.buffer,desktop_draft_create.MAX_INPUT)
+            print(json.dumps(desktop_draft_create.report(args.data_dir,raw)))
+            return 0
         if args.command=="desktop-export-compatibility":
             raw=read_bounded_json(sys.stdin.buffer,desktop_export_compatibility.MAX_INPUT)
             print(json.dumps(desktop_export_compatibility.report(args.data_dir,raw)))

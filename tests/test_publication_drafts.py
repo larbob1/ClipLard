@@ -177,6 +177,101 @@ class DraftTests(unittest.TestCase):
         with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],1)
 
+    def test_desktop_draft_prepare_and_explicit_creation(self):
+        from cliplard.desktop_draft_create import report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"metadata":{"title":"Reviewed title","description":"Local fixture"}}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with (patch("cliplard.publication_inspection.confirmed_write_database",side_effect=AssertionError("no writable connection")),
+              patch("socket.create_connection",side_effect=AssertionError("no platform contact"))):
+            prepared=report(self.data,json.dumps(request),clock=self.clock)
+            self.assertEqual(prepared,report(self.data,json.dumps(request),clock=self.clock))
+        self.assertTrue(prepared["read_only"])
+        self.assertFalse(prepared["draft_written"])
+        self.assertEqual(prepared["account_revision"],account["revision"])
+        self.assertEqual(path.read_bytes(),before)
+        confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":prepared["plan_sha256"]}
+        for invalid in ({**confirmed,"confirmed":False},{**confirmed,"plan_sha256":"0"*64},
+                        {**confirmed,"metadata":{"title":"Changed","description":"Local fixture"}},
+                        {**confirmed,"extra":True},{**request,"confirmed":True}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(invalid),clock=self.clock)
+        self.assertEqual(path.read_bytes(),before)
+        result=report(self.data,json.dumps(confirmed),clock=self.clock)
+        self.assertTrue(result["draft_written"])
+        self.assertFalse(result["published"])
+        self.assertFalse(result["publication_permission_verified"])
+        self.assertFalse(result["publishing_enabled"])
+        self.assertEqual(result["draft"]["metadata"],request["metadata"])
+        self.assertEqual(result["draft"]["payload_sha256"],prepared["metadata_sha256"])
+        self.assertEqual(result["plan_sha256"],prepared["plan_sha256"])
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        with database(self.data) as conn:
+            self.assertEqual(len(list_drafts(conn,self.cid)["items"]),1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_attempts").fetchone()[0],0)
+
+    def test_desktop_draft_plan_rejects_stale_account_and_provenance(self):
+        from cliplard.desktop_draft_create import report
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"metadata":{"title":"Reviewed","description":""}}
+        prepared=report(self.data,json.dumps(request),clock=self.clock)
+        confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":prepared["plan_sha256"]}
+        with database(self.data) as conn:
+            change(conn,json.dumps({"action":"refresh","id":account["id"],"revision":account["revision"],
+                        "confirmed":True}),clock=self.clock)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        newer=report(self.data,json.dumps(request),clock=self.clock)
+        self.assertNotEqual(newer["plan_sha256"],prepared["plan_sha256"])
+        confirmed["plan_sha256"]=newer["plan_sha256"]
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        self.output.write_bytes(b"export bytes")
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        with database(self.data) as conn:
+            self.assertEqual(list_drafts(conn,self.cid)["items"],[])
+
+    def test_desktop_draft_cli_noncreating_and_strict(self):
+        from cliplard.desktop_draft_create import report
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            account=self.account(conn)
+        request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
+                 "account_id":account["id"],"metadata":{"title":"Fixture","description":""}}
+        prepared=report(self.data,json.dumps(request),clock=self.clock)
+        confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":prepared["plan_sha256"]}
+        missing=self.root/"missing"
+        for raw in (json.dumps(request),json.dumps(confirmed)):
+            with self.assertRaises(OSError):
+                report(missing,raw,clock=self.clock)
+        self.assertFalse(missing.exists())
+        for raw in ('{"mode":"prepare","mode":"create"}',"x"*16385):
+            with self.assertRaises(ValueError):
+                report(self.data,raw,clock=self.clock)
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no initializing opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics")),
+              patch("cliplard.desktop_draft_create.report",wraps=lambda data,raw:report(data,raw,clock=self.clock)),
+              patch("cliplard.__main__.sys.stdin") as stdin,
+              redirect_stdout(StringIO()) as out,redirect_stderr(StringIO())):
+            stdin.buffer.read.return_value=json.dumps(request).encode()
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-draft-create"]),0)
+            self.assertEqual(json.loads(out.getvalue()),prepared)
+
     def test_persistence_and_preview(self):
         with database(self.data) as conn:
             draft=self.draft(conn)
