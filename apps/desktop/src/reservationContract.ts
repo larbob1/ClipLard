@@ -95,9 +95,9 @@ export function settleReservationSession(current:ReservationSession,expected:Res
     return {state:"uncertain",reference:r};
   return {state:"saved",reference:r,created_at:s.created_at};
 }
-export function resetReservationSession(current:ReservationSession,reviewed:boolean):ReservationSession{
-  if(current.state==="pending"||(current.state==="uncertain"&&reviewed!==true))return current;
-  return {state:"idle"};
+export function resetReservationSession(current:ReservationSession,check:SlotRecoveryCheck,reviewed:boolean):ReservationSession{
+  if(current.state==="saved"&&check.state!=="checking")return {state:"idle"};
+  return current.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===current?{state:"idle"}:current;
 }
 
 export type SlotRecoveryReference=ReservationSelection&{account_id:string;platform:Platform;export_provenance_sha256:string};

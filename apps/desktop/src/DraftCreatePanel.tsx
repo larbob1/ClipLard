@@ -128,9 +128,9 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
       <p>This record survives workspace navigation and refresh during the current app session only; it is not a persistent recovery journal.</p>
       {pending&&<p>Do not submit another creation while this request is pending.</p>}
       {uncertain&&<>
-        <p>Inspect the exact recorded draft pair or the separate draft inventory. Recovery does not establish which request created a row, current readiness or publication permission. Absence or an unavailable result does not prove the write failed.</p>
+        <p>Inspect the exact recorded draft pair before resetting this session. The separate draft inventory is supplementary. Recovery does not establish which request created a row, current readiness or publication permission. Absence or an unavailable result does not prove the write failed.</p>
         <button type="button" disabled={busy!==null||recoveryBusy} onClick={()=>{setRecoveryInspect(false);setRecoveryAcknowledged(false);void creation.checkRecovery();}}>{recoveryBusy?"Looking up recorded draft…":"Check exact recorded draft pair"}</button>
-        <p role="status">{recoveryBusy?"Reading stored draft identity and payload integrity…":recovery.state==="unavailable"?"Recovery unavailable. Check database and inspect the separate draft inventory.":recovered?.state==="matching"?"A matching recorded draft exists; creation attempt not verified.":recovered?.state==="conflicting"?"A different valid draft exists for this pair.":recovered?.state==="absent"?"No corresponding row observed in this snapshot; not proof of failure.":""}</p>
+        <p role="status">{recoveryBusy?"Reading stored draft identity and payload integrity…":recovery.state==="unavailable"?"Recovery unavailable. Retry only the read-only inspection; this session remains protected.":recovered?.state==="matching"?"A matching recorded draft exists; creation attempt not verified.":recovered?.state==="conflicting"?"A different valid draft exists for this pair.":recovered?.state==="absent"?"No corresponding row observed in this snapshot; not proof of failure.":""}</p>
         {recovered?.record&&<div className="campaign">
           <p>Recorded draft: <code>{recovered.record.id}</code> · {recovered.record.platform} · {new Date(recovered.record.created_at*1000).toISOString()}</p>
           <p>Recorded metadata SHA-256: <code>{recovered.record.payload_sha256}</code></p>
@@ -138,8 +138,8 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
           <button type="button" onClick={()=>setRecoveryInspect(v=>!v)}>{recoveryInspect?"Close recorded draft inspection":"Inspect recorded draft"}</button>
           {recoveryInspect&&<MockDraftPanel key={recovered.record.id} pinned={{campaign_id:uncertain.reference.campaign_id,id:recovered.record.id,platform:recovered.record.platform}}/>}
         </div>}
-        <label><input type="checkbox" checked={recoveryAcknowledged} disabled={recoveryBusy||busy!==null} onChange={e=>setRecoveryAcknowledged(e.target.checked)}/>I reviewed the recorded state and understand that recovery does not verify the creation attempt.</label>
-        <button type="button" disabled={busy!==null||recoveryBusy||!recoveryAcknowledged} onClick={()=>startAgain(true)}>Acknowledge and reset selection</button>
+        <label><input type="checkbox" checked={recoveryAcknowledged} disabled={recoveryBusy||busy!==null||!recovered} onChange={e=>setRecoveryAcknowledged(e.target.checked)}/>I reviewed the recorded state and understand that recovery does not verify the creation attempt.</label>
+        <button type="button" disabled={busy!==null||recoveryBusy||!recovered||!recoveryAcknowledged} onClick={()=>startAgain(true)}>Acknowledge and reset selection</button>
         <p>No automatic retry. The backend rejects duplicate export/account pairs.</p>
       </>}
       {receipt&&<><p>Draft ID: <code>{receipt.draft_id}</code>. No publication or reservation.</p>

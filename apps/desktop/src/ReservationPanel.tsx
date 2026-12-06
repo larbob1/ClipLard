@@ -75,7 +75,7 @@ export function ReservationSessionPanel({controller,onCalendar,onDismissed}:{con
     {state.state==="uncertain"&&<>
       <p>Compare the stored slot against the prepared draft, provenance and calendar selection. Missing or unavailable data is not proof that the write failed. The backend prevents duplicate reservations for a draft.</p>
       <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.checkRecovery();}}>{checking?"Checking recorded reservation…":"Check exact recorded reservation"}</button>
-      <p role="status">{checking?"Reading stored draft and slot identity…":recovery.state==="unavailable"?"Recovery unavailable. Inspect the calendar separately.":result?.state==="matching"?"Matching recorded reservation exists; reservation attempt not verified.":result?.state==="conflicting"?"A different valid reservation exists for this draft.":result?.state==="absent"?"No slot observed in the snapshot; not proof of failure.":""}</p>
+      <p role="status">{checking?"Reading stored draft and slot identity…":recovery.state==="unavailable"?"Recovery unavailable. Retry only the read-only inspection; this session remains protected.":result?.state==="matching"?"Matching recorded reservation exists; reservation attempt not verified.":result?.state==="conflicting"?"A different valid reservation exists for this draft.":result?.state==="absent"?"No slot observed in the snapshot; not proof of failure.":""}</p>
       {result?.record&&<div className="campaign"><h3>Recorded reservation</h3>
         <p>Fixture: {result.record.platform} · <code>{result.record.slot.account_id}</code></p>
         <p>UTC: {new Date(result.record.slot.scheduled_at*1000).toISOString()} · local: {result.record.slot.local_time} ({result.record.slot.timezone})</p>
@@ -83,8 +83,8 @@ export function ReservationSessionPanel({controller,onCalendar,onDismissed}:{con
         <p>Draft SHA-256: <code>{result.record.draft_sha256}</code></p><p>Provenance SHA-256: <code>{result.record.export_provenance_sha256}</code></p>
         <p>Historical record only. Media, account readiness and attempt history were not checked.</p>
       </div>}
-      <label><input type="checkbox" checked={ack} disabled={checking} onChange={e=>setAck(e.target.checked)}/>I reviewed recorded calendar state and understand the creation result remains uncertain.</label>
+      <label><input type="checkbox" checked={ack} disabled={checking||!result} onChange={e=>setAck(e.target.checked)}/>I reviewed recorded calendar state and understand the creation result remains uncertain.</label>
     </>}
-    {state.state!=="pending"&&<button type="button" disabled={checking||(state.state==="uncertain"&&!ack)} onClick={()=>{if(controller.reset(state.state==="uncertain"&&ack)){setAck(false);onDismissed();}}}>{state.state==="uncertain"?"Acknowledge and reset reservation session":"Dismiss verified reservation receipt"}</button>}
+    {state.state!=="pending"&&<button type="button" disabled={checking||(state.state==="uncertain"&&(!ack||!result))} onClick={()=>{if(controller.reset(state.state==="uncertain"&&ack)){setAck(false);onDismissed();}}}>{state.state==="uncertain"?"Acknowledge and reset reservation session":"Dismiss verified reservation receipt"}</button>}
   </section>;
 }

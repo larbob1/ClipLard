@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Require owned read-only observations and explicit acknowledgement before resetting uncertain mock draft or reservation sessions.
 - Harden metadata stored schema/base validation and sparse hashtag rejection; add historical revision chronology parity regressions.
 - Correct duplicate subtitle test fixture declaration without weakening revision or managed file recovery assertions.
 - Integrate exact historical translation revision recovery into the app-owned session, requiring successful observation and explicit acknowledgement before uncertain reset.

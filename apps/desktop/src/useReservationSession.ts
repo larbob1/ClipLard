@@ -28,7 +28,7 @@ export function useReservationSession(){
   }
   function reset(reviewed:boolean){
     if(recoveryCurrent.current.state==="checking")return false;
-    const next=resetReservationSession(current.current,reviewed);
+    const next=resetReservationSession(current.current,recoveryCurrent.current,reviewed);
     if(next===current.current)return false;
     updateRecovery({state:"idle"});update(next);return true;
   }

@@ -469,6 +469,19 @@ class DesktopBuildContractTests(unittest.TestCase):
         for marker in ('check.state==="observed"&&check.owner===state','check.state!=="observed"||check.owner!==state','check.result.target','check.result.head','check.result.approval_status'):
             self.assertIn(marker,session)
 
+    def test_legacy_draft_and_reservation_reset_require_owned_observation(self):
+        for contract,hook,fn in (("draftCreateContract","useDraftCreationSession","resetDraftSession"),
+                                 ("reservationContract","useReservationSession","resetReservationSession")):
+            with self.subTest(contract=contract):
+                source=(DESKTOP/"src"/(contract+".ts")).read_text(encoding="utf-8")
+                self.assertIn('reviewed===true&&check.state==="observed"&&check.owner===current',source)
+                controller=(DESKTOP/"src"/(hook+".ts")).read_text(encoding="utf-8")
+                self.assertIn(fn+"(current.current,recoveryCurrent.current,reviewed)",controller)
+        draft=(DESKTOP/"src"/"DraftCreatePanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("recoveryBusy||!recovered||!recoveryAcknowledged",draft)
+        reservation=(DESKTOP/"src"/"ReservationPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn('state.state==="uncertain"&&(!ack||!result)',reservation)
+
     def test_historical_translation_recovery_requires_owned_observation(self):
         hook=(DESKTOP/"src"/"useSubtitleWriteSession.ts").read_text(encoding="utf-8")
         self.assertIn("await readTranslationRecovery(owner.reference)",hook)

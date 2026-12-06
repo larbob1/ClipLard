@@ -114,9 +114,9 @@ export function settleDraftSession(current:DraftCreationSession,expected:DraftCr
     result.plan_sha256!==reference.plan_sha256)return {state:"uncertain",reference};
   return {state:"saved",reference,draft_id:d.id};
 }
-export function resetDraftSession(current:DraftCreationSession,reviewed:boolean):DraftCreationSession{
-  if(current.state==="pending"||(current.state==="uncertain"&&reviewed!==true))return current;
-  return {state:"idle"};
+export function resetDraftSession(current:DraftCreationSession,check:DraftRecoveryCheck,reviewed:boolean):DraftCreationSession{
+  if(current.state==="saved"&&check.state!=="checking")return {state:"idle"};
+  return current.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===current?{state:"idle"}:current;
 }
 
 export type DraftRecoveryReference=Pick<DraftSessionReference,"campaign_id"|"clip_id"|"account_id"|"platform"|"metadata_sha256"|"export_provenance_sha256">;

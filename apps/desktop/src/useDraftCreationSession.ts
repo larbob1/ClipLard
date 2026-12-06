@@ -36,7 +36,7 @@ export function useDraftCreationSession(){
   }
   function reset(reviewed:boolean){
     if(recoveryCurrent.current.state==="checking")return false;
-    const next=resetDraftSession(current.current,reviewed);
+    const next=resetDraftSession(current.current,recoveryCurrent.current,reviewed);
     if(next===current.current)return false;
     updateRecovery({state:"idle"});update(next);return true;
   }

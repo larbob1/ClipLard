@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: feb46d823debf50fed6e4efecae766e3e75aff7b
+Prior baseline: a1cf70d0a9e8361d1a5a9e65fb5bcf4374936bf5
 
 ## Implemented
+- Cycle 451: cycle 450 desktop CI 47665889707 and both Linux jobs passed; cycle 447 full Python matrix passed, remaining cycle 448/450 Windows jobs pending at inspection. R014 source implementation checkpoint verified to this scope. Started R015 legacy session guard alignment: mock draft and reservation uncertainty now require successful owned read-only observation and explicit acknowledgement before reset, enforced by pure contract, controller and UI. Pending/unavailable/stale observations remain protected; verified saved receipts can still be dismissed. Updated isolated/static tests and native checklist. New CI pending; no native or restart durability claim, schema, dependency or permission changes.
 - Cycle 450: cycle 449 corrective desktop CI 47665678143 passed all isolated suites; cycle 447 Python matrix passed all four jobs; cycle 448 both Linux jobs passed, Windows pending at inspection. R014 parity review hardened legacy metadata decoder schema/base types (controlled ValueError), rejected sparse frontend hashtag arrays, corrected translation error label, and added Python/TypeScript malformed payload and superseding-head chronology regressions. New CI pending; R014 source checkpoint recorded against prior verified evidence, not native acceptance. No schema/dependency/permission changes.
 - Cycle 449: cycle 448 desktop CI 47665492535 failed 1 of 33 isolated suites because test-subtitle-authoring.mjs redeclared observation at module scope; the other 32 suites passed, including the new translation recovery suite. Both Linux Python jobs in 47665492456 passed. Renamed revision recovery fixture bindings to distinct names, preserving all assertions and the separate managed file recovery fixture; simple top-level declaration scan found no duplicates. Corrective CI pending; no runtime/schema/permission changes.
 - Cycle 448: cycle 447 desktop CI 47665280042 and both Linux Python jobs passed; cycle 446/447 Windows pending at inspection. Integrated historical translation revision inspection into app-owned controller and explicit UI; successful owned observation plus acknowledgement required before uncertain reset, unavailable inspection retains guard. Separate managed subtitle file recovery unchanged. Updated isolated/static tests and native acceptance checklist. New CI and actual native interaction pending. No schema/dependency/permission changes.
@@ -65,9 +66,9 @@ Prior baseline: feb46d823debf50fed6e4efecae766e3e75aff7b
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 450 CI and remaining prior Windows jobs; correct failures first.
-2. Complete R014 source acceptance after new regression evidence; keep restart durability and native acceptance separate.
-3. Select next independent engineering work from live gaps.
+1. Verify cycle 451 CI and remaining prior Windows jobs; correct failures first.
+2. R015 audit other legacy session reset and acknowledgement guards for parity with exact owned observations.
+3. Review source-level persistence design and independent work; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.
