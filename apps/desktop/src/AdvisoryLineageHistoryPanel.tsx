@@ -1,5 +1,6 @@
 import {useEffect,useId,useState} from "react";
 import {readAdvisoryLineageHistory} from "./backend";
+import {AdvisoryDraftHistoryPanel} from "./AdvisoryDraftHistoryPanel";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import {type AdvisoryLineageHistory,type AdvisoryLineageItem} from "./longHighlightContract";
 
@@ -25,6 +26,7 @@ export function AdvisoryLineageHistoryPanel({campaignId}:{campaignId:string}){
   const heading=useId();
   const [query,setQuery]=useState<Query>({page:0});
   const [outcome,setOutcome]=useState<Outcome|null>(null);
+  const [draftSelection,setDraftSelection]=useState<{history:AdvisoryLineageHistory;item:AdvisoryLineageItem}|null>(null);
   useEffect(()=>{
     let cancelled=false;
     readAdvisoryLineageHistory(campaignId,query.page).then(
@@ -34,6 +36,7 @@ export function AdvisoryLineageHistoryPanel({campaignId}:{campaignId:string}){
   },[campaignId,query]);
   const visible=outcome?.query===query&&outcome?.campaignId===campaignId?outcome:null;
   const result=visible?.result;
+  const selected=result&&draftSelection?.history===result?draftSelection.item:null;
   return <section className="panel" aria-labelledby={heading}>
     <h3 id={heading}>Saved advisory clip lineage</h3>
     <p>Campaign <code>{campaignId}</code>. Historical metadata and fingerprints only, not current permission or verified production eligibility.</p>
@@ -52,11 +55,13 @@ export function AdvisoryLineageHistoryPanel({campaignId}:{campaignId:string}){
             <td>{formatTime(item.source_start_ms)} – {formatTime(item.source_end_ms)}</td>
             <td>{formatTime(item.clip_audio_ms)}</td>
             <td>{item.simulated?"Simulated fixture":"Experimental record"}</td>
-            <td><details><summary>Inspect stored lineage</summary><StoredLineageDetails item={item}/></details></td>
+            <td><details><summary>Inspect stored lineage</summary><StoredLineageDetails item={item}/></details>
+              <button type="button" aria-expanded={selected===item} onClick={()=>setDraftSelection(selected===item?null:{history:result,item})}>{selected===item?"Close saved drafts":"Review saved drafts"}</button></td>
           </tr>)}</tbody>
         </table>
       </div>}
+      {selected&&<AdvisoryDraftHistoryPanel key={selected.lineage_sha256} parent={selected}/>}
     </>}
-    <p>No current journal, permission, media duration or runtime revalidation. No production conversion, rendering or publishing controls.</p>
+    <p>Lineage history does not revalidate current journal or permission. Saved draft replay requires an explicit fresh check. No production conversion, rendering or publishing controls.</p>
   </section>;
 }

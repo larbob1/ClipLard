@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: ffd2e34329eb9f9dc3b1c015f2e909da52e1f977
+Prior baseline: e5279d454258323aa066ab11c153e1c255c28090
 
 ## Implemented
-- Cycle 231: cycle 229 three CI jobs passed, one Windows pending; cycle 230 both Linux jobs passed, Windows pending. Added visible advisory draft preparation/save/reconciliation child scoped to current caption compatibility result, explicit confirmation, synchronous in-flight lock, metadata and fingerprint inspection, duplicate receipt handling, exact status lookup and uncertainty messaging. No automatic writes or retries. Changing preview unmounts the child; pending writes may still finish. Static UI guards added; native compilation, interactive testing and current CI remain unverified.
-- Prior cycle: full quota, concurrent duplicate/final-slot and pagination regression suite.
+- Cycle 232: cycles 229 and 230 all four CI jobs passed; cycle 231 both Linux jobs passed, Windows pending at inspection. Added explicit saved-lineage scoped draft browser, bounded pagination, exact fingerprint lookup for recovery, recipe details and explicit exact compatibility replay. Full selected parent comparison and stale history/replay result guards; no automatic replay or write controls. Updated source guards and storage documentation. Initial desktop advisory draft management source workflow now complete; native compilation, interactive behavior and current CI unverified.
+- Prior cycle: explicit preparation/confirmed save and uncertain-save reconciliation.
 
 ## Next
-1. Verify CI and resolve failures.
-2. Add historical draft browser under saved lineage with pagination and explicit replay, including recovery after navigating away.
-3. Native validation remains outstanding; production editing, export, rendering and publishing remain gated.
+1. Verify CI and resolve regressions.
+2. Audit caption text editing boundaries, privacy and bounded advisory cue revision design; preserve exact source lineage and avoid production writes.
+3. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.

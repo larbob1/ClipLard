@@ -534,6 +534,22 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("canonicalAdvisoryEditRecipe(selected.recipe)",frontend)
         self.assertIn("matchAdvisoryEditRecipe(result.item.recipe,selected.recipe)",frontend)
 
+    def test_advisory_draft_history_and_replay_are_parent_scoped(self):
+        parent=(DESKTOP/"src"/"AdvisoryLineageHistoryPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AdvisoryDraftHistoryPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("draftSelection?.history===result",parent)
+        self.assertIn("key={selected.lineage_sha256} parent={selected}",parent)
+        self.assertIn("sameParent(parent,result.value.parent)",panel)
+        self.assertIn("outcome?.parent===parent&&outcome?.query===query",panel)
+        self.assertIn("request.outcome===visible",panel)
+        self.assertIn("if(!active)return;",panel)
+        self.assertIn("replayAdvisoryDraft(active.outcome.parent,active.item)",panel)
+        self.assertIn("setRequest(null);setReplayed(null);setQuery(next)",panel)
+        self.assertIn("readAdvisoryDraftLookup(parent.campaign_id,parent.lineage_sha256,query.digest)",panel)
+        self.assertIn("if(!cancelled)setReplayed",panel)
+        self.assertNotIn("saveAdvisoryDraft(",panel)
+        self.assertNotIn("invoke<",panel)
+
     def test_advisory_draft_save_panel_is_explicit_and_preview_scoped(self):
         parent=(DESKTOP/"src"/"AdvisoryCaptionCompatibilityPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryDraftSavePanel.tsx").read_text(encoding="utf-8")
