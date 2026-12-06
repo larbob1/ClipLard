@@ -1,6 +1,6 @@
 # Advisory edit drafts: storage and retention plan
 
-Status: canonical recipe contract and schema 42 migration implemented; application write APIs not yet implemented.
+Status: canonical recipe contract, schema 42 and internal confirmed draft save API implemented; CLI, desktop and historical retrieval pending.
 
 ## Scope and reopening
 
@@ -25,3 +25,7 @@ Stage the isolated schema and integrity tests, then install transactionally and 
 ## Installed SQL constraints
 
 `cliplard/advisory_edit_schema.py` defines the composite parent key, content-addressed draft table and campaign/lineage/time/digest history index. The foreign key explicitly restricts parent removal or key changes while a draft exists. SQL checks bound text bytes, reject embedded NULs and constrain digests and timestamps. SQL does not verify canonical JSON, parent payload agreement, current eligibility or the proposed 100-recipe quota; those remain mandatory application-level checks. Disposable tests stage the DDL over populated schema 41 and exercise rollback, scope, duplicate rejection, retention and indexed order. Migration 42 installs this DDL transactionally. Backup validation checks the new table columns and foreign keys; database health checks the new table and indexes. Older backups require separate compatible-version handling under the existing exact-schema restore policy.
+
+## Confirmed internal save
+
+`advisory_edit_drafts.save` accepts a canonical recipe and its expected draft digest with explicit confirmation. It requires an existing exact saved parent, reconstructs the full projection and caption compatibility from a single writer-locked journal snapshot, checks every parent manifest field and the reconstructed recipe, and revalidates eligibility before storing. Identical saves retain their original timestamp, including when the 100-record cap is reached. A new record at the cap fails without eviction. The existing-database wrapper uses read/write mode without implicit migration. No draft save route is exposed to CLI or desktop yet. SQLite does not lock external source bytes; native runtime and media validation remain separate.

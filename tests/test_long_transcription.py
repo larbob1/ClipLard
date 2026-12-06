@@ -861,11 +861,62 @@ class LongTranscriptionTests(unittest.TestCase):
             with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
                 self.assertNotEqual(main(args+["--expected-compatibility-sha256","0"*64]),0)
         self.assertEqual(db.read_bytes(),before)
+        from cliplard.advisory_edit_drafts import save as save_draft,save_report as save_draft_report
+        from cliplard.long_clip_lineage import save as save_lineage
+        draft_options={"expected_draft_sha256":draft_digest,"confirmed":True,"clock":lambda:13}
         with database(self.data) as conn:
+            with self.assertRaisesRegex(ValueError,"parent"):
+                save_draft(conn,self.cid,recipe,**draft_options)
+            for overrides in ({"confirmed":False},{"confirmed":1},{"expected_draft_sha256":"0"*64}):
+                with self.assertRaises(ValueError):
+                    save_draft(conn,self.cid,recipe,**{**draft_options,**overrides})
+            with self.assertRaises(ValueError):
+                save_draft(conn,self.other,recipe,**draft_options)
+            save_lineage(conn,self.cid,rid,confirmed=True,clock=lambda:12,**settings,
+                expected_review_sha256=options["expected_review_sha256"],proposal_sha256=options["proposal_sha256"],
+                expected_lineage_sha256=options["expected_lineage_sha256"])
+            with self.assertRaises(ValueError):
+                save_draft(conn,self.cid,decode(wrong_raw,wrong_digest),**{**draft_options,"expected_draft_sha256":wrong_digest})
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_edit_drafts").fetchone()[0],0)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                save_draft(conn,self.cid,recipe,**draft_options)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            with self.assertRaises(ValueError):
+                save_draft(conn,self.cid,recipe,**{**draft_options,"clock":lambda:11})
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_edit_drafts").fetchone()[0],0)
+        receipt=save_draft_report(self.data,self.cid,recipe,**draft_options)
+        self.assertTrue(receipt["created"])
+        self.assertEqual(receipt["draft_sha256"],draft_digest)
+        self.assertEqual(receipt["recorded_at"],13)
+        self.assertFalse(receipt["editing_authorized"])
+        with database(self.data) as conn:
+            self.assertEqual(save_draft(conn,self.cid,recipe,**{**draft_options,"clock":lambda:14}),
+                             {**receipt,"created":False})
+            self.assertEqual(conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchall(),[(raw,draft_digest)])
+            empty_raw,empty_digest=build(empty,**settings,limit=5)
+            empty_recipe=decode(empty_raw,empty_digest)
+            # Exercise quota rejection at a lowered test limit, with a distinct valid recipe.
+            with patch("cliplard.advisory_edit_drafts.MAX_DRAFTS_PER_LINEAGE",1):
+                with self.assertRaisesRegex(ValueError,"limit reached"):
+                    save_draft(conn,self.cid,empty_recipe,**{**draft_options,"expected_draft_sha256":empty_digest})
+                self.assertFalse(save_draft(conn,self.cid,recipe,**draft_options)["created"])
+            conn.execute("UPDATE advisory_clip_lineage SET clip_transcript_sha256=?",("0"*64,))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                save_draft(conn,self.cid,recipe,**draft_options)
+            conn.execute("UPDATE advisory_clip_lineage SET clip_transcript_sha256=?",(projection["clip_transcript_sha256"],))
+            conn.commit()
+            for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,rid,clock=lambda:12,**options)
+            with self.assertRaises(ValueError):
+                save_draft(conn,self.cid,recipe,**draft_options)
+            self.assertEqual(conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchall(),[(raw,draft_digest)])
 
     def test_long_clip_lineage_cli_is_read_only_and_digest_fenced(self):
         from cliplard.long_clip_lineage import preview
