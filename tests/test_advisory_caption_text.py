@@ -181,3 +181,85 @@ class AdvisoryCaptionTextTests(unittest.TestCase):
         self.assertGreater(len(_encode(patches).encode("utf-8")),MAX_INPUT)
         with self.assertRaises(ValueError):
             encode(record)
+
+
+    def test_coordinate_projection_separates_source_seek_and_subtitle_clock(self):
+        import json
+        from dataclasses import FrozenInstanceError
+        from cliplard.advisory_coordinate_adapter import prepare
+        from cliplard.advisory_caption_revision import build as build_revision
+        args={"expected_base_sha256":self.base["base_sha256"],
+              "expected_revision_sha256":self.base["revision_sha256"],"record_sha256":None}
+        original=prepare(self.recipe,self.digest,self.compatibility,self.cues,**args)
+        identity=json.loads(original.manifest_json)
+        self.assertEqual(original.manifest_sha256,_hash(_encode(identity)))
+        self.assertEqual((identity["source_seek_ms"],identity["source_end_ms"],identity["output_duration_ms"]),
+                         (601000,603000,2000))
+        self.assertEqual(identity["caption_time_basis"],"trim_relative_ms")
+        self.assertEqual(identity["source_intervals_sha256"],self.compatibility["cue_intervals_sha256"])
+        self.assertEqual(original.captions,self.cues)
+        self.assertEqual(original.source_map.to_source(1000,1800),(602000,602800))
+        self.assertEqual(identity["srt_sha256"],self.base["srt_sha256"])
+        self.assertEqual(identity["caption_selection"],"original")
+        self.assertIsNone(identity["record_sha256"])
+        self.assertTrue(identity["simulated"])
+        self.assertFalse(identity["all_completed_windows_have_evidence"])
+        for flag in ("current_eligibility_checked","runtime_verified","media_duration_verified",
+                     "production_lineage_verified","legacy_insert_authorized","candidate_creation_authorized",
+                     "caption_export_authorized","rendering_enabled","publishing_enabled"):
+            self.assertIs(identity[flag],False)
+        self.assertNotIn("Second.",original.manifest_json)
+        self.assertNotIn("Second.",repr(original))
+        with self.assertRaises(FrozenInstanceError):
+            original.source_map=None
+        patches=[self.patch(1,"Corrected café.")]
+        corrected=self.render(replacements=patches,expected_base_sha256=self.base["base_sha256"])
+        raw,digest=build_revision(self.recipe,self.digest,self.compatibility,self.cues,
+            expected_base_sha256=self.base["base_sha256"],expected_revision_sha256=corrected["revision_sha256"],
+            replacements=patches)
+        revised_args={**args,"record_sha256":digest,"record_json":raw,
+                      "expected_revision_sha256":corrected["revision_sha256"]}
+        revised=prepare(self.recipe,self.digest,self.compatibility,self.cues,**revised_args)
+        revised_identity=json.loads(revised.manifest_json)
+        self.assertEqual(revised.source_map,original.source_map)
+        self.assertEqual(revised.captions,(self.cues[0],Cue(1000,1800,"Corrected café.")))
+        self.assertEqual(revised_identity["source_intervals_sha256"],identity["source_intervals_sha256"])
+        self.assertEqual(revised_identity["srt_sha256"],corrected["srt_sha256"])
+        self.assertEqual(revised_identity["record_sha256"],digest)
+        self.assertEqual(revised_identity["caption_selection"],"saved_revision")
+        self.assertNotEqual(revised.manifest_sha256,original.manifest_sha256)
+        self.assertNotIn("Corrected",repr(revised))
+        self.assertEqual(revised,prepare(self.recipe,self.digest,self.compatibility,self.cues,**revised_args))
+        for change in ({"record_sha256":None},{"record_json":None},{"record_json":raw+" "},
+                       {"record_sha256":"0"*64},{"expected_revision_sha256":self.base["revision_sha256"]},
+                       {"expected_base_sha256":"0"*64}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                prepare(self.recipe,self.digest,self.compatibility,self.cues,**{**revised_args,**change})
+        with self.assertRaises(ValueError):
+            prepare(self.recipe,self.digest,self.compatibility,self.cues,**{**args,"record_json":raw})
+        with self.assertRaises(ValueError):
+            prepare(self.recipe,self.digest,self.compatibility,self.cues,**{**args,
+                "expected_revision_sha256":corrected["revision_sha256"]})
+
+    def test_coordinate_projection_empty_and_exact_bounds(self):
+        import json
+        from cliplard.advisory_coordinate_adapter import prepare
+        for cues in ((),(Cue(0,1,"First."),Cue(1999,2000,"Last."))):
+            recipe,digest,compatibility=self.fixture(cues)
+            base=preview(recipe,digest,compatibility,cues)
+            args={"expected_base_sha256":base["base_sha256"],
+                  "expected_revision_sha256":base["revision_sha256"],"record_sha256":None}
+            result=prepare(recipe,digest,compatibility,cues,**args)
+            report=json.loads(result.manifest_json)
+            self.assertEqual(result.captions,cues)
+            self.assertEqual((report["source_seek_ms"],report["source_end_ms"],report["output_duration_ms"]),
+                             (601000,603000,2000))
+            self.assertEqual(report["cue_count"],len(cues))
+            self.assertEqual(report["srt_sha256"],base["srt_sha256"])
+            self.assertEqual(report["srt_bytes"],base["srt_bytes"])
+            with self.assertRaises(ValueError):
+                prepare(recipe,digest,compatibility,(Cue(1999,2001,"Outside."),),**args)
+            with self.assertRaises(ValueError):
+                prepare(recipe,digest,{**compatibility,"source_start_ms":0},cues,**args)
+            with self.assertRaises(ValueError):
+                prepare({**recipe,"trim_end_ms":2000},digest,compatibility,cues,**args)

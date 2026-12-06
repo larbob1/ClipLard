@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add pure advisory coordinate preparation with distinct absolute seek and trim-relative caption clocks, exact caption selection and immutable in-memory projection.
 - Add explicit desktop conversion prerequisite review for original or saved corrected captions with exact prior comparison.
 - Connect fixed read-only native conversion review transport and validated frontend wrapper.
 - Verify exact advisory conversion review fingerprints and disabled production flags in TypeScript.
