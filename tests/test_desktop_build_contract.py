@@ -911,7 +911,7 @@ class DesktopBuildContractTests(unittest.TestCase):
             shutil.copyfile(DESKTOP/"package.json",root/"package.json")
             def inventory():
                 result=subprocess.run([node,str(root/"scripts"/"check-dependencies.mjs")],
-                    cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=15)
+                    cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=60)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 report=json.loads(result.stdout)
                 for flag in ("version_compatibility_verified","dependency_integrity_verified",

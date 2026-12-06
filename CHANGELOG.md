@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage bounded hash-bound desktop export compatibility CLI without arbitrary cover selection; allow a bounded 60-second dependency inventory test subprocess timeout for slower runners.
 - Strictly project mock account inventory and change responses, validate deterministic ordering and simulated transitions, and improve unavailable-inventory and stale-state guidance.
 - Fix mock draft preview named-type export compatibility with static import inventory; move mock account and export compatibility inspections to read-only access and static fixture capability commands to database-free paths.
 - Route legacy mock draft list/preview, calendar list and attempt status through existing-current-schema read-only database connections without persistent inspection diagnostics.

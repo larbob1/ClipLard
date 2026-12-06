@@ -183,6 +183,57 @@ class ExportPresetTests(unittest.TestCase):
         self.assertFalse(missing.exists())
         self.assertEqual(db.read_bytes(),before)
 
+    def test_desktop_export_compatibility_binds_exact_draft_and_preset(self):
+        from cliplard.desktop_export_compatibility import report as desktop
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request={"campaign_id":self.cid,"draft_id":draft["id"],"draft_sha256":draft["payload_sha256"],
+                 "preset":json.loads(self.config(aspect="16:9"))}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with (patch("cliplard.export_presets.read_logo",side_effect=AssertionError("no cover access")),
+              patch("subprocess.Popen",side_effect=AssertionError("no native process")),
+              patch("socket.create_connection",side_effect=AssertionError("no platform contact"))):
+            result=desktop(self.data,json.dumps(request),clock=self.clock)
+            self.assertTrue(result["report"]["compatible_with_fixture"])
+            self.assertEqual(result["draft_sha256"],draft["payload_sha256"])
+            self.assertEqual(result["report"]["preset"],request["preset"])
+            self.assertTrue(result["read_only"])
+            for key in ("cover_inspection_performed","draft_written","platform_contacted","publishing_enabled"):
+                self.assertIs(result[key],False)
+            cover_required={**request,"preset":{**request["preset"],"cover_required":True}}
+            self.assertEqual(desktop(self.data,json.dumps(cover_required),clock=self.clock)["report"]["reasons"],["cover_required"])
+            for invalid in ({**request,"draft_sha256":"0"*64},{**request,"campaign_id":"0"*32},
+                            {**request,"cover_path":str(self.source)},
+                            {**request,"preset":{**request["preset"],"schema_version":True}},
+                            {**request,"preset":{**request["preset"],"platform":"tiktok"}},
+                            {**request,"preset":{**request["preset"],"extra":True}}):
+                with self.assertRaises(ValueError):
+                    desktop(self.data,json.dumps(invalid),clock=self.clock)
+        self.assertEqual(path.read_bytes(),before)
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            desktop(missing,json.dumps(request),clock=self.clock)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_export_compatibility_rejects_changed_payload_and_media(self):
+        from cliplard.desktop_export_compatibility import report as desktop
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request={"campaign_id":self.cid,"draft_id":draft["id"],"draft_sha256":draft["payload_sha256"],
+                 "preset":json.loads(self.config(aspect="16:9"))}
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            desktop(self.data,json.dumps(request),clock=self.clock)
+        self.output.write_bytes(b"export bytes")
+        with database(self.data) as conn:
+            raw='{"description":"Different","title":"Changed"}'
+            conn.execute("UPDATE publication_drafts SET payload_json=?,payload_sha256=? WHERE id=?",
+                         (raw,hashlib.sha256(raw.encode()).hexdigest(),draft["id"]))
+        with self.assertRaises(ValueError):
+            desktop(self.data,json.dumps(request),clock=self.clock)
+
     def test_read_only_report_does_not_enqueue_or_mutate(self):
         with database(self.data) as conn:
             draft=self.draft(conn)

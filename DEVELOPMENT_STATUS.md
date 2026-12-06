@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 70262e9530fff8995744d66ba2233aa4258341de
+Prior baseline: d6af18fe910594406d87b40cc9317911dff567ec
 
 ## Implemented
-- Cycle 340: cycle 339 desktop CI 47623215346 and both Linux Python CI 47623215309 jobs passed, confirming cycle 338 import inventory regression correction; Windows pending at inspection. Strict mock account projection, exact capability/record order and health checks, validated confirmed change responses, guarded clock-regressed/exhausted revision controls, observation timestamp and unavailable inventory setup guidance. Added isolated behavior suite; new CI pending. No schema, IPC or publication authority changes.
+- Cycle 341: cycle 340 desktop CI 47623452490 and both Linux Python CI 47623452448 jobs passed; Windows pending at inspection. Cycle 339 Windows 3.13 failed one dependency-inventory subprocess timeout (15 seconds); raised only this test's bounded timeout to 60 seconds, assertions unchanged. Staged bounded desktop export compatibility CLI with exact preset and hash-bound draft identity in existing read transaction, no arbitrary cover path. Two fixture tests; new CI pending. Desktop bridge/UI not exposed. No schema or publication authority changes.
 
 ## Next
-1. Verify cycle 340 desktop/Python CI; fix regressions first.
-2. Audit offline export compatibility review for safe desktop exposure and remaining review workflow gaps.
-3. Native desktop/media acceptance, inference and production admission remain deferred.
+1. Verify cycle 341 Python CI and timeout behavior; fix regressions first.
+2. Add strict frontend export compatibility contract and fixed bounded native bridge.
+3. Connect explicit export compatibility controls to loaded draft previews; native acceptance remains deferred.
 
 NOT RELEASE READY.

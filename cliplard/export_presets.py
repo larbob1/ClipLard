@@ -10,6 +10,7 @@ from .clip_candidates import _row as candidate_row,_check_candidate
 from .caption_editor import approved_cues
 from .captions import build_cues
 from .branding import read_logo
+from .crop_plans import _hex
 
 MAX_INPUT=4096
 ASPECTS=("9:16","16:9","1:1","4:5")
@@ -69,16 +70,18 @@ def inventory():
             "fixture_limits_only":True,"publishing_enabled":False}
 
 
-def report(conn,cid,did,*,preset_json=None,cover_path=None,cover_confirmed=False,clock=time.time):
+def report(conn,cid,did,*,preset_json=None,cover_path=None,cover_confirmed=False,expected_draft_sha256=None,clock=time.time):
     if conn.in_transaction:
         raise ValueError("Compatibility report requires idle connection")
     drafts._id(cid)
     drafts._id(did)
+    if expected_draft_sha256 is not None and not _hex(expected_draft_sha256):
+        raise ValueError("Invalid expected draft digest")
     with conn:
         conn.execute("BEGIN")
         stored=conn.execute("SELECT * FROM publication_drafts WHERE campaign_id=? AND id=?",(cid,did)).fetchone()
-        if stored is None:
-            raise ValueError("Unknown draft")
+        if stored is None or (expected_draft_sha256 is not None and stored[5]!=expected_draft_sha256):
+            raise ValueError("Unknown or changed draft")
         account=mock_accounts.detail(conn,stored[3],clock=clock)
         draft=drafts._decode(stored,account)
         preset=parse(account["platform"],preset_json)
