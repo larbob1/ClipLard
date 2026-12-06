@@ -481,6 +481,9 @@ def main(argv=None) -> int:
     lineage_history=commands.add_parser("long-transcription-lineage-history",help="Read-only historical advisory lineage metadata")
     lineage_history.add_argument("campaign_id")
     lineage_history.add_argument("--page",type=int,default=0)
+    lineage_lookup=commands.add_parser("long-transcription-lineage-lookup",help="Read-only exact saved advisory lineage lookup")
+    lineage_lookup.add_argument("campaign_id")
+    lineage_lookup.add_argument("lineage_sha256")
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -907,7 +910,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -970,6 +973,10 @@ def main(argv=None) -> int:
                 proposal_sha256=args.proposal_sha256,expected_lineage_sha256=args.expected_lineage_sha256,
                 min_ms=args.min_ms,target_ms=args.target_ms,max_ms=args.max_ms,
                 keywords=tuple(args.keyword),limit=args.limit)))
+            return 0
+        if args.command == "long-transcription-lineage-lookup":
+            from .long_lineage_history import lookup_report
+            print(json.dumps(lookup_report(args.data_dir,args.campaign_id,args.lineage_sha256)))
             return 0
         if args.command == "long-transcription-lineage-history":
             from .long_lineage_history import history_report

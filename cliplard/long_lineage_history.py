@@ -101,3 +101,28 @@ def history_report(data_dir,campaign_id,**options):
         _check_schema(conn)
         conn.execute("PRAGMA query_only=ON")
         return history(conn,campaign_id,**options)
+
+
+def lookup(conn,campaign_id,lineage_sha256):
+    """Read a single exact historical record, not a current eligibility check."""
+    if conn.in_transaction or any(not isinstance(v,str) or re.fullmatch(r"[0-9a-f]{%d}"%n,v) is None
+                                   for v,n in ((campaign_id,32),(lineage_sha256,64))):
+        raise ValueError("Invalid advisory lineage lookup")
+    with conn:
+        conn.execute("BEGIN")
+        get_campaign(conn,campaign_id)
+        row=conn.execute("SELECT "+",".join(_STORAGE_FIELDS)+",recorded_at FROM advisory_clip_lineage "
+            "WHERE campaign_id=? AND lineage_sha256=?",(campaign_id,lineage_sha256)).fetchone()
+        item=None if row is None else _item(row,campaign_id)
+    return {"schema_version":1,"campaign_id":campaign_id,"lineage_sha256":lineage_sha256,
+            "found":item is not None,"item":item,"read_only":True,"historical_only":True,
+            "manifest_digest_checked":item is not None,"current_permission_verified":False,
+            "journal_revalidated":False,"runtime_verified":False,"media_duration_verified":False,
+            "production_lineage_verified":False,"candidate_creation_authorized":False,"publishing_enabled":False}
+
+
+def lookup_report(data_dir,campaign_id,lineage_sha256):
+    with closing(_open(data_dir,"ro")) as conn:
+        _check_schema(conn)
+        conn.execute("PRAGMA query_only=ON")
+        return lookup(conn,campaign_id,lineage_sha256)

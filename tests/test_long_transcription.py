@@ -887,7 +887,7 @@ class LongTranscriptionTests(unittest.TestCase):
         from cliplard.long_clip_lineage import preview
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash
-        from cliplard.long_lineage_history import history,history_report
+        from cliplard.long_lineage_history import history,history_report,lookup,lookup_report
         from cliplard.__main__ import main
         from contextlib import redirect_stdout,redirect_stderr
         from io import StringIO
@@ -929,14 +929,35 @@ class LongTranscriptionTests(unittest.TestCase):
         self.assertEqual(db.read_bytes(),before)
         self.assertEqual(history_report(self.data,self.other)["total"],0)
         self.assertEqual(history_report(self.data,self.cid,page=40000)["page"],0)
+        digest=projection["lineage_sha256"]
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            self.assertEqual(main(["--data-dir",str(self.data),"long-transcription-lineage-lookup",self.cid,digest]),0)
+        found=json.loads(out.getvalue())
+        self.assertTrue(found["found"])
+        self.assertTrue(found["manifest_digest_checked"])
+        self.assertEqual(found["item"],result["items"][0])
+        self.assertFalse(found["current_permission_verified"])
+        self.assertFalse(found["candidate_creation_authorized"])
+        for cid,key in ((self.other,digest),(self.cid,"0"*64)):
+            missing=lookup_report(self.data,cid,key)
+            self.assertFalse(missing["found"])
+            self.assertIsNone(missing["item"])
+            self.assertFalse(missing["manifest_digest_checked"])
+        self.assertEqual(db.read_bytes(),before)
+        with self.assertRaises(ValueError):
+            lookup_report(self.data,self.cid,"bad")
         with database(self.data) as conn:
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
             self.assertEqual(history(conn,self.cid)["items"],result["items"])
+            self.assertEqual(lookup(conn,self.cid,digest),found)
             conn.execute("UPDATE advisory_clip_lineage SET clip_transcript_sha256=?",("e"*64,))
             conn.commit()
             with self.assertRaisesRegex(ValueError,"digest mismatch"):
                 history(conn,self.cid)
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                lookup(conn,self.cid,digest)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 

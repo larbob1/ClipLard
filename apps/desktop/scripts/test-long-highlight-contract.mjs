@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -118,3 +118,19 @@ assert.throws(()=>H({...page0,items:[page0.items[0],...page0.items.slice(0,24)]}
 assert.throws(()=>H({...page0,items:[page0.items[0],{...page0.items[1],proposal_sha256:page0.items[0].proposal_sha256},...page0.items.slice(2)]},campaign,0),/Invalid/);
 assert.throws(()=>H(history,campaign,40001),/Invalid/);
 console.log("Advisory save and historical lineage contract assertions passed");
+
+const foundLookup={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,found:true,item:saved,
+  read_only:true,historical_only:true,manifest_digest_checked:true,current_permission_verified:false,journal_revalidated:false,
+  runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,candidate_creation_authorized:false,publishing_enabled:false};
+const missingLookup={...foundLookup,found:false,item:null,manifest_digest_checked:false};
+assert.deepEqual(K(foundLookup,campaign,lineageDigest),foundLookup);
+assert.deepEqual(K(missingLookup,campaign,lineageDigest),missingLookup);
+for(const change of [{campaign_id:run},{lineage_sha256:digest},{found:1},{found:false},{item:null},
+  {manifest_digest_checked:false},{historical_only:false},{read_only:false},{current_permission_verified:true},
+  {journal_revalidated:true},{runtime_verified:true},{media_duration_verified:true},{production_lineage_verified:true},
+  {candidate_creation_authorized:true},{publishing_enabled:true},{source_path:"private"},
+  {item:{...saved,lineage_sha256:digest}},{item:{...saved,campaign_id:run}},{item:{...saved,clip_audio_ms:1}}])
+  assert.throws(()=>K({...foundLookup,...change},campaign,lineageDigest),/Invalid/);
+assert.throws(()=>K({...missingLookup,item:saved},campaign,lineageDigest),/Invalid/);
+assert.throws(()=>K(foundLookup,campaign,"bad"),/Invalid/);
+console.log("Exact advisory lineage lookup contract assertions passed");

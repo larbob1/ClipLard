@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4163fa22b306c7a50031108a1de13902c7f2bb16
+Prior baseline: 3ebe8f6750de0428239d5c795759c43a8ee0ce4a
 
 ## Implemented
-- Cycle 215: cycle 212 all four CI jobs passed; cycle 213 three jobs passed with one Windows pending; cycle 214 both Linux jobs passed, Windows pending. Added fixed confirmed advisory lineage save IPC and validated frontend request/receipt, explicit checkbox and click-only save child, synchronous duplicate-submit lock, confirmed created/existing receipt and uncertain outcome guidance to inspect historical records or explicitly retry the same digest. No automatic retry or save on mount. Unmount does not cancel an in-flight backend write; receipt may be lost and history is the reconciliation path. Static inventory and UI guards updated. Source verification only; CI, compiler, native and interactive validation pending. No production conversion, rendering or publishing route.
-- Prior cycle: read-only desktop historical lineage browser.
+- Cycle 216: cycles 213 and 214 all four CI jobs passed; cycle 215 both Linux jobs passed, Windows pending. Added exact campaign/digest historical lookup using the lineage primary key, canonical manifest validation, explicit found/missing result and read-only existing-schema CLI. No migration or activity persistence. Added strict desktop lookup contract reusing historical item checks and exact digest comparison, plus CLI/contract regression fixtures for found, missing, cross-campaign isolation, revoked permission history, corruption and database preservation. Source verification only; CI and compiler execution pending. Missing is a point-in-time observation, not evidence an in-flight save failed. No IPC/UI lookup wiring yet, no production conversion.
+- Prior cycle: explicitly confirmed desktop advisory save and uncertain receipt handling.
 
 ## Next
-1. Verify CI and resolve failures; obtain compiler-backed checks.
-2. Add exact single-record historical lookup for efficient uncertain-save reconciliation, with strict response validation.
-3. Audit save workflow and downstream lineage design; native validation and production conversion remain gated.
+1. Verify CI and resolve failures.
+2. Wire fixed read-only lookup IPC and explicit uncertain-save reconciliation button, compare historical item with original projection.
+3. Audit downstream caption/edit/render lineage requirements; native validation and production conversion remain gated.
 
 NOT RELEASE READY.

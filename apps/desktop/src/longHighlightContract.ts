@@ -211,3 +211,36 @@ export function parseAdvisoryLineageHistory(v:unknown,campaignId:string,requeste
   }
   return v as unknown as AdvisoryLineageHistory;
 }
+
+
+export interface AdvisoryLineageLookup {
+  schema_version:1;campaign_id:string;lineage_sha256:string;found:boolean;item:AdvisoryLineageItem|null;
+  read_only:true;historical_only:true;manifest_digest_checked:boolean;current_permission_verified:false;
+  journal_revalidated:false;runtime_verified:false;media_duration_verified:false;production_lineage_verified:false;
+  candidate_creation_authorized:false;publishing_enabled:false;
+}
+export function validateAdvisoryLookupSelection(campaignId:string,lineageSha256:string):void{
+  if(!hex(campaignId,32)||!hex(lineageSha256,64))throw Error("Invalid advisory lookup selection");
+}
+/** Reuse historical item validation; never interpret absence as a failed write. */
+export function parseAdvisoryLineageLookup(v:unknown,campaignId:string,lineageSha256:string):AdvisoryLineageLookup{
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  if(!object(v)||!exact(v,["schema_version","campaign_id","lineage_sha256","found","item","read_only",
+    "historical_only","manifest_digest_checked","current_permission_verified","journal_revalidated",
+    "runtime_verified","media_duration_verified","production_lineage_verified","candidate_creation_authorized","publishing_enabled"])||
+    v.schema_version!==1||v.campaign_id!==campaignId||v.lineage_sha256!==lineageSha256||
+    typeof v.found!=="boolean"||v.manifest_digest_checked!==v.found||
+    v.read_only!==true||v.historical_only!==true||v.current_permission_verified!==false||
+    v.journal_revalidated!==false||v.runtime_verified!==false||v.media_duration_verified!==false||
+    v.production_lineage_verified!==false||v.candidate_creation_authorized!==false||v.publishing_enabled!==false||
+    (!v.found&&v.item!==null))
+    throw Error("Invalid advisory lineage lookup response");
+  if(v.found){
+    const checked=parseAdvisoryLineageHistory({schema_version:1,campaign_id:campaignId,campaign_paused:false,
+      page:0,page_size:25,total:1,items:[v.item],read_only:true,historical_only:true,manifest_digests_checked:true,
+      current_permission_verified:false,journal_revalidated:false,runtime_verified:false,media_duration_verified:false,
+      production_lineage_verified:false,candidate_creation_authorized:false,publishing_enabled:false},campaignId,0);
+    if(checked.items[0].lineage_sha256!==lineageSha256)throw Error("Invalid advisory lookup item identity");
+  }
+  return v as unknown as AdvisoryLineageLookup;
+}
