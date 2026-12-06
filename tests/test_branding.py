@@ -200,3 +200,97 @@ class BrandingTests(unittest.TestCase):
             conn.commit()
         with self.assertRaises(ValueError):
             report(self.data,json.dumps({"campaign_id":self.cid,"page":0}),clock=lambda:20)
+
+    def test_desktop_branding_prepare_confirmed_append_and_rollback(self):
+        import json
+        from unittest.mock import patch
+        from cliplard.desktop_branding_editor import report
+        from cliplard.crop_plans import _payload,_digest
+        req={"mode":"prepare","campaign_id":self.cid,"template_id":"a"*32,
+             "expected_revision":0,"expected_head_sha256":None,"name":"Local style",
+             "font":"mono","color":"#ABCDEF","caption_style":"box"}
+        def call(r,now=20):
+            return report(self.data,json.dumps(r),clock=lambda:now)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        prep=call(req)
+        self.assertEqual(prep,call(req))
+        self.assertIsNone(prep["head"])
+        self.assertEqual(prep["plan"]["payload_sha256"],_digest(_payload(prep["plan"]["config"])))
+        self.assertEqual(prep["plan"]["plan_sha256"],_digest(_payload({k:v for k,v in prep["plan"].items() if k!="plan_sha256"})))
+        self.assertEqual(db.read_bytes(),before)
+        save_req={**req,"mode":"save","confirmed":True,"plan_sha256":prep["plan"]["plan_sha256"]}
+        for changes in ({"confirmed":False},{"name":"Changed"},{"plan_sha256":"0"*64}):
+            with self.assertRaises(ValueError):
+                call({**save_req,**changes})
+        with patch("cliplard.desktop_branding_editor.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                call(save_req)
+        self.assertEqual(db.read_bytes(),before)
+        saved=call(save_req)
+        self.assertEqual(saved["head"]["template_id"],req["template_id"])
+        self.assertEqual(saved["head"]["revision"],1)
+        self.assertTrue(saved["revision_written"])
+        self.assertFalse(saved["logo_changed"])
+        with self.assertRaises(ValueError):
+            call(save_req)
+        second={**req,"expected_revision":1,"expected_head_sha256":saved["head"]["sha256"],"color":"#112233"}
+        p2=call(second,21)
+        s2=call({**second,"mode":"save","confirmed":True,"plan_sha256":p2["plan"]["plan_sha256"]},21)
+        self.assertEqual(s2["previous_head"],saved["head"])
+        self.assertEqual(s2["head"]["revision"],2)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM branding_templates").fetchone()[0],2)
+            self.assertEqual(load(conn,self.cid,req["template_id"],2,s2["head"]["sha256"])["color"],"#112233")
+            self.assertIn(b"&H00332211",self.preview(conn,s2["head"])["ass"])
+        self.assertEqual(self.logo.read_bytes(),png())
+
+    def test_desktop_branding_rejects_logo_heads_and_stale_or_invalid_scope(self):
+        import json
+        from unittest.mock import patch
+        from cliplard.desktop_branding_editor import report
+        with database(self.data) as conn:
+            first=self.save(conn,logo_path=self.logo,logo_confirmed=True)
+            plain=self.save(conn)
+        req={"mode":"prepare","campaign_id":self.cid,"template_id":first["template_id"],
+             "expected_revision":1,"expected_head_sha256":first["sha256"],"name":"Changed",
+             "font":"sans","color":"#FFFFFF","caption_style":"outline"}
+        self.logo.unlink()
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("cliplard.branding.read_logo",side_effect=AssertionError("No logo reads")):
+            with self.assertRaisesRegex(ValueError,"Logo-bearing"):
+                report(self.data,json.dumps(req),clock=lambda:20)
+            scoped={**req,"template_id":plain["template_id"],"expected_head_sha256":plain["sha256"]}
+            for changes in ({"campaign_id":self.other},{"expected_head_sha256":"0"*64},
+                            {"expected_revision":True},{"font":"external"},{"name":"bad\nname"},
+                            {"color":"#abcdef"},{"caption_style":"raw"},{"logo_path":str(self.logo)},
+                            {"logo":None}):
+                with self.subTest(changes=changes),self.assertRaises(ValueError):
+                    report(self.data,json.dumps({**scoped,**changes}),clock=lambda:20)
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_branding_editor_cli_missing_database_and_conflicting_new_identity(self):
+        import json
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        from cliplard.__main__ import main
+        from cliplard.desktop_branding_editor import report
+        req={"mode":"prepare","campaign_id":self.cid,"template_id":"b"*32,
+             "expected_revision":0,"expected_head_sha256":None,"name":"New",
+             "font":"serif","color":"#FFFFFF","caption_style":"word-pop"}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-branding-editor"]),0)
+            self.assertEqual(json.loads(out.getvalue())["plan"]["next_revision"],1)
+        missing=self.root/"missing-brand"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(req),clock=lambda:20)
+        self.assertFalse(missing.exists())
+        plan=report(self.data,json.dumps(req),clock=lambda:20)["plan"]
+        rival={**req,"name":"Rival"}
+        rival_plan=report(self.data,json.dumps(rival),clock=lambda:20)["plan"]
+        report(self.data,json.dumps({**rival,"mode":"save","confirmed":True,"plan_sha256":rival_plan["plan_sha256"]}),clock=lambda:20)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**req,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}),clock=lambda:20)

@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a028945f624d18eda4afb68dd21003799d6dbb2b
+Prior baseline: 15c539880685f5816feccb39de699537fdfe2eb9
 
 ## Implemented
+- Cycle 402: cycle 401 desktop CI 47654328253 and both Linux Python jobs 47654328289 passed; Windows pending at inspection. R010 metadata-only preparation and confirmed append using shared locked branding persistence, preallocated template ID, exact expected head and canonical plan/payload digest fences, bounded response rollback, no logo I/O. Logo-bearing templates explicitly rejected to avoid silently removing or replacing assets. Three synthetic regression methods; native route/frontend not yet exposed. New CI pending.
 - Cycle 401: cycle 400 Python matrix in progress at inspection. Added fixed 512-byte branding inventory native route, strict frontend scope/page/order/flags and preset metadata validation, Clips recorded-head browsing with refresh and pagination. No logo paths or bytes, file selection, writes or rendered preview. Added isolated contract and static route/UI checks. New CI pending.
 - Cycle 400: cycle 399 desktop CI 47653844863 passed; both Linux Python jobs 47653844973 passed, Windows pending at inspection. Recorded R009 native acceptance and deferred boundaries. Started R010 with existing-schema-only scoped branding template head inventory, stable bounded pages and exact stored canonical digest/metadata validation; logo geometry/digest only, no path disclosure or asset I/O, write, rendering or publishing. Added CLI and three fixture regression methods. New Python CI pending; native bridge and editor not exposed.
 - Cycle 399: cycle 398 desktop CI 47653628833 passed and both Linux Python jobs 47653628861 passed; Windows pending at inspection. Independently verify prepared SRT bytes and SHA-256 with Python-compatible text normalization, exact timestamps and UTF-8 byte count; reject self-consistent forged plan diagnostics and backward observation time. Clarified ASS rounding/style diagnostics and composition limits. Added synthetic desktop save/approve/composition handoff regression and matching Unicode golden SRT fixtures; composition already rejects stale/unapproved references, intersecting cues and lost trim-relative timing. No native render or actual media verification. New CI pending.
@@ -17,8 +18,9 @@ Prior baseline: a028945f624d18eda4afb68dd21003799d6dbb2b
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 401 Python/desktop CI and prior pending jobs; correct failures first.
-2. R010 bounded metadata-only revision preparation and explicit save; defer native logo selection and rendering.
+1. Verify cycle 402 Python CI and prior pending jobs; correct failures first.
+2. R010 fixed native branding editor route and frontend request/plan/receipt validation.
+3. R010 interactive metadata-only editor and app-session uncertain-write recovery.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

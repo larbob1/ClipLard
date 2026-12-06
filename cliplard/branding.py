@@ -162,20 +162,31 @@ def save(conn,campaign_id,*,name,font,color,caption_style,logo_path=None,
         raise ValueError("Oversized template")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        get_campaign(conn,campaign_id)
-        head=_head(conn,campaign_id,template_id)
-        if (head[0] if head else 0)!=expected_revision:
-            raise ValueError("Template changed; refresh")
-        # Check previous bytes, but allow replacing a now-missing logo.
-        if head and _digest(head[1])!=head[2]:
-            raise ValueError("Branding integrity failed")
-        _template(config)
-        now=int(clock())
-        if now<0 or (head and now<head[3]):
-            raise ValueError("Invalid template time")
-        digest=_digest(raw)
-        conn.execute("INSERT INTO branding_templates VALUES (?,?,?,?,?,?)",
-                     (campaign_id,template_id,expected_revision+1,raw,digest,now))
+        return _save_locked(conn,campaign_id,template_id,expected_revision,config,clock=clock)
+
+
+def _save_locked(conn,campaign_id,template_id,expected_revision,config,*,clock):
+    """Shared append body; callers own an explicit write transaction."""
+    if (not conn.in_transaction or type(expected_revision) is not int
+            or not 0<=expected_revision<10000 or not isinstance(template_id,str)
+            or not re.fullmatch(r"[0-9a-f]{32}",template_id)):
+        raise ValueError("Invalid locked template save")
+    get_campaign(conn,campaign_id)
+    head=_head(conn,campaign_id,template_id)
+    if (head[0] if head else 0)!=expected_revision:
+        raise ValueError("Template changed; refresh")
+    # Check previous bytes, but allow legacy callers to replace a missing logo.
+    if head and _digest(head[1])!=head[2]:
+        raise ValueError("Branding integrity failed")
+    raw=_payload(_template(config))
+    if len(raw.encode("utf-8"))>MAX_PAYLOAD:
+        raise ValueError("Oversized template")
+    now=int(clock())
+    if now<0 or (head and now<head[3]):
+        raise ValueError("Invalid template time")
+    digest=_digest(raw)
+    conn.execute("INSERT INTO branding_templates VALUES (?,?,?,?,?,?)",
+                 (campaign_id,template_id,expected_revision+1,raw,digest,now))
     return {"template_id":template_id,"revision":expected_revision+1,"sha256":digest}
 
 
