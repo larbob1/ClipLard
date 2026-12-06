@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add an offline desktop source/contract suite runner and separate preinstalled-compiler CI workflow.
 - Add explicit desktop caption revision removal review, confirmation, receipt reconciliation and history refresh.
 - Connect three fixed native caption removal routes and validated frontend wrappers with exact selection and confirmation checks.
 - Add strict desktop caption removal preview, result and historical receipt response contracts.

@@ -723,6 +723,28 @@ class DesktopBuildContractTests(unittest.TestCase):
         panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
         self.assertNotIn("confirmAdvisoryCaptionRemoval",panel)
 
+    def test_offline_desktop_runner_has_fixed_suite_and_no_install(self):
+        manifest=json.loads((DESKTOP/"package.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["scripts"]["check:offline"],"node scripts/check-offline.mjs")
+        script=(DESKTOP/"scripts"/"check-offline.mjs").read_text(encoding="utf-8")
+        workflow=(ROOT/".github"/"workflows"/"desktop-source.yml").read_text(encoding="utf-8")
+        for name,command in manifest["scripts"].items():
+            if name.startswith("test:") or name in ("check:source","check:backend-types"):
+                self.assertIn('"'+command.split("/")[-1]+'"',script)
+        self.assertIn("spawnSync(process.execPath",script)
+        self.assertIn("shell:false",script)
+        self.assertIn("if(passed!==results.length)process.exitCode=1",script)
+        self.assertIn("react_typecheck_performed:false",script)
+        self.assertIn("native_build_performed:false",script)
+        self.assertIn("permissions:\\n  contents: read",workflow)
+        self.assertIn("persist-credentials: false",workflow)
+        self.assertIn("npm root -g",workflow)
+        self.assertIn("node scripts/check-offline.mjs",workflow)
+        self.assertIn("apps/desktop/**",workflow)
+        self.assertIn("exit 1",workflow)
+        for forbidden in ("npm install","npm ci","npx ","contents: write","workflow_dispatch","pull_request_target"):
+            self.assertNotIn(forbidden,workflow)
+
     def test_caption_removal_panel_requires_separate_review_and_confirmation(self):
         history=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
         parent=(DESKTOP/"src"/"AdvisoryDraftHistoryPanel.tsx").read_text(encoding="utf-8")

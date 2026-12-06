@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "check:source": "node scripts/check-source.mjs",
+    "check:offline": "node scripts/check-offline.mjs",
     "test:cost-contract": "node scripts/test-cost-contract.mjs",
     "test:review-contract": "node scripts/test-review-contract.mjs",
     "test:schedule-consistency": "node scripts/test-schedule-consistency.mjs",

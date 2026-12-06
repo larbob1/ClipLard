@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0b7b20a272bdc346234c48c346d5e990561053e7
+Prior baseline: b4950ddd370c223dada9ed359c44b4acb6037613
 
 ## Implemented
-- Cycle 261: cycle 260 CI 47604799841 both Linux jobs passed (Linux 3.13: 940 tests, 930 passed, ten skipped; exact native confirmation static guard passed), Windows pending at inspection. Added selected-item desktop removal review panel, explicit preview/checkbox/confirmation, synchronous lock, retention disclosures and exact historical reconciliation with no retry. Clear recovered text on entry; mutually exclusive draft replay and revision history; scope-fenced review and explicit history refresh. Added static regression and updated native checklist. New CI pending. No actual user deletion, schema change or native execution.
-- Prior cycle: 62 fixed native routes and validated removal wrappers.
+- Cycle 262: cycle 261 CI 47605024979 both Linux jobs passed (Linux 3.13: 941 tests, 931 passed, ten skipped; removal panel guard passed), Windows pending at inspection. Audited frontend test infrastructure and missing lockfiles. Added fixed eleven-suite offline source runner, explicit local script and separate read-only hosted Linux workflow using an installed compiler without dependency installation. Missing compiler or failed child is a failure; toolchain and results reported. Added static regression and native acceptance notes. New CI pending, no actual full frontend/native validation performed yet. Container has Node 22.16.0 and TS 5.8.3 but direct GitHub checkout unavailable (DNS); repository connector reads/writes work. No actual user data changes, native execution or schema changes.
+- Prior cycle: explicit desktop removal review/confirmation and reconciliation.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Review native acceptance and run isolated frontend contract checks with available installed tooling where possible; do not claim native compilation or execute user database removal.
-3. Continue independent advisory production-conversion design and remaining roadmap tasks; native acceptance and actual user deletion remain gated.
+1. Verify Python and new desktop source CI; correct actual source/contract errors before additional features. If runner compiler unavailable, do not install or invent lockfiles; record blocker and proceed with independent work.
+2. Audit production conversion prerequisites and select dependency-ready work from independent backlog.
+3. Native React/Tauri compilation, installed dependency acceptance and actual runtime/media validation remain deferred.
 
 NOT RELEASE READY.
