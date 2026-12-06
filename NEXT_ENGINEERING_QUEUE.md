@@ -230,3 +230,5 @@ Cycle 460: cycle 459 desktop/Linux passed. Staged internal review/acknowledgemen
 Cycle 461: cycle 460 Linux jobs passed, Windows pending. Added deterministic separate-connection claim/body gap, active writer lock, duplicate/stale acknowledgement and non-advancing admission generation tests. New CI pending; no production mutation or acknowledgement command integration. Next prepare scoped writer integration and recovery access together.
 
 Cycle 462: cycle 461 Linux passed, Windows pending. Added bounded existing-schema-only local journal inventory/review/acknowledgement CLI with exact fields, no replay or full inventory claim, and trusted clock inside acknowledgement lock. Three integration fixtures, new CI pending. No production mutation admission or native bridge yet. Next typed native recovery access.
+
+Cycle 463: cycle 462 Linux passed, cycle 460 full matrix passed. Fixed 1024-byte native bridge, typed inventory/review/acknowledgement response validation, existing nested historical parsers and digest checks staged; 98 fixed handlers. New CI pending; UI and production mutation wiring remain absent. Next app-owned review controls.

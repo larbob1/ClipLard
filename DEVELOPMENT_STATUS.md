@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a204e7a8924cd93616a2f8b779c8cd59ea82f9de
+Prior baseline: 7971fc5db123e65b4c5ab4e8e83afdc8fbe436a2
 
 ## Implemented
+- Cycle 463: cycle 462 both Linux jobs passed, Windows pending; cycle 460 full matrix passed. Added fixed 1024-byte native journal recovery bridge, exact typed inventory/review/acknowledgement contracts, nested existing historical validators and canonical SHA-256 digest verification. Added isolated and static route tests; 98 fixed handlers (47 stdin, 51 arguments). New CI pending. No UI, startup barrier or production mutation admission; two supported kinds only, schema 47 unchanged.
 - Cycle 462: cycle 461 both Linux jobs passed; cycle 460/461 Windows pending at inspection. Added fixed bounded 1024-byte local desktop-journal-recovery CLI for supported two-kind inventory, historical review and confirmed acknowledgement, with existing-schema-only connections, no persistent diagnostics and backend clock sampled after acknowledgement lock. Three integration tests; new CI pending. No native IPC/UI or production mutation admission, no complete ten-kind inventory claim, schema 47 unchanged.
 - Cycle 461: cycle 460 both Linux Python jobs passed, Windows pending at inspection; cycle 459 full Python matrix and desktop passed. Added deterministic two-connection race fixtures for acknowledgement winning the claim/body gap, lock contention while a fenced writer is active, duplicate acknowledgement and stale acknowledgement after a new admission. Admission now rejects non-advancing generation. Three new test methods; new CI pending. Production wiring remains intentionally absent; schema 47 unchanged.
 - Cycle 460: cycle 459 desktop and both Linux jobs passed; cycle 458 three Python jobs passed, remaining Windows pending. Staged exact journal review digest and confirmed acknowledgement with fresh recorded-only evidence in immediate transaction, 300-second review age, generation CAS and no revision changes. Extracted shared transaction-bound metadata/translation observation helpers; three integration fixtures cover evidence drift, phase drift, malformed records and missing media. No production CLI/IPC or write admission wiring; new CI pending, schema 47 unchanged.
@@ -77,8 +78,8 @@ Prior baseline: a204e7a8924cd93616a2f8b779c8cd59ea82f9de
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 462 CI and remaining cycle 460/461 Windows jobs; correct failures first.
-2. R016 add bounded native bridge and strict typed recovery response contracts for supported two-kind inventory/review/acknowledgement.
+1. Verify cycle 463 CI and remaining cycle 461/462 Windows jobs; correct failures first.
+2. R016 add app-owned recovery inventory/review/acknowledgement UI with explicit confirmation and stale-response guards; keep partial coverage explicit.
 3. Prepare production mutation admission and legacy writer coverage only with usable recovery access; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

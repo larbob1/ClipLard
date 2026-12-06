@@ -1,3 +1,4 @@
+import {parseJournalInventory,parseJournalReview,parseJournalReceipt,validJournalKind,validJournalAcknowledgement,type JournalKind,type JournalInventory,type JournalReview,type JournalAcknowledgement,type JournalReceipt} from "./journalRecoveryContract";
 import {matchesClampedPage,densePageRows} from "./legacyPageContract";
 import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,expectedLearningChangePlan,verifyLearningChange,validLearningRecoveryReference,parseLearningRecovery,type LearningWriteReference,type LearningRecoveryObservation,type LearningChangeRequest,type LearningChangeResult,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
 import {validBrandingInventoryRequest,parseBrandingInventory,validBrandingEditorRequest,verifyBrandingEditor,validBrandingRecoveryReference,parseBrandingRecovery,type BrandingInventoryRequest,type BrandingInventory,type BrandingEditorRequest,type BrandingEditorResult,type BrandingWriteReference,type BrandingRecoveryResult} from "./brandingInventoryContract";
@@ -805,6 +806,24 @@ export async function readTranslationRecovery(reference:SubtitleWriteReference):
   const r=structuredClone(reference);
   if(!validTranslationRecoveryReference(r))throw Error("Invalid translation recovery reference");
   return parseTranslationRecovery(await invoke<unknown>("backend_translation_recovery",{payload:r}),r);
+}
+export async function readJournalInventory():Promise<JournalInventory>{
+  return parseJournalInventory(await invoke<unknown>("backend_journal_recovery",{payload:{mode:"inventory"}}));
+}
+export async function readJournalReview(kind:JournalKind):Promise<JournalReview>{
+  if(!validJournalKind(kind))throw Error("Invalid journal kind");
+  return parseJournalReview(await invoke<unknown>("backend_journal_recovery",{payload:{mode:"review",kind}}),kind,
+    (v)=>{
+      if(!object(v))throw Error("Invalid historical observation");
+      if(kind==="metadata"&&validMetadataRecoveryReference(v.reference))return parseMetadataRecovery(v,v.reference);
+      if(kind==="subtitle"&&validTranslationRecoveryReference(v.reference))return parseTranslationRecovery(v,v.reference);
+      throw Error("Invalid historical reference");
+    },metadataHash);
+}
+export async function acknowledgeJournal(request:JournalAcknowledgement):Promise<JournalReceipt>{
+  const r=structuredClone(request);
+  if(!validJournalAcknowledgement(r))throw Error("Invalid journal acknowledgement");
+  return parseJournalReceipt(await invoke<unknown>("backend_journal_recovery",{payload:r}),r);
 }
 export async function readMetadataRecovery(reference:MetadataWriteReference):Promise<MetadataRecoveryResult>{
   const r=structuredClone(reference);

@@ -79,3 +79,7 @@ Added disposable WAL database tests using a SQLite connection subclass to interl
 ## Cycle 462 local recovery access
 
 Fixed local CLI `desktop-journal-recovery` accepts bounded 1024-byte JSON stdin with exact inventory, review or confirmed acknowledgement mode. Inventory reports only two supported kind counts and explicitly false complete ten-kind inventory; review provides journal-bound recorded-only evidence; acknowledgement changes only journal state. Existing-schema-only connection, no migration, no persisted activity diagnostics, no current time supplied by IPC. Backend acknowledgement samples its clock after BEGIN IMMEDIATE. The internal deterministic now parameter is for synthetic tests only. Native bridge, frontend recovery and production mutation admission remain absent; CLI access is the first usable recovery boundary. Tests pending.
+
+## Cycle 463 typed native recovery bridge
+
+Fixed native handler validates exact inventory/review/acknowledgement fields, kinds, digest/epoch and true confirmation before fixed 1024-byte JSON stdin delivery. Frontend response contracts reject unexpected authority flags and full-coverage claims; reuse historical metadata/translation observation parsers and verify canonical reference/review SHA-256 digests using Web Crypto. Receipt must match requested kind and rotate generation. Isolated and static tests staged, actual native IPC and Web Crypto integration unverified. No production writes or UI integration yet.
