@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f37f20841cd54a1703e93ef72ef7658312483151
+Prior baseline: 2c366195c38b4ae9f52b585ce6e299d9de79c774
 
 ## Implemented
-- Cycle 228: cycles 225 and 226 all four CI jobs passed; cycle 227 both Linux jobs passed, Windows pending at inspection. Added strict desktop recipe, preparation, save receipt, bounded history, exact lookup and replay contracts; canonical compact sorted recipe JSON, full selected parent and trim/settings comparisons, explicit nonauthorization flags, page order and duplicate guards. Added synthetic frontend acceptance/rejection fixtures. Backend remains responsible for digest verification; no new IPC or UI yet. Source verification only; compiler and CI pending. Full quota/pagination and concurrent save expansion still outstanding.
-- Prior cycle: five fixed CLI routes for draft preparation, save, history, lookup and replay.
+- Cycle 229: cycles 226 and 227 all four CI jobs passed; no workflow run returned for cycle 228 at inspection. Added five fixed desktop IPC commands for advisory draft preparation, explicitly confirmed bounded canonical recipe save, history, lookup and replay. Frontend validates snapshots, exact receipts, parent/recipe reconciliation and replay identity. Updated command inventory and static route guards, made CLI lookup/replay parser declarations explicit for inventory matching. Source verification only; prior/current CI and compiler/native execution unverified. No visible draft manager, production editing, export, rendering or publishing. Full quota/pagination and concurrent-save expansion remains outstanding.
+- Prior cycle: strict desktop recipe and response contracts.
 
 ## Next
-1. Verify CI and resolve regressions; expand actual full quota/pagination and concurrent-save coverage.
-2. Connect fixed draft prepare/save/history/lookup/replay IPC with strict response validation.
-3. Desktop draft manager and native validation remain outstanding; production conversion remains gated.
+1. Verify CI for both cycles; resolve regressions before further integration.
+2. Add full quota/pagination and concurrent-save regressions, then connect explicit prepare/save/reconciliation UI and historical draft browser.
+3. Native validation remains outstanding; production conversion remains gated.
 
 NOT RELEASE READY.

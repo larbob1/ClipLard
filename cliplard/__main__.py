@@ -520,8 +520,9 @@ def main(argv=None) -> int:
     draft_history.add_argument("campaign_id")
     draft_history.add_argument("lineage_sha256")
     draft_history.add_argument("--page",type=int,default=0)
-    for name in ("lookup","replay"):
-        draft_read=commands.add_parser("long-transcription-draft-"+name,help="Read-only exact advisory draft "+name)
+    draft_lookup=commands.add_parser("long-transcription-draft-lookup",help="Read-only exact advisory draft lookup")
+    draft_replay=commands.add_parser("long-transcription-draft-replay",help="Read-only exact advisory draft replay")
+    for draft_read in (draft_lookup,draft_replay):
         draft_read.add_argument("campaign_id")
         draft_read.add_argument("lineage_sha256")
         draft_read.add_argument("draft_sha256")

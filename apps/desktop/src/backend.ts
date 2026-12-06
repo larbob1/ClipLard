@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1079,4 +1079,84 @@ export async function readAdvisoryCaptionCompatibility(review:LongHighlightRevie
     expectedLineage:validated.lineage_sha256,trimStartMs:trimSnapshot.trim_start_ms,trimEndMs:trimSnapshot.trim_end_ms,
     mode:trimSnapshot.mode,expectedCompatibility
   }),validated,trimSnapshot,expectedCompatibility);
+}
+
+
+export async function prepareAdvisoryDraft(review:LongHighlightReview,settings:LongHighlightSettings,
+  proposalSha256:string,configSha256:string,lineage:LongClipLineage,
+  compatibility:AdvisoryCaptionCompatibility):Promise<AdvisoryDraftPrepared>{
+  const requested={min_ms:settings.min_ms,target_ms:settings.target_ms,max_ms:settings.max_ms,limit:settings.limit};
+  const snapshot=structuredClone(review);
+  const checked=parseLongHighlightReview(snapshot,snapshot.campaign_id,snapshot.run_id,requested,
+    snapshot.expected_review_matched?snapshot.review_sha256:null);
+  const projection=structuredClone(lineage);
+  const validated=parseLongClipLineage(projection,checked,proposalSha256,configSha256,
+    projection.expected_lineage_matched?projection.lineage_sha256:null);
+  const report=structuredClone(compatibility);
+  const trim={trim_start_ms:report.trim_start_ms,trim_end_ms:report.trim_end_ms,mode:report.mode};
+  parseAdvisoryCaptionCompatibility(report,validated,trim,report.expected_compatibility_matched?report.compatibility_sha256:null);
+  return parseAdvisoryDraftPrepared(await invoke<unknown>("backend_advisory_draft_prepare",{
+    campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
+    maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256,
+    expectedLineage:validated.lineage_sha256,expectedCompatibility:report.compatibility_sha256,
+    trimStartMs:trim.trim_start_ms,trimEndMs:trim.trim_end_ms,mode:trim.mode
+  }),validated,requested,report);
+}
+
+export async function saveAdvisoryDraft(prepared:AdvisoryDraftPrepared,lineage:LongClipLineage,
+  settings:LongHighlightSettings,compatibility:AdvisoryCaptionCompatibility,confirmed:boolean):Promise<AdvisoryDraftSave>{
+  if(confirmed!==true)throw Error("Explicit draft save confirmation required");
+  const selected=parseAdvisoryDraftPrepared(structuredClone(prepared),structuredClone(lineage),
+    structuredClone(settings),structuredClone(compatibility));
+  const recipeJson=canonicalAdvisoryEditRecipe(selected.recipe);
+  return parseAdvisoryDraftSave(await invoke<unknown>("backend_advisory_draft_save",{
+    campaignId:selected.campaign_id,recipeJson,expectedDraft:selected.draft_sha256,confirmed:true
+  }),selected);
+}
+
+function validateDraftDigest(value:string):void{
+  if(typeof value!=="string"||value.length!==64||/[^0-9a-f]/.test(value))throw Error("Invalid advisory draft fingerprint");
+}
+export async function readAdvisoryDraftHistory(campaignId:string,lineageSha256:string,page:number):Promise<AdvisoryDraftHistory>{
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  if(!Number.isSafeInteger(page)||page<0||page>3)throw Error("Invalid advisory draft page");
+  return parseAdvisoryDraftHistory(await invoke<unknown>("backend_advisory_draft_history",{
+    campaignId,lineageSha256,page
+  }),campaignId,lineageSha256,page);
+}
+export async function readAdvisoryDraftLookup(campaignId:string,lineageSha256:string,draftSha256:string):Promise<AdvisoryDraftLookup>{
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  validateDraftDigest(draftSha256);
+  return parseAdvisoryDraftLookup(await invoke<unknown>("backend_advisory_draft_lookup",{
+    campaignId,lineageSha256,draftSha256
+  }),campaignId,lineageSha256,draftSha256);
+}
+export async function checkAdvisoryDraftSave(prepared:AdvisoryDraftPrepared,lineage:LongClipLineage,
+  settings:LongHighlightSettings,compatibility:AdvisoryCaptionCompatibility):Promise<AdvisoryDraftItem|null>{
+  const projection=structuredClone(lineage);
+  const selected=parseAdvisoryDraftPrepared(structuredClone(prepared),projection,
+    structuredClone(settings),structuredClone(compatibility));
+  const result=await readAdvisoryDraftLookup(selected.campaign_id,selected.lineage_sha256,selected.draft_sha256);
+  if(!matchAdvisoryLineageItem(result.parent,projection)||
+    (result.item!==null&&!matchAdvisoryEditRecipe(result.item.recipe,selected.recipe)))
+    throw Error("Saved advisory draft differs from prepared recipe");
+  return result.item;
+}
+export async function replayAdvisoryDraft(parent:AdvisoryLineageItem,item:AdvisoryDraftItem):Promise<AdvisoryDraftReplay>{
+  const selectedParent=structuredClone(parent),selected=structuredClone(item);
+  validateAdvisoryLookupSelection(selectedParent.campaign_id,selectedParent.lineage_sha256);
+  validateDraftDigest(selected.draft_sha256);
+  parseAdvisoryEditRecipe(selected.recipe,selectedParent);
+  if(!Number.isSafeInteger(selected.recorded_at)||selected.recorded_at<selectedParent.recorded_at||
+    selected.recorded_at>4102444800)throw Error("Invalid advisory draft timestamp");
+  const result=parseAdvisoryDraftReplay(await invoke<unknown>("backend_advisory_draft_replay",{
+    campaignId:selectedParent.campaign_id,lineageSha256:selectedParent.lineage_sha256,draftSha256:selected.draft_sha256
+  }),selectedParent.campaign_id,selectedParent.lineage_sha256,selected);
+  const {recorded_at,...manifest}=selectedParent;
+  const projection:LongClipLineage={...manifest,expected_lineage_matched:true,read_only:true,runtime_verified:false,
+    media_duration_verified:false,production_lineage_verified:false,legacy_insert_authorized:false,
+    candidate_creation_authorized:false,publishing_enabled:false};
+  if(result.parent.recorded_at!==recorded_at||!matchAdvisoryLineageItem(result.parent,projection))
+    throw Error("Replayed advisory parent differs");
+  return result;
 }
