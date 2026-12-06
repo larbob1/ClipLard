@@ -726,6 +726,55 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 
+    def test_long_clip_lineage_projection_preserves_source_origin(self):
+        from cliplard.long_clip_lineage import preview,_project
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.transcription import Word
+        from cliplard.segmented_audio import MergedAudio
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        merged=MergedAudio("en",601000,(Segment(600000,601000,"Synthetic.",
+            (Word(600100,600900,"Synthetic."),)),),0,0)
+        clip,digest=_project(merged,600000,601000)
+        self.assertEqual(clip.audio_ms,1000)
+        self.assertEqual((clip.segments[0].start_ms,clip.segments[0].end_ms),(0,1000))
+        self.assertEqual((clip.segments[0].words[0].start_ms,clip.segments[0].words[0].end_ms),(100,900))
+        for start,end in ((599000,600500),(600001,601000),(0,1000),(600000,601001)):
+            with self.assertRaises(ValueError):
+                _project(merged,start,end)
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=601000,core_ms=300000,context_ms=0,
+                provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                confirmed=True,clock=lambda:10)["id"]
+            for index,transcript in enumerate((Transcript("en",300000,()),Transcript("en",300000,()),clip)):
+                payload=_encode(transcript.to_dict())
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",(payload,_hash(payload),rid,index))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            options={"expected_review_sha256":review["review_sha256"],
+                     "proposal_sha256":review["candidates"][0]["proposal_sha256"],**settings}
+            result=preview(conn,self.cid,rid,clock=lambda:12,**options)
+            self.assertEqual((result["source_start_ms"],result["source_end_ms"],result["clip_audio_ms"]),(600000,601000,1000))
+            self.assertEqual(result["clip_transcript_sha256"],digest)
+            self.assertEqual(result["journal_sha256"],review["journal_sha256"])
+            self.assertEqual(result["config_sha256"],"a"*64)
+            self.assertEqual(result["word_count"],1)
+            self.assertEqual(preview(conn,self.cid,rid,clock=lambda:12,**options),result)
+            self.assertNotIn("Synthetic.",_encode(result))
+            for flag in ("runtime_verified","media_duration_verified","production_lineage_verified",
+                         "legacy_insert_authorized","candidate_creation_authorized","publishing_enabled"):
+                self.assertIs(result[flag],False)
+            with self.assertRaises(ValueError):
+                preview(conn,self.other,rid,clock=lambda:12,**options)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,clock=lambda:12,**{**options,"proposal_sha256":"d"*64})
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+            revoke_local_permission(conn,self.cid,self.path)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,clock=lambda:12,**options)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash

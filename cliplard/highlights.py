@@ -99,11 +99,21 @@ def preview_long_highlights(conn,campaign_id,run_id,*,clock=time.time,
     Simulation labels stay visible. No conversion to legacy transcripts,
     persisted candidates, approval or permission grant.
     """
-    from .long_transcription import merged_run,_encode,_hash
+    from .long_transcription import merged_run
     if expected_review_sha256 is not None and (not isinstance(expected_review_sha256,str)
             or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
         raise ValueError("Invalid highlight review digest")
     result=merged_run(conn,campaign_id,run_id,clock=clock)
+    return _review_merged(result,campaign_id,run_id,min_ms=min_ms,max_ms=max_ms,
+        target_ms=target_ms,keywords=keywords,limit=limit,expected_review_sha256=expected_review_sha256)
+
+
+def _review_merged(result,campaign_id,run_id,*,min_ms,max_ms,target_ms,keywords,limit,expected_review_sha256):
+    """Private scorer for a single already validated merged journal snapshot."""
+    from .long_transcription import _encode,_hash
+    if expected_review_sha256 is not None and (not isinstance(expected_review_sha256,str)
+            or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
+        raise ValueError("Invalid highlight review digest")
     merged=result["merged"]
     settings={"min_ms":min_ms,"max_ms":max_ms,"target_ms":target_ms,"keywords":keywords,"limit":limit}
     suggestions=_suggest_segments(merged.segments,**settings)

@@ -285,7 +285,7 @@ def control_window(conn,campaign_id,run_id,index,action,*,expected_attempts,conf
     return run_status(conn,campaign_id,run_id)
 
 
-def merged_run(conn,campaign_id,run_id,*,clock=time.time):
+def merged_run(conn,campaign_id,run_id,*,clock=time.time,include_lineage=False):
     """Reconstruct deterministic complete output; not a legacy production transcript."""
     if conn.in_transaction:
         raise ValueError("Merge requires idle connection")
@@ -315,8 +315,12 @@ def merged_run(conn,campaign_id,run_id,*,clock=time.time):
         journal_sha256=_hash(_encode({"version":2,"run":run,"attempt_evidence_sha256":evidence["attempt_evidence_sha256"],
             "windows":[[i,state,digest,attempts] for i,state,_,digest,attempts in rows]}))
     _eligible(conn,run,clock)
-    return {"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,
+    result={"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,
             "journal_sha256":journal_sha256,
             "attempt_evidence_sha256":evidence["attempt_evidence_sha256"],
             "all_completed_windows_have_evidence":evidence["all_completed_windows_have_evidence"],
             "publishing_enabled":False}
+    if include_lineage:
+        # From the same validated read transaction, never expose local path.
+        result["lineage"]={k:run[k] for k in ("config_sha256","permission_sha256","provider","model","device")}
+    return result

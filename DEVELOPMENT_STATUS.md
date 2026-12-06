@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 49792f343e08c2eb483e316781f2c8d9bd932e5b
+Prior baseline: 9b0b3e396b78c34f20903048e5a7890d7e555191
 
 ## Implemented
-- Cycle 203: cycle 201 failed all four jobs; cycle 202 corrective Linux jobs passed, Windows pending at inspection. Added fixed desktop proposal preflight IPC requiring both exact review and proposal fingerprints and bounded numeric settings. Frontend snapshots and validates prior review before IPC, compares returned exact proposal and blockers, and exposes explicit inspection in the ranked table with stale-result fencing. Added static command inventory and UI wiring regression. Source verification only; compiler/native/interactive validation not performed. No production creation, mutation, rendering or publishing.
-- Prior cycle: corrected regression mock shadowing and added exact preflight contract.
+- Cycle 204: corrective cycle 202 all four CI jobs passed; cycle 203 Linux jobs passed, Windows pending at inspection. Added internal advisory clip projection and metadata-only lineage manifest with absolute source range, clip-local segment/word offsets, exact review and proposal identity, journal/config/permission/attempt digests and bounded clip payload digest. Shared existing highlight scorer against the same merged snapshot; existing full review response and digest semantics unchanged. Clip-local payload never inserted into legacy source-prefix transcript records; no authorization or native attestation. Added synthetic post-ten-minute word-offset, invalid boundary, stable digest, scope and revoked permission fixture. Source verification only; CI pending. No CLI, desktop integration or production conversion yet.
+- Prior cycle: desktop exact proposal preflight.
 
 ## Next
-1. Verify CI and resolve any remaining regressions.
-2. Design production lineage adapter and read-only compatibility checks; preserve legacy transcript bounds and permissions.
-3. Native validation and production conversion remain gated.
+1. Verify CI and resolve failures.
+2. Add explicit read-only lineage report CLI and integration checks, including unchanged DB and stale review rejection.
+3. Design durable production lineage storage and consumers; native validation and conversion remain gated.
 
 NOT RELEASE READY.

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add internal read-only advisory clip-local lineage projection with source origin, exact review binding and bounded transcript digest; no legacy insertion.
 - Expose exact read-only proposal preflight through fixed desktop IPC and explicit per-proposal blocker inspection.
 - Correct proposal preflight regression fixture name shadowing; add complete non-simulated long-journal fixture and exact desktop preflight response validator.
 - Add read-only exact long-highlight proposal preflight reporting production lineage, runtime, duration and evidence blockers without conversion.
