@@ -76,3 +76,51 @@ export function parseExpandedReceipt(v:unknown,request:ExpandedAcknowledgement){
     r.write_attempt_verified!==false||r.retry_authorized!==false||r.publishing_enabled!==false)throw Error("Invalid expanded journal receipt");
   return {kind:request.kind,generation:r.generation,acknowledged:true as const};
 }
+
+/** Complete display projection for validated draft/reservation evidence.
+ * Recorded values are historical only; no current eligibility or retry claim.
+ */
+export function expandedPairEvidenceRows(review:Extract<ExpandedJournalReview,{kind:NewKind}>):{label:string;value:string;digest?:true}[]{
+  const o=review.observation,r=o.reference;
+  const utc=(n:number)=>new Date(n*1000).toISOString();
+  const rows:{label:string;value:string;digest?:true}[]=[
+    {label:"Campaign",value:r.campaign_id},
+    {label:"Account",value:r.account_id},
+    {label:"Expected platform",value:r.platform},
+    {label:"Expected export provenance digest",value:r.export_provenance_sha256,digest:true},
+    {label:"Journal generation",value:review.generation,digest:true},
+    {label:"Journal reference digest",value:review.reference_sha256,digest:true},
+    {label:"Journal review digest",value:review.review_sha256,digest:true},
+    {label:"Journal phase",value:review.phase},
+    {label:"Admitted UTC",value:utc(review.admitted_at)},
+    {label:"Observed UTC",value:utc(o.observed_at)},
+    {label:"Historical result",value:o.state},
+    {label:"Recorded result",value:o.record===null?"Not recorded":"Recorded"},
+    {label:"Execution scope",value:"Simulated local records only"}
+  ];
+  if("clip_id" in r){
+    rows.push({label:"Export",value:r.clip_id},{label:"Expected metadata digest",value:r.metadata_sha256,digest:true});
+    if(o.record!==null&&"id" in o.record){
+      const d=o.record;
+      rows.push({label:"Recorded draft",value:d.id},{label:"Recorded platform",value:d.platform},
+        {label:"Recorded payload digest",value:d.payload_sha256,digest:true},
+        {label:"Recorded export provenance digest",value:d.export_provenance_sha256,digest:true},
+        {label:"Recorded created UTC",value:utc(d.created_at)});
+    }
+  }else{
+    rows.push({label:"Draft",value:r.draft_id},{label:"Expected draft digest",value:r.draft_sha256,digest:true},
+      {label:"Expected scheduled UTC",value:utc(r.scheduled_at)},{label:"Expected timezone",value:r.timezone},
+      {label:"Expected spacing (seconds)",value:String(r.spacing_seconds)});
+    if(o.record!==null&&"slot" in o.record){
+      const d=o.record,s=d.slot;
+      rows.push({label:"Recorded campaign",value:s.campaign_id},{label:"Recorded draft",value:s.draft_id},
+        {label:"Recorded account",value:s.account_id},{label:"Recorded platform",value:d.platform},
+        {label:"Recorded draft digest",value:d.draft_sha256,digest:true},
+        {label:"Recorded export provenance digest",value:d.export_provenance_sha256,digest:true},
+        {label:"Recorded scheduled UTC",value:utc(s.scheduled_at)},{label:"Recorded timezone",value:s.timezone},
+        {label:"Recorded local time",value:s.local_time},{label:"Recorded spacing (seconds)",value:String(s.spacing_seconds)},
+        {label:"Recorded created UTC",value:utc(s.created_at)});
+    }
+  }
+  return rows;
+}

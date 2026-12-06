@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseExpandedInventory,parseExpandedPairReview,validExpandedAcknowledgement,parseExpandedReceipt}=await loadContract(new URL("../src/expandedJournalContract.ts",import.meta.url));
+const {parseExpandedInventory,parseExpandedPairReview,validExpandedAcknowledgement,parseExpandedReceipt,expandedPairEvidenceRows}=await loadContract(new URL("../src/expandedJournalContract.ts",import.meta.url));
 const {parseDraftRecovery}=await loadContract(new URL("../src/draftCreateContract.ts",import.meta.url));
 const {parseSlotRecovery}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
 const {canonicalMetadataValue:canonical}=await loadContract(new URL("../src/metadataAuthoringContract.ts",import.meta.url));
@@ -27,7 +27,37 @@ for(const [kind,reference] of [["draft",draft],["reservation",reservation]]){
   await assert.rejects(()=>review({...body,reference_sha256:"0".repeat(64)}));
   await assert.rejects(()=>parseExpandedPairReview(envelope("review",{...body,review_sha256:"0".repeat(64)}),kind,parsers,hash));
   const matching=kind==="draft"?{...observation,state:"matching",payload_integrity_checked:true,record:{id:"1".repeat(32),platform:"youtube",payload_sha256:reference.metadata_sha256,export_provenance_sha256:reference.export_provenance_sha256,created_at:20}}:{...observation,state:"matching",record:{draft_sha256:reference.draft_sha256,export_provenance_sha256:reference.export_provenance_sha256,platform:"youtube",slot:{draft_id:reference.draft_id,campaign_id:reference.campaign_id,account_id:reference.account_id,scheduled_at:600,timezone:"UTC",local_time:"1970-01-01T00:10:00+00:00",spacing_seconds:60,created_at:20,simulated:true,published:false,publishing_enabled:false}}};
-  assert.equal((await review({...body,observation:matching})).observation.state,"matching");
+  const verified=await review({...body,observation:matching});
+  assert.equal(verified.observation.state,"matching");
+  const rows=expandedPairEvidenceRows(verified);
+  const shown=Object.fromEntries(rows.map(row=>[row.label,row.value]));
+  assert.equal(Object.keys(shown).length,rows.length);
+  assert.equal(shown["Expected export provenance digest"],reference.export_provenance_sha256);
+  assert.equal(shown["Recorded export provenance digest"],reference.export_provenance_sha256);
+  assert.equal(shown["Journal review digest"],verified.review_sha256);
+  assert.equal(shown["Recorded created UTC"],"1970-01-01T00:00:20.000Z");
+  assert.equal(shown["Historical result"],"matching");
+  const absent=Object.fromEntries(expandedPairEvidenceRows(await review(body)).map(row=>[row.label,row.value]));
+  assert.equal(absent["Recorded result"],"Not recorded");
+  assert.equal(absent["Recorded created UTC"],undefined);
+  const conflict=structuredClone(matching);
+  conflict.state="conflicting";
+  conflict.record.export_provenance_sha256="9".repeat(64);
+  if(kind==="draft"){
+    assert.equal(shown["Export"],reference.clip_id);
+    assert.equal(shown["Expected metadata digest"],reference.metadata_sha256);
+    assert.equal(shown["Recorded payload digest"],reference.metadata_sha256);
+  }else{
+    assert.equal(shown["Draft"],reference.draft_id);
+    assert.equal(shown["Expected scheduled UTC"],"1970-01-01T00:10:00.000Z");
+    assert.equal(shown["Recorded local time"],matching.record.slot.local_time);
+    assert.equal(shown["Recorded spacing (seconds)"],"60");
+    conflict.record.slot.spacing_seconds=120;
+  }
+  const changed=Object.fromEntries(expandedPairEvidenceRows(await review({...body,observation:conflict})).map(row=>[row.label,row.value]));
+  assert.equal(changed["Historical result"],"conflicting");
+  assert.equal(changed["Recorded export provenance digest"],"9".repeat(64));
+  if(kind==="reservation")assert.equal(changed["Recorded spacing (seconds)"],"120");
   const future=structuredClone(matching);
   if(kind==="draft")future.record.created_at=22;else future.record.slot.created_at=22;
   await assert.rejects(()=>review({...body,observation:future}));

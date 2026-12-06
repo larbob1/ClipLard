@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage complete historical draft/reservation journal evidence projection and real-prefix schema 48 migration rollback assertions.
 - Stage strict four-kind desktop recovery inventory, historical pair review and acknowledgement contracts; no live activation.
 - Stage schema 48 four-kind journal migration and exact draft/reservation reference validation; production schema remains 47.
 - Stage transaction-owned historical mock draft/reservation observations with bounded observation clocks; existing routes and journal schema unchanged.
