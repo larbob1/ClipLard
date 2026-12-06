@@ -1,0 +1,49 @@
+# R016 — Restart-durable local write recovery protocol
+
+Status: design and isolated startup guard contract only (cycle 454). No persistent journal or production startup integration exists yet. Current ten controllers remain app-lifetime guards.
+
+## Objective and boundaries
+
+Retain the smallest validated recovery reference before a confirmed local mutation is admitted, across process crashes and UI restarts. Never store submitted metadata, subtitle text, captions, source or export paths, credentials, tokens, media bytes, arbitrary IPC input or an executable action. Journal entries are evidence of unresolved local intent, not verified write receipts, permissions, retries, approval, rendering or publishing authority. No replay mechanism. No real account or platform operations.
+
+## Operation inventory
+
+Use exactly these ten kinds and existing recovery validators, with versioned per-kind reference schemas. Reference projections must preserve the exact current recovery identity, not the original mutation payload.
+
+| Kind | Existing validated recovery reference |
+|---|---|
+| draft | DraftRecoveryReference |
+| reservation | SlotRecoveryReference |
+| metadata | MetadataWriteReference |
+| subtitle | SubtitleWriteReference |
+| subtitleExport | SubtitleExportRecoveryReference (derive managed destination, no absolute path) |
+| timeline | TimelineWriteReference |
+| caption | CaptionWriteReference |
+| branding | BrandingWriteReference |
+| learning | LearningWriteReference |
+| metadataImport | ImportWriteReference (bounded ordered item identities and digests only) |
+
+Metadata import source identifiers and all digests/IDs remain private local records; never print them in logs or expose them to unrelated campaigns. Do not substitute a lossy digest for a reference required by recovery. Reconstruct only validated read-only inspection requests.
+
+## Backend lifecycle and crash windows
+
+1. Journal creation and mutation admission must be enforced in the trusted backend, not solely by React, localStorage, a separate preflight IPC call or a frontend-generated receipt. Preserve all existing explicit confirmation and stale-reference checks. First audit direct CLI and worker mutation paths; define which are journal-covered and never claim protection for uncovered paths.
+2. Persist an admitted intent in a committed transaction before starting a covered mutation. Serialize admission for the same operation scope against other processes; use an exact operation identity and compare-and-set transitions. Do not hold a database transaction across native subprocesses or user interaction.
+3. A crash before admission cannot authorize a mutation. A crash after committed admission but before mutation, during mutation, or after mutation but before response is **unresolved**, even if no corresponding row exists. Inspect exact historical state without current media access or eligibility checks where supported. Do not infer failure from absence or success from a matching record.
+4. Durable state must remain conservative until the UI has received and validated a result or the user has reviewed an exact successful recovery observation. A backend commit alone does not prove the client saw the response. A separate acknowledgement must compare the exact journal generation/reference and the evidence; stale UI acknowledgements cannot clear a newer intent.
+5. Journal/storage unavailable, incompatible schema, malformed records, uncertain admission or unreadable inventory must block covered mutations rather than fall back to an empty list. Initialization/migration must be explicit, never implicit in read-only recovery. No automatic expiry or deletion of unresolved intents.
+6. Native managed subtitle file export requires a separately audited filesystem/DB crash boundary. Metadata import requires full ordered batch coverage. Cross-process writers and restart ownership need dedicated tests, not assumed from SQLite alone.
+
+## Startup contract (first isolated implementation)
+
+The frontend startup gate accepts a versioned summary only after the future backend can prove that the supported journal is initialized and readable and its complete bounded inventory was checked. Each fixed operation kind appears exactly once with an integer unresolved count of 0 or 1 (initial design serializes covered admissions by kind; different kinds may remain unresolved). Unknown kinds, duplicates, omissions, excess counts and false authority flags are rejected. A valid empty summary removes **only the startup journal barrier**, not permission/confirmation/eligibility checks. Active entries block their own operation kinds. Unavailable, loading or malformed summaries block all ten. A successful inventory read never clears an intent. The isolated TypeScript guard is not wired to production yet.
+
+## Implementation order and acceptance
+
+- A: protocol and isolated startup guard; fixture assertions for unavailable, malformed and complete inventories.
+- B: design migration and journal storage/API with exact per-kind validation, atomic admission, compare-and-set acknowledgement and no migration on inspection. Start metadata and translation; audit all direct writer paths. No unsupported kind is reported clear.
+- C: integrate actual mutation admission and exact receipt/recovery acknowledgement for supported kinds. Add crash injection at every commit/response boundary; test multi-process collisions, missing/incompatible storage, stale acknowledgement and immutable references.
+- D: extend all ten kinds, add bounded native IPC and app startup/recovery controls. Prevent all covered writes while startup is unverified; preserve existing session and eligibility gates. Audit all entrypoints.
+- E: run native Linux/Windows build and actual interruption/restart tests, permission revocation, missing files, malformed replies, filesystem races and accessibility. Keep D031/D032 open until evidence exists.
+
+No rollout or release claim from a pure contract, migration, or synthetic fixtures alone.

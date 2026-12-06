@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 18ee8994f9ddd5e0c85a94d8dcac5d4305bbdbf2
+Prior baseline: 9d3e83b49809822306f4eab2410992790bb1aa6a
 
 ## Implemented
+- Cycle 454: cycle 453 desktop CI 47666642420 passed; cycle 451 Python matrix passed and cycle 452 three jobs passed, Windows 3.12 pending at inspection. R015 source checkpoint recorded for all ten dismissal guards. Started R016 restart recovery protocol and isolated startup inventory barrier contract covering all ten kinds, fail-closed unavailable/malformed inventory and exact bounded counts. Added isolated tests; new CI pending. No journal storage, mutation admission, production integration, migration or native acceptance claimed. D031/D032 remain open.
 - Cycle 453: cycle 452 desktop CI 47666386623 and Linux 3.12 passed; cycle 451 three Python jobs passed, remaining jobs pending at inspection. Six additional dismissal boundaries (branding, caption, timeline, learning, managed subtitle export and metadata import) now independently revalidate exact observation identity, relevant time/destination and complete ordered import batches. Sparse/incomplete import results fail closed. Added isolated regression assertions for forged/missing references, stale observations and incomplete batches. All ten app-owned uncertain reset paths now independently check owned observation identity in source. New CI pending; no backend/schema/dependency/permission changes.
 - Cycle 452: cycle 451 desktop CI 47666145795 and both Linux jobs passed; cycle 448 full Python matrix passed, cycle 450 three jobs passed with remaining Windows pending at inspection. Reviewed ten app-owned session guards; all require owned successful observation for uncertain dismissal. Draft/slot recovery now retain validated request identity in parsed results and recheck it at settlement and reset, including absent records. Foreign/missing references cannot clear uncertainty. Added isolated/static regression assertions; new CI pending. No backend, schema, permission or dependency changes.
 - Cycle 451: cycle 450 desktop CI 47665889707 and both Linux jobs passed; cycle 447 full Python matrix passed, remaining cycle 448/450 Windows jobs pending at inspection. R014 source implementation checkpoint verified to this scope. Started R015 legacy session guard alignment: mock draft and reservation uncertainty now require successful owned read-only observation and explicit acknowledgement before reset, enforced by pure contract, controller and UI. Pending/unavailable/stale observations remain protected; verified saved receipts can still be dismissed. Updated isolated/static tests and native checklist. New CI pending; no native or restart durability claim, schema, dependency or permission changes.
@@ -68,9 +69,9 @@ Prior baseline: 18ee8994f9ddd5e0c85a94d8dcac5d4305bbdbf2
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 453 CI and remaining prior Python jobs; correct failures first.
-2. R015 record guard parity evidence checkpoint after regression verification.
-3. Review source-level persistence design and independent work; native and restart durability remain separate.
+1. Verify cycle 454 desktop CI and remaining prior Python jobs; correct failures first.
+2. R016 audit existing metadata/translation write entrypoints and design trusted durable journal admission and acknowledgement storage; see RESTART_RECOVERY_DESIGN.md.
+3. Implement bounded storage and crash-boundary fixtures before production wiring; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.
