@@ -324,3 +324,51 @@ export function settleSubtitleExport(owner:SubtitleExportSession,pending:Subtitl
 export function dismissSubtitleExport(owner:SubtitleExportSession,ack:boolean):SubtitleExportSession{
   return owner.state==="verified"&&ack===true?{state:"idle"}:owner;
 }
+
+export type SubtitleExportRecoveryReference=Omit<SubtitleExportReference,"destination">;
+export type SubtitleExportObservation={reference:SubtitleExportRecoveryReference;observed_at:number;destination:SubtitleManagedDestination;file:{size_bytes:number;sha256:string}|null;status:"matching"|"conflicting"|"absent"};
+export type SubtitleExportRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:SubtitleExportSession}|{state:"observed";owner:SubtitleExportSession;observation:SubtitleExportObservation};
+const exportRecoveryKeys=["selection","plan_sha256","payload_sha256","size_bytes","cue_count","prepared_at"];
+export function validSubtitleExportRecoveryReference(v:unknown):v is SubtitleExportRecoveryReference{
+  return obj(v)&&exact(v,exportRecoveryKeys)&&validSubtitleSidecarRequest(v.selection)&&hex(v.plan_sha256,64)&&hex(v.payload_sha256,64)&&
+    int(v.size_bytes,1,1048576)&&int(v.cue_count,1,2000)&&int(v.prepared_at,v.selection.approved_at,epoch)&&
+    new TextEncoder().encode(JSON.stringify(v)).length<=2048;
+}
+export function subtitleExportRecoveryReference(owner:SubtitleExportSession):SubtitleExportRecoveryReference|null{
+  if(owner.state!=="uncertain")return null;
+  const {destination,...reference}=owner.reference;
+  if(!validSubtitleExportRecoveryReference(reference))return null;
+  const expected={kind:"managed_subtitle_exports",directory:"subtitle-exports",filename:subtitleManagedFilename(reference.selection,reference.plan_sha256)};
+  return canonicalSubtitleValue(destination)===canonicalSubtitleValue(expected)?reference:null;
+}
+export function parseSubtitleExportObservation(v:unknown,r:SubtitleExportRecoveryReference):SubtitleExportObservation{
+  const negative=["file_contents_disclosed","absolute_path_disclosed","database_checked","source_and_export_checked","approval_checked","write_attempt_verified","absence_proves_failure","sidecar_written","revision_written","publishing_enabled"];
+  if(!validSubtitleExportRecoveryReference(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","destination","file","status","read_only","file_bytes_checked",...negative])||
+    v.schema_version!==1||!validSubtitleExportRecoveryReference(v.reference)||canonicalSubtitleValue(v.reference)!==canonicalSubtitleValue(r)||
+    !int(v.observed_at,r.prepared_at,epoch)||v.read_only!==true||!negative.every(k=>v[k]===false)||
+    !obj(v.destination)||!exact(v.destination,["kind","directory","filename"])||v.destination.kind!=="managed_subtitle_exports"||
+    v.destination.directory!=="subtitle-exports"||v.destination.filename!==subtitleManagedFilename(r.selection,r.plan_sha256))
+    throw Error("Invalid managed subtitle recovery observation");
+  let file:SubtitleExportObservation["file"]=null;
+  if(v.file!==null){
+    if(!obj(v.file)||!exact(v.file,["size_bytes","sha256"])||!int(v.file.size_bytes,0,1048576)||!hex(v.file.sha256,64))throw Error("Invalid observed subtitle file");
+    file={size_bytes:v.file.size_bytes,sha256:v.file.sha256};
+  }
+  const status=file===null?"absent":file.size_bytes===r.size_bytes&&file.sha256===r.payload_sha256?"matching":"conflicting";
+  if(v.status!==status||v.file_bytes_checked!==(file!==null))throw Error("Invalid subtitle recovery classification");
+  return {reference:{...r,selection:{...r.selection}},observed_at:v.observed_at,destination:{kind:"managed_subtitle_exports",directory:"subtitle-exports",filename:subtitleManagedFilename(r.selection,r.plan_sha256)},file,status};
+}
+export function beginSubtitleExportRecovery(owner:SubtitleExportSession,previous:SubtitleExportRecovery):SubtitleExportRecovery|null{
+  return previous.state!=="checking"&&subtitleExportRecoveryReference(owner)?{state:"checking",owner}:null;
+}
+export function settleSubtitleExportRecovery(owner:SubtitleExportSession,current:SubtitleExportRecovery,checking:SubtitleExportRecovery,observation:SubtitleExportObservation|null):SubtitleExportRecovery{
+  if(current!==checking||checking.state!=="checking"||checking.owner!==owner||owner.state!=="uncertain")return current;
+  const reference=subtitleExportRecoveryReference(owner);
+  const matches=reference&&observation&&canonicalSubtitleValue(reference)===canonicalSubtitleValue(observation.reference)&&
+    canonicalSubtitleValue(owner.reference.destination)===canonicalSubtitleValue(observation.destination)&&int(observation.observed_at,reference.prepared_at,epoch);
+  return matches&&observation?{state:"observed",owner,observation}:{state:"unavailable",owner};
+}
+export function acknowledgeSubtitleExport(owner:SubtitleExportSession,recovery:SubtitleExportRecovery,ack:boolean):SubtitleExportSession{
+  if(owner.state==="verified")return dismissSubtitleExport(owner,ack);
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+}

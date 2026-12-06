@@ -173,7 +173,8 @@ export function SubtitleWriteSessionPanel({controller,onPublishing}:{controller:
 }
 
 export function SubtitleExportSessionPanel({controller,onPublishing}:{controller:SubtitleExportController;onPublishing:()=>void}){
-  const [ack,setAck]=useState(false),s=controller.state;
+  const [ack,setAck]=useState(false),s=controller.state,check=controller.recovery;
+  const checking=check.state==="checking";
   if(s.state==="idle")return null;
   const r=s.reference;
   return <section className="panel" aria-label="Managed subtitle export session">
@@ -182,10 +183,21 @@ export function SubtitleExportSessionPanel({controller,onPublishing}:{controller
     <p>Managed location: <code style={{overflowWrap:"anywhere"}}>{r.destination.directory}/{r.destination.filename}</code></p>
     <p>Expected file SHA-256: <code>{r.payload_sha256}</code> · {r.size_bytes.toLocaleString()} bytes · {r.cue_count} cues.</p>
     <p>Plan SHA-256: <code>{r.plan_sha256}</code></p>
-    <p role="status">{s.state==="pending"?"Waiting for the exact local export receipt.":s.state==="verified"?"Backend export receipt matches the prepared file. This is not an independent disk inspection.":"The file may already exist. Do not retry. Further subtitle operations are blocked in this app session until read-only recovery is available."}</p>
+    <p role="status">{s.state==="pending"?"Waiting for the exact local export receipt.":s.state==="verified"?"Backend export receipt matches the prepared file. This is not an independent disk inspection.":"The file may already exist. Do not retry. Inspect the exact managed destination before acknowledging the uncertain operation."}</p>
     {s.state==="verified"&&<><p>Receipt observed {new Date(s.receipt.observed_at*1000).toISOString()}.</p>
       <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the exact export receipt.</label>
       <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh editor load</button></>}
+    {s.state==="uncertain"&&<>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting managed file…":"Inspect exact managed file (read only)"}</button>
+      <p role="status">{checking?"Checking bounded local file bytes…":check.state==="unavailable"?"File inspection unavailable or unsupported. No outcome inferred.":check.state==="observed"?check.observation.status==="matching"?"Observed file bytes match the expected size and SHA-256.":check.observation.status==="conflicting"?"Observed file bytes differ from the expected file.":"The managed file was absent at inspection.":""}</p>
+      {check.state==="observed"&&<>
+        <p>Observed {new Date(check.observation.observed_at*1000).toISOString()} · {check.observation.status}.</p>
+        {check.observation.file&&<p>Observed SHA-256: <code>{check.observation.file.sha256}</code> · {check.observation.file.size_bytes.toLocaleString()} bytes.</p>}
+        <p>Matching bytes do not prove which operation created the file. Absence does not prove failure. Current approval, source eligibility and publishing permission were not checked.</p>
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed this observation and understand the original export remains uncertain.</label>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observation and require fresh editor load</button>
+      </>}
+    </>}
     <button type="button" onClick={onPublishing}>Open Publishing</button>
     <p>App-session protection only; not restart durable. No automatic retry, media change or publication.</p>
   </section>;

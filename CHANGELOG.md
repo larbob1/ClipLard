@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect read-only managed subtitle recovery to desktop IPC with independent observation classification and explicit uncertain-export acknowledgement; no retry or write attribution.
 - Stage bounded read-only managed subtitle file recovery with exact deterministic name, size/digest observation and matching/conflicting/absent classification; no database access, content disclosure, write attribution or retry.
 - Expose explicit managed subtitle export confirmation and deterministic destination preview, app-owned receipt and uncertain-write guard; no automatic retry or persisted session.
 - Add fixed confirmed managed subtitle export IPC, independent pre-invoke payload/revision/plan verification and exact managed filename/receipt validation; no UI writes exposed yet.
