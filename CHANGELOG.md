@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Retain exact draft and slot recovery request identity through observation settlement and acknowledgement.
 - Require owned read-only observations and explicit acknowledgement before resetting uncertain mock draft or reservation sessions.
 - Harden metadata stored schema/base validation and sparse hashtag rejection; add historical revision chronology parity regressions.
 - Correct duplicate subtitle test fixture declaration without weakening revision or managed file recovery assertions.

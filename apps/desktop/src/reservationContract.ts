@@ -97,12 +97,12 @@ export function settleReservationSession(current:ReservationSession,expected:Res
 }
 export function resetReservationSession(current:ReservationSession,check:SlotRecoveryCheck,reviewed:boolean):ReservationSession{
   if(current.state==="saved"&&check.state!=="checking")return {state:"idle"};
-  return current.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===current?{state:"idle"}:current;
+  return current.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===current&&matchesSlotRecoveryReference(current,check.result.reference)?{state:"idle"}:current;
 }
 
 export type SlotRecoveryReference=ReservationSelection&{account_id:string;platform:Platform;export_provenance_sha256:string};
 export type SlotRecoveryRecord={draft_sha256:string;export_provenance_sha256:string;platform:Platform;slot:ReservationReceipt["slot"]};
-export type SlotRecoveryResult={state:"absent";record:null}|{state:"matching"|"conflicting";record:SlotRecoveryRecord};
+export type SlotRecoveryResult={reference:SlotRecoveryReference}&({state:"absent";record:null}|{state:"matching"|"conflicting";record:SlotRecoveryRecord});
 const recoveryKeys=[...selectionKeys,"account_id","platform","export_provenance_sha256"] as const;
 export function validSlotRecoveryReference(v:unknown):v is SlotRecoveryReference{
   return object(v)&&exact(v,[...recoveryKeys])&&hex(v.campaign_id,32)&&hex(v.draft_id,32)&&hex(v.account_id,32)&&
@@ -115,6 +115,13 @@ export function slotRecoveryReference(r:ReservationSessionReference):SlotRecover
   if(!validSlotRecoveryReference(v))throw Error("Invalid recovery reference");
   return v;
 }
+function matchesSlotRecoveryReference(owner:ReservationSession,reference:unknown):boolean{
+  if(owner.state!=="uncertain"||!validSlotRecoveryReference(reference))return false;
+  try{
+    const expected=slotRecoveryReference(owner.reference);
+    return recoveryKeys.every(k=>expected[k]===reference[k]);
+  }catch{return false;}
+}
 export function parseSlotRecovery(v:unknown,r:SlotRecoveryReference):SlotRecoveryResult{
   if(!validSlotRecoveryReference(r)||!object(v)||!exact(v,["schema_version","reference","state","record","read_only","simulated","draft_payload_integrity_checked",
     "reservation_attempt_verified","absence_proves_failure","media_integrity_checked","local_eligibility_checked","account_readiness_checked","attempt_history_checked",
@@ -126,7 +133,7 @@ export function parseSlotRecovery(v:unknown,r:SlotRecoveryReference):SlotRecover
     v.published!==false||v.publishing_enabled!==false)throw Error("Invalid reservation recovery response");
   if(v.state==="absent"){
     if(v.record!==null)throw Error("Invalid absent slot");
-    return {state:"absent",record:null};
+    return {reference:{...r},state:"absent",record:null};
   }
   const record=v.record;
   if((v.state!=="matching"&&v.state!=="conflicting")||!object(record)||!exact(record,["draft_sha256","export_provenance_sha256","platform","slot"])||
@@ -139,7 +146,7 @@ export function parseSlotRecovery(v:unknown,r:SlotRecoveryReference):SlotRecover
   const matches=record.draft_sha256===r.draft_sha256&&record.export_provenance_sha256===r.export_provenance_sha256&&record.platform===r.platform&&
     s.scheduled_at===r.scheduled_at&&s.timezone===r.timezone&&s.spacing_seconds===r.spacing_seconds;
   if((v.state==="matching")!==matches)throw Error("Inconsistent reservation comparison");
-  return {state:v.state,record:{draft_sha256:record.draft_sha256,export_provenance_sha256:record.export_provenance_sha256,platform:record.platform as Platform,
+  return {reference:{...r},state:v.state,record:{draft_sha256:record.draft_sha256,export_provenance_sha256:record.export_provenance_sha256,platform:record.platform as Platform,
     slot:{campaign_id:r.campaign_id,draft_id:r.draft_id,account_id:r.account_id,scheduled_at:s.scheduled_at,timezone:s.timezone,local_time:s.local_time,spacing_seconds:s.spacing_seconds,created_at:s.created_at}}};
 }
 export type SlotRecoveryCheck={state:"idle"}|{state:"checking"|"unavailable";owner:ReservationSession}|{state:"observed";owner:ReservationSession;result:SlotRecoveryResult};
@@ -148,7 +155,7 @@ export function beginSlotRecovery(current:ReservationSession,check:SlotRecoveryC
 }
 export function settleSlotRecovery(current:ReservationSession,check:SlotRecoveryCheck,expected:SlotRecoveryCheck,result:SlotRecoveryResult|null):SlotRecoveryCheck{
   if(check!==expected||check.state!=="checking"||current!==check.owner||current.state!=="uncertain")return check;
-  return result===null?{state:"unavailable",owner:current}:{state:"observed",owner:current,result};
+  return result&&matchesSlotRecoveryReference(current,result.reference)?{state:"observed",owner:current,result}:{state:"unavailable",owner:current};
 }
 
 export type RecordedAttemptState="pending"|"ambiguous"|"accepted"|"not_found"|"rate_limited"|"rejected";

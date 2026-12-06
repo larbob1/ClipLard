@@ -84,9 +84,9 @@ const record={id:a,platform:"youtube",payload_sha256:digest,export_provenance_sh
 const recoveredRaw={schema_version:1,reference:rr,state:"matching",record,read_only:true,simulated:true,payload_integrity_checked:true,
 creation_attempt_verified:false,absence_proves_failure:false,media_integrity_checked:false,local_eligibility_checked:false,account_readiness_checked:false,publication_permission_verified:false,draft_written:false,publishing_enabled:false};
 const matching=PR(recoveredRaw,rr);
-assert.deepEqual(matching,{state:"matching",record});
+assert.deepEqual(matching,{reference:rr,state:"matching",record});
 assert.equal(PR({...recoveredRaw,state:"conflicting",record:{...record,payload_sha256:h}},rr).state,"conflicting");
-assert.deepEqual(PR({...recoveredRaw,state:"absent",record:null,payload_integrity_checked:false},rr),{state:"absent",record:null});
+assert.deepEqual(PR({...recoveredRaw,state:"absent",record:null,payload_integrity_checked:false},rr),{reference:rr,state:"absent",record:null});
 for(const bad of [{...recoveredRaw,state:"conflicting"},{...recoveredRaw,state:"matching",record:{...record,platform:"tiktok"}},
 {...recoveredRaw,state:"absent"},{...recoveredRaw,record:{...record,metadata:"private"}},{...recoveredRaw,reference:{...rr,account_id:b}},
 {...recoveredRaw,creation_attempt_verified:true},{...recoveredRaw,absence_proves_failure:true},{...recoveredRaw,draft_written:true},
@@ -108,9 +108,18 @@ assert.equal(Z(unknown,SR(unknown,checking,checking,null),true),unknown);
 assert.equal(Z(unknown,observed,false),unknown);
 assert.equal(Z(unknown,{...observed,owner:{...unknown}},true),unknown);
 assert.deepEqual(Z(unknown,observed,true),idle);
-const absentResetObservation=SR(unknown,checking,checking,{state:"absent",record:null});
+const absentResetObservation=SR(unknown,checking,checking,{reference:rr,state:"absent",record:null});
 assert.equal(Z(unknown,absentResetObservation,false),unknown);
 assert.deepEqual(Z(unknown,absentResetObservation,true),idle);
 assert.equal(unknown.state,"uncertain");
 assert.equal(BR(unknown,observed).state,"checking");
 console.log("Draft recovery reference, projection and ownership assertions passed");
+
+const foreignRecoveryReference={...rr,clip_id:"f".repeat(32)};
+const foreignRecoveryResult=PR({...recoveredRaw,reference:foreignRecoveryReference,state:"absent",record:null,payload_integrity_checked:false},foreignRecoveryReference);
+assert.equal(SR(unknown,checking,checking,foreignRecoveryResult).state,"unavailable");
+assert.equal(Z(unknown,{...observed,result:foreignRecoveryResult},true),unknown);
+assert.equal(SR(unknown,checking,checking,{state:"absent",record:null}).state,"unavailable");
+assert.equal(Z(unknown,{...observed,result:{state:"absent",record:null}},true),unknown);
+assert.notEqual(matching.reference,rr);
+assert.deepEqual(matching.reference,rr);

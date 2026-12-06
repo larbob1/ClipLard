@@ -76,7 +76,7 @@ const matching=PR(recoveryRaw,rr);
 assert.equal(matching.state,"matching");
 assert.equal(matching.record.slot.created_at,21);
 assert.equal(Object.hasOwn(matching.record.slot,"simulated"),false);
-assert.deepEqual(PR({...recoveryRaw,state:"absent",record:null},rr),{state:"absent",record:null});
+assert.deepEqual(PR({...recoveryRaw,state:"absent",record:null},rr),{reference:rr,state:"absent",record:null});
 assert.equal(PR({...recoveryRaw,state:"conflicting",record:{...recorded,slot:{...slot,spacing_seconds:60}}},rr).state,"conflicting");
 for(const bad of [{...recoveryRaw,state:"conflicting"},{...recoveryRaw,state:"absent"},{...recoveryRaw,reference:{...rr,account_id:b}},
 {...recoveryRaw,record:{...recorded,platform:"tiktok"}},{...recoveryRaw,record:{...recorded,slot:{...slot,account_id:b}}},
@@ -101,7 +101,7 @@ assert.equal(X(uncertain,SR(uncertain,checking,checking,null),true),uncertain);
 assert.equal(X(uncertain,observed,false),uncertain);
 assert.equal(X(uncertain,{...observed,owner:{...uncertain}},true),uncertain);
 assert.deepEqual(X(uncertain,observed,true),idle);
-const absentResetObservation=SR(uncertain,checking,checking,{state:"absent",record:null});
+const absentResetObservation=SR(uncertain,checking,checking,{reference:rr,state:"absent",record:null});
 assert.equal(X(uncertain,absentResetObservation,false),uncertain);
 assert.deepEqual(X(uncertain,absentResetObservation,true),idle);
 assert.equal(uncertain.state,"uncertain");
@@ -149,3 +149,12 @@ for(const row of [{...calendarAttemptRow,state:"invalid_record"},{...calendarAtt
 {...calendarAttemptRow,attempt_reference:{...rr,extra:"path"}},{...calendarAttemptRow,attempt_reference:null}])assert.equal(AR(rr.campaign_id,row),null);
 assert.equal(AR(c,calendarAttemptRow),null);
 console.log("Calendar attempt reference selection assertions passed");
+
+const foreignRecoveryReference={...rr,scheduled_at:rr.scheduled_at+60};
+const foreignRecoveryResult=PR({...recoveryRaw,reference:foreignRecoveryReference,state:"absent",record:null},foreignRecoveryReference);
+assert.equal(SR(uncertain,checking,checking,foreignRecoveryResult).state,"unavailable");
+assert.equal(X(uncertain,{...observed,result:foreignRecoveryResult},true),uncertain);
+assert.equal(SR(uncertain,checking,checking,{state:"absent",record:null}).state,"unavailable");
+assert.equal(X(uncertain,{...observed,result:{state:"absent",record:null}},true),uncertain);
+assert.notEqual(matching.reference,rr);
+assert.deepEqual(matching.reference,rr);

@@ -469,6 +469,16 @@ class DesktopBuildContractTests(unittest.TestCase):
         for marker in ('check.state==="observed"&&check.owner===state','check.state!=="observed"||check.owner!==state','check.result.target','check.result.head','check.result.approval_status'):
             self.assertIn(marker,session)
 
+    def test_legacy_recovery_retains_exact_request_identity(self):
+        for file,prefix in (("draftCreateContract","Draft"),("reservationContract","Slot")):
+            with self.subTest(contract=file):
+                source=(DESKTOP/"src"/(file+".ts")).read_text(encoding="utf-8")
+                helper="matches"+prefix+"RecoveryReference"
+                self.assertIn("return {reference:{...r},state:",source)
+                self.assertIn(helper+"(current,result.reference)",source)
+                self.assertIn(helper+"(current,check.result.reference)",source)
+                self.assertIn("recoveryKeys.every(k=>expected[k]===reference[k])",source)
+
     def test_legacy_draft_and_reservation_reset_require_owned_observation(self):
         for contract,hook,fn in (("draftCreateContract","useDraftCreationSession","resetDraftSession"),
                                  ("reservationContract","useReservationSession","resetReservationSession")):

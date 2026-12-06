@@ -116,12 +116,12 @@ export function settleDraftSession(current:DraftCreationSession,expected:DraftCr
 }
 export function resetDraftSession(current:DraftCreationSession,check:DraftRecoveryCheck,reviewed:boolean):DraftCreationSession{
   if(current.state==="saved"&&check.state!=="checking")return {state:"idle"};
-  return current.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===current?{state:"idle"}:current;
+  return current.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===current&&matchesDraftRecoveryReference(current,check.result.reference)?{state:"idle"}:current;
 }
 
 export type DraftRecoveryReference=Pick<DraftSessionReference,"campaign_id"|"clip_id"|"account_id"|"platform"|"metadata_sha256"|"export_provenance_sha256">;
 export type DraftRecoveryRecord={id:string;platform:Platform;payload_sha256:string;export_provenance_sha256:string;created_at:number};
-export type DraftRecoveryResult={state:"absent";record:null}|{state:"matching"|"conflicting";record:DraftRecoveryRecord};
+export type DraftRecoveryResult={reference:DraftRecoveryReference}&({state:"absent";record:null}|{state:"matching"|"conflicting";record:DraftRecoveryRecord});
 const recoveryKeys=["campaign_id","clip_id","account_id","platform","metadata_sha256","export_provenance_sha256"] as const;
 export function validDraftRecoveryReference(v:unknown):v is DraftRecoveryReference{
   return object(v)&&exact(v,[...recoveryKeys])&&hex(v.campaign_id,32)&&hex(v.clip_id,32)&&hex(v.account_id,32)&&platform(v.platform)&&hex(v.metadata_sha256,64)&&hex(v.export_provenance_sha256,64);
@@ -132,6 +132,13 @@ export function recoveryReference(v:DraftSessionReference):DraftRecoveryReferenc
   if(!validDraftRecoveryReference(result))throw Error("Invalid recovery reference");
   return result;
 }
+function matchesDraftRecoveryReference(owner:DraftCreationSession,reference:unknown):boolean{
+  if(owner.state!=="uncertain"||!validDraftRecoveryReference(reference))return false;
+  try{
+    const expected=recoveryReference(owner.reference);
+    return recoveryKeys.every(k=>expected[k]===reference[k]);
+  }catch{return false;}
+}
 export function parseDraftRecovery(v:unknown,r:DraftRecoveryReference):DraftRecoveryResult{
   if(!validDraftRecoveryReference(r)||!object(v)||!exact(v,["schema_version","reference","state","record","read_only","simulated","payload_integrity_checked","creation_attempt_verified","absence_proves_failure","media_integrity_checked","local_eligibility_checked","account_readiness_checked","publication_permission_verified","draft_written","publishing_enabled"])||
     v.schema_version!==1||!validDraftRecoveryReference(v.reference)||!recoveryKeys.every(k=>r[k]===(v.reference as DraftRecoveryReference)[k])||
@@ -139,7 +146,7 @@ export function parseDraftRecovery(v:unknown,r:DraftRecoveryReference):DraftReco
     v.local_eligibility_checked!==false||v.account_readiness_checked!==false||v.publication_permission_verified!==false||v.draft_written!==false||v.publishing_enabled!==false)throw Error("Invalid draft recovery response");
   if(v.state==="absent"){
     if(v.record!==null||v.payload_integrity_checked!==false)throw Error("Invalid absent recovery record");
-    return {state:"absent",record:null};
+    return {reference:{...r},state:"absent",record:null};
   }
   const record=v.record;
   if((v.state!=="matching"&&v.state!=="conflicting")||v.payload_integrity_checked!==true||!object(record)||
@@ -147,7 +154,7 @@ export function parseDraftRecovery(v:unknown,r:DraftRecoveryReference):DraftReco
     !hex(record.id,32)||!platform(record.platform)||!hex(record.payload_sha256,64)||!hex(record.export_provenance_sha256,64)||!int(record.created_at,0,4102444800))throw Error("Invalid recovered draft");
   const matches=record.platform===r.platform&&record.payload_sha256===r.metadata_sha256&&record.export_provenance_sha256===r.export_provenance_sha256;
   if((v.state==="matching")!==matches)throw Error("Inconsistent recovery comparison");
-  return {state:v.state,record:{id:record.id,platform:record.platform,payload_sha256:record.payload_sha256,export_provenance_sha256:record.export_provenance_sha256,created_at:record.created_at}};
+  return {reference:{...r},state:v.state,record:{id:record.id,platform:record.platform,payload_sha256:record.payload_sha256,export_provenance_sha256:record.export_provenance_sha256,created_at:record.created_at}};
 }
 export type DraftRecoveryCheck={state:"idle"}|{state:"checking"|"unavailable";owner:DraftCreationSession}|{state:"observed";owner:DraftCreationSession;result:DraftRecoveryResult};
 export function beginDraftRecovery(current:DraftCreationSession,check:DraftRecoveryCheck):DraftRecoveryCheck|null{
@@ -155,5 +162,5 @@ export function beginDraftRecovery(current:DraftCreationSession,check:DraftRecov
 }
 export function settleDraftRecovery(current:DraftCreationSession,check:DraftRecoveryCheck,expected:DraftRecoveryCheck,result:DraftRecoveryResult|null):DraftRecoveryCheck{
   if(check!==expected||check.state!=="checking"||current!==check.owner||current.state!=="uncertain")return check;
-  return result===null?{state:"unavailable",owner:current}:{state:"observed",owner:current,result};
+  return result&&matchesDraftRecoveryReference(current,result.reference)?{state:"observed",owner:current,result}:{state:"unavailable",owner:current};
 }
