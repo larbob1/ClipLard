@@ -6,23 +6,22 @@ from .highlights import _review_merged
 from .long_transcription import merged_run,_merged_run_locked,_eligible,_encode,_hash
 from .long_attempt_evidence import _read_report
 from .transcription import Transcript,Segment,Word
+from .clip_time_map import ClipTimeMap
 
 
 def _project(merged,start,end):
-    if (type(start) is not int or type(end) is not int
-            or not 0<=start<end<=merged.audio_ms or not 1000<=end-start<=120000):
-        raise ValueError("Invalid projection range")
+    mapping=ClipTimeMap(merged.audio_ms,start,end)
     segments=[]
     for item in merged.segments:
         if item.end_ms<=start or item.start_ms>=end:
             continue
         if item.start_ms<start or item.end_ms>end:
             raise ValueError("Projection cuts a recorded segment")
-        segments.append(Segment(item.start_ms-start,item.end_ms-start,item.text,
-            tuple(Word(w.start_ms-start,w.end_ms-start,w.text) for w in item.words)))
-    if not segments or segments[0].start_ms!=0 or segments[-1].end_ms!=end-start:
+        segments.append(Segment(*mapping.to_local(item.start_ms,item.end_ms),item.text,
+            tuple(Word(*mapping.to_local(w.start_ms,w.end_ms),w.text) for w in item.words)))
+    if not segments or segments[0].start_ms!=0 or segments[-1].end_ms!=mapping.duration_ms:
         raise ValueError("Projection boundaries do not match recorded segments")
-    clip=Transcript(merged.language,end-start,tuple(segments))
+    clip=Transcript(merged.language,mapping.duration_ms,tuple(segments))
     payload=_encode(clip.to_dict())
     if len(payload.encode("utf-8"))>4*1024**2:
         raise ValueError("Projection exceeds legacy payload bound")

@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 44fbf23c02a1ea038dc4e9725aceb0b410ae039b
+Prior baseline: 0852d349f7e2268d1a283c89ebed2bcc674dd30a
 
 ## Implemented
-- Cycle 217: cycle 214 all four CI jobs passed; cycle 215 three jobs passed, one Windows pending; cycle 216 both Linux jobs passed, Windows pending. Added fixed campaign/digest read-only lookup IPC, strict lookup response parsing and complete historical manifest comparison against selected projection. Explicit Check save status action after uncertain save, shared synchronous operation lock, separate found/missing/unavailable states, no synthetic save receipt or automatic retry. Missing is point-in-time only. Added comparison fixtures and static route/UI guards. Source verification only; compiler, native and CI execution pending. No production conversion.
-- Prior cycle: exact historical lookup CLI and desktop response contract.
+- Cycle 218: cycles 215 and 216 all four CI jobs passed; cycle 217 both Linux jobs passed, Windows pending. Audited caption, caption editor, timeline, preflight, renderer and transcript reader source/clip coordinate assumptions. Added immutable strict ClipTimeMap for source/local spans and nested trims; used it in advisory projection without changing valid payload/manifest format. Added synthetic roundtrip, invalid range, late-source projection digest and local caption/SRT timing regression fixtures. No production consumer modifications, caption export, native runtime execution, editing writes or rendering. Source verification only; CI pending.
+- Prior cycle: desktop save reconciliation.
 
 ## Next
-1. Verify CI and resolve failures; obtain compiler-backed checks where available.
-2. Audit downstream caption, timeline and rendering coordinate assumptions; implement advisory-only compatibility checks.
+1. Verify CI and resolve regressions.
+2. Add exact advisory-only caption/trim compatibility preview with bounded counts and fingerprints, preserving source origin.
 3. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.

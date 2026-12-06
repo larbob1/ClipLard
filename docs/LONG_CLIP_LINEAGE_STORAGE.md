@@ -37,3 +37,7 @@ be interpreted as current permission or production eligibility.
   authorization design before any promotion.
 
 This is an advisory metadata save and history API, not a production adapter.
+
+## Downstream coordinate compatibility
+
+See [the advisory coordinate audit](ADVISORY_COORDINATE_AUDIT.md). The shared timestamp mapping does not authorize production processing.
