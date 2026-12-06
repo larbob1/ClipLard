@@ -793,6 +793,74 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 
+    def test_recorded_provenance_inventory_remains_non_authorizing(self):
+        from cliplard.long_provenance_review import preview,report
+        from cliplard.long_transcription import _encode,_hash,merged_run
+        from cliplard.eligibility import revoke_local_permission
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=601000,core_ms=300000,context_ms=0,
+                provider="faster-whisper",model="synthetic-row",simulated=False,device="cpu",
+                config_sha256="a"*64,confirmed=True,clock=lambda:10)["id"]
+            for index,transcript in enumerate((Transcript("en",300000,()),Transcript("en",300000,()),
+                    Transcript("en",1000,(Segment(0,1000,"Private synthetic text."),)))):
+                payload=_encode(transcript.to_dict())
+                digest=_hash(payload)
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",(payload,digest,rid,index))
+                conn.execute("INSERT INTO long_window_attempt_evidence VALUES (?,?,?,?,?,?,'completed',?,NULL)",
+                    (rid,index,1,"a"*64,"b"*64,11,digest))
+            conn.commit()
+            def selection():
+                merged=merged_run(conn,self.cid,rid,clock=lambda:12)
+                return {"expected_journal_sha256":merged["journal_sha256"],
+                        "expected_attempt_evidence_sha256":merged["attempt_evidence_sha256"]}
+            options=selection()
+            first=preview(conn,self.cid,rid,**options,clock=lambda:12)
+            self.assertEqual(report(self.data,self.cid,rid,**options,clock=lambda:12),first)
+            self.assertEqual((first["window_count"],first["recorded_final_attempt_count"],
+                              first["missing_final_attempt_count"],first["distinct_recorded_runtime_reviews"]),(3,3,0,1))
+            self.assertFalse(first["simulated"])
+            self.assertNotIn("Private synthetic text.",_encode(first))
+            self.assertNotIn(str(self.path),_encode(first))
+            for flag in ("runtime_verified","inference_provenance_verified","media_duration_verified",
+                         "native_seek_verified","admission_allowed","rendering_enabled","publishing_enabled"):
+                self.assertIs(first[flag],False)
+            self.assertIn("trusted_execution_receipts_missing",first["blockers"])
+            self.assertEqual(preview(conn,self.cid,rid,**options,expected_inventory_sha256=first["inventory_sha256"],clock=lambda:12),
+                             {**first,"expected_inventory_matched":True})
+            with self.assertRaises(ValueError):
+                preview(conn,self.other,rid,**options,clock=lambda:12)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,**options,clock=lambda:12)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            conn.execute("UPDATE long_window_attempt_evidence SET review_sha256=? WHERE run_id=? AND window_index=1",
+                         ("c"*64,rid))
+            conn.commit()
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,**options,clock=lambda:12)
+            mixed_options=selection()
+            mixed=preview(conn,self.cid,rid,**mixed_options,clock=lambda:12)
+            self.assertEqual(mixed["distinct_recorded_runtime_reviews"],2)
+            self.assertIn("mixed_recorded_runtime_reviews",mixed["blockers"])
+            self.assertNotEqual(first["window_inventory_sha256"],mixed["window_inventory_sha256"])
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,**mixed_options,expected_inventory_sha256=first["inventory_sha256"],clock=lambda:12)
+            conn.execute("DELETE FROM long_window_attempt_evidence WHERE run_id=? AND window_index=2",(rid,))
+            conn.commit()
+            partial_options=selection()
+            partial=preview(conn,self.cid,rid,**partial_options,clock=lambda:12)
+            self.assertEqual((partial["recorded_final_attempt_count"],partial["missing_final_attempt_count"],
+                              partial["unrecorded_attempt_count"]),(2,1,1))
+            self.assertIn("final_attempt_evidence_missing",partial["blockers"])
+            self.assertIn("attempt_history_incomplete",partial["blockers"])
+            self.assertFalse(partial["admission_allowed"])
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                report(self.data,self.cid,rid,**partial_options,clock=lambda:12)
+
     def test_long_clip_lineage_projection_preserves_source_origin(self):
         from cliplard.long_clip_lineage import preview,_project
         from cliplard.highlights import preview_long_highlights
