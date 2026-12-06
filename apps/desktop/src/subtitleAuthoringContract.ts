@@ -108,3 +108,69 @@ export function canonicalSubtitleSrt(source:SubtitleCue[],texts:string[],duratio
   if(new TextEncoder().encode(payload).length>1048576)throw Error("Oversized SRT");
   return payload;
 }
+
+export type SubtitleWriteRequest=Extract<SubtitleRequest,{mode:"save"|"approve"}>;
+export type SubtitleWriteReference=SubtitleScope&{mode:"save"|"approve";base_sha256:string;revision:number;sha256:string};
+export type SubtitleWriteSession={state:"idle"}|{state:"pending"|"uncertain"|"verified";reference:SubtitleWriteReference};
+export type SubtitleRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:SubtitleWriteSession}|{state:"observed";owner:SubtitleWriteSession;revision:number|null;sha256:string|null;approved:boolean;matches:boolean};
+const sameScope=(a:SubtitleScope,b:SubtitleScope)=>a.campaign_id===b.campaign_id&&a.clip_id===b.clip_id&&a.target_language===b.target_language;
+export function matchesSubtitleSource(a:SubtitleResult,b:SubtitleResult):boolean{
+  return sameScope(a,b)&&a.base_sha256===b.base_sha256&&a.source_language===b.source_language&&a.duration_ms===b.duration_ms&&
+    b.observed_at>=a.observed_at&&canonicalSubtitleValue(a.source_cues)===canonicalSubtitleValue(b.source_cues);
+}
+export function subtitlePreparation(s:SubtitleResult,texts:string[]):Extract<SubtitleRequest,{mode:"prepare"}>|null{
+  if(!validSubtitleTexts(texts)||texts.length!==s.source_cues.length)return null;
+  const r={mode:"prepare" as const,campaign_id:s.campaign_id,clip_id:s.clip_id,target_language:s.target_language,
+    expected_revision:s.current?.revision??0,expected_base_sha256:s.base_sha256,expected_head_sha256:s.current?.sha256??null,texts:[...texts]};
+  return validSubtitleRequest(r)?r:null;
+}
+export function subtitleSaveRequest(s:SubtitleResult,texts:string[],confirmed:boolean):SubtitleWriteRequest|null{
+  if(confirmed!==true||s.mode!=="prepare"||!s.plan)return null;
+  const r=subtitlePreparation(s,texts),p=s.plan;
+  if(!r||!sameScope(r,p)||p.source_language!==s.source_language||p.duration_ms!==s.duration_ms||p.cue_count!==s.source_cues.length||
+    r.expected_revision!==p.expected_revision||r.expected_base_sha256!==p.base_sha256||
+    r.expected_head_sha256!==p.expected_head_sha256||(s.current?.approved_at??null)!==p.expected_head_approved_at||
+    !sameTexts(texts,p.texts))return null;
+  const save={...r,mode:"save" as const,confirmed:true as const,plan_sha256:p.plan_sha256};
+  return validSubtitleRequest(save)?save:null;
+}
+export function subtitleApprovalRequest(s:SubtitleResult,confirmed:boolean):SubtitleWriteRequest|null{
+  const h=s.current;
+  if(confirmed!==true||!h||h.stale||h.approved||h.approved_at!==null||h.base_sha256!==s.base_sha256||
+    h.source_language!==s.source_language||h.texts.length!==s.source_cues.length||
+    (h.origin==="fixture_v1"&&(!s.fixture_texts||!sameTexts(h.texts,s.fixture_texts))))return null;
+  const r={mode:"approve" as const,campaign_id:s.campaign_id,clip_id:s.clip_id,target_language:s.target_language,
+    expected_revision:h.revision,expected_base_sha256:s.base_sha256,expected_head_sha256:h.sha256,confirmed:true as const};
+  return validSubtitleRequest(r)?r:null;
+}
+export function beginSubtitleWrite(state:SubtitleWriteSession,r:SubtitleWriteRequest,s:SubtitleResult):SubtitleWriteSession|null{
+  if(state.state!=="idle"||!validSubtitleRequest(r)||!sameScope(r,s))return null;
+  const expected=r.mode==="save"?subtitleSaveRequest(s,r.texts,true):subtitleApprovalRequest(s,true);
+  if(!expected||canonicalSubtitleValue(expected)!==canonicalSubtitleValue(r))return null;
+  const revision=r.mode==="save"?s.plan!.next_revision:r.expected_revision;
+  const digest=r.mode==="save"?s.plan!.payload_sha256:r.expected_head_sha256;
+  if(!hex(digest,64)||!int(revision,1,1000))return null;
+  return {state:"pending",reference:{mode:r.mode,campaign_id:r.campaign_id,clip_id:r.clip_id,target_language:r.target_language,
+    base_sha256:r.expected_base_sha256,revision,sha256:digest}};
+}
+function matchesSubtitleOutcome(r:SubtitleWriteReference,result:SubtitleResult):boolean{
+  const h=result.current;
+  return sameScope(r,result)&&result.base_sha256===r.base_sha256&&!!h&&h.base_sha256===r.base_sha256&&!h.stale&&h.revision===r.revision&&h.sha256===r.sha256&&
+    (r.mode==="approve"?h.approved&&h.approved_at!==null:!h.approved&&h.approved_at===null);
+}
+export function settleSubtitleWrite(state:SubtitleWriteSession,owner:SubtitleWriteSession,result:SubtitleResult|null,snapshot:SubtitleResult):SubtitleWriteSession{
+  if(state!==owner||state.state!=="pending")return state;
+  return {state:result&&result.mode===state.reference.mode&&matchesSubtitleSource(snapshot,result)&&matchesSubtitleOutcome(state.reference,result)?"verified":"uncertain",reference:state.reference};
+}
+export function beginSubtitleRecovery(state:SubtitleWriteSession,check:SubtitleRecovery):SubtitleRecovery|null{
+  return state.state==="uncertain"&&check.state!=="checking"?{state:"checking",owner:state}:null;
+}
+export function settleSubtitleRecovery(state:SubtitleWriteSession,check:SubtitleRecovery,owner:SubtitleRecovery,result:SubtitleResult|null):SubtitleRecovery{
+  if(check!==owner||check.state!=="checking"||state!==check.owner||state.state!=="uncertain")return check;
+  if(!result||result.mode!=="open"||!sameScope(state.reference,result))return {state:"unavailable",owner:state};
+  return {state:"observed",owner:state,revision:result.current?.revision??null,sha256:result.current?.sha256??null,approved:result.current?.approved??false,matches:matchesSubtitleOutcome(state.reference,result)};
+}
+export function resetSubtitleWrite(state:SubtitleWriteSession,check:SubtitleRecovery,reviewed:boolean):SubtitleWriteSession{
+  if(state.state==="pending"||check.state==="checking"||(state.state==="uncertain"&&(!reviewed||check.state==="idle")))return state;
+  return {state:"idle"};
+}

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Integrate interactive subtitle editing in Publishing with immutable timecodes, manual cue text, exact fixture copy, separate save/approval and app-session uncertain-write review.
 - Bridge four bounded subtitle editor operations to native IPC with strict TypeScript cue, receipt, canonical revision/plan and SRT digest verification.
 - Add atomic, explicitly confirmed desktop subtitle saves and separate exact approvals, including rollback if a bounded receipt cannot be produced; preserve cue timings and all publication safeguards.
 - Stage bounded read-only desktop subtitle editor loading and exact manual preparation preserving source cue timings, with source/export integrity, revision fences and subtitle payload digests.
