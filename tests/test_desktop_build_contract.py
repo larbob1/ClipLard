@@ -253,6 +253,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_export_inventory.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_draft_create.MAX_INPUT)",cli)
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_draft_recovery.MAX_INPUT)",cli)
+        self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_slot_reservation.MAX_INPUT)",cli)
 
     def test_advisory_caption_text_bridge_is_read_only_and_bounded(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")

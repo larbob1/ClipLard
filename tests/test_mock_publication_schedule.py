@@ -77,6 +77,131 @@ class PublicationScheduleTests(unittest.TestCase):
               "timezone":"UTC","spacing_seconds":300,"confirmed":True,**overrides}
         return reserve(conn,json.dumps(data),clock=self.clock)
 
+    def desktop_request(self,draft,stamp=600,**overrides):
+        return {"mode":"prepare","campaign_id":self.cid,"draft_id":draft["id"],
+                "draft_sha256":draft["payload_sha256"],"scheduled_at":stamp,
+                "timezone":"UTC","spacing_seconds":300,**overrides}
+
+    def test_desktop_reservation_prepare_confirm_and_no_dispatch(self):
+        from cliplard.desktop_slot_reservation import report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with (patch("cliplard.publication_inspection.confirmed_write_database",side_effect=AssertionError("no writes")),
+              patch("socket.create_connection",side_effect=AssertionError("no network"))):
+            plan=report(self.data,json.dumps(request),clock=self.clock)
+        self.assertEqual(path.read_bytes(),before)
+        self.assertTrue(plan["read_only"])
+        self.assertFalse(plan["reservation_written"])
+        self.assertEqual(plan["daily_recorded_count"],0)
+        self.assertEqual(plan["calendar_count"],0)
+        self.assertEqual(plan["daily_post_limit"],1)
+        self.assertEqual(plan["local_time"],"1970-01-01T00:10:00+00:00")
+        later=report(self.data,json.dumps(request),clock=lambda:21)
+        self.assertEqual(later["plan_sha256"],plan["plan_sha256"])
+        self.assertEqual(later["observed_at"],21)
+        confirmed={**request,"mode":"reserve","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        for invalid in ({**confirmed,"confirmed":False},{**confirmed,"plan_sha256":"0"*64},
+                        {**confirmed,"scheduled_at":601},{**confirmed,"draft_sha256":"0"*64},
+                        {**confirmed,"timezone":"invalid/zone"},{**confirmed,"spacing_seconds":True},
+                        {**request,"confirmed":True},{**confirmed,"extra":"private"}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(invalid),clock=self.clock)
+        self.assertEqual(path.read_bytes(),before)
+        result=report(self.data,json.dumps(confirmed),clock=lambda:21)
+        self.assertTrue(result["reservation_written"])
+        self.assertEqual(result["slot"]["scheduled_at"],600)
+        self.assertEqual(result["slot"]["created_at"],21)
+        self.assertEqual(result["plan_sha256"],plan["plan_sha256"])
+        for key in ("dispatch_performed","publication_permission_verified","published","publishing_enabled"):
+            self.assertIs(result[key],False)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        with database(self.data) as conn:
+            self.assertEqual(len(calendar(conn,self.cid,clock=self.clock)["items"]),1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_attempts").fetchone()[0],0)
+
+    def test_desktop_reservation_rejects_changed_calendar_account_and_policy(self):
+        from cliplard.desktop_slot_reservation import report
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            other=self.draft(conn)
+        request=self.desktop_request(draft,86400)
+        def prepared():
+            return report(self.data,json.dumps(request),clock=self.clock)
+        def confirm(plan):
+            return report(self.data,json.dumps({**request,"mode":"reserve","confirmed":True,
+                                                "plan_sha256":plan["plan_sha256"]}),clock=self.clock)
+        first=prepared()
+        with database(self.data) as conn:
+            self.slot(conn,other,600)
+        with self.assertRaisesRegex(ValueError,"preparation changed"):
+            confirm(first)
+        second=prepared()
+        self.assertEqual(second["calendar_count"],1)
+        self.assertNotEqual(first["calendar_sha256"],second["calendar_sha256"])
+        with database(self.data) as conn:
+            update_campaign(conn,self.cid,daily_post_limit=2)
+        with self.assertRaisesRegex(ValueError,"preparation changed"):
+            confirm(second)
+        third=prepared()
+        with database(self.data) as conn:
+            change(conn,json.dumps({"action":"refresh","id":draft["account_id"],
+                                    "revision":third["account_revision"],"confirmed":True}),clock=self.clock)
+        with self.assertRaisesRegex(ValueError,"preparation changed"):
+            confirm(third)
+        fourth=prepared()
+        with database(self.data) as conn:
+            set_paused(conn,self.cid,True)
+        with self.assertRaisesRegex(ValueError,"paused"):
+            confirm(fourth)
+        with database(self.data) as conn:
+            set_paused(conn,self.cid,False)
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            confirm(fourth)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_slots").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mock_publication_attempts").fetchone()[0],0)
+
+    def test_desktop_reservation_cli_noncreating_and_conflicts(self):
+        from cliplard.desktop_slot_reservation import report
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            other=self.draft(conn)
+            self.slot(conn,other,600)
+        for extra in ({"scheduled_at":600},{"scheduled_at":19},{"scheduled_at":20+31*86400},
+                      {"scheduled_at":86400,"spacing_seconds":60},{"scheduled_at":86400,"timezone":"invalid/zone"}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(self.desktop_request(draft,**extra)),clock=self.clock)
+        request=self.desktop_request(draft,86400)
+        expected=report(self.data,json.dumps(request),clock=self.clock)
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request),clock=self.clock)
+        self.assertFalse(missing.exists())
+        for raw in ('{"mode":"prepare","mode":"reserve"}',"x"*2049):
+            with self.assertRaises(ValueError):
+                report(self.data,raw,clock=self.clock)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no initializing opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics")),
+              patch("cliplard.desktop_slot_reservation.report",wraps=lambda data,raw:report(data,raw,clock=self.clock)),
+              patch("cliplard.__main__.sys.stdin") as stdin,
+              redirect_stdout(StringIO()) as out,redirect_stderr(StringIO())):
+            stdin.buffer.read.return_value=json.dumps(request).encode()
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-slot-reservation"]),0)
+            self.assertEqual(json.loads(out.getvalue()),expected)
+        self.assertEqual(path.read_bytes(),before)
+
     def test_persistence_and_elapsed_never_published(self):
         with database(self.data) as conn:
             draft=self.draft(conn)

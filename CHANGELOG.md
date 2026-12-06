@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage explicit offline slot preparation and confirmed reservation with exact draft, account revision, calendar and campaign pacing fences; no execution or retry.
 - Expose explicit exact draft recovery in Publishing with strict response projection, app-session ownership, recorded draft inspection and manual acknowledgement; never infer creation success from a matching row.
 - Stage exact read-only draft pair recovery with bounded canonical payload verification, matching/conflicting/absent states and unavailable error handling; no retry or creation-attempt attribution.
 - Preserve pending, unverified and saved mock draft creation state across workspace navigation and status refresh, with exact session references and explicit manual recovery.
