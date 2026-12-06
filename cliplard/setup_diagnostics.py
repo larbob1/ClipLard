@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import stat
 import sys
 
 from . import __version__
@@ -47,12 +48,39 @@ def _interpreter_configuration():
         return "unknown"
 
 
+def _data_directory_configuration():
+    """Advisory metadata-only check, never select or initialize app data."""
+    value=os.environ.get("CLIPLARD_DESKTOP_DATA_DIR")
+    if not value:
+        return "not_configured"
+    try:
+        path=Path(value)
+        if not path.is_absolute():
+            return "not_absolute"
+        info=path.lstat()
+        if stat.S_ISLNK(info.st_mode) or path.is_junction():
+            return "link_or_junction"
+        if not stat.S_ISDIR(info.st_mode):
+            return "not_directory"
+        resolved=path.resolve(strict=True)
+        if resolved.parent==resolved:
+            return "filesystem_root"
+        if not resolved.is_dir():
+            return "not_directory"
+        return "directory_detected"
+    except FileNotFoundError:
+        return "directory_not_detected"
+    except (OSError,RuntimeError,ValueError):
+        return "unknown"
+
+
 def report():
     system="windows" if sys.platform=="win32" else "linux" if sys.platform.startswith("linux") else "other"
     python_ok=sys.version_info[:2]>=(3,12)
     tools={name:_tool(name) for name in TOOLS}
     packages={name:_package(name) for name in PACKAGES}
     configuration=_interpreter_configuration()
+    directory_configuration=_data_directory_configuration()
     build_names=("node","npm","rustc","cargo")
     return {
         "schema_version":1,"application_version":__version__,
@@ -62,6 +90,10 @@ def report():
         "python_minimum_met":python_ok,"sqlite_version":sqlite3.sqlite_version,
         "isolated_python_mode":bool(sys.flags.isolated),
         "desktop_interpreter_configuration":configuration,
+        "desktop_data_directory_configuration":directory_configuration,
+        "desktop_launch_configuration_detected":configuration=="file_detected"
+            and directory_configuration=="directory_detected",
+        "desktop_data_directory_isolation_verified":False,
         "tools":tools,"package_metadata":packages,
         "desktop_build_tools_detected":all(tools[n]=="detected" for n in build_names),
         "media_tools_detected":all(tools[n]=="detected" for n in ("ffmpeg","ffprobe")),
@@ -74,5 +106,6 @@ def report():
         "limitations":["path_lookup_not_executable_trust","package_metadata_not_import_or_runtime_test",
                        "node_rust_os_prerequisites_require_separate_review",
                        "configured_interpreter_not_executed",
+                       "data_directory_metadata_not_isolation_or_writability_test",
                        "no_dependency_resolution_or_security_audit"],
     }

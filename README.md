@@ -383,3 +383,7 @@ The Accounts page and `mock-accounts` / `mock-account-change` commands use offli
 ### Read-only queue inspection
 
 `python -m cliplard --data-dir PATH queue-inspection CAMPAIGN_ID --page 0 --kind all --device cpu` reports up to 25 queued records with recorded policy, attempts, routing and integrity blockers. Omit `--device` for both devices. No source bytes, worker admission, recovery, or task mutations; eligible-to-check is not execution authorization. The CLI requires an existing compatible database.
+
+### Desktop launch configuration diagnostics
+
+Run `python -m cliplard setup-diagnostics` to check offline prerequisite detection, including `CLIPLARD_PYTHON` and the required explicit `CLIPLARD_DESKTOP_DATA_DIR`. The report distinguishes missing configuration, relative paths, missing directories, files, direct links/junctions, filesystem roots and detected directories without printing configured paths. It does not create directories, open databases, launch the desktop or verify data isolation or writability. Use a separate trusted fixture directory for development smoke tests.

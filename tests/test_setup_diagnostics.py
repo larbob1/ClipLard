@@ -66,3 +66,39 @@ class SetupDiagnosticsTests(unittest.TestCase):
             self.assertFalse(result["database_opened"])
             self.assertFalse(result["installation_performed"])
             self.assertFalse(path.exists())
+
+
+    def test_desktop_data_directory_configuration_redacted_and_noncreating(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            good=root/"PRIVATE-fixture"
+            good.mkdir()
+            file=root/"PRIVATE-file"
+            file.write_bytes(b"fixture")
+            missing=root/"PRIVATE-missing"
+            cases=(("", "not_configured"),("PRIVATE-relative","not_absolute"),
+                   (str(good),"directory_detected"),(str(file),"not_directory"),
+                   (str(missing),"directory_not_detected"),(str(Path(root.anchor)),"filesystem_root"))
+            for path,state in cases:
+                with self.subTest(state=state),patch.dict("os.environ",{"CLIPLARD_DESKTOP_DATA_DIR":path}),patch(
+                        "cliplard.setup_diagnostics._interpreter_configuration",return_value="file_detected"),patch(
+                        "sqlite3.connect",side_effect=AssertionError("no database")),patch(
+                        "subprocess.Popen",side_effect=AssertionError("no subprocess")):
+                    result=report()
+                    self.assertEqual(result["desktop_data_directory_configuration"],state)
+                    self.assertEqual(result["desktop_launch_configuration_detected"],state=="directory_detected")
+                    self.assertFalse(result["desktop_data_directory_isolation_verified"])
+                    self.assertNotIn("PRIVATE",json.dumps(result))
+            self.assertFalse(missing.exists())
+            self.assertEqual(list(good.iterdir()),[])
+
+    def test_data_directory_junction_and_stat_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp).resolve()
+            with patch.dict("os.environ",{"CLIPLARD_DESKTOP_DATA_DIR":str(path)}):
+                with patch("cliplard.setup_diagnostics.Path.is_junction",return_value=True):
+                    self.assertEqual(report()["desktop_data_directory_configuration"],"link_or_junction")
+                with patch("cliplard.setup_diagnostics.Path.lstat",side_effect=OSError("PRIVATE-error")):
+                    result=report()
+                    self.assertEqual(result["desktop_data_directory_configuration"],"unknown")
+                    self.assertNotIn("PRIVATE-error",json.dumps(result))

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Report redacted desktop data-directory launch configuration in offline setup diagnostics without creating or opening app data.
 - Require container preflight before unified native probes and pin final independent timing/reference/layout reconciliation (combined schema 6).
 - Stage standalone MOV container preflight deriving bounded candidate sample timing before native review, with mandatory local-reference and paired chunk checks.
 - Require direct local-reference and paired chunk-layout evidence in combined source timeline schema 5, including exact track/count/byte coverage reconciliation.
