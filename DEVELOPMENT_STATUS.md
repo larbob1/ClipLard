@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 300b42423356940721169bfa93733328dc0d2895
+Prior baseline: 2c18a545d6c5106e5e194b756567f214fda7937f
 
 ## Implemented
+- Cycle 404: cycle 402 Python CI 47654569297 all four passed; cycle 403 desktop CI 47654821987 and both Linux jobs 47654821965 passed, Windows pending. Added interactive logo-free branding creation/revision editor from scoped inventory, stable random identity before preparation, font/color/style controls and static caption sample, exact plan confirmation and app-owned pending/verified/uncertain save guard. Existing logo-bearing templates remain read-only. Uncertain saves block further branding writes for this app session; no automatic retry, historical recovery or restart durability yet. Added isolated session and static UI assertions. New CI pending; no native execution or rendered preview.
 - Cycle 403: cycle 401 and 402 Linux Python jobs passed, Windows pending at inspection; cycle 401 desktop CI passed. R010 fixed 2048-byte native branding editor route and strict TypeScript request, previous/current head, exact plan and receipt contracts with independent canonical payload/head/plan digest checks. Explicit confirmation builder refuses changed requests. Added isolated runtime and static route tests. No UI writes exposed yet, no logo editing, native execution or rendering. New CI pending.
 - Cycle 402: cycle 401 desktop CI 47654328253 and both Linux Python jobs 47654328289 passed; Windows pending at inspection. R010 metadata-only preparation and confirmed append using shared locked branding persistence, preallocated template ID, exact expected head and canonical plan/payload digest fences, bounded response rollback, no logo I/O. Logo-bearing templates explicitly rejected to avoid silently removing or replacing assets. Three synthetic regression methods; native route/frontend not yet exposed. New CI pending.
 - Cycle 401: cycle 400 Python matrix in progress at inspection. Added fixed 512-byte branding inventory native route, strict frontend scope/page/order/flags and preset metadata validation, Clips recorded-head browsing with refresh and pagination. No logo paths or bytes, file selection, writes or rendered preview. Added isolated contract and static route/UI checks. New CI pending.
@@ -19,9 +20,9 @@ Prior baseline: 300b42423356940721169bfa93733328dc0d2895
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 403 desktop/Python CI and prior pending jobs; correct failures first.
-2. R010 interactive metadata-only editor and app-owned pending/verified/uncertain session guard.
-3. R010 historical recorded recovery for uncertain save.
+1. Verify cycle 404 desktop/Python CI and prior pending jobs; correct failures first.
+2. R010 historical recorded recovery backend and exact reference inspection for uncertain save.
+3. R010 desktop recovery validation and explicit acknowledgement.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

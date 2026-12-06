@@ -298,6 +298,22 @@ class DesktopBuildContractTests(unittest.TestCase):
         cli=(ROOT/"cliplard"/"__main__.py").read_text(encoding="utf-8")
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_branding_editor.MAX_INPUT)",cli)
 
+    def test_branding_editor_ui_requires_app_owned_confirmed_save(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"BrandingInventoryPanel.tsx").read_text(encoding="utf-8")
+        editor=(DESKTOP/"src"/"BrandingEditorPanel.tsx").read_text(encoding="utf-8")
+        hook=(DESKTOP/"src"/"useBrandingWriteSession.ts").read_text(encoding="utf-8")
+        self.assertIn("const brandingWrite=useBrandingWriteSession()",app)
+        self.assertIn("<BrandingWriteSessionPanel",app)
+        self.assertIn("controller={brandingWrite}",app)
+        self.assertIn("item.logo!==null",panel)
+        self.assertIn("crypto.getRandomValues",panel)
+        self.assertIn("brandingConfirmedSave(visible,request,ack)",editor)
+        self.assertIn("await controller.submit(save,visible)",editor)
+        self.assertLess(hook.index("update(pending)"),hook.index("await reviewBrandingEdit(r)"))
+        self.assertNotIn("localStorage",editor)
+        self.assertNotIn("invoke<",editor)
+
     def test_branding_inventory_bridge_and_panel_are_read_only(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_branding_inventory(",1)[1].split("#[tauri::command]",1)[0]

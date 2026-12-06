@@ -132,3 +132,38 @@ export function brandingConfirmedSave(prepared:BrandingEditorResult,request:Bran
   const save:BrandingSaveRequest={...request,mode:"save",confirmed:true,plan_sha256:p.plan_sha256};
   return validBrandingEditorRequest(save)?save:null;
 }
+
+export type BrandingWriteReference={campaign_id:string;template_id:string;revision:number;sha256:string;plan_sha256:string};
+export type BrandingWriteSession={state:"idle"}|{state:"pending"|"verified"|"uncertain";reference:BrandingWriteReference};
+export function brandingPreparation(campaign:string,template:string,head:BrandingItem|null,settings:BrandingSettings):BrandingPrepareRequest|null{
+  if(head&&(head.template_id!==template||head.logo!==null))return null;
+  const r:BrandingPrepareRequest={mode:"prepare",campaign_id:campaign,template_id:template,expected_revision:head?.revision??0,
+    expected_head_sha256:head?.sha256??null,name:settings.name,font:settings.font,color:settings.color,caption_style:settings.caption_style};
+  return validBrandingEditorRequest(r)?r:null;
+}
+export function matchesBrandingPreparation(result:BrandingEditorResult,request:BrandingPrepareRequest,head:BrandingItem|null,observed:number):boolean{
+  return result.observed_at>=observed&&canonicalBrandingValue(result.previous_head)===canonicalBrandingValue(head)&&
+    brandingConfirmedSave(result,request,true)!==null;
+}
+export function beginBrandingWrite(owner:BrandingWriteSession,request:BrandingSaveRequest,prepared:BrandingEditorResult):BrandingWriteSession|null{
+  if(owner.state!=="idle"||!validBrandingEditorRequest(request)||request.mode!=="save")return null;
+  const {confirmed,plan_sha256,...rest}=request;
+  const expected=brandingConfirmedSave(prepared,{...rest,mode:"prepare"},confirmed);
+  if(!expected||canonicalBrandingValue(expected)!==canonicalBrandingValue(request))return null;
+  return {state:"pending",reference:{campaign_id:request.campaign_id,template_id:request.template_id,revision:prepared.plan.next_revision,
+    sha256:prepared.plan.payload_sha256,plan_sha256}};
+}
+export function settleBrandingWrite(owner:BrandingWriteSession,pending:BrandingWriteSession,result:BrandingEditorResult|null,prepared:BrandingEditorResult):BrandingWriteSession{
+  if(owner!==pending||pending.state!=="pending")return owner;
+  const r=pending.reference;
+  const matched=result?.mode==="save"&&result.campaign_id===r.campaign_id&&result.template_id===r.template_id&&
+    result.observed_at>=prepared.observed_at&&result.head?.revision===r.revision&&result.head.sha256===r.sha256&&
+    result.head.created_at===result.observed_at&&result.head.logo===null&&
+    canonicalBrandingConfig(result.head)===canonicalBrandingConfig(prepared.plan.config)&&
+    canonicalBrandingValue(result.previous_head)===canonicalBrandingValue(prepared.previous_head)&&
+    result.plan.plan_sha256===r.plan_sha256&&canonicalBrandingValue(result.plan)===canonicalBrandingValue(prepared.plan);
+  return {state:matched?"verified":"uncertain",reference:r};
+}
+export function dismissBrandingWrite(owner:BrandingWriteSession,ack:boolean):BrandingWriteSession{
+  return owner.state==="verified"&&ack===true?{state:"idle"}:owner;
+}
