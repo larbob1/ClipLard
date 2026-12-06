@@ -53,3 +53,5 @@ The current caption compatibility preview mounts a draft save panel keyed to its
 ## Desktop historical draft browser
 
 Select a saved lineage in campaign history, then explicitly open its draft browser. It displays four bounded pages at most, exact recipe details and an exact draft fingerprint lookup for save recovery. Responses must match the full selected historical parent. Explicit replay reconstructs compatibility under current local eligibility checks, without changing the saved recipe. Navigation invalidates visible stale results; reads may complete in the background but cannot write. Replay is an advisory metadata view, not a restored production editing session. No automatic replay, deletion, export or publishing. Native and interactive validation remain pending.
+
+Caption text editing is a separate workstream; see [advisory caption text design](ADVISORY_CAPTION_TEXT.md). The original recipe remains text-free.

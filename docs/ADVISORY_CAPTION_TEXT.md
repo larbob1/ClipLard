@@ -1,0 +1,17 @@
+# Advisory caption text editing contract
+
+The production caption editor is tied to approved candidates and its own revision and approval table. Do not reuse that table, its base identity or its approval function for long-transcription advisory drafts.
+
+## Initial text correction
+
+A saved draft binds the original review, clip projection, trim and caption compatibility. The pure text contract accepts only reconstructed original cues with matching draft and compatibility fingerprints, source intervals, SRT digest, byte count and coverage. The base fingerprint includes the original cue text and both local and source times. Corrections bind to an exact base and original cue fingerprint; ordered unique indices identify replacements. No-op patches, unknown fields, markup delimiters, control characters, ambiguous SRT arrows and noncanonical whitespace are rejected rather than silently rewritten. Unicode text is supported; directional control characters are excluded from replacements. No word timing or transcription evidence is created by manual edits. Text corrections preserve count, order and boundaries; manually changed text is explicitly marked. A revision fingerprint binds the patch list to the original base. The original saved recipe remains text-free.
+
+Bounds: 2,000 cues, 500 characters per cue, 256 KiB canonical base/revision and revised-row payloads. Larger valid compatibility previews remain available as metadata but cannot use this initial editor. Empty caption collections are inspectable but have no replaceable cues. The internal pure helper is not an authorization check and does not return a production approval or write anything.
+
+## Privacy and next stages
+
+Before exposing text, reconstruct a saved draft and its original cues under one read transaction, recheck current local source eligibility before and after releasing it, and require an explicit editor-open action. Historical draft lists must stay text-free after revocation. Share the existing compatibility cue derivation to avoid duplicate timing logic. Use bounded per-page text responses below the existing native 64 KiB cap, or a separately reviewed transport; never place caption text in diagnostics, process arguments or logs. Use bounded stdin for future corrections, not arbitrary paths. No automatic export, network transfer or telemetry.
+
+Start with transient text edits only. Persisting manual caption revisions needs a separate privacy/retention design, explicit local save, an isolated schema and fresh reconstruction, immutable parent and base binding, revision quota and stale-head protection. Backups will retain saved text if persistence is enabled; do not silently expose or delete it. Manual timing changes require a separate explicit coordinate contract, visible distinction from recorded evidence and independent validation. Native media playback, real duration validation, render approval and production conversion remain separate gates.
+
+No new CLI, UI, schema migration, persistence or export is included in this cycle.
