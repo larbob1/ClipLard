@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage private disk-backed sequential PCM reference with explicit byte budget, bounded chunks and window reads, exact EOF coverage and context cleanup.
 - Stage bounded sequential PCM decoding and absolute slicing; compare a repeat strict decode in synthetic timing diagnostics without changing production extraction.
 - Add independent marker timing diagnostics for offset and resampled lossless fixtures; report exact sample-count and sequential-slice discrepancies without changing extraction safeguards.
 - Expand deterministic lossless seek diagnostics to Matroska/FLAC, MOV/PCM and AVI/PCM; reject unsupported profile selections and detect executable drift on sequential mismatch.
