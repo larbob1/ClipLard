@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {validTimelineRequest:V,validTimelineDecision:D,timelineDecisionFits:F,parseTimelineResult:P,canonicalTimelineRevision:C,canonicalTimelinePlan:CP,timelinePreparation:TP,timelineSaveRequest:TS,sameTimelineBase:SB,nextTimelineFrame:NF,beginTimelineWrite:BW,settleTimelineWrite:SW,dismissTimelineWrite:DW}=await loadContract(new URL("../src/timelineEditorContract.ts",import.meta.url));
+const {validTimelineRequest:V,validTimelineDecision:D,timelineDecisionFits:F,parseTimelineResult:P,canonicalTimelineRevision:C,canonicalTimelinePlan:CP,timelinePreparation:TP,timelineSaveRequest:TS,sameTimelineBase:SB,nextTimelineFrame:NF,beginTimelineWrite:BW,settleTimelineWrite:SW,dismissTimelineWrite:DW,validTimelineRecoveryReference:VR,parseTimelineRecovery:PR,beginTimelineRecovery:BR,settleTimelineRecovery:SR,dismissTimelineSession:DS}=await loadContract(new URL("../src/timelineEditorContract.ts",import.meta.url));
 const hash=s=>createHash("sha256").update(s).digest("hex");
 const r={mode:"open",campaign_id:"a".repeat(32),candidate_id:"b".repeat(32)},base="c".repeat(64);
 const g={id:"plan-é😀",sha256:"d".repeat(64),source_width:1920,source_height:1080,width:594,height:1056,initial_x:662,initial_y:12};
@@ -64,3 +64,31 @@ assert.equal(DW(pending,true),pending);
 assert.equal(DW(verified,false),verified);
 assert.deepEqual(DW(verified,true),idle);
 console.log("Timeline edit preparation, keyframe bounds and app-session guard assertions passed");
+
+const check=BR(uncertain,{state:"idle"});
+assert.equal(check.state,"checking");
+assert.equal(BR(uncertain,check),null);
+assert.equal(BR(verified,{state:"idle"}),null);
+const ref=uncertain.reference;
+assert.equal(VR(ref),true);
+assert.equal(VR({...ref,revision:true}),false);
+assert.equal(VR({...ref,decision:edited}),false);
+const observedRaw={schema_version:1,reference:ref,observed_at:23,candidate_state:"rejected",target:sr.head,
+  head:{...sr.head,revision:2,sha256:"f".repeat(64),created_at:22},status:"matching",read_only:true,recorded_only:true,recorded_payloads_checked:true,
+  source_bytes_checked:false,current_eligibility_checked:false,save_attempt_verified:false,absence_proves_failure:false,
+  revision_written:false,rendering_enabled:false,launch_authorized:false,publishing_enabled:false};
+const observed=PR(observedRaw,ref);
+assert.equal(observed.status,"matching");
+assert.equal(observed.head.revision,2);
+assert.equal(PR({...observedRaw,target:null,status:"absent"},ref).status,"absent");
+assert.equal(PR({...observedRaw,target:{...sr.head,sha256:"f".repeat(64)},status:"conflicting"},ref).status,"conflicting");
+for(const change of [{status:"absent"},{save_attempt_verified:true},{source_bytes_checked:true},{reference:{...ref,revision:2}},{head:null},{target:null,head:sr.head,status:"absent"},{head:{...sr.head,sha256:"f".repeat(64)}}])assert.throws(()=>PR({...observedRaw,...change},ref));
+const recovery=SR(uncertain,check,check,observed);
+assert.equal(recovery.state,"observed");
+assert.equal(SR(uncertain,check,check,null).state,"unavailable");
+assert.equal(SR(idle,check,check,observed),check);
+assert.equal(DS(uncertain,recovery,false),uncertain);
+assert.deepEqual(DS(uncertain,recovery,true),idle);
+assert.equal(DS(uncertain,{state:"unavailable",owner:uncertain},true),uncertain);
+assert.equal(DS(uncertain,check,true),uncertain);
+console.log("Timeline historical recovery and acknowledgement assertions passed");

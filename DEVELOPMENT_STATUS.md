@@ -2,16 +2,16 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: c7ea24188480dc4265faeac6ca532ab9d12d4759
+Prior baseline: 9be56ba2eb1642ef76a8858a3a64b10306aedc45
 
 ## Implemented
-- Cycle 391: cycle 389 Python CI 47638539864 all four passed; cycle 390 desktop CI 47638908792 passed; both Linux jobs in Python CI 47638908770 passed, Windows pending at inspection.
-- R008 Clips timeline editor with explicit approved candidate selection or manual scoped ID, exact numeric trims, schematic timeline and crop geometry, bounded trim-relative keyframe editing, history references, separate preparation/confirmation and app-owned pending/verified/uncertain save guard. Added pure decision, scope and session assertions. Uncertain state remains blocked until recovery implementation; not restart durable. No native playback, render, schema or publication changes. New CI pending; full native and compiler acceptance unverified.
+- Cycle 392: cycle 391 desktop CI 47639190967 passed; cycle 390 Python CI 47638908770 three jobs passed, Windows 3.13 pending at inspection.
+- R008 existing-only read-only exact historical timeline revision and latest head recovery, bounded stored payload integrity checks without source reads, matching/conflicting/absent classification, fixed native route, strict frontend validation, app-owned inspection and explicit acknowledgement after successful observation. Added synthetic Python and isolated frontend regressions. No write attribution or automatic retry; unavailable inspection retains guard. R008 source implementation complete subject to CI/native acceptance; no schema, render or publication changes.
 
 ## Next
-1. Verify cycle 391 desktop CI and cycle 390 Windows jobs; correct regressions first.
-2. R008 read-only recorded revision recovery and explicit acknowledgement; no automatic retry or causality claim.
-3. R013 Python-generated digest parity fixtures; R009 caption editor.
+1. Verify cycle 392 Python/desktop CI and remaining prior Windows job; correct regressions first.
+2. R009 short-clip caption editor: inspect existing caption_editor and approval API; bounded desktop open/prepare/confirmed save/approve with exact revision fences.
+3. R013 independent Python-generated digest parity fixtures.
 4. Existing native build, real model/media, original inventory, licensing and restart durability gates remain deferred.
 
 NOT RELEASE READY.

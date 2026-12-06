@@ -485,3 +485,67 @@ class TimelineTests(unittest.TestCase):
         with self.assertRaises(OSError):
             report(missing,json.dumps(request),clock=self.clock)
         self.assertFalse(missing.exists())
+
+    def test_desktop_timeline_recovery_exact_historical_revision(self):
+        from cliplard.desktop_timeline_editor import report
+        from cliplard.desktop_timeline_recovery import report as recover
+        from unittest.mock import patch
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate}
+        opened=report(self.data,json.dumps(req),clock=self.clock)
+        prepared={**req,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                  "expected_base_sha256":opened["base_sha256"],"decision":opened["decision"]}
+        plan=report(self.data,json.dumps(prepared),clock=self.clock)["plan"]
+        ref={"campaign_id":self.cid,"candidate_id":self.candidate,"revision":1,
+             "sha256":plan["payload_sha256"],"base_sha256":plan["base_sha256"],"plan_sha256":plan["plan_sha256"]}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        self.assertEqual(recover(self.data,json.dumps(ref),clock=self.clock)["status"],"absent")
+        self.assertEqual(path.read_bytes(),before)
+        save={**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        report(self.data,json.dumps(save),clock=self.clock)
+        with database(self.data) as conn:
+            opened2=self.open(conn)
+            self.save(conn,opened2,{**opened2["decision"],"start_ms":1500})
+            revoke_local_permission(conn,self.cid,self.source)
+            set_paused(conn,self.cid,True)
+        self.source.unlink()
+        before=path.read_bytes()
+        with patch("cliplard.timeline_editor._base",side_effect=AssertionError("no eligibility")):
+            observed=recover(self.data,json.dumps(ref),clock=lambda:21)
+        self.assertEqual(observed["status"],"matching")
+        self.assertEqual(observed["target"]["revision"],1)
+        self.assertEqual(observed["head"]["revision"],2)
+        self.assertFalse(observed["save_attempt_verified"])
+        self.assertFalse(observed["absence_proves_failure"])
+        self.assertFalse(observed["current_eligibility_checked"])
+        self.assertFalse(observed["source_bytes_checked"])
+        self.assertNotIn("decision",json.dumps(observed))
+        self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(recover(self.data,json.dumps({**ref,"sha256":"0"*64}),clock=lambda:21)["status"],"conflicting")
+        self.assertEqual(recover(self.data,json.dumps({**ref,"revision":3}),clock=lambda:21)["status"],"absent")
+
+    def test_desktop_timeline_recovery_cli_scope_bounds_and_corruption(self):
+        from cliplard.desktop_timeline_recovery import report as recover
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        with database(self.data) as conn:
+            saved=self.save(conn,self.open(conn),self.open(conn)["decision"])
+        ref={"campaign_id":self.cid,"candidate_id":self.candidate,"revision":1,
+             "sha256":saved["revision_sha256"],"base_sha256":saved["base_sha256"],"plan_sha256":"a"*64}
+        for changes in ({"revision":True},{"revision":10001},{"sha256":"bad"},{"extra":True},{"campaign_id":"b"*32}):
+            with self.assertRaises(ValueError):
+                recover(self.data,json.dumps({**ref,**changes}),clock=self.clock)
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(ref).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-timeline-recovery"]),0)
+        self.assertEqual(json.loads(out.getvalue())["status"],"matching")
+        with database(self.data) as conn:
+            conn.execute("UPDATE timeline_revisions SET payload_json='{}'")
+        with self.assertRaises(ValueError):
+            recover(self.data,json.dumps(ref),clock=self.clock)
+        missing=self.data.parent/"missing-recovery"
+        with self.assertRaises(OSError):
+            recover(missing,json.dumps(ref),clock=self.clock)
+        self.assertFalse(missing.exists())

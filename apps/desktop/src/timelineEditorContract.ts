@@ -185,3 +185,41 @@ export function settleTimelineWrite(current:TimelineWriteSession,pending:Timelin
 export function dismissTimelineWrite(state:TimelineWriteSession,ack:boolean):TimelineWriteSession{
   return state.state==="verified"&&ack===true?{state:"idle"}:state;
 }
+
+export type TimelineRecoveryResult={reference:TimelineWriteReference;observed_at:number;candidate_state:"pending"|"approved"|"rejected";target:TimelineHead|null;head:TimelineHead|null;status:"matching"|"conflicting"|"absent"};
+export type TimelineRecoverySession={state:"idle"}|{state:"checking"|"unavailable";owner:TimelineWriteSession}|{state:"observed";owner:TimelineWriteSession;result:TimelineRecoveryResult};
+export function validTimelineRecoveryReference(v:unknown):v is TimelineWriteReference{
+  return obj(v)&&exact(v,["campaign_id","candidate_id","revision","sha256","base_sha256","plan_sha256"])&&
+    hex(v.campaign_id,32)&&hex(v.candidate_id,32)&&int(v.revision,1,10000)&&hex(v.sha256)&&hex(v.base_sha256)&&hex(v.plan_sha256);
+}
+export function parseTimelineRecovery(v:unknown,r:TimelineWriteReference):TimelineRecoveryResult{
+  const flags=["source_bytes_checked","current_eligibility_checked","save_attempt_verified","absence_proves_failure","revision_written","rendering_enabled","launch_authorized","publishing_enabled"];
+  if(!validTimelineRecoveryReference(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","candidate_state","target","head","status","read_only","recorded_only","recorded_payloads_checked",...flags])||
+    v.schema_version!==1||!validTimelineRecoveryReference(v.reference)||canonicalTimelineValue(v.reference)!==canonicalTimelineValue(r)||
+    !int(v.observed_at,0,4102444800)||v.read_only!==true||v.recorded_only!==true||v.recorded_payloads_checked!==true||
+    !flags.every(k=>v[k]===false)||(v.candidate_state!=="pending"&&v.candidate_state!=="approved"&&v.candidate_state!=="rejected"))throw Error("Invalid timeline recovery response");
+  const now=v.observed_at;
+  function reference(x:unknown):TimelineHead|null{
+    if(x===null)return null;
+    if(!obj(x)||!hex(x.base_sha256))throw Error("Invalid timeline recovery head");
+    return {...historyRow(x,now,true),base_sha256:x.base_sha256};
+  }
+  const target=reference(v.target),head=reference(v.head);
+  if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||
+    head.revision===target.revision&&canonicalTimelineValue(head)!==canonicalTimelineValue(target))||
+    !target&&head?.revision===r.revision)throw Error("Inconsistent recorded timeline references");
+  const status=target===null?"absent":target.sha256===r.sha256&&target.base_sha256===r.base_sha256?"matching":"conflicting";
+  if(v.status!==status)throw Error("Timeline recovery classification mismatch");
+  return {reference:{...r},observed_at:now,candidate_state:v.candidate_state,target,head,status};
+}
+export function beginTimelineRecovery(owner:TimelineWriteSession,previous:TimelineRecoverySession):TimelineRecoverySession|null{
+  return owner.state==="uncertain"&&previous.state!=="checking"&&validTimelineRecoveryReference(owner.reference)?{state:"checking",owner}:null;
+}
+export function settleTimelineRecovery(owner:TimelineWriteSession,current:TimelineRecoverySession,checking:TimelineRecoverySession,result:TimelineRecoveryResult|null):TimelineRecoverySession{
+  if(current!==checking||checking.state!=="checking"||checking.owner!==owner||owner.state!=="uncertain")return current;
+  return result&&canonicalTimelineValue(result.reference)===canonicalTimelineValue(owner.reference)?{state:"observed",owner,result}:{state:"unavailable",owner};
+}
+export function dismissTimelineSession(owner:TimelineWriteSession,recovery:TimelineRecoverySession,ack:boolean):TimelineWriteSession{
+  if(owner.state==="verified")return dismissTimelineWrite(owner,ack);
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+}

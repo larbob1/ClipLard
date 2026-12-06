@@ -135,13 +135,26 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
 export function TimelineWriteSessionPanel({controller,onClips}:{controller:TimelineWriteController;onClips:()=>void}){
   const [ack,setAck]=useState(false),state=controller.state;
   if(state.state==="idle")return null;
-  const r=state.reference;
+  const r=state.reference,check=controller.recovery,checking=check.state==="checking";
   return <section className="panel" aria-label="Timeline write session">
     <h2>Timeline save — {state.state}</h2><p>Campaign <code>{r.campaign_id}</code> · Candidate <code>{r.candidate_id}</code> · Revision {r.revision}</p>
     <p>Expected SHA-256: <code>{r.sha256}</code></p>
-    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"Exact revision receipt verified. Reload the editor before further edits.":"The save may have written locally. Do not retry. Recorded recovery inspection is not yet available; further timeline saves remain blocked in this app session."}</p>
+    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"Exact revision receipt verified. Reload the editor before further edits.":"The save may have written locally. Do not retry. Inspect the exact recorded revision before another save."}</p>
     {state.state==="verified"&&<><label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the saved revision receipt.</label>
       <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh editor load</button></>}
+    {state.state==="uncertain"&&<>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting recorded revisions…":"Inspect exact revision (read only)"}</button>
+      <p role="status">{checking?"Checking stored payload integrity.":check.state==="unavailable"?"Inspection unavailable; no outcome inferred. Retry only the read-only inspection.":check.state==="observed"?"Recorded observation available. It does not prove the original save succeeded or failed.":""}</p>
+      {check.state==="observed"&&<>
+        <p>Observed {new Date(check.result.observed_at*1000).toISOString()} · candidate recorded state: {check.result.candidate_state}.</p>
+        <p>Expected revision observation: {check.result.status}.</p>
+        <p>Exact revision: {check.result.target?.revision??"Absent"} · <code>{check.result.target?.sha256??"No digest"}</code></p>
+        <p>Latest recorded head: {check.result.head?.revision??"None"} · <code>{check.result.head?.sha256??"No digest"}</code></p>
+        <p>Stored payloads were checked, not source bytes or current eligibility. A matching historical revision may have been written by another operation.</p>
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the recorded observation and understand that the original save remains uncertain.</label>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observation and require fresh editor load</button>
+      </>}
+    </>}
     <button type="button" onClick={onClips}>Open Clips</button>
     <p>App-session protection only, not restart durable. No automatic retry or rendering.</p>
   </section>;
