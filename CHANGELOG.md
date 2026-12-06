@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add actual 100-draft quota, four-page history and concurrent duplicate/last-slot save regression coverage, including native stdout envelope bounds.
 - Wire five fixed advisory draft desktop IPC operations, validated save reconciliation and exact historical replay.
 - Add strict desktop advisory edit recipe, preparation, receipt, history, lookup and replay validation contracts.
 - Expose exact advisory draft preparation, confirmed canonical recipe save, history, lookup and replay through bounded CLI commands.

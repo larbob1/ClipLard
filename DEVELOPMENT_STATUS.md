@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2c366195c38b4ae9f52b585ce6e299d9de79c774
+Prior baseline: 8d9448f2be6a28a2528a9aa2db5237b716ed880b
 
 ## Implemented
-- Cycle 229: cycles 226 and 227 all four CI jobs passed; no workflow run returned for cycle 228 at inspection. Added five fixed desktop IPC commands for advisory draft preparation, explicitly confirmed bounded canonical recipe save, history, lookup and replay. Frontend validates snapshots, exact receipts, parent/recipe reconciliation and replay identity. Updated command inventory and static route guards, made CLI lookup/replay parser declarations explicit for inventory matching. Source verification only; prior/current CI and compiler/native execution unverified. No visible draft manager, production editing, export, rendering or publishing. Full quota/pagination and concurrent-save expansion remains outstanding.
-- Prior cycle: strict desktop recipe and response contracts.
+- Cycle 230: cycle 227 all four CI jobs passed; no separate workflow run returned for cycle 228; cycle 229 both Linux jobs passed, Windows pending at inspection. Added full-capacity synthetic draft regression: 101 distinct exact recipes, simultaneous duplicate saves on separate SQLite connections, two writers racing for final quota slot, exactly 100 retained records, four sorted 25-item pages, idempotent full-quota save, missing loser and exact winner replay, foreign keys and no production writes. Assert default JSON page envelope fits native 64 KiB stdout cap. Source verification only; regression execution pending. Visible draft manager remains next. No changes to production or authorization boundaries.
+- Prior cycle: five fixed desktop draft IPC routes and save reconciliation.
 
 ## Next
-1. Verify CI for both cycles; resolve regressions before further integration.
-2. Add full quota/pagination and concurrent-save regressions, then connect explicit prepare/save/reconciliation UI and historical draft browser.
-3. Native validation remains outstanding; production conversion remains gated.
+1. Verify CI and resolve failures, including full quota/concurrency fixture.
+2. Implement explicit prepare/confirm/save/reconciliation UI scoped to a current compatibility preview.
+3. Add historical draft browser and replay controls; native validation and production conversion remain gated.
 
 NOT RELEASE READY.

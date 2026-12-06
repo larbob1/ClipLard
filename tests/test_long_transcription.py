@@ -1241,6 +1241,112 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 
+    def test_advisory_draft_concurrent_saves_and_full_quota_paging(self):
+        import sqlite3
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import closing
+        from threading import Barrier
+        from cliplard.advisory_edit_drafts import save,history,lookup,replay,MAX_DRAFTS_PER_LINEAGE
+        from cliplard.advisory_edit_recipe import build,decode
+        from cliplard.long_clip_lineage import preview as lineage_preview,save as save_lineage
+        from cliplard.long_caption_compatibility import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.transcription import Word
+        self.assertEqual(MAX_DRAFTS_PER_LINEAGE,100)
+        settings={"min_ms":1000,"target_ms":3000,"max_ms":4000,"limit":5}
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=603000,core_ms=300000,context_ms=0,
+                provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                confirmed=True,clock=lambda:10)["id"]
+            clip=Transcript("en",3000,(
+                Segment(0,1000,"Synthetic first.",(Word(100,900,"Synthetic first."),)),
+                Segment(1500,3000,"Synthetic second.",(Word(1600,2900,"Synthetic second."),))))
+            for index,transcript in enumerate((Transcript("en",300000,()),Transcript("en",300000,()),clip)):
+                raw=_encode(transcript.to_dict())
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",(raw,_hash(raw),rid,index))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            selection={**settings,"expected_review_sha256":review["review_sha256"],
+                "proposal_sha256":review["candidates"][0]["proposal_sha256"]}
+            projection=lineage_preview(conn,self.cid,rid,clock=lambda:12,**selection)
+            self.assertEqual((projection["source_start_ms"],projection["source_end_ms"]),(600000,603000))
+            lineage_digest=projection["lineage_sha256"]
+            selection["expected_lineage_sha256"]=lineage_digest
+            save_lineage(conn,self.cid,rid,confirmed=True,clock=lambda:12,**selection)
+            self.assertEqual(history(conn,self.cid,lineage_digest,page=3)["items"],[])
+            recipes=[]
+            for start in range(101):
+                report=preview(conn,self.cid,rid,clock=lambda:12,**selection,
+                    trim_start_ms=start,trim_end_ms=3000,mode="emphasis")
+                raw,digest=build(report,**settings)
+                recipes.append((decode(raw,digest),digest))
+            self.assertEqual(len({digest for _,digest in recipes}),101)
+
+        def persist(conn,pair,now=13):
+            recipe,digest=pair
+            return save(conn,self.cid,recipe,expected_draft_sha256=digest,
+                        confirmed=True,clock=lambda:now)
+
+        def race(pairs):
+            barrier=Barrier(2)
+            def worker(pair):
+                with closing(sqlite3.connect(self.data/"cliplard.sqlite3",timeout=10)) as conn:
+                    conn.execute("PRAGMA foreign_keys=ON")
+                    conn.execute("PRAGMA trusted_schema=OFF")
+                    barrier.wait(timeout=10)
+                    try:
+                        return persist(conn,pair)
+                    except ValueError as exc:
+                        if str(exc)!="Advisory draft limit reached":
+                            raise
+                        self.assertFalse(conn.in_transaction)
+                        return None
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                futures=[workers.submit(worker,pair) for pair in pairs]
+                return [future.result(timeout=25) for future in futures]
+
+        duplicate=race((recipes[0],recipes[0]))
+        self.assertTrue(all(receipt is not None for receipt in duplicate))
+        self.assertEqual(sorted(receipt["created"] for receipt in duplicate),[False,True])
+        self.assertEqual({receipt["recorded_at"] for receipt in duplicate},{13})
+        with database(self.data) as conn:
+            for pair in recipes[1:99]:
+                self.assertTrue(persist(conn,pair)["created"])
+            self.assertEqual(history(conn,self.cid,lineage_digest)["total"],99)
+        # Two distinct valid recipes compete for one remaining slot.
+        boundary=race(recipes[99:])
+        winners=[receipt for receipt in boundary if receipt is not None]
+        self.assertEqual(len(winners),1)
+        self.assertTrue(winners[0]["created"])
+        winner=winners[0]["draft_sha256"]
+        expected={digest for _,digest in recipes[:99]}|{winner}
+        loser=next(pair for pair in recipes[99:] if pair[1]!=winner)
+        with database(self.data) as conn:
+            pages=[history(conn,self.cid,lineage_digest,page=page) for page in range(4)]
+            for page,report in enumerate(pages):
+                self.assertEqual((report["page"],report["total"],len(report["items"])),(page,100,25))
+                # Default CLI JSON includes spaces; keep the actual envelope below
+                # the existing native subprocess stdout cap even at full pages.
+                import json
+                self.assertLessEqual(len((json.dumps(report)+"\n").encode("utf-8")),65536)
+            items=[item for report in pages for item in report["items"]]
+            self.assertEqual([item["draft_sha256"] for item in items],sorted(expected,reverse=True))
+            self.assertEqual({item["recorded_at"] for item in items},{13})
+            self.assertFalse(persist(conn,recipes[0],now=14)["created"])
+            self.assertEqual(persist(conn,recipes[0],now=14)["recorded_at"],13)
+            with self.assertRaisesRegex(ValueError,"limit reached"):
+                persist(conn,loser,now=14)
+            self.assertFalse(lookup(conn,self.cid,lineage_digest,loser[1])["found"])
+            restored=replay(conn,self.cid,lineage_digest,winner,clock=lambda:14)
+            self.assertTrue(restored["exact_replay_matched"])
+            self.assertEqual(restored["item"]["draft_sha256"],winner)
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_edit_drafts").fetchone()[0],100)
+            for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash
