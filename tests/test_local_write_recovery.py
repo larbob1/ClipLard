@@ -63,7 +63,7 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.admit(generation=initial["metadata"]["generation"])
         with closing(sqlite3.connect(":memory:")) as missing:
-            with self.assertRaises(sqlite3.OperationalError):
+            with self.assertRaises(ValueError):
                 journal.inspect(missing)
             self.assertEqual(missing.execute("SELECT name FROM sqlite_schema").fetchall(),[])
             self.assertFalse(missing.in_transaction)

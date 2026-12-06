@@ -123,6 +123,7 @@ class SchedulerTests(unittest.TestCase):
 
     def test_schema27_upgrade_defaults_stopped(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE local_write_recovery")
             conn.execute("DROP TABLE long_window_execution_observations")
             conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
