@@ -358,3 +358,93 @@ class LearningPreferencesTests(unittest.TestCase):
         with self.assertRaises((OSError,ValueError)):
             report(missing,json.dumps(req),clock=lambda:20)
         self.assertFalse(missing.exists())
+
+    def _learning_recovery_reference(self):
+        req=self._desktop_learning_apply_request()
+        return {"campaign_id":self.cid,"revision":1,"semantic":45,"action":"apply",
+                "evidence_sha256":req["evidence_sha256"],"review_sha256":req["proposal_sha256"],
+                "reviewed_at":20,"previous_head":None},req
+
+    def test_desktop_learning_recovery_historical_matching_and_conflicts(self):
+        from cliplard.desktop_learning_recovery import report
+        from cliplard.desktop_learning_change import report as change
+        ref,req=self._learning_recovery_reference()
+        def observe(r=ref,now=30):
+            return report(self.root,json.dumps(r),clock=lambda:now)
+        missing=observe()
+        self.assertEqual(missing["status"],"absent")
+        self.assertTrue(missing["previous_matches"])
+        self.assertIsNone(missing["head"])
+        first=change(self.root,json.dumps(req),clock=lambda:21)
+        prepared=change(self.root,json.dumps({"mode":"prepare_reset","campaign_id":self.cid,
+                        "expected_revision":1,"expected_semantic":45}),clock=lambda:22)
+        second_ref={"campaign_id":self.cid,"revision":2,"semantic":40,"action":"reset",
+                    "evidence_sha256":prepared["plan"]["evidence_sha256"],
+                    "review_sha256":prepared["plan"]["plan_sha256"],"reviewed_at":22,
+                    "previous_head":first["head"]}
+        self.assertEqual(observe(second_ref)["status"],"absent")
+        second=change(self.root,json.dumps({**prepared["selection"],"mode":"reset","confirmed":True,
+                       "plan_sha256":prepared["plan"]["plan_sha256"]}),clock=lambda:23)
+        db=self.root/"cliplard.sqlite3"
+        before=db.read_bytes()
+        result=observe()
+        self.assertEqual(result["status"],"matching")
+        self.assertEqual(result["target"],first["head"])
+        self.assertEqual(result["head"],second["head"])
+        self.assertEqual(observe(second_ref)["status"],"matching")
+        self.assertEqual(observe({**ref,"evidence_sha256":"1"*64})["status"],"conflicting")
+        self.assertEqual(observe({**ref,"reviewed_at":22})["status"],"conflicting")
+        self.assertEqual(observe({**ref,"campaign_id":self.other})["status"],"absent")
+        altered={**second_ref,"previous_head":{**first["head"],"evidence_sha256":"1"*64}}
+        conflict=observe(altered)
+        self.assertFalse(conflict["previous_matches"])
+        self.assertEqual(conflict["status"],"conflicting")
+        # Review token is an echoed caller reference, not persisted attribution.
+        self.assertEqual(observe({**ref,"review_sha256":"2"*64})["status"],"matching")
+        for flag in ("review_digest_persisted","write_attempt_verified","absence_proves_failure",
+                     "revision_written","production_enabled","evidence_payloads_disclosed"):
+            self.assertFalse(result[flag])
+        self.assertNotIn("fixture_sha256",json.dumps(result))
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_learning_recovery_invalid_reference_and_corrupt_history(self):
+        from cliplard.desktop_learning_recovery import report
+        ref,req=self._learning_recovery_reference()
+        def observe(r=ref,now=30):
+            return report(self.root,json.dumps(r),clock=lambda:now)
+        for bad in ({"revision":True},{"revision":0},{"revision":1001},{"semantic":50},
+                    {"semantic":True},{"action":"reset"},{"evidence_sha256":"bad"},
+                    {"review_sha256":"bad"},{"reviewed_at":True},{"previous_head":{}},
+                    {"campaign_id":"f"*32},{"confirmed":True}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                observe({**ref,**bad})
+        with self.assertRaises(ValueError):
+            observe(now=19)
+        from cliplard.desktop_learning_change import report as change
+        change(self.root,json.dumps(req),clock=lambda:21)
+        with self.assertRaises(ValueError):
+            observe(now=20)
+        with database(self.root) as conn:
+            conn.execute("UPDATE synthetic_learning_revisions SET evidence_sha256=?",("0"*64,))
+            conn.commit()
+        with self.assertRaises(ValueError):
+            observe()
+
+    def test_desktop_learning_recovery_cli_no_write_or_initialization(self):
+        from cliplard.desktop_learning_recovery import report
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        ref,_=self._learning_recovery_reference()
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(ref).encode())
+            self.assertEqual(main(["--data-dir",str(self.root),"desktop-learning-recovery"]),0)
+            result=json.loads(out.getvalue())
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["status"],"absent")
+        self.assertFalse(result["absence_proves_failure"])
+        missing=self.root/"missing-recovery"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(ref),clock=lambda:30)
+        self.assertFalse(missing.exists())
