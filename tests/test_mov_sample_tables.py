@@ -15,7 +15,7 @@ EXPECTATIONS={"vide":{"expected_samples":25,"expected_ticks":12800,"expected_del
               "soun":{"expected_samples":16000,"expected_ticks":16000,"expected_delta":1}}
 
 
-def fixture(*,video_runs=((25,512),),video_count=25,extra=b"",offsets=b"",video_table=None):
+def fixture(*,video_runs=((25,512),),video_count=25,extra=b"",offsets=b"",video_table=None,audio_edit=None):
     def track(tid,handler,scale,count,delta):
         runs=video_runs if handler==b"vide" else ((count,delta),)
         n=video_count if handler==b"vide" else count
@@ -24,7 +24,7 @@ def fixture(*,video_runs=((25,512),),video_count=25,extra=b"",offsets=b"",video_
                +(extra+offsets if handler==b"vide" else b""))
         if handler==b"vide" and video_table is not None:
             table=video_table
-        return box(b"trak",timing(b"tkhd",tid,1000,track=True)+box(b"mdia",
+        return box(b"trak",timing(b"tkhd",tid,1000,track=True)+(audio_edit or b"" if handler==b"soun" else b"")+box(b"mdia",
             timing(b"mdhd",scale,scale)+box(b"hdlr",bytes(8)+handler)+box(b"minf",
                 box(b"vmhd" if handler==b"vide" else b"smhd")+box(b"dinf")+box(b"stbl",table))))
     return box(b"ftyp",b"qt  ")+box(b"mdat",b"synthetic")+box(b"moov",

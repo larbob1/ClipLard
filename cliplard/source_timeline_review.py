@@ -2,8 +2,8 @@
 
 Caller owns the verified private snapshot, permission and reservation.
 No worker hook, decoder execution, source acquisition or authority upgrade.
-Direct identity edits, equal declared intervals and enumerated audio/video
-frame timing do not establish sample-table semantics, native enumeration,
+Direct identity edits, declared intervals, frame timing and sample timing
+reconciliation do not establish sample byte locations, native enumeration,
 pixel fidelity or audiovisual content sync.
 """
 import hashlib
@@ -14,6 +14,7 @@ from .av_timeline import probe_av_headers
 from .audio_timeline_stream import probe_stream
 from .video_timeline_stream import probe_video_stream
 from .mov_edit_review import inspect_mov_edits
+from .mov_sample_timing import MAX_SAMPLES,MAX_TICKS
 from fractions import Fraction
 from .eligibility import _fingerprint as _source_fingerprint
 from .transcription_runtime_review import _fingerprint as _tool_fingerprint
@@ -60,10 +61,11 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         if report.get("probe_executable")!=before:
             raise ValueError("Timeline probe executable differs")
 
-    result={"schema_version":3,"kind":"source-bound-timeline-review-v3",
+    result={"schema_version":4,"kind":"source-bound-timeline-review-v4",
         "status":"incomplete","reason":None,"duration_ms":duration_ms,
         **identity,"probe_executable":before,"header_sha256":None,"audio_timeline_sha256":None,
         "video_timeline_sha256":None,"edit_sha256":None,
+        "sample_timing_sha256":None,"sample_timing_checked":False,
         "review_sha256":None,"expected_review_matched":False,
         "direct_edits_checked":False,"container_timing_verified":False,
         "declared_intervals_match":False,"audio_metadata_continuity_checked":False,
@@ -131,6 +133,7 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
     if (type(timeline) is not dict or any(timeline.get(k)!=v for k,v in selection.items())
             or timeline.get("metadata_continuity_checked") is not True
             or not _hex(timeline.get("timeline_sha256"),64)
+            or not _integer(timeline.get("covered_samples"),1,MAX_SAMPLES)
             or timeline.get("expected_samples")!=timeline.get("covered_samples")
             or timeline.get("covered_samples")!=duration_ms*selection["sample_rate"]//1000):
         return finish("mismatch","audio_header_selection_changed")
@@ -167,20 +170,63 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or final.get("video_track_id")!=header["video_track_id"]
             or final.get("video_time_base")!=header["video_time_base"]):
         return finish("mismatch","av_header_changed")
+    # MOV PCM samples are individual source samples, not decoder frame
+    # records. Video samples are the checked progressive presentation frames.
+    audio_delta,remainder=divmod(by_handler["soun"]["media_timescale"],selection["sample_rate"])
+    if remainder or not _integer(audio_delta,1,2**32-1):
+        return finish("unsupported","sample_audio_grid_unsupported")
+    expectations={
+        "soun":{"expected_samples":timeline["covered_samples"],
+                "expected_ticks":timeline["covered_samples"]*audio_delta,
+                "expected_delta":audio_delta},
+        "vide":{"expected_samples":visual["checked_frames"],
+                "expected_ticks":visual["covered_ticks"],
+                "expected_delta":visual["frame_period_ticks"]}}
+    if any(not _integer(row["expected_samples"],1,MAX_SAMPLES)
+           or not _integer(row["expected_ticks"],1,MAX_TICKS)
+           or not _integer(row["expected_delta"],1,2**32-1)
+           or row["expected_ticks"]!=by_handler[handler]["media_duration"]
+           or row["expected_samples"]*row["expected_delta"]!=row["expected_ticks"]
+           for handler,row in expectations.items()):
+        return finish("mismatch","sample_native_coverage_changed")
     boundary()
     final_edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True,
-                                  expected_edit_sha256=edits["edit_sha256"])
-    if (final_edits["status"]!="matched" or final_edits.get("expected_edit_matched") is not True
+        expected_edit_sha256=edits["edit_sha256"],sample_expectations=expectations)
+    if final_edits["status"]!="matched":
+        if final_edits.get("reason")=="edit_fingerprint_changed":
+            return finish("mismatch","mov_edits_changed")
+        return finish(final_edits["status"],"mov_sample_"+str(final_edits["reason"]))
+    if (final_edits.get("expected_edit_matched") is not True
             or final_edits.get("direct_edits_checked") is not True
             or final_edits.get("edit_sha256")!=edits["edit_sha256"]
             or final_edits.get("tracks")!=tracks):
         return finish("mismatch","mov_edits_changed")
+    sample_tracks=final_edits.get("sample_tracks")
+    if (final_edits.get("sample_timing_checked") is not True
+            or not _hex(final_edits.get("sample_timing_sha256"),64)
+            or type(sample_tracks) is not list or len(sample_tracks)!=2
+            or any(type(row) is not dict or row.get("handler") not in expectations
+                   for row in sample_tracks)):
+        return finish("mismatch","sample_timing_evidence_missing")
+    sample_by_handler={row["handler"]:row for row in sample_tracks}
+    if set(sample_by_handler)!=set(expectations) or any(
+            row.get("track_id")!=by_handler[handler]["track_id"]
+            or row.get("sample_count")!=expectations[handler]["expected_samples"]
+            or row.get("duration_ticks")!=expectations[handler]["expected_ticks"]
+            or row.get("sample_delta")!=expectations[handler]["expected_delta"]
+            or row.get("composition_offsets_absent") is not True
+            or not _hex(row.get("stts_sha256"),64)
+            for handler,row in sample_by_handler.items()):
+        return finish("mismatch","sample_timing_evidence_changed")
     result.update(edit_sha256=edits["edit_sha256"],direct_edits_checked=True,
+                  sample_timing_sha256=final_edits["sample_timing_sha256"],
+                  sample_timing_checked=True,
                   audio_timeline_sha256=timeline["timeline_sha256"],
                   audio_metadata_continuity_checked=True,
                   video_timeline_sha256=visual["timeline_sha256"],
                   video_metadata_continuity_checked=True)
-    bound={"schema_version":3,"kind":result["kind"],**identity,
+    bound={"schema_version":4,"kind":result["kind"],**identity,
+        "sample_timing_sha256":final_edits["sample_timing_sha256"],
         "edit_sha256":edits["edit_sha256"],
         "duration_ms":duration_ms,"probe_executable":before,
         "header_sha256":header["header_sha256"],"audio_timeline_sha256":timeline["timeline_sha256"],

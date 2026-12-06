@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Require MOV sample timing/count reconciliation in combined source-bound timeline schema 4; bind sample timing digest and reject incomplete table evidence.
 - Stage optional bounded MOV sample-table timing traversal with exact expected stts runs, stsz sample count reconciliation and composition-offset rejection.
 - Reconcile native MOV track IDs against direct track headers; stage bounded constant-duration stts payload review and reset drift fixture between cases.
 - Correct MOV inspector Windows path/descriptor stat compatibility while retaining full within-API stability checks.

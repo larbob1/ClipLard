@@ -13,7 +13,9 @@ from cliplard.source_timeline_review import review_source_timeline
 from cliplard.transcription_runtime_review import _fingerprint
 from cliplard.mov_edit_review import inspect_mov_edits
 from cliplard.media_tools import _run
-from test_mov_edit_review import fixture,edit
+from test_mov_edit_review import edit,box
+from test_mov_sample_tables import fixture,EXPECTATIONS
+from test_mov_sample_timing import payload
 
 
 class SourceTimelineReviewTests(unittest.TestCase):
@@ -70,7 +72,11 @@ class SourceTimelineReviewTests(unittest.TestCase):
             self.assertTrue(result["source_boundaries_matched"])
             self.assertTrue(result["audio_metadata_continuity_checked"])
             self.assertTrue(result["video_metadata_continuity_checked"])
-            self.assertEqual(result["schema_version"],3)
+            self.assertEqual(result["schema_version"],4)
+            self.assertTrue(result["sample_timing_checked"])
+            self.assertEqual(result["sample_timing_sha256"],inspect_mov_edits(
+                self.media,duration_ms=1000,confirmed=True,
+                sample_expectations=EXPECTATIONS)["sample_timing_sha256"])
             self.assertTrue(result["direct_edits_checked"])
             self.assertFalse(result["container_timing_verified"])
             self.assertEqual(result["edit_sha256"],inspect_mov_edits(
@@ -240,6 +246,7 @@ class SourceTimelineReviewTests(unittest.TestCase):
                 self.assertTrue(report["direct_edits_checked"])
                 self.assertTrue(report["audio_metadata_continuity_checked"])
                 self.assertTrue(report["video_metadata_continuity_checked"])
+                self.assertTrue(report["sample_timing_checked"])
             else:
                 self.assertEqual(report["reason"],"mov_edits_multiple_or_empty_edits")
                 self.assertIsNone(report["review_sha256"])
@@ -255,3 +262,53 @@ class SourceTimelineReviewTests(unittest.TestCase):
             report=self.review()
         self.assertEqual(report["reason"],"mov_native_track_id_changed")
         self.assertIsNone(report["review_sha256"])
+
+
+    def test_native_metadata_counts_reconcile_with_direct_tables(self):
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=self.frames),patch(
+                "cliplard.source_timeline_review.inspect_mov_edits",wraps=inspect_mov_edits) as inspect:
+            report=self.review()
+            self.assertEqual(report["status"],"matched")
+            self.assertEqual(inspect.call_args.kwargs["sample_expectations"],EXPECTATIONS)
+            self.assertEqual(inspect.call_count,2)
+
+    def test_sample_table_mismatch_or_offsets_prevent_combined_match(self):
+        for data,reason in ((fixture(video_count=24),"stsz_sample_count_differs"),
+                (fixture(video_runs=((24,512),)),"stts_incomplete_sample_coverage"),
+                (fixture(extra=box(b"ctts",payload((25,0)))),"composition_offsets_unsupported")):
+            self.set_fixture(data)
+            with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                    "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
+                result=self.review()
+            self.assertEqual(result["reason"],"mov_sample_"+reason)
+            self.assertIsNone(result["review_sha256"])
+            self.assertFalse(result["sample_timing_checked"])
+
+    def test_sample_evidence_missing_or_changed_fails_closed(self):
+        first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+        complete=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True,
+            expected_edit_sha256=first["edit_sha256"],sample_expectations=EXPECTATIONS)
+        wrong={**complete,"sample_tracks":[{**complete["sample_tracks"][0],"track_id":2},
+                                        complete["sample_tracks"][1]]}
+        for last,reason in (({**complete,"sample_timing_checked":False},"sample_timing_evidence_missing"),
+                            (wrong,"sample_timing_evidence_changed")):
+            with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                    "cliplard.source_timeline_review.probe_stream",side_effect=self.frames),patch(
+                    "cliplard.source_timeline_review.inspect_mov_edits",side_effect=(first,last)):
+                report=self.review()
+            self.assertEqual(report["reason"],reason)
+            self.assertIsNone(report["review_sha256"])
+
+    def test_combined_digest_binds_sample_timing(self):
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
+            baseline=self.review()
+            first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+            complete=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True,
+                expected_edit_sha256=first["edit_sha256"],sample_expectations=EXPECTATIONS)
+            with patch("cliplard.source_timeline_review.inspect_mov_edits",side_effect=(
+                    first,{**complete,"sample_timing_sha256":"f"*64})):
+                changed=self.review(expected_review_sha256=baseline["review_sha256"])
+            self.assertEqual(changed["reason"],"review_fingerprint_changed")
+            self.assertNotEqual(changed["review_sha256"],baseline["review_sha256"])
