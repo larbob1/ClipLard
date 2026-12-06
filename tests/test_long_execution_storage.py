@@ -509,3 +509,129 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.assertTrue(fence.cancelled())
         self.assertTrue(self.conn.in_transaction)
         self.conn.rollback()
+
+
+    def owned_reference(self,tool,**overrides):
+        from cliplard.owned_sequential_pcm import owned_window_reference
+        from cliplard.resources import Resources,ModelMemoryEstimate,GIB
+        options={"attempt":1,"slot":self.slot,"review":self.review,"byte_budget":32000,
+                 "sample":Resources(30*GIB,8*GIB,10),"memory_estimate":ModelMemoryEstimate("a"*64,"cpu",GIB,0),
+                 "confirmed":True,"clock":lambda:12,"timeout":10,**overrides}
+        return owned_window_reference(self.conn,self.cid,self.rid,0,tool,**options)
+
+    def test_owned_spool_success_checks_snapshot_and_cleans_context(self):
+        from unittest.mock import patch
+        import subprocess
+        import sys
+        from cliplard.processing_input import require_disk_space
+        tool=self.path.parent/"fixture-ffmpeg.exe"
+        tool.touch()
+        before=list(self.conn.iterdump())
+        children=[]
+        directories=[]
+        launch=subprocess.Popen
+        def tracked(args,**kwargs):
+            snapshot=Path(args[args.index("-i")+1])
+            self.assertNotEqual(snapshot,self.path)
+            self.assertEqual(snapshot.read_bytes(),b"synthetic")
+            self.assertNotIn("-ss",args)
+            child=launch([sys.executable,"-I","-c","import sys;sys.stdout.buffer.write(b'x'*32000)"],**kwargs)
+            children.append(child)
+            return child
+        def disk(directory,required):
+            require_disk_space(directory,required)
+            directories.append(Path(directory))
+        with patch("cliplard.pcm_stream.subprocess.Popen",side_effect=tracked),patch(
+                "cliplard.processing_input.require_disk_space",side_effect=disk),patch(
+                "cliplard.sequential_pcm_spool.require_disk_space",side_effect=disk):
+            with self.owned_reference(tool) as access:
+                self.assertEqual(access.window(),b"x"*32000)
+                self.assertEqual(access.reference_identity(),pcm_identity(b"x"*32000,1000))
+                self.assertIsNotNone(children[0].poll())
+                self.assertTrue(all(path.exists() for path in directories))
+            with self.assertRaises(ValueError):
+                access.window()
+        self.assertEqual(len(directories),2)
+        self.assertTrue(all(not path.exists() for path in directories))
+        self.assertEqual(list(self.conn.iterdump()),before)
+
+    def test_owned_spool_revocation_during_child_cancels_and_reaps(self):
+        from unittest.mock import patch
+        import subprocess
+        import sys
+        from cliplard.processing_input import require_disk_space
+        tool=self.path.parent/"fixture-ffmpeg.exe"
+        tool.touch()
+        children=[]
+        directories=[]
+        launch=subprocess.Popen
+        def tracked(args,**kwargs):
+            child=launch([sys.executable,"-I","-c","import time;time.sleep(30)"],**kwargs)
+            children.append(child)
+            revoke_local_permission(self.conn,self.cid,self.path)
+            self.conn.commit()
+            return child
+        def disk(directory,required):
+            require_disk_space(directory,required)
+            directories.append(Path(directory))
+        with patch("cliplard.pcm_stream.subprocess.Popen",side_effect=tracked),patch(
+                "cliplard.processing_input.require_disk_space",side_effect=disk),patch(
+                "cliplard.sequential_pcm_spool.require_disk_space",side_effect=disk):
+            with self.assertRaisesRegex(ValueError,"cancelled"),self.owned_reference(tool):
+                self.fail("Revoked decoder must not expose PCM")
+        self.assertEqual(len(children),1)
+        self.assertIsNotNone(children[0].poll())
+        self.assertEqual(len(directories),2)
+        self.assertTrue(all(not path.exists() for path in directories))
+        self.assertEqual(self.conn.execute("SELECT state,slot_id FROM long_transcription_windows").fetchone(),
+                         ("running",self.slot))
+
+    def test_owned_spool_conflict_after_decode_invalidates_reads_and_exit(self):
+        from unittest.mock import patch
+        from cliplard.sequential_pcm_spool import spool_reference
+        tool=self.path.parent/"fixture-ffmpeg.exe"
+        tool.touch()
+        pcm=bytes(32000)
+        with patch("cliplard.owned_sequential_pcm.decode_spooled_reference",
+                   return_value=spool_reference(iter((pcm,)),1000,byte_budget=32000)):
+            with self.assertRaisesRegex(ValueError,"invalidated"):
+                with self.owned_reference(tool) as access:
+                    self.assertEqual(access.window(),pcm)
+                    self.conn.execute("INSERT INTO media_slots VALUES (?,'inspect',12)",("d"*32,))
+                    self.conn.commit()
+                    with self.assertRaises(ValueError):
+                        access.window()
+                    self.conn.execute("DELETE FROM media_slots WHERE id=?",("d"*32,))
+                    self.conn.commit()
+                    with self.assertRaises(ValueError):
+                        access.reference_identity()
+
+    def test_owned_spool_snapshot_drift_rejects_before_exposure(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from cliplard.sequential_pcm_spool import spool_reference
+        tool=self.path.parent/"fixture-ffmpeg.exe"
+        tool.touch()
+        seen=[]
+        @contextmanager
+        def decode(ffmpeg,snapshot,duration_ms,**kwargs):
+            seen.append(snapshot)
+            snapshot.write_bytes(b"corrupted")
+            with spool_reference(iter((bytes(32000),)),1000,byte_budget=32000) as ref:
+                yield ref
+        with patch("cliplard.owned_sequential_pcm.decode_spooled_reference",side_effect=decode):
+            with self.assertRaisesRegex(ValueError,"private snapshot changed"),self.owned_reference(tool):
+                self.fail("Changed private copy")
+        self.assertEqual(len(seen),1)
+        self.assertFalse(seen[0].exists())
+
+    def test_owned_spool_rejects_source_identity_before_decoder(self):
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        @contextmanager
+        def copy(*args,**kwargs):
+            yield self.path,{"source_sha256":"f"*64,"source_size_bytes":len(b"synthetic")}
+        with patch("cliplard.owned_sequential_pcm._verified_input_observed",side_effect=copy),patch(
+                "cliplard.owned_sequential_pcm.decode_spooled_reference",side_effect=AssertionError("no decoder")):
+            with self.assertRaisesRegex(ValueError,"snapshot differs"),self.owned_reference(None):
+                self.fail("Invalid source identity")

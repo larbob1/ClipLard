@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 173e06f4368dcc407ca7279b7095df10b54e99d9
+Prior baseline: d76ec2d222add748dc1aaf5f10001f8f321221fe
 
 ## Implemented
-- Cycle 296: cycle 295 Linux CI 47612797146 passed both jobs (1022 discovered, 1009 passed, 13 skips Linux 3.13), including real synthetic child cleanup/retry tests. Staged read-only existing configured-attempt ownership, permission/candidate and policy fence, admission recheck and conservative spool disk lower bound. Five disposable tests added; new CI pending. No decoder/worker activation, reservation mutations, schema change or production authority.
+- Cycle 297: cycle 296 Linux CI 47613062354 passed both jobs (1027 discovered, 1014 passed, 13 skips Linux 3.13); five ownership-fence tests passed. Staged isolated owned-window streaming context with actual verified snapshot identity, full eligibility at boundaries and cooperative metadata cancellation. Five synthetic regression cases including actual Python child success and revocation cancellation. New CI pending. Existing worker, journal completion, schema and authority unchanged.
 
 ## Next
 1. Verify Python CI; resolve regressions first.
-2. Stage disposable integration of fence callback with sequential streaming context, recheck verified snapshot and full source eligibility before/after reads and cleanup; no existing worker activation.
-3. Source timeline continuity, live resource measurement, long-duration native acceptance, loaded-runtime capture, strict compiler/React/Tauri checks, native inference and production admission remain deferred.
+2. Review source timeline continuity evidence: bounded audio packet/frame timing validation and explicit unsupported cases, with synthetic gap/overlap/origin fixtures. Keep production disabled and distinguish metadata checks from native proof.
+3. Live resource measurement, boundary performance, long-duration native acceptance, loaded-runtime capture, strict compiler/React/Tauri checks, native inference and production admission remain deferred.
 
 NOT RELEASE READY.
