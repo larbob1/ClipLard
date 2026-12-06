@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add read-only desktop dependency metadata inventory and document local native build prerequisites.
 - Add an explicitly source-only strict backend TypeScript diagnostic with a virtual IPC declaration.
 - Fix reported resource response type narrowing and duplicate declaration; add compiler declaration-conflict checks and record local validation evidence.
 - Consolidate transcription-window claim checks and require current crop candidate approval at selection.

@@ -2,6 +2,9 @@
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import tomllib
 import unittest
 
@@ -258,3 +261,44 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("QueueInspectionPanel refresh=",tasks)
         self.assertNotIn("controlTask(",panel)
         self.assertNotIn("invoke<",panel)
+
+    def test_dependency_inventory_does_not_execute_packages(self):
+        node=shutil.which("node")
+        if node is None:
+            self.skipTest("Node unavailable; no installation attempted")
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"scripts").mkdir()
+            (root/"src-tauri").mkdir()
+            shutil.copyfile(DESKTOP/"scripts"/"check-dependencies.mjs",root/"scripts"/"check-dependencies.mjs")
+            shutil.copyfile(DESKTOP/"package.json",root/"package.json")
+            def inventory():
+                result=subprocess.run([node,str(root/"scripts"/"check-dependencies.mjs")],
+                    cwd=root,capture_output=True,text=True,encoding="utf-8",timeout=15)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                report=json.loads(result.stdout)
+                for flag in ("version_compatibility_verified","dependency_integrity_verified",
+                             "dependency_resolution_performed","native_dependencies_verified",
+                             "installation_performed","network_access_performed","native_build_performed"):
+                    self.assertIs(report[flag],False)
+                return report
+            missing=inventory()
+            self.assertEqual(len(missing["packages"]),8)
+            self.assertTrue(all(p["state"]=="missing" for p in missing["packages"]))
+            self.assertEqual(missing["locks"],{"npm":"missing","cargo":"missing"})
+            for item in missing["packages"]:
+                folder=root/"node_modules"/item["name"]
+                folder.mkdir(parents=True)
+                (folder/"package.json").write_text(json.dumps({"name":item["name"],
+                    "version":"1.2.3","main":"index.js"}),encoding="utf-8")
+                (folder/"index.js").write_text('throw Error("must not execute");',encoding="utf-8")
+            (root/"package-lock.json").write_text("fixture",encoding="utf-8")
+            (root/"src-tauri"/"Cargo.lock").write_text("fixture",encoding="utf-8")
+            present=inventory()
+            self.assertTrue(present["all_package_metadata_detected"])
+            self.assertTrue(present["lockfiles_present"])
+            (root/"node_modules"/"react"/"package.json").write_text('{"name":"react","version":"PRIVATE PATH"}',encoding="utf-8")
+            malformed=inventory()
+            self.assertFalse(malformed["all_package_metadata_detected"])
+            self.assertEqual(next(p for p in malformed["packages"] if p["name"]=="react")["state"],"unknown")
+            self.assertNotIn("PRIVATE",json.dumps(malformed))

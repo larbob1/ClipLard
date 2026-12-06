@@ -70,3 +70,7 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Offline calendar and attempt review
 
 `python -m cliplard --data-dir <existing-data-dir> mock-calendar-review <campaign-id> [--page <page>] [--at-utc <epoch>]` reviews the current stored mock calendar and attempt histories. It uses 25-row pages, bounded at 1000 reservations, and reports daily counts excluding invalid records. A supplied time is applied to the current snapshot, not a historical reconstruction. Open retry windows are timing observations only; no source-byte verification, dispatch, retry, reconciliation, account connection or publication occurs.
+
+## Desktop dependency inventory
+
+From apps/desktop, `npm run check:dependencies` reads only the fixed declared package metadata and npm/Cargo lockfile presence; it requires Node but not installed frontend dependencies. Missing or unknown metadata is not a runtime verdict. See [NATIVE_BUILD_CHECKLIST.md](NATIVE_BUILD_CHECKLIST.md) for the host-specific prerequisite review and approval boundaries. The separate `npm run check:backend-types` uses a virtual IPC declaration and is not an actual Tauri typecheck.

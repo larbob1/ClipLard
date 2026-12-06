@@ -39,3 +39,22 @@ Static contract tests in tests/test_desktop_build_contract.py detect unreviewed 
 Evidence record: commit, platform, tool versions, command/test identifier, pass/fail/skipped, sanitized log or artifact reference, unresolved defect, owner decision where required. All unchecked entries are outstanding. Existing Python CI is evidence for backend tests only.
 
 See [RELEASE_ACCEPTANCE.md](RELEASE_ACCEPTANCE.md) for the commit-scoped acceptance matrix and observed native-test skips. No native checklist item is marked passed by Python-only evidence.
+
+## Local build preparation — cycle 179
+
+Reference evidence: [local validation report](https://github.com/larbob1/ClipLard/blob/5fde3b0da0bfa9e2ec3dd376d9196345fb4e6d3e/LOCAL_VALIDATION_REPORT.md), source db71d231c2339f25a51296e6a42dae68614cb65a. No installation is authorized by this document.
+
+| Layer | Observed gap | Review before next approved session |
+|---|---|---|
+| Linux desktop | Missing WebKitGTK/JavaScriptCoreGTK 4.1 pkg-config entries; AppIndicator probe missing | Verify official Tauri 2 Arch prerequisite list and current CachyOS repository package availability; do not assume one AppIndicator pkg-config name is mandatory for every build. |
+| Node/npm | Host Node 26.14.0 vs documented Node 22 baseline; all eight project packages missing | Prefer reviewed Node 22 baseline or separately validate host version; resolve declared React 19, Tauri 2, TypeScript ~5.8.3, Vite 6 and type packages. |
+| Rust | Rust/Cargo available, tauri crate unavailable in offline cache | Review dependency resolution and Cargo.lock; no fabricated lockfile. |
+| Python | Core passed on 3.14.10; setuptools unavailable | Prepare dedicated trusted non-editable installed Python backend, preferably 3.12/3.13 baseline or explicitly validated 3.14; review build artifacts and dependencies. |
+| AI inference | Faster-Whisper, CTranslate2, PyAV/OpenCV and runtime assets not established | Defer optional inference installation to a separate approval scope after desktop launch; no driver replacement or model download implied. |
+| Windows | Not tested locally | Separate Windows C++ build tools, SDK and WebView2 environment required. |
+
+Official reference: https://v2.tauri.app/start/prerequisites/ (Arch section checked 2026-12-05). Upstream lists webkit2gtk-4.1, base-devel, curl, wget, file, openssl, appmenu-gtk-module, libappindicator-gtk3, librsvg and xdotool. Verify actual installed packages and repository availability; avoid blind system upgrades or partial upgrades. Do not run privileged package commands from automation.
+
+Before installing anything: review a separate approval for package sources, scope, lockfile resolution and system changes. For the next local validation batch, first use a disposable checkout and data directory (including a disposable OS app-data location for desktop launch), record exact commit, run npm run check:dependencies, npm run check:source, npm run check:backend-types when the compiler is available, then after approved dependency provisioning run actual npm run build and native Tauri build without bundling. Test isolated installed Python import and fixed IPC; ensure no personal data is initialized or migrated. Retain sanitized evidence and lockfile diffs for review. Stop at first unsafe or unapproved operation; continue other read-only checks.
+
+The new dependency inventory checks metadata and lockfile presence only. Neither proves compatible versions, dependency provenance, lockfile validity or successful compilation. No changes to manifest ranges, native permissions, bundle settings, system packages or driver configuration.
