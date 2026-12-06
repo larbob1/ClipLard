@@ -319,3 +319,95 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Duplicate local recovery generation"):
             journal.inspect(self.conn)
         self.assertFalse(self.conn.in_transaction)
+
+    def test_staged_schema49_preserves_four_kind_intents_and_rotates_generations(self):
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+        old=journal.inspect(self.conn)
+        draft={"campaign_id":"a"*32,"clip_id":"b"*32,"account_id":"c"*32,"platform":"youtube",
+               "metadata_sha256":"d"*64,"export_provenance_sha256":"e"*64}
+        first=journal.admit(self.conn,"metadata",self.reference,
+            expected_generation=old["metadata"]["generation"],admitted_at=20)
+        second=journal.admit(self.conn,"draft",draft,
+            expected_generation=old["draft"]["generation"],admitted_at=21)
+        with journal.fenced_database_write(self.conn,"draft",draft,
+                generation=second["generation"],admitted_at=21):
+            pass
+        before=journal.inspect(self.conn)
+        with self.assertRaisesRegex(ValueError,"migration transaction"):
+            journal.upgrade_49_locked(self.conn)
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_49_locked(self.conn)
+        after=journal._read_state(self.conn,legacy=False,expanded=True,six_kind=True)
+        self.assertEqual(set(after),set(journal.KINDS_49))
+        self.assertEqual(len({r["generation"] for r in after.values()}),6)
+        for kind in journal.KINDS_48:
+            self.assertNotIn(after[kind]["generation"],{r["generation"] for r in before.values()})
+            self.assertEqual(after[kind],{**before[kind],"generation":after[kind]["generation"],
+                              "phase":"spent" if before[kind]["reference"] else "idle"})
+        for kind in ("timeline","caption"):
+            self.assertEqual(after[kind],{"generation":after[kind]["generation"],"phase":"idle",
+                                          "reference":None,"reference_sha256":None,"admitted_at":None})
+        # Four-kind readers cannot silently hide new slots.
+        with self.assertRaises(ValueError):
+            journal.inspect(self.conn)
+        with self.assertRaises(ValueError),journal.fenced_database_write(self.conn,"metadata",self.reference,
+                generation=first["generation"],admitted_at=20):
+            self.fail("Old generation entered expanded schema")
+
+    def test_staged_schema49_migration_fault_and_corruption_roll_back(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+        before=journal.inspect(self.conn)
+        with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=before["draft"]["generation"])):
+            with self.assertRaisesRegex(ValueError,"did not advance"):
+                with self.conn:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    journal.upgrade_49_locked(self.conn)
+        self.assertEqual(journal.inspect(self.conn),before)
+        with self.assertRaisesRegex(RuntimeError,"synthetic migration interruption"):
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_49_locked(self.conn)
+                raise RuntimeError("synthetic migration interruption")
+        self.assertEqual(journal.inspect(self.conn),before)
+        with self.assertRaises(ValueError):
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE")
+                self.conn.execute("DELETE FROM local_write_recovery WHERE kind='draft'")
+                journal.upgrade_49_locked(self.conn)
+        self.assertEqual(journal.inspect(self.conn),before)
+
+    def test_staged_schema49_exact_timeline_and_caption_references(self):
+        base={"campaign_id":"a"*32,"candidate_id":"b"*32,"revision":1,
+              "sha256":"c"*64,"base_sha256":"d"*64,"plan_sha256":"e"*64}
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+            journal.upgrade_49_locked(self.conn)
+        for kind,reference in (("timeline",base),("caption",{**base,"operation":"save"}),
+                               ("caption",{**base,"operation":"approve","plan_sha256":None})):
+            raw=journal.drafts._json(reference)
+            self.assertEqual(journal._reference(kind,raw),reference)
+            for invalid in (raw+" ",journal.drafts._json({**reference,"revision":True}),
+                            journal.drafts._json({**reference,"private":"fixture"}),
+                            journal.drafts._json({**reference,"base_sha256":"bad"})):
+                with self.assertRaises(ValueError):
+                    journal._reference(kind,invalid)
+            with self.conn:
+                self.conn.execute("UPDATE local_write_recovery SET reference_json=?,reference_sha256=?,admitted_at=20,phase='spent' WHERE kind=?",
+                                  (raw,hashlib.sha256(raw.encode()).hexdigest(),kind))
+            self.assertEqual(journal._read_state(self.conn,legacy=False,expanded=True,six_kind=True)[kind]["reference"],reference)
+        for invalid in ({**base,"operation":"approve"},{**base,"operation":"save","plan_sha256":None},
+                        {**base,"operation":"open"}):
+            with self.assertRaises(ValueError):
+                journal._reference("caption",journal.drafts._json(invalid))
+        with self.conn:
+            self.conn.execute("DELETE FROM local_write_recovery WHERE kind='timeline'")
+        with self.assertRaisesRegex(ValueError,"Incomplete local recovery inventory"):
+            journal._read_state(self.conn,legacy=False,expanded=True,six_kind=True)

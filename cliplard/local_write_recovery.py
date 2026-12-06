@@ -17,6 +17,8 @@ KINDS=("metadata","subtitle")
 # KINDS is the original revision-only set used by historical migrations
 # and the current revision executor; KINDS_48 is the active inventory.
 KINDS_48=KINDS+("draft","reservation")
+# Schema 49 is staged; the active inventory and public routes remain 48.
+KINDS_49=KINDS_48+("timeline","caption")
 TABLE="local_write_recovery"
 MAX_REFERENCE=1024
 DDL_46="""CREATE TABLE local_write_recovery (
@@ -35,6 +37,8 @@ DDL=DDL_46.replace("    CHECK((reference_json IS NULL)=(reference_sha256 IS NULL
 
 
 DDL_48=DDL.replace("kind IN ('metadata','subtitle')","kind IN ('metadata','subtitle','draft','reservation')")
+DDL_49=DDL_48.replace("kind IN ('metadata','subtitle','draft','reservation')",
+                     "kind IN ('metadata','subtitle','draft','reservation','timeline','caption')")
 
 
 def _generation(value):
@@ -52,6 +56,12 @@ def _reference(kind,raw):
         value=desktop_draft_recovery._request(parse_request(raw,MAX_REFERENCE))
     elif kind=="reservation":
         value=desktop_slot_recovery._request(parse_request(raw,MAX_REFERENCE))
+    elif kind=="timeline":
+        from . import desktop_timeline_recovery
+        value=desktop_timeline_recovery._request(raw)
+    elif kind=="caption":
+        from . import desktop_caption_recovery
+        value=desktop_caption_recovery._request(raw)
     else:
         raise ValueError("Unsupported local recovery kind")
     canonical=drafts._json(value)
@@ -94,18 +104,30 @@ def upgrade_47_locked(conn):
 
 
 def upgrade_48_locked(conn):
-    """Expand the inventory within the caller's migration transaction.
-
-    Preserve exact unresolved evidence, rotate every old generation and
-    conservatively mark unresolved intents spent. New kinds begin idle.
-    Caller owns the migration transaction and version update.
-    """
+    """Expand schema 47 to 48, preserving exact historical evidence."""
     if not conn.in_transaction:
         raise ValueError("Journal upgrade requires migration transaction")
     old=_read_state(conn,legacy=False)
+    _expand_locked(conn,old,KINDS_48,DDL_48,expanded=True)
+
+
+def upgrade_49_locked(conn):
+    """Staged schema 48 to 49 migration; not installed by migrate yet.
+
+    Preserve existing references, digests and admitted times, rotate every
+    generation, conservatively mark unresolved intents spent and create
+    idle timeline/caption slots. Caller owns transaction and version update.
+    """
+    if not conn.in_transaction:
+        raise ValueError("Journal upgrade requires migration transaction")
+    old=_read_state(conn,legacy=False,expanded=True)
+    _expand_locked(conn,old,KINDS_49,DDL_49,expanded=True,six_kind=True)
+
+
+def _expand_locked(conn,old,kinds,ddl,*,expanded,six_kind=False):
     previous={record["generation"] for record in old.values()}
     next_records={}
-    for kind in KINDS_48:
+    for kind in kinds:
         generation=_generation(uuid.uuid4().hex)
         if generation in previous or any(r["generation"]==generation for r in next_records.values()):
             raise ValueError("Local recovery generation did not advance")
@@ -117,13 +139,13 @@ def upgrade_48_locked(conn):
                     "admitted_at":None,"phase":"idle"}
         next_records[kind]=record
     conn.execute("DROP TABLE local_write_recovery")
-    conn.execute(DDL_48)
+    conn.execute(ddl)
     for kind,record in next_records.items():
         reference=record["reference"]
         conn.execute("INSERT INTO local_write_recovery VALUES (?,?,?,?,?,?)",
                      (kind,record["generation"],None if reference is None else drafts._json(reference),
                       record["reference_sha256"],record["admitted_at"],record["phase"]))
-    if _read_state(conn,legacy=False,expanded=True)!=next_records:
+    if _read_state(conn,legacy=False,expanded=expanded,six_kind=six_kind)!=next_records:
         raise ValueError("Expanded journal inventory changed")
 
 
@@ -162,11 +184,11 @@ def read_state(conn):
     return _read_state(conn,legacy=False,expanded=True)
 
 
-def _read_state(conn,*,legacy,expanded=False):
-    if legacy and expanded:
+def _read_state(conn,*,legacy,expanded=False,six_kind=False):
+    if (legacy and expanded) or (six_kind and (legacy or not expanded)):
         raise ValueError("Invalid journal schema selection")
-    kinds=KINDS_48 if expanded else KINDS
-    ddl=DDL_48 if expanded else DDL_46 if legacy else DDL
+    kinds=KINDS_49 if six_kind else KINDS_48 if expanded else KINDS
+    ddl=DDL_49 if six_kind else DDL_48 if expanded else DDL_46 if legacy else DDL
     schema=conn.execute("SELECT type,sql FROM sqlite_schema WHERE name=?", (TABLE,)).fetchall()
     if schema!=[("table",ddl)]:
         raise ValueError("Invalid local recovery table structure")
