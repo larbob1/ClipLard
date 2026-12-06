@@ -132,3 +132,77 @@ export function settleImportWrite(current:ImportWriteSession,pending:ImportWrite
 export function dismissVerifiedImport(state:ImportWriteSession,acknowledged:boolean):ImportWriteSession{
   return state.state==="verified"&&acknowledged===true?{state:"idle"}:state;
 }
+
+export type ImportRecoveryRequest=Omit<ImportWriteReference,"selected_count">;
+export const importObservationStates=["matching","unchanged","conflicting","absent"] as const;
+export type ImportObservationState=typeof importObservationStates[number];
+export type ImportObservation={source_id:string;state:ImportObservationState;record:{entry_sha256:string;stored_sha256:string;first_seen:number;last_seen:number;linked:boolean}|null};
+export type ImportRecoveryResult={reference:ImportRecoveryRequest;observed_at:number;items:ImportObservation[];counts:Record<ImportObservationState,number>};
+export type ImportRecoverySession={state:"idle"}|{state:"checking";owner:ImportWriteSession;batches:ImportRecoveryRequest[]}|{state:"unavailable";owner:ImportWriteSession}|{state:"observed";owner:ImportWriteSession;results:ImportRecoveryResult[]};
+export function validImportRecoveryRequest(v:unknown):v is ImportRecoveryRequest{
+  if(!obj(v)||!exact(v,["campaign_id","provider","plan_sha256","file_sha256","items"])||!hex(v.campaign_id,32)||
+    (v.provider!=="youtube"&&v.provider!=="twitch"&&v.provider!=="rss")||!hex(v.plan_sha256,64)||!hex(v.file_sha256,64)||
+    !Array.isArray(v.items)||v.items.length<1||v.items.length>10)return false;
+  const seen=new Set<string>();
+  for(const row of v.items){
+    if(!obj(row)||!exact(row,["source_id","entry_sha256","prior_sha256","prior_last_seen","already_linked"])||
+       !text(row.source_id,256)||seen.has(row.source_id)||(v.provider==="rss"&&!hex(row.source_id,64))||
+       !hex(row.entry_sha256,64)||typeof row.already_linked!=="boolean"||
+       (row.prior_sha256===null?(row.prior_last_seen!==null||row.already_linked):(!hex(row.prior_sha256,64)||!int(row.prior_last_seen,0,epoch))))return false;
+    seen.add(row.source_id);
+  }
+  return new TextEncoder().encode(JSON.stringify(v)).length<=16384;
+}
+function sameRecoveryRequest(a:ImportRecoveryRequest,b:ImportRecoveryRequest):boolean{
+  return a.campaign_id===b.campaign_id&&a.provider===b.provider&&a.plan_sha256===b.plan_sha256&&a.file_sha256===b.file_sha256&&
+    a.items.length===b.items.length&&a.items.every((x,i)=>{const y=b.items[i];return x.source_id===y.source_id&&x.entry_sha256===y.entry_sha256&&
+      x.prior_sha256===y.prior_sha256&&x.prior_last_seen===y.prior_last_seen&&x.already_linked===y.already_linked;});
+}
+export function parseImportRecovery(v:unknown,r:ImportRecoveryRequest):ImportRecoveryResult{
+  const negatives=["import_attempt_verified","absence_proves_failure","file_checked","metadata_written","media_acquired","network_contacted","permission_granted","publishing_enabled"];
+  if(!validImportRecoveryRequest(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","items","counts","read_only","recorded_only","shared_metadata",...negatives])||
+    v.schema_version!==1||v.read_only!==true||v.recorded_only!==true||v.shared_metadata!==true||!negatives.every(k=>v[k]===false)||
+    !validImportRecoveryRequest(v.reference)||!sameRecoveryRequest(v.reference,r)||!int(v.observed_at,0,epoch)||
+    !Array.isArray(v.items)||v.items.length!==r.items.length||!obj(v.counts)||!exact(v.counts,importObservationStates))throw Error("Invalid metadata recovery response");
+  const items:ImportObservation[]=[],counts:Record<ImportObservationState,number>={matching:0,unchanged:0,conflicting:0,absent:0};
+  for(let i=0;i<r.items.length;i++){
+    const row=v.items[i],expected=r.items[i];
+    if(!obj(row)||!exact(row,["source_id","state","record"])||row.source_id!==expected.source_id)throw Error("Invalid metadata recovery row");
+    let record:ImportObservation["record"]=null,state:ImportObservationState="absent";
+    if(row.record!==null){
+      const a=row.record;
+      if(!obj(a)||!exact(a,["entry_sha256","stored_sha256","first_seen","last_seen","linked"])||
+        !hex(a.entry_sha256,64)||!hex(a.stored_sha256,64)||!int(a.first_seen,0,epoch)||!int(a.last_seen,a.first_seen,epoch)||typeof a.linked!=="boolean")throw Error("Invalid recorded metadata observation");
+      record={entry_sha256:a.entry_sha256,stored_sha256:a.stored_sha256,first_seen:a.first_seen,last_seen:a.last_seen,linked:a.linked};
+      state=a.linked&&a.entry_sha256===expected.entry_sha256&&(expected.prior_last_seen===null||a.last_seen>expected.prior_last_seen)?"matching":
+        a.stored_sha256===expected.prior_sha256&&a.last_seen===expected.prior_last_seen&&a.linked===expected.already_linked?"unchanged":"conflicting";
+    }
+    if(row.state!==state)throw Error("Metadata recovery classification mismatch");
+    counts[state]++;items.push({source_id:expected.source_id,state,record});
+  }
+  const reported=v.counts;
+  if(!importObservationStates.every(k=>reported[k]===counts[k]))throw Error("Metadata recovery counts mismatch");
+  return {reference:structuredClone(r),observed_at:v.observed_at,items,counts};
+}
+export function beginImportRecovery(owner:ImportWriteSession,previous:ImportRecoverySession):ImportRecoverySession|null{
+  if(owner.state!=="uncertain"||previous.state==="checking")return null;
+  const {selected_count,items,...scope}=owner.reference;
+  if(!int(selected_count,1,100)||items.length!==selected_count||new Set(items.map(i=>i.source_id)).size!==items.length)return null;
+  const batches:ImportRecoveryRequest[]=[];
+  for(let i=0;i<items.length;i+=10){
+    const batch={...scope,items:structuredClone(items.slice(i,i+10))};
+    if(!validImportRecoveryRequest(batch))return null;
+    batches.push(batch);
+  }
+  return {state:"checking",owner,batches};
+}
+export function settleImportRecovery(owner:ImportWriteSession,current:ImportRecoverySession,checking:ImportRecoverySession,results:ImportRecoveryResult[]|null):ImportRecoverySession{
+  if(current!==checking||checking.state!=="checking"||owner!==checking.owner||owner.state!=="uncertain")return current;
+  if(!results||results.length!==checking.batches.length||results.some((r,i)=>!sameRecoveryRequest(r.reference,checking.batches[i])))
+    return {state:"unavailable",owner};
+  return {state:"observed",owner,results};
+}
+export function dismissImportSession(owner:ImportWriteSession,recovery:ImportRecoverySession,acknowledged:boolean):ImportWriteSession{
+  if(owner.state==="verified")return dismissVerifiedImport(owner,acknowledged);
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&acknowledged===true?{state:"idle"}:owner;
+}

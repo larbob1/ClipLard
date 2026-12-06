@@ -75,15 +75,33 @@ export function MetadataImportPanel({source,controller}:{source:CampaignReviewSo
 export function MetadataImportSessionPanel({controller,onDiscovery}:{controller:MetadataImportController;onDiscovery:()=>void}){
   const [ack,setAck]=useState(false),state=controller.state;
   if(state.state==="idle")return null;
-  const r=state.reference;
+  const r=state.reference,check=controller.recovery,checking=check.state==="checking";
   return <section className="panel" aria-label="Local metadata import session">
     <h2>Metadata import — {state.state==="pending"?"pending":state.state==="verified"?"receipt verified":"outcome uncertain"}</h2>
     <p>Campaign: <code>{r.campaign_id}</code> · {r.provider} · {r.selected_count} selected records</p>
     <p>Plan SHA-256: <code>{r.plan_sha256}</code></p><p>File SHA-256: <code>{r.file_sha256}</code></p>
-    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"The backend returned a matching verified receipt.":"A local write may have occurred. Do not retry. Read-only recovery inspection is not yet available in this interface; further imports remain blocked in this session."}</p>
+    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"The backend returned a matching verified receipt.":"A local write may have occurred. Do not retry. Inspect the retained record references before another import."}</p>
     {state.state==="verified"&&<><p>{state.receipt.created_count} created · {state.receipt.updated_count} updated · {state.receipt.link_created_count} new campaign links</p>
       <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the import receipt and understand another import requires a fresh preview.</label>
       <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss verified receipt</button></>}
+    {state.state==="uncertain"&&<>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting recorded metadata…":"Inspect recorded metadata (read only)"}</button>
+      <p role="status">{checking?"Reading bounded batches of up to ten records.":check.state==="unavailable"?"Complete inspection unavailable; no outcome inferred. Retry the read-only inspection, not the import.":check.state==="observed"?"All retained references inspected. Observations do not prove the original import succeeded or failed.":""}</p>
+      {check.state==="observed"&&<>
+        <p>Batches are separate database snapshots, not one atomic observation. Shared metadata may change between inspections.</p>
+        {check.results.map((batch,i)=><div className="campaign" key={i}>
+          <h3>Observation batch {i+1} — {new Date(batch.observed_at*1000).toISOString()}</h3>
+          <p>{batch.counts.matching} matching · {batch.counts.unchanged} unchanged · {batch.counts.conflicting} conflicting · {batch.counts.absent} absent</p>
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={"Metadata recovery batch "+(i+1)}><table>
+            <caption>Recorded metadata and campaign association only</caption>
+            <thead><tr><th scope="col">Source identity</th><th scope="col">Observation</th><th scope="col">Campaign link</th><th scope="col">Last seen</th></tr></thead>
+            <tbody>{batch.items.map(row=><tr key={row.source_id}><th scope="row"><code>{row.source_id}</code></th><td>{row.state}</td><td>{row.record===null?"No record":row.record.linked?"Linked":"Not linked"}</td><td>{row.record===null?"—":new Date(row.record.last_seen*1000).toISOString()}</td></tr>)}</tbody>
+          </table></div>
+        </div>)}
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed every observation batch, understand the original import remains uncertain, and will require a fresh preview before any further import.</label>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observations and clear session</button>
+      </>}
+    </>}
     <button type="button" onClick={onDiscovery}>Open Discovery</button>
     <p>Protection is limited to this app session, not restart durable. No automatic retry or publishing.</p>
   </section>;

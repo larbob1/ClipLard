@@ -1,4 +1,4 @@
-import {validImportRequest,parseImportResult,canonicalImportPlan,type ImportRequest,type ImportResult} from "./metadataImportContract";
+import {validImportRequest,parseImportResult,canonicalImportPlan,validImportRecoveryRequest,parseImportRecovery,type ImportRequest,type ImportResult,type ImportRecoveryRequest,type ImportRecoveryResult} from "./metadataImportContract";
 import {validTranscriptQualitySelection,parseTranscriptQuality,validTranscriptInventoryRequest,parseTranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type TranscriptInventoryRequest,type TranscriptInventory} from "./transcriptQualityContract";
 import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
 import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
@@ -732,6 +732,11 @@ export async function reviewMetadataImport(request:ImportRequest):Promise<Import
   if(await metadataHash(r.path)!==result.plan.path_sha256||
      await metadataHash(canonicalImportPlan(result.plan))!==result.plan.plan_sha256)throw Error("Import plan digest mismatch");
   return result;
+}
+export async function readMetadataImportRecovery(reference:ImportRecoveryRequest):Promise<ImportRecoveryResult>{
+  const r=structuredClone(reference);
+  if(!validImportRecoveryRequest(r))throw Error("Invalid metadata recovery reference");
+  return parseImportRecovery(await invoke<unknown>("backend_metadata_import_recovery",{payload:r}),r);
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);
