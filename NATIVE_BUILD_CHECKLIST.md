@@ -180,3 +180,5 @@ Cycle 315 stages standalone container-only preflight (derived candidate expectat
 Cycle 316 requires early complete container preflight and final independent native reconciliation with three digest pins. Actual native fixture execution and production admission remain pending. No acceptance checkbox completed.
 
 Cycle 317: isolated FFmpeg/FFprobe detected, complete source checkout blocked by GitHub DNS failure. Native repository harness not run. Offline setup diagnostics now reports explicit desktop data-directory configuration states without paths, directory creation, DB access or subprocesses. Detected settings do not establish isolation, writability, launcher compatibility or native build acceptance.
+
+Cycle 318 adds workflow-scoped prerequisite detection and troubleshooting guidance to offline setup JSON. A detected group is not native acceptance; platform libraries, dependency resolution, configured interpreter execution, fixture isolation, codec validation and real inference remain separate. No native execution or new acceptance checkbox.

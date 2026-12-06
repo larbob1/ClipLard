@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Group offline setup prerequisites by workflow, distinguish unknown from missing and provide fixed redacted troubleshooting guidance.
 - Report redacted desktop data-directory launch configuration in offline setup diagnostics without creating or opening app data.
 - Require container preflight before unified native probes and pin final independent timing/reference/layout reconciliation (combined schema 6).
 - Stage standalone MOV container preflight deriving bounded candidate sample timing before native review, with mandatory local-reference and paired chunk checks.

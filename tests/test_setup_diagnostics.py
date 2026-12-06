@@ -102,3 +102,56 @@ class SetupDiagnosticsTests(unittest.TestCase):
                     result=report()
                     self.assertEqual(result["desktop_data_directory_configuration"],"unknown")
                     self.assertNotIn("PRIVATE-error",json.dumps(result))
+
+
+    def test_grouped_prerequisites_distinguish_optional_workflows(self):
+        from cliplard.setup_diagnostics import _prerequisite_groups
+        tools=dict.fromkeys(TOOLS,"detected")
+        packages={name:{"state":"detected","version":"1.0"} for name in PACKAGES}
+        tools["nvidia-smi"]="not_detected"
+        tools["pkg-config"]="not_detected"
+        packages["opencv-python"]["state"]="not_detected"
+        packages["opencv-python-headless"]["state"]="not_detected"
+        packages["faster-whisper"]["state"]="not_detected"
+        groups={row["group"]:row for row in _prerequisite_groups(
+            "linux",True,tools,packages,"file_detected","directory_detected")}
+        self.assertEqual(list(groups),["cli","desktop_launch","desktop_build","media_processing","local_transcription"])
+        self.assertEqual(groups["local_transcription"]["status"],"attention_required")
+        for name in ("cli","desktop_launch","desktop_build","media_processing"):
+            self.assertEqual(groups[name]["status"],"detected")
+        for group in groups.values():
+            self.assertFalse(group["runtime_verified"])
+            self.assertTrue(group["remaining_validation"])
+        self.assertTrue(all(row["guidance"] is None for row in groups["cli"]["checks"]))
+
+    def test_unknown_and_missing_are_distinct_with_fixed_guidance(self):
+        from cliplard.setup_diagnostics import _prerequisite_groups
+        tools=dict.fromkeys(TOOLS,"detected")
+        packages={name:{"state":"detected","version":"1.0"} for name in PACKAGES}
+        tools["ffprobe"]="unknown"
+        groups={row["group"]:row for row in _prerequisite_groups(
+            "windows",True,tools,packages,"not_windows_executable","link_or_junction")}
+        self.assertEqual(groups["media_processing"]["status"],"unknown")
+        self.assertEqual(groups["desktop_launch"]["status"],"attention_required")
+        self.assertIn(".exe",groups["desktop_launch"]["checks"][1]["guidance"])
+        self.assertIn("junction",groups["desktop_launch"]["checks"][2]["guidance"])
+        tools["ffmpeg"]="not_detected"
+        groups={row["group"]:row for row in _prerequisite_groups(
+            "windows",False,tools,packages,"unknown","unknown")}
+        self.assertEqual(groups["cli"]["status"],"attention_required")
+        self.assertEqual(groups["desktop_launch"]["status"],"unknown")
+        self.assertEqual(groups["media_processing"]["status"],"attention_required")
+
+    def test_report_exposes_advisory_groups_without_private_values(self):
+        with patch("cliplard.setup_diagnostics.shutil.which",side_effect=OSError("PRIVATE_PATH")),patch(
+                "cliplard.setup_diagnostics.metadata.version",side_effect=OSError("PRIVATE_PACKAGE")),patch(
+                "cliplard.setup_diagnostics._interpreter_configuration",return_value="unknown"),patch(
+                "cliplard.setup_diagnostics._data_directory_configuration",return_value="unknown"),patch(
+                "subprocess.Popen",side_effect=AssertionError("no subprocess")),patch(
+                "sqlite3.connect",side_effect=AssertionError("no database")):
+            result=report()
+        self.assertEqual(len(result["prerequisite_groups"]),5)
+        self.assertNotIn("PRIVATE",json.dumps(result))
+        self.assertTrue(all(not row["runtime_verified"] for row in result["prerequisite_groups"]))
+        self.assertFalse(result["desktop_build_verified"])
+        self.assertFalse(result["subprocesses_launched"])

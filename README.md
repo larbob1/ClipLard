@@ -2,7 +2,7 @@
 
 Local-first automated video discovery, AI clipping, editing and authorized social publishing for Linux and Windows. No OpusClip or mandatory paid AI services.
 
-**Status: v0.1.0 development foundation (schema 40).** The CLI implements local discovery, permissions, queued processing, optional local transcription/render adapters, review, synthetic publishing previews and database diagnostics. Native AI, desktop builds and real publishing remain unvalidated or disabled. Later sections include historical milestone notes; see DEVELOPMENT_STATUS.md for the current state.
+**Status: v0.1.0 development foundation (schema 45).** The CLI implements local discovery, permissions, queued processing, optional local transcription/render adapters, review, synthetic publishing previews and database diagnostics. Native AI, desktop builds and real publishing remain unvalidated or disabled. Later sections include historical milestone notes; see DEVELOPMENT_STATUS.md for the current state.
 
 ## Try the foundation
 
@@ -387,3 +387,5 @@ The Accounts page and `mock-accounts` / `mock-account-change` commands use offli
 ### Desktop launch configuration diagnostics
 
 Run `python -m cliplard setup-diagnostics` to check offline prerequisite detection, including `CLIPLARD_PYTHON` and the required explicit `CLIPLARD_DESKTOP_DATA_DIR`. The report distinguishes missing configuration, relative paths, missing directories, files, direct links/junctions, filesystem roots and detected directories without printing configured paths. It does not create directories, open databases, launch the desktop or verify data isolation or writability. Use a separate trusted fixture directory for development smoke tests.
+
+The setup report's `prerequisite_groups` array separates CLI, desktop launch, desktop build, media processing and local transcription. `attention_required` means a listed prerequisite was not detected, `unknown` means detection was inconclusive, and `detected` means only the listed metadata checks passed. Each group includes fixed troubleshooting guidance where needed and remaining validation steps. GPU and vision package inventory is separate; absence does not block unrelated workflows. The current CLI Python version is not proof of the configured desktop interpreter version. No group claims verified runtime readiness.

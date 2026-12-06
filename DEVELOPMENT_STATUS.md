@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bd00b1b5017a96bfc461289593920969c5367173
+Prior baseline: 4542e916915c7beccfb10bd62134cb25a9171fc5
 
 ## Implemented
-- Cycle 317: cycle 316 Linux CI 47618193928 passed both jobs (1134 discovered, 1112 passed, 22 skips Linux 3.13). Native tools installed in isolated container but source checkout blocked by GitHub DNS resolution; no complete native harness run. Deferred D007/D013 and advanced independent W054.1 follow-up: path-redacted desktop data directory and combined launch configuration detection in offline setup diagnostics, two tests. New CI pending. No directory creation, database access, launcher change or production activation.
+- Cycle 318: cycle 317 Linux CI 47618484442 passed both jobs (1136 discovered, 1114 passed, 22 skips Linux 3.13). Added five workflow-scoped offline prerequisite groups, detected/missing/unknown distinction, fixed redacted troubleshooting guidance and separate remaining runtime checks. Three tests; updated README schema to 45. New CI pending. No native execution, dependency installation, database access or launcher change.
 
 ## Next
 1. Verify CI; correct regressions first.
-2. Advance independent setup/desktop usability work; preserve explicit fixture data and native build gates.
-3. Actual native fixture execution, codec payload semantics, loaded runtime, performance and production admission remain deferred.
+2. Advance independent desktop/setup diagnostics and review onboarding documentation or read-only UI integration without new launch authority.
+3. Native acceptance, loaded runtime, reference hardware benchmarking and production admission remain deferred.
 
 NOT RELEASE READY.
