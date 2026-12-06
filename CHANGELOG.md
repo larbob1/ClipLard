@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add deterministic disposable lossless Matroska PCM seek fixture and optional native regression test with independent sequential and absolute window comparisons.
 - Add bounded offline absolute PCM reference comparisons and update reviewed read-only desktop IPC test inventories.
 - Add read-only desktop execution observation coverage and exact inventory recheck with strict aggregate response validation.
 - Add read-only execution observation inventory CLI and version-2 receipt-bound provenance/prerequisite identities; no production authorization.

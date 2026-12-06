@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 271867e7e71742bdebc8956219106670f4092d0b
+Prior baseline: be38fb2355dc36f64baf8624df2ed6bfbd73f911
 
 ## Implemented
-- Cycle 288: cycle 287 desktop offline CI 47610964019 passed all ten suites including 51 observation contract assertions. Cycle 286 four Python environments passed; cycle 287 did not trigger Python CI. Corrected static fixed IPC inventories for the reviewed read-only receipt route. Added bounded pure PCM absolute reference comparison and four synthetic tests for equality, shift, corruption, bounds and non-authority. New Python CI pending. Schema 45 unchanged; no native runtime/seek proof or production admission.
+- Cycle 289: cycle 288 Python CI 47611185974 passed both Linux jobs (988 discovered, 978 passed, ten skips Linux 3.13); Windows pending at inspection. Added deterministic synthetic lossless PCM Matroska fixture, bounded sequential decode and six production-path window comparisons, explicit unavailable/failure/mismatch results, and five regression tests including optional native test. Direct isolated FFmpeg command experiment matched six windows; new repository CI pending. Schema 45 unchanged; no trusted native attestation, user data access or production admission.
 
 ## Next
-1. Verify Python CI; resolve regressions.
-2. Build a disposable synthetic seek fixture generator and native-test harness with explicit skip/unsupported outcomes, no downloads or user media. Retain exact reference and observed identity and no attestation.
+1. Verify Python CI; resolve regressions, distinguish actual native passes and skips.
+2. Expand fixture matrix to additional lossless/container timing profiles and explicit unsupported outcomes; avoid relaxing exact comparison or generalizing fixture results.
 3. Platform-specific loaded runtime capture design, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

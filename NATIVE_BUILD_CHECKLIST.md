@@ -120,3 +120,7 @@ Cycle 271: conversion review acceptance now checks v2 enclosing digest and indep
 ## Receipt inventory and native seek acceptance — cycle 288
 
 The new read-only observation IPC route is included in the fixed routing inventories; no permission expansion. Verify its native launch, malformed scope/digest rejection, current eligibility, missing historical coverage, exact recheck and stale-response cancellation in a disposable database. The offline PCM reference comparator is a fixture diagnostic only. Native acceptance must retain independently generated nonperiodic reference samples, actual trusted decoder executable and loaded dependency identities, sequential reference decode and absolute seek output comparison, boundary/overlap cases, codec/resampling/timestamp limitations, and exact commit/platform/tool evidence. Loaded Faster-Whisper/CTranslate2/PyAV and CPU/CUDA dependency identity and model asset reads are still unverified. No new acceptance item is marked passed.
+
+## Lossless native seek fixture — cycle 289
+
+Optional Python native regression exercises six absolute PCM windows in a disposable lossless Matroska fixture with an independently generated reference and sequential decode. Record actual test outcome per platform; absence of FFmpeg is a skip, not a pass. This covers only the tested zero-origin mono 16 kHz fixture, not compressed codecs, nonzero origins, resampling, loaded dependencies or production admission. No native acceptance box checked solely from fixture construction.
