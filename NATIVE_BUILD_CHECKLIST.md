@@ -205,3 +205,13 @@ Reviewed source `6703e4e3ede4bfd7a42b9309202585abab9b3860`; fixed IPC inventory 
 - [ ] Verify static style sample is clearly illustrative; actual font availability, ASS glyph bounds, safe zones and decoded output require separate native media tests. Check keyboard, focus, color input and reflow.
 - [ ] Interrupt write response; inspect exact matching/conflicting/absent/unavailable observation including superseded head; require acknowledgement and fresh inventory, no automatic retry. Record restart durability as outstanding.
 - [ ] Compose current exact branding with approved captions and matching profile; reject stale revision and style mismatch. Verify actual native logo selection/confirmation and composition only after separate asset handling review; no arbitrary path access or publication.
+
+## Managed subtitle sidecar acceptance — cycle 416 (R011)
+
+Reviewed source `cc314b13638476f485cffb3627035703e834928b`; fixed IPC inventory 91. All checks below remain outstanding for native acceptance; use disposable synthetic fixture data roots only.
+
+- [ ] Actual React typecheck/build, Windows/Linux Tauri build and exact fixed preparation/export/recovery IPC; reject unknown fields, oversized input, arbitrary paths and unconfirmed exports.
+- [ ] Load approved current translation; prepare both SRT and VTT; inspect Unicode, immutable timestamps, canonical bytes and size/digest; clear preview on scope/format/edit/refresh and reject stale/revoked source.
+- [ ] Confirm managed path under configured data root; verify non-overwriting hard link, actual file bytes, duplicate refusal and unsupported filesystem errors. Do not use actual user media or change exported video.
+- [ ] Interrupt receipt; inspect matching/conflicting/absent/unavailable managed files; verify independent size/digest, no content/path disclosure or current eligibility claim, explicit acknowledgement, no retry. Restart durability still open.
+- [ ] Exercise keyboard/focus/reflow, Windows path/reparse behavior and native hostile filesystem concurrency separately. Optional native destination picker remains separately gated. No publication permission or platform contact.

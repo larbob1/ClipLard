@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 741ed9a4991067848bf5b7cb59abd8b030783e61
+Prior baseline: cc314b13638476f485cffb3627035703e834928b
 
 ## Implemented
+- Cycle 416: cycle 414 Python CI 47657257973 all four passed; cycle 415 desktop CI 47657516712 and both Linux Python jobs 47657516693 passed, Windows pending. Recorded R011 native acceptance and managed-file limitations. Audited R012 existing learning_preferences/bounded_learning: synthetic campaign-scoped 40/60 default weights, bounded five-point train-selected proposals with independent holdout rejection, separate revision-confirmed apply/reset and no production consumers. Added existing-schema-only read-only 25-row paginated recorded history CLI, full existing history integrity check, evidence digest metadata only; no fixture rows, live metrics, production ranking or writes. Three synthetic regression methods. New CI pending.
 - Cycle 415: cycle 413 desktop CI and three Python jobs passed; cycle 414 Python CI 47657257973 both Linux jobs passed, Windows pending at inspection. Connected bounded read-only managed subtitle recovery IPC with exact nested reference validation, independent size/digest classification and app-owned inspection state. Explicit acknowledgement requires an observed result and never converts uncertain export into verified receipt. No file retry, current approval claim or path/content disclosure. Added malformed-observation, stale-owner and acknowledgement assertions. New CI pending; native execution unverified.
 - Cycle 414: cycle 412 Python CI 47656808822 all four passed; cycle 413 desktop CI 47657034249 and both Linux Python jobs 47657034222 passed, Windows pending. Added read-only managed subtitle file observation CLI: deterministic name from exact reference, bounded 1 MiB digest/size observation, matching/conflicting/absent classification, no database, source or approval revalidation, no content/path disclosure or write attribution. Rejects redirected, nonregular, multiply linked and oversized files; Windows independent second read, best-effort identity checks, not a hostile-filesystem sandbox. Three synthetic regression methods. New CI pending; desktop recovery integration remains outstanding.
 - Cycle 413: cycle 411 Python CI 47656592556 all four passed; cycle 412 desktop CI 47656808718 and both Linux Python jobs 47656808822 passed, Windows pending. Added explicit managed subtitle export UI with deterministic relative destination preview, exact confirmation, fresh editor requirement and app-owned pending/verified/uncertain session guard. Receipt metadata retained without subtitle text; uncertain results block further subtitle operations in this session, no retry. Read-only disk recovery and restart durability remain outstanding. Added isolated guard and static UI assertions. New CI pending; native execution unverified.
@@ -31,9 +32,9 @@ Prior baseline: 741ed9a4991067848bf5b7cb59abd8b030783e61
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 415 desktop/Python CI and remaining prior jobs; correct failures first.
-2. R011 native acceptance checklist and handoff to R012 learning preferences; native destination picker remains separately gated.
-3. R012 inspect existing learning preference persistence, scope and approval contracts before implementing desktop controls.
+1. Verify cycle 416 Python CI and remaining prior jobs; correct failures first.
+2. R012 native inventory IPC and strict frontend state/history validation, read-only campaign browsing.
+3. R012 bounded built-in synthetic fixture proposal review, then separately confirmed revision-bound apply/reset and recovery; no production ranking integration.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

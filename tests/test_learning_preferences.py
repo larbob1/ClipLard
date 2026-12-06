@@ -117,3 +117,65 @@ class LearningPreferencesTests(unittest.TestCase):
                     preview(conn,self.cid,raw)
             with self.assertRaises(ValueError):
                 status(conn,"f"*32)
+
+    def test_desktop_learning_inventory_scope_history_and_paging(self):
+        from cliplard.desktop_learning_inventory import report
+        from cliplard.publication_drafts import _digest,_json
+        with database(self.root) as conn:
+            self.accept(conn)
+            for i in range(1,27):
+                reset(conn,self.cid,expected_revision=i,confirmed=True,clock=lambda:11)
+        db=self.root/"cliplard.sqlite3"
+        before=db.read_bytes()
+        def observe(cid=self.cid,page=0):
+            return report(self.root,json.dumps({"campaign_id":cid,"page":page}),clock=lambda:20)
+        first=observe()
+        self.assertEqual((first["revision"],first["semantic"],first["heuristic"]),(27,40,60))
+        self.assertEqual(first["total"],27)
+        self.assertEqual([v["revision"] for v in first["items"]],list(range(27,2,-1)))
+        self.assertEqual([v["revision"] for v in observe(page=1)["items"]],[2,1])
+        self.assertEqual(observe(page=1)["items"][1]["semantic"],45)
+        self.assertEqual(first["items"][0]["evidence_sha256"],_digest(_json({})))
+        self.assertEqual(observe(page=2)["items"],[])
+        self.assertEqual(observe(self.other)["revision"],0)
+        self.assertEqual(observe(self.other)["items"],[])
+        self.assertFalse(first["production_enabled"])
+        self.assertFalse(first["revision_written"])
+        self.assertFalse(first["evidence_payloads_disclosed"])
+        self.assertNotIn("training",json.dumps(first))
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_learning_inventory_rejects_bad_requests_and_history(self):
+        from cliplard.desktop_learning_inventory import report
+        req={"campaign_id":self.cid,"page":0}
+        for bad in ({"page":True},{"page":-1},{"page":40},{"campaign_id":"f"*32},{"extra":True}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                report(self.root,json.dumps({**req,**bad}),clock=lambda:20)
+        with database(self.root) as conn:
+            self.accept(conn)
+        with self.assertRaises(ValueError):
+            report(self.root,json.dumps(req),clock=lambda:9)
+        with database(self.root) as conn:
+            conn.execute("UPDATE synthetic_learning_revisions SET evidence_sha256=?",("0"*64,))
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.root,json.dumps(req),clock=lambda:20)
+        missing=self.root/"missing-learning"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(req),clock=lambda:20)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_learning_inventory_cli(self):
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        req={"campaign_id":self.cid,"page":0}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.root),"desktop-learning-inventory"]),0)
+            result=json.loads(out.getvalue())
+        self.assertTrue(result["simulated"])
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["semantic"],40)
+        self.assertFalse(result["proposal_executed"])
