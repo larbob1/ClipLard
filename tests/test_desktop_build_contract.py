@@ -517,16 +517,34 @@ class DesktopBuildContractTests(unittest.TestCase):
     def test_journal_recovery_panel_is_app_owned_and_explicit(self):
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"JournalRecoveryPanel.tsx").read_text(encoding="utf-8")
-        self.assertEqual(app.count("<JournalRecoveryPanel/>"),1)
-        self.assertLess(app.index("<JournalRecoveryPanel/>"),app.index('{active === "Dashboard" ?'))
+        self.assertEqual(app.count("<JournalRecoveryPanel controller={journalRecovery}/>"),1)
+        self.assertLess(app.index("<JournalRecoveryPanel controller={journalRecovery}/>"),app.index('{active === "Dashboard" ?'))
         for marker in ("beginJournalAcknowledgement(current.current,owner,confirmed===owner)",
                        "settleJournalAcknowledgement(current.current,operation,result)",
                        "Refresh journal inventory","do not repeat the acknowledgement",
-                       "This is not a startup clearance or permission to retry",
+                       "this is not complete startup clearance or permission to retry",
                        "journalEvidenceRows(reviewed).map", "Recorded candidate/export states",
                        'else setNotice("Acknowledgement result unverified'):
             self.assertIn(marker,panel)
         self.assertNotIn("localStorage",panel)
+
+    def test_supported_journal_inventory_gates_revision_writers(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"JournalRecoveryPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("const journalRecovery=useJournalRecovery()",app)
+        self.assertIn("useEffect(()=>{void inventory(false);},[])",panel)
+        self.assertIn('active.current=owner;setWriting(true);update({state:"idle"})',panel)
+        self.assertIn('update({state:"idle"});active.current=null;setWriting(false)',panel)
+        self.assertEqual(panel.count("if(active.current!==null)return;"),3)
+        for kind,name in (("metadata","Metadata"),("subtitle","Subtitle")):
+            hook=(DESKTOP/"src"/f"use{name}WriteSession.ts").read_text(encoding="utf-8")
+            editor=(DESKTOP/"src"/f"{name}EditorPanel.tsx").read_text(encoding="utf-8")
+            self.assertIn(f"use{name}WriteSession(journalRecovery)",app)
+            self.assertLess(hook.index(f'journal.claim("{kind}")'),hook.index("update(pending)"))
+            self.assertIn("finally{journal.finish(claim);}",hook)
+            self.assertIn("!request||!controller.writeAvailable",editor)
+            self.assertIn("disabled={blocked||!save||!controller.writeAvailable}",editor)
+            self.assertIn("disabled={blocked||!approval||!controller.writeAvailable}",editor)
 
     def test_journal_recovery_bridge_is_bounded_and_fixed(self):
         rust=(DESKTOP/"src-tauri"/"src"/"main.rs").read_text(encoding="utf-8")

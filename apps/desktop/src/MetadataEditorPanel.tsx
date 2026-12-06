@@ -66,13 +66,14 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
   }
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
-    if(lock.current||blocked||!selected||!request)return;
+    if(lock.current||blocked||!selected||!request||!controller.writeAvailable)return;
     lock.current=true;onWriteStart();setBusy(true);clearBrowse();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel" aria-label="Local metadata editor"><h2 id="metadata-editor-heading" tabIndex={-1} ref={editorHeading}>Local metadata editor</h2>
     <p>Author a new immutable metadata revision for an approved clip candidate. Select Edit metadata in the Clips library or enter an exact candidate ID manually. Saving and approving are separate local actions; existing drafts are not changed.</p>
+    {!controller.writeAvailable&&<p role="status">Refresh the persistent journal inventory and review any unresolved metadata intent before saving or approving. Read-only preparation remains available.</p>}
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from approved candidate records in Clips.</p>
         <p>Campaign: <code>{campaign}</code> · Candidate: <code>{candidate}</code></p>
@@ -92,7 +93,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
         <p>Saved title: {selected.current.metadata.title}</p><p>Saved description: {selected.current.metadata.description||"Empty"}</p>
         <p>Saved hashtags: {selected.current.metadata.hashtags.join(" ")||"None"}</p>
         {metadataApprovalRequest(selected,true)&&<><label><input type="checkbox" checked={approveAck} disabled={blocked} onChange={e=>setApproveAck(e.target.checked)}/>I reviewed the saved revision shown above (not unsaved edits) and approve it locally.</label>
-          <button type="button" disabled={blocked||!approval} onClick={()=>void write("approve")}>Approve exact saved revision</button></>}
+          <button type="button" disabled={blocked||!approval||!controller.writeAvailable} onClick={()=>void write("approve")}>Approve exact saved revision</button></>}
       </>:<p>No saved revision.</p>}
       <div className="campaign"><h3>Saved revision history</h3>
         <p>Historical approval is not current approval authority. These records cannot be modified or approved from history.</p>
@@ -124,7 +125,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
         <p>Plan SHA-256: <code>{selected.plan.plan_sha256}</code></p>
         <p>Exact cue match: {selected.plan.extractive_match?"Yes":"No"}. Semantic accuracy is not verified.</p>
         <label><input type="checkbox" checked={saveAck} disabled={blocked} onChange={e=>setSaveAck(e.target.checked)}/>Save this exact metadata as a new unapproved revision.</label>
-        <button type="button" disabled={blocked||!save} onClick={()=>void write("save")}>Confirm local revision save</button>
+        <button type="button" disabled={blocked||!save||!controller.writeAvailable} onClick={()=>void write("save")}>Confirm local revision save</button>
       </div>}
       <p>Local metadata approval is not publication permission. No platform contact, upload or publishing.</p>
     </div>}

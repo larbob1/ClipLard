@@ -80,3 +80,17 @@ for(const kind of ["metadata","subtitle"]){
   assert.equal(conflict["Recorded target base digest"],"5".repeat(64));
 }
 console.log("Complete recorded journal evidence projection assertions passed");
+
+const {journalWriteAvailable,beginJournalWrite}=await loadContract(new URL("../src/journalRecoveryContract.ts",import.meta.url));
+const clearInventory={state:"inventory",inventory:{metadata:0,subtitle:0}};
+for(const unavailable of [{state:"idle"},{state:"unavailable"},{state:"loading",action:"inventory"},{state:"reviewed",inventory:clearInventory.inventory,review:{}},{state:"inventory",inventory:{metadata:0}},{state:"inventory",inventory:{metadata:0,subtitle:2}}]){
+  for(const kind of ["metadata","subtitle"]){assert.equal(journalWriteAvailable(unavailable,kind),false);assert.equal(beginJournalWrite(unavailable,null,kind),null);}
+}
+assert.equal(journalWriteAvailable({state:"inventory",inventory:{metadata:1,subtitle:0}},"metadata"),false);
+assert.equal(journalWriteAvailable({state:"inventory",inventory:{metadata:1,subtitle:0}},"subtitle"),true);
+const claim=beginJournalWrite(clearInventory,null,"metadata");
+assert.deepEqual(claim,{kind:"metadata"});
+assert.equal(beginJournalWrite(clearInventory,claim,"subtitle"),null);
+assert.equal(beginJournalWrite({state:"idle"},null,"metadata"),null);
+assert.equal(journalWriteAvailable(clearInventory,"draft"),false);
+console.log("Supported journal write barrier assertions passed");

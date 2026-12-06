@@ -49,7 +49,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   }
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
-    if(lock.current||blocked||!selected||!request)return;
+    if(lock.current||blocked||!selected||!request||!controller.writeAvailable)return;
     lock.current=true;onWriteStart();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
@@ -76,6 +76,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   }
   return <section className="panel" aria-label="Local subtitle editor"><h2 id="subtitle-editor-heading" tabIndex={-1} ref={editorHeading}>Local subtitle editor</h2>
     <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference or publication occurs. Approved subtitle sidecar preparation is read-only. Separate explicit confirmation creates a local managed subtitle file without modifying the media.</p>
+    {!controller.writeAvailable&&<p role="status">Refresh the persistent journal inventory and review any unresolved translation intent before saving or approving. Read-only preparation remains available.</p>}
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from finalized export records in Clips.</p><p>Campaign: <code>{campaign}</code> · Export: <code>{clip}</code></p>
         <p>Recorded export state is not a current integrity or permission check. Loading revalidates local source and export bytes and provenance.</p>
@@ -97,7 +98,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
           <caption>Exact saved revision, not unsaved edits</caption><thead><tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Saved translation</th></tr></thead>
           <tbody>{selected.source_cues.map((c,i)=><tr key={i}><td>{stamp(c.start_ms)} – {stamp(c.end_ms)}</td><td>{c.text}</td><td>{selected.current!.texts[i]}</td></tr>)}</tbody></table></div>}
         {subtitleApprovalRequest(selected,true)&&<><label><input type="checkbox" checked={approveAck} disabled={blocked} onChange={e=>setApproveAck(e.target.checked)}/>I reviewed the exact saved translation and approve this revision locally, not the unsaved fields.</label>
-          <button type="button" disabled={blocked||!approval} onClick={()=>void write("approve")}>Approve saved subtitle revision</button></>}
+          <button type="button" disabled={blocked||!approval||!controller.writeAvailable} onClick={()=>void write("approve")}>Approve saved subtitle revision</button></>}
       </>:<p>No saved translation revision.</p>}
       <section className="campaign" aria-label="Approved subtitle sidecar preparation">
         <h3>Prepare subtitle file</h3>
@@ -145,7 +146,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
         <p>{selected.plan.cue_count} cues · fixed source timestamps. Review the exact text in the editing table above.</p>
         <p>Plan SHA-256: <code>{selected.plan.plan_sha256}</code></p><p>SRT payload SHA-256: <code>{selected.plan.subtitle_payload_sha256}</code></p>
         <label><input type="checkbox" checked={saveAck} disabled={blocked} onChange={e=>setSaveAck(e.target.checked)}/>Save this exact text collection as a new unapproved revision.</label>
-        <button type="button" disabled={blocked||!save} onClick={()=>void write("save")}>Confirm subtitle save</button>
+        <button type="button" disabled={blocked||!save||!controller.writeAvailable} onClick={()=>void write("save")}>Confirm subtitle save</button>
       </div>}
       <p>Translation accuracy is not verified. Local approval does not apply subtitles to exports or grant publishing permission.</p>
     </div>}

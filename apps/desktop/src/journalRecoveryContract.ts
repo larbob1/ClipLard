@@ -52,7 +52,7 @@ export function parseJournalReceipt(v:unknown,request:JournalAcknowledgement):Jo
 }
 
 
-// App-lifetime presentation state. Inventory is a snapshot, not a write gate.
+// App-lifetime presentation state. A checked idle snapshot is a UI barrier only; backend fencing remains authoritative.
 export type JournalView={state:"unavailable"|"idle"}|{state:"inventory";inventory:JournalInventory}|{state:"reviewed";inventory:JournalInventory;review:JournalReview}|JournalOperation;
 export type JournalOperation={state:"loading";action:"inventory"}|{state:"loading";action:"review";kind:JournalKind;inventory:JournalInventory}|{state:"loading";action:"acknowledge";request:JournalAcknowledgement};
 export function beginJournalInventory(current:JournalView):JournalOperation|null{
@@ -114,4 +114,19 @@ export function journalEvidenceRows(review:JournalReview):{label:string;value:st
     );
   }
   return rows;
+}
+
+/** Only the two supported kinds may use this advisory UI clearance.
+ * Reviewed, missing, pending and unavailable snapshots fail closed.
+ * Never represent these two counts as complete ten-kind coverage.
+ */
+export function journalWriteAvailable(view:JournalView,kind:JournalKind):boolean{
+  return validJournalKind(kind)&&view.state==="inventory"&&
+    exact(view.inventory,["metadata","subtitle"])&&
+    (view.inventory.metadata===0||view.inventory.metadata===1)&&
+    (view.inventory.subtitle===0||view.inventory.subtitle===1)&&view.inventory[kind]===0;
+}
+export type JournalWriteClaim={kind:JournalKind};
+export function beginJournalWrite(view:JournalView,active:JournalWriteClaim|null,kind:JournalKind):JournalWriteClaim|null{
+  return active===null&&journalWriteAvailable(view,kind)?{kind}:null;
 }

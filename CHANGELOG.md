@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add app-owned two-kind startup inventory and synchronous advisory desktop revision-write barrier; invalidate inventory on claim and settlement.
 - Stage exact same-snapshot fenced metadata/translation execution with checked receipt and recorded-result rollback; no production admission yet.
 - Require valid idle journal slots for ordinary desktop and legacy metadata/translation revision writes under their existing immediate transaction; no new admission yet.
 - Stage trusted read-only metadata/translation write reference and idle-generation derivation using shared confirmed-write validation; production admission not enabled.
