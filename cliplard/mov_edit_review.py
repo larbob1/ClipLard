@@ -17,6 +17,7 @@ import sys
 from .long_execution_receipt import MAX_AUDIO_MS,MAX_SOURCE_BYTES,_integer,_hex
 from .transcription_runtime_review import _same_opened_file
 from .mov_sample_timing import review_stts,MAX_ENTRIES,MAX_SAMPLES,MAX_TICKS
+from .mov_local_references import review_local_references,MAX_DESCRIPTION_BYTES
 
 MAX_BOXES=4096
 MAX_TRACKS=2
@@ -135,12 +136,13 @@ class _Reader:
         return "identity"
 
 
-    def sample_timing(self,box,handler,expected,media_duration):
+    def sample_timing(self,box,handler,expected,media_duration,*,media_scale,
+                      check_local_references=False):
         rows=self.boxes(*box,MINF)
         self.one(rows,b"vmhd" if handler=="vide" else b"smhd")
         if any(kind==(b"smhd" if handler=="vide" else b"vmhd") for kind,_,_ in rows):
             raise _Reject("unsupported","ambiguous_media_header")
-        self.one(rows,b"dinf")
+        dinf=self.one(rows,b"dinf")
         table=self.boxes(*self.one(rows,b"stbl"),STBL)
         if self.one(table,b"ctts",required=False) is not None:
             raise _Reject("unsupported","composition_offsets_unsupported")
@@ -169,9 +171,24 @@ class _Reader:
             raise _Reject("invalid","stsz_extent_invalid")
         if count!=review["sample_count"]:
             raise _Reject("mismatch","stsz_sample_count_differs")
-        return {"sample_count":review["sample_count"],"duration_ticks":review["duration_ticks"],
+        result={"sample_count":review["sample_count"],"duration_ticks":review["duration_ticks"],
                 "sample_delta":expected["expected_delta"],"stts_sha256":review["stts_sha256"],
                 "stsz_fixed_size":fixed,"composition_offsets_absent":True}
+        if check_local_references:
+            dref=self.one(self.boxes(*dinf,{b"dref"}),b"dref")
+            stsd=self.one(table,b"stsd")
+            if max(dref[1]-dref[0],stsd[1]-stsd[0])>MAX_DESCRIPTION_BYTES:
+                raise _Reject("incomplete","reference_table_budget")
+            if handler=="soun" and (not 1<=media_scale<=65535 or expected["expected_delta"]!=1
+                                     or fixed!=2):
+                raise _Reject("unsupported","pcm_local_reference_grid_unsupported")
+            local=review_local_references(self.read(stsd[0],stsd[1]-stsd[0]),
+                self.read(dref[0],dref[1]-dref[0]),handler=handler,
+                sample_rate=media_scale if handler=="soun" else None)
+            if local["status"]!="matched":
+                raise _Reject(local["status"],"local_reference_"+str(local["reason"]))
+            result.update(direct_local_reference_checked=True,reference_sha256=local["reference_sha256"])
+        return result
 
 
 def _signature(info):
@@ -179,7 +196,8 @@ def _signature(info):
 
 
 def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha256=None,
-                      sample_expectations=None,expected_sample_sha256=None):
+                      sample_expectations=None,expected_sample_sha256=None,
+                      check_local_references=False):
     """Review only direct standard edit lists and declared track durations.
 
     Optional sample expectations require constant stts timing and matching
@@ -190,6 +208,8 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
     if (confirmed is not True or not _integer(duration_ms,1,MAX_AUDIO_MS)
             or (expected_edit_sha256 is not None and not _hex(expected_edit_sha256,64))):
         raise ValueError("Explicit MOV edit review required")
+    if type(check_local_references) is not bool or (check_local_references and sample_expectations is None):
+        raise ValueError("Local reference review requires sample expectations")
     if sample_expectations is not None:
         if type(sample_expectations) is not dict or set(sample_expectations)!={"vide","soun"}:
             raise ValueError("Invalid sample timing expectations")
@@ -214,6 +234,7 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
     result={"schema_version":1,"kind":"mov-direct-edit-review-v1","status":"invalid",
         "reason":None,"duration_ms":duration_ms,"checked_boxes":0,"tracks":[],
         "sample_timing_checked":False,"sample_timing_sha256":None,
+        "direct_local_references_checked":False,"data_references_verified":False,
         "expected_sample_matched":False,"sample_tracks":[],
         "edit_sha256":None,"expected_edit_matched":False,"direct_edits_checked":False,
         "container_timing_verified":False,"native_continuity_verified":False,
@@ -262,7 +283,8 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                 result["tracks"].append({"track_id":tid,"handler":handler,"edit":edit,
                     "media_timescale":media_scale,"media_duration":media_duration})
                 if sample_expectations is not None:
-                    sample=reader.sample_timing(minf,handler,sample_expectations[handler],media_duration)
+                    sample=reader.sample_timing(minf,handler,sample_expectations[handler],media_duration,
+                        media_scale=media_scale,check_local_references=check_local_references)
                     result["sample_tracks"].append({"track_id":tid,"handler":handler,**sample})
             identity={"kind":result["kind"],"duration_ms":duration_ms,
                 "movie_timescale":movie_scale,"movie_duration":movie_duration,
@@ -279,7 +301,8 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                     "tracks":sorted(result["sample_tracks"],key=lambda row:row["track_id"])}
                 sample_digest=hashlib.sha256(json.dumps(sample_identity,sort_keys=True,separators=(",",":"),
                     ensure_ascii=True,allow_nan=False).encode("ascii")).hexdigest()
-                result.update(sample_timing_checked=True,sample_timing_sha256=sample_digest)
+                result.update(sample_timing_checked=True,sample_timing_sha256=sample_digest,
+                              direct_local_references_checked=check_local_references)
                 if expected_sample_sha256 is not None:
                     if sample_digest!=expected_sample_sha256:
                         raise _Reject("mismatch","sample_timing_fingerprint_changed")

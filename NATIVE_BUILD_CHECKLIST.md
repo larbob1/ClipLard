@@ -168,3 +168,5 @@ Cycle 309 stages optional source sample-table timing review (stts and stsz decla
 Cycle 310 requires direct sample timing reconciliation in the unified metadata diagnostic. Verify native actual fixture execution, sample description/data-reference constraints and sample/chunk byte ranges before any admission review. No acceptance checkbox completed.
 
 Cycle 311 stages pure supplied sample/chunk layout review only. Source-bound table location, local data references, cross-track range overlap and native execution remain pending. No acceptance checkbox completed.
+
+Cycle 312 stages optional direct local reference inspection and pure paired chunk-overlap checking. Source-bound actual layout traversal, codec payload semantics, native fixture execution and production admission remain pending. No acceptance checkbox completed.
