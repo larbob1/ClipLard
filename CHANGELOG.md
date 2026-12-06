@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed synthetic preference change IPC with independent apply/reset plan reconstruction, exact revision receipts and baseline matching; desktop write controls remain gated.
 - Stage confirmed revision-bound synthetic learning apply/reset with read-only reset plans, exact reviewed digests, immutable append receipts and transactional rollback; no production ranking changes.
 - Add interactive read-only synthetic proposal review with current/evaluated/recommended weights, training/holdout losses, rejection reasons and independently verified digests.
 - Add fixed synthetic learning proposal IPC and independent frontend fixture, exact integer loss, evidence and proposal digest verification; no writes or production ranking changes.

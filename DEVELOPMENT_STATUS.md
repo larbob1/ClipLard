@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 1e094e3599574b362e2856957d03e53ec53d08dd
+Prior baseline: e5fd7ddd5e62d30b0a931d87190fd8875f583e63
 
 ## Implemented
+- Cycle 422: cycle 419 Python matrix all four passed; cycle 420 three Python jobs passed; cycle 421 Python CI 47658952766 both Linux jobs passed, Windows pending at inspection. Added fixed 2048-byte native learning change IPC, independent pre-invoke proposal/reset plan reconstruction and digest validation, exact before/after receipt checks and reviewed inventory baseline helpers. Added rejection/receipt and static route assertions. No desktop write controls yet, no live metrics or production ranking integration. New CI pending; native execution unverified.
 - Cycle 421: cycle 420 desktop CI 47658715974 and both Linux Python jobs 47658715912 passed; cycle 419 three Python jobs passed, remaining Windows pending at inspection. Added fixed synthetic learning change CLI with separate read-only reset plan, explicit confirmed apply/reset, current revision and baseline fences, exact recomputed fixture proposal/evidence and reset plan digest checks, shared append transaction and before/after receipt validation with bounded response before commit. Three synthetic regression methods cover stale/rejected proposals, cross-campaign fences and rollback. No production consumers, live metrics, model training or UI writes; new CI pending.
 - Cycle 420: cycle 418 Python CI 47658204915 all four passed; cycle 419 desktop CI 47658495169 and both Linux Python jobs 47658495161 passed, Windows pending at inspection. Added interactive Local AI fixed-fixture proposal review with exact selected baseline and shared operation lock, distinct evaluated/recommended weights, integer loss and mean gain table, rejection/capacity explanation, verified digests and scope/refresh/fixture invalidation. Failed preparation clears inventory. No preference write or real metrics. Isolated visibility and static UI assertions added; new CI pending, native execution unverified.
 - Cycle 419: cycle 418 Python CI 47658204915 both Linux jobs passed; cycle 417 Windows jobs still pending at inspection. Added fixed 1024-byte synthetic proposal IPC and independent TypeScript generation of named v1 fixtures, exact integer training/holdout losses, bounded five-point selection and tie-break, canonical evidence/proposal verification, revision-capacity and snapshot matching. Isolated assertions cover all 105 baseline/fixture combinations, golden losses and forged evidence rejection; new CI pending. No UI caller, writes, real analytics or production ranking authority; native execution unverified.
@@ -37,9 +38,9 @@ Prior baseline: 1e094e3599574b362e2856957d03e53ec53d08dd
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 421 Python CI and remaining prior jobs; correct failures first.
-2. R012 fixed native write bridge and independent frontend reset/receipt verification.
-3. R012 explicit UI confirmation, app-owned write guard and read-only historical recovery; no production ranking integration.
+1. Verify cycle 422 desktop/Python CI and remaining prior jobs; correct failures first.
+2. R012 explicit apply/reset review and confirmation controls with app-owned pending/verified/uncertain write guard.
+3. R012 read-only historical recovery and native acceptance checklist; no production ranking integration.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

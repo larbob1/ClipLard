@@ -1,4 +1,4 @@
-import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
+import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,expectedLearningChangePlan,verifyLearningChange,type LearningChangeRequest,type LearningChangeResult,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
 import {validBrandingInventoryRequest,parseBrandingInventory,validBrandingEditorRequest,verifyBrandingEditor,validBrandingRecoveryReference,parseBrandingRecovery,type BrandingInventoryRequest,type BrandingInventory,type BrandingEditorRequest,type BrandingEditorResult,type BrandingWriteReference,type BrandingRecoveryResult} from "./brandingInventoryContract";
 import {validCaptionRequest,verifyCaptionResult,validCaptionRecoveryReference,parseCaptionRecovery,type CaptionRequest,type CaptionResult,type CaptionWriteReference,type CaptionRecoveryResult} from "./captionEditorContract";
 import {validTimelineRequest,parseTimelineResult,canonicalTimelineRevision,canonicalTimelinePlan,validTimelineRecoveryReference,parseTimelineRecovery,type TimelineRequest,type TimelineResult,type TimelineWriteReference,type TimelineRecoveryResult} from "./timelineEditorContract";
@@ -767,6 +767,11 @@ export async function reviewBrandingEdit(request:BrandingEditorRequest):Promise<
   const r=structuredClone(request);
   if(!validBrandingEditorRequest(r))throw Error("Invalid branding editor request");
   return verifyBrandingEditor(await invoke<unknown>("backend_branding_editor",{payload:r}),r,metadataHash);
+}
+export async function reviewLearningChange(request:LearningChangeRequest):Promise<LearningChangeResult>{
+  const r=structuredClone(request);
+  await expectedLearningChangePlan(r,metadataHash);
+  return verifyLearningChange(await invoke<unknown>("backend_learning_change",{payload:r}),r,metadataHash);
 }
 export async function prepareLearningProposal(request:LearningProposalRequest):Promise<LearningProposal>{
   const r=structuredClone(request);

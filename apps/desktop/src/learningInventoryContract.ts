@@ -135,3 +135,85 @@ export function learningProposalReviewStatus(proposal:LearningProposal):string{
     case "review_proposal":return proposal.can_review_apply?"Eligible for separate review; no change applied.":"Evaluation passed, but the revision capacity is exhausted; no change can be applied.";
   }
 }
+
+export type LearningChangeBase={campaign_id:string;expected_revision:number;expected_semantic:number};
+export type LearningResetPreparation=LearningChangeBase&{mode:"prepare_reset"};
+export type LearningApplyRequest=LearningChangeBase&{mode:"apply";confirmed:true;fixture_id:LearningFixtureId;proposal_sha256:string;evidence_sha256:string};
+export type LearningResetRequest=LearningChangeBase&{mode:"reset";confirmed:true;plan_sha256:string};
+export type LearningChangeRequest=LearningResetPreparation|LearningApplyRequest|LearningResetRequest;
+export type LearningWriteRequest=LearningApplyRequest|LearningResetRequest;
+type LearningPlanBase=LearningChangeBase&{next_revision:number;next_semantic:number;evidence_sha256:string};
+export type LearningChangePlan=(LearningPlanBase&({action:"apply";fixture_id:LearningFixtureId;proposal_sha256:string}|{action:"reset"}))&{plan_sha256:string};
+export type LearningChangeResult={selection:LearningChangeRequest;observed_at:number;previous_head:LearningRevision|null;head:LearningRevision|null;plan:LearningChangePlan;revision_written:boolean};
+export function validLearningChangeRequest(v:unknown):v is LearningChangeRequest{
+  if(!obj(v)||!hex(v.campaign_id,32)||!int(v.expected_revision,0,999)||!weight(v.expected_semantic))return false;
+  const keys=["mode","campaign_id","expected_revision","expected_semantic"];
+  if(v.mode==="prepare_reset")return exact(v,keys);
+  if(v.confirmed!==true)return false;
+  if(v.mode==="apply")return exact(v,[...keys,"confirmed","fixture_id","proposal_sha256","evidence_sha256"])&&validLearningFixture(v.fixture_id)&&hex(v.proposal_sha256,64)&&hex(v.evidence_sha256,64);
+  return v.mode==="reset"&&exact(v,[...keys,"confirmed","plan_sha256"])&&hex(v.plan_sha256,64);
+}
+export async function expectedLearningChangePlan(r:LearningChangeRequest,hash:(s:string)=>Promise<string>):Promise<LearningChangePlan>{
+  if(!validLearningChangeRequest(r))throw Error("Invalid learning change request");
+  const base={campaign_id:r.campaign_id,expected_revision:r.expected_revision,expected_semantic:r.expected_semantic,next_revision:r.expected_revision+1};
+  if(r.mode==="apply"){
+    const selection={campaign_id:r.campaign_id,expected_revision:r.expected_revision,expected_semantic:r.expected_semantic,fixture_id:r.fixture_id};
+    const evidence=await expectedLearningEvidence(selection,hash);
+    if(evidence.report.status!=="review_proposal"||evidence.report.proposed_semantic===null||
+      await hash(canonicalLearningValue(evidence))!==r.evidence_sha256||await hash(canonicalLearningProposal(selection,evidence))!==r.proposal_sha256)
+      throw Error("Exact eligible synthetic proposal required");
+    const plan={...base,action:"apply" as const,next_semantic:evidence.report.proposed_semantic,evidence_sha256:r.evidence_sha256,fixture_id:r.fixture_id,proposal_sha256:r.proposal_sha256};
+    return {...plan,plan_sha256:await hash(canonicalLearningValue(plan))};
+  }
+  const plan={...base,action:"reset" as const,next_semantic:40,evidence_sha256:emptyEvidence};
+  const plan_sha256=await hash(canonicalLearningValue(plan));
+  if(r.mode==="reset"&&r.plan_sha256!==plan_sha256)throw Error("Exact reviewed reset plan required");
+  return {...plan,plan_sha256};
+}
+function parseLearningHead(v:unknown,revision:number,semantic:number,now:number):LearningRevision|null{
+  if(revision===0){if(v!==null||semantic!==40)throw Error("Invalid empty learning head");return null;}
+  if(!obj(v)||!exact(v,["revision","semantic","heuristic","action","created_at","evidence_sha256"])||
+    v.revision!==revision||v.semantic!==semantic||!weight(semantic)||v.heuristic!==100-semantic||
+    (v.action!=="apply"&&v.action!=="reset")||!int(v.created_at,0,now)||!hex(v.evidence_sha256,64)||
+    (v.action==="reset"&&(semantic!==40||v.evidence_sha256!==emptyEvidence))||
+    (v.action==="apply"&&(v.evidence_sha256===emptyEvidence||revision===1&&Math.abs(semantic-40)!==5)))throw Error("Invalid recorded learning head");
+  return {revision,semantic,heuristic:100-semantic,action:v.action,created_at:v.created_at,evidence_sha256:v.evidence_sha256};
+}
+export async function verifyLearningChange(v:unknown,r:LearningChangeRequest,hash:(s:string)=>Promise<string>):Promise<LearningChangeResult>{
+  const plan=await expectedLearningChangePlan(r,hash),write=r.mode!=="prepare_reset";
+  const negative=["automatic_apply","production_enabled","model_training_performed","live_metrics_used","platform_contacted","publishing_enabled"];
+  if(!obj(v)||!exact(v,["schema_version","selection","observed_at","previous_head","head","plan","simulated","read_only","recorded_history_checked","revision_written",...negative])||
+    v.schema_version!==1||!validLearningChangeRequest(v.selection)||canonicalLearningValue(v.selection)!==canonicalLearningValue(r)||
+    !int(v.observed_at,0,4102444800)||v.simulated!==true||v.recorded_history_checked!==true||v.read_only!==!write||
+    v.revision_written!==write||!negative.every(k=>v[k]===false)||canonicalLearningValue(v.plan)!==canonicalLearningValue(plan))
+    throw Error("Invalid learning change result");
+  const previous_head=parseLearningHead(v.previous_head,r.expected_revision,r.expected_semantic,v.observed_at);
+  const head=parseLearningHead(v.head,write?plan.next_revision:r.expected_revision,write?plan.next_semantic:r.expected_semantic,v.observed_at);
+  if(write){
+    if(!head||head.action!==plan.action||head.created_at!==v.observed_at||head.evidence_sha256!==plan.evidence_sha256)throw Error("Learning append receipt mismatch");
+  }else if(canonicalLearningValue(head)!==canonicalLearningValue(previous_head))throw Error("Read-only reset observation changed head");
+  return {selection:{...r},observed_at:v.observed_at,previous_head,head,plan,revision_written:write};
+}
+export function learningResetSelection(inventory:LearningInventory|null):LearningResetPreparation|null{
+  if(!inventory)return null;
+  const r={mode:"prepare_reset" as const,campaign_id:inventory.selection.campaign_id,expected_revision:inventory.revision,expected_semantic:inventory.semantic};
+  return validLearningChangeRequest(r)?r:null;
+}
+export function matchesLearningChangeBaseline(result:LearningChangeResult,inventory:LearningInventory):boolean{
+  const r=result.selection;
+  if(r.campaign_id!==inventory.selection.campaign_id||r.expected_revision!==inventory.revision||r.expected_semantic!==inventory.semantic||result.observed_at<inventory.observed_at)return false;
+  if(inventory.revision===0)return result.previous_head===null;
+  if(!result.previous_head||result.previous_head.revision!==inventory.revision||result.previous_head.semantic!==inventory.semantic||result.previous_head.created_at>inventory.observed_at)return false;
+  const known=inventory.items.find(item=>item.revision===inventory.revision);
+  return !known||canonicalLearningValue(known)===canonicalLearningValue(result.previous_head);
+}
+export function learningConfirmedApply(proposal:LearningProposal|null,inventory:LearningInventory|null,fixture:LearningFixtureId,confirmed:boolean):LearningApplyRequest|null{
+  if(confirmed!==true||!proposal||!inventory||!matchesLearningProposal(proposal,inventory,fixture)||!proposal.can_review_apply||proposal.evidence.report.status!=="review_proposal")return null;
+  const r={...proposal.selection,mode:"apply" as const,confirmed:true as const,proposal_sha256:proposal.proposal_sha256,evidence_sha256:proposal.evidence_sha256};
+  return validLearningChangeRequest(r)?r:null;
+}
+export function learningConfirmedReset(prepared:LearningChangeResult|null,inventory:LearningInventory|null,confirmed:boolean):LearningResetRequest|null{
+  if(confirmed!==true||!prepared||!inventory||prepared.selection.mode!=="prepare_reset"||prepared.revision_written||prepared.plan.action!=="reset"||!matchesLearningChangeBaseline(prepared,inventory))return null;
+  const r={mode:"reset" as const,campaign_id:prepared.selection.campaign_id,expected_revision:prepared.selection.expected_revision,expected_semantic:prepared.selection.expected_semantic,confirmed:true as const,plan_sha256:prepared.plan.plan_sha256};
+  return validLearningChangeRequest(r)?r:null;
+}
