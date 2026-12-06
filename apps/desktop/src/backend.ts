@@ -474,7 +474,7 @@ function validAdmission(v:unknown):v is Admission{
     v.reasons.every(r=>typeof r==="string"&&resourceReasons.includes(r))&&new Set(v.reasons).size===v.reasons.length&&
     v.allowed===(v.reasons.length===0)&&count(v.worker_limit)&&v.worker_limit>=1&&v.worker_limit<=8;
 }
-function validResourceRevision(value:unknown):value is {settings:ResourceSettings;revision:string;publishing_enabled:false}{
+function validResourceRevision(value:unknown):value is Record<string,unknown>&{settings:ResourceSettings;revision:string;publishing_enabled:false}{
   return object(value)&&validResourceSettings(value.settings)&&typeof value.revision==="string"&&
     /^[0-9a-f]{64}$/.test(value.revision)&&value.publishing_enabled===false;
 }
@@ -837,7 +837,6 @@ const epochValue=(v:unknown):v is number=>count(v)&&v<=4102444800;
 const epochOrNull=(v:unknown)=>v===null||epochValue(v);
 const safeCodes=(v:unknown,allowed:readonly string[]):v is string[]=>Array.isArray(v)&&v.length<=allowed.length&&v.every(x=>typeof x==="string"&&allowed.includes(x))&&new Set(v).size===v.length;
 const scheduleReasons=["campaign_inactive","outside_window","clock_regressed","pacing","campaign_concurrency","schedule_unavailable"];
-const resourceReasons=["worker_limit","gaming","idle_not_confirmed","disk_unknown","disk_low","ram_unknown","ram_low","cpu_unknown","cpu_busy","gpu_unknown","gpu_busy","vram_unknown","vram_low","temperature_unknown","temperature_high"];
 const shortLocal=(v:unknown):v is string=>typeof v==="string"&&v.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2}(?::\d{2})?)$/.test(v);
 function validAdmissionReview(v:unknown):boolean{
   return object(v)&&safeCodes(v.reasons,resourceReasons)&&v.allowed===(v.reasons.length===0)&&count(v.worker_limit)&&v.worker_limit>0;

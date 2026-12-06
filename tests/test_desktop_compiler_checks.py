@@ -46,6 +46,7 @@ class DesktopCompilerChecks(unittest.TestCase):
                     self.assertEqual(report["source_files"],
                                      sum(p.is_file() and p.suffix in (".ts",".tsx") for p in (DESKTOP/"src").rglob("*")))
                     self.assertTrue(report["syntax_checked"])
+                    self.assertTrue(report["declaration_conflicts_checked"])
                     self.assertFalse(report["react_typecheck_performed"])
                     self.assertFalse(report["native_build_performed"])
                     self.assertEqual(report["errors"],[])
@@ -84,3 +85,7 @@ class DesktopCompilerChecks(unittest.TestCase):
             css.write_text("body {}\n",encoding="utf-8")
             nested.write_text("export const broken = ;\n",encoding="utf-8")
             self.assertTrue(any("syntax TS" in e for e in check(1)["errors"]))
+            nested.write_text("export const nested=1;\nconst resourceReasons=[];\nconst resourceReasons=[];\n",encoding="utf-8")
+            self.assertTrue(any("declaration TS2451" in e for e in check(1)["errors"]))
+            nested.write_text("export const nested=1;\nconst resourceReasons=[];\n",encoding="utf-8")
+            self.assertEqual(check(0)["errors"],[])

@@ -44,6 +44,24 @@ const exportsOf=source=>{
   }
   return names;
 };
+// Binding diagnostics catch duplicate declarations that a syntax parser misses.
+// Restrict the compiler host to inventoried local sources and do not resolve
+// imports or ambient libraries. This is NOT a complete semantic typecheck.
+const options={target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,
+  jsx:ts.JsxEmit.ReactJSX,noResolve:true,noLib:true,types:[],strict:true};
+const host=ts.createCompilerHost(options);
+host.getSourceFile=path=>sources.get(path);
+host.fileExists=path=>sources.has(path);
+host.readFile=path=>sources.get(path)?.text;
+const program=ts.createProgram([...sources.keys()],options,host);
+const declarationCodes=new Set([2300,2393,2395,2451]);
+for(const [path,source] of sources){
+  for(const diagnostic of program.getSemanticDiagnostics(source)){
+    if(!declarationCodes.has(diagnostic.code))continue;
+    const line=source.getLineAndCharacterOfPosition(diagnostic.start??0).line+1;
+    errors.push(relative(root,path)+":"+line+": declaration TS"+diagnostic.code);
+  }
+}
 let imports=0;
 for(const [path,source] of sources){
   const name=relative(root,path);
@@ -75,5 +93,5 @@ for(const [path,source] of sources){
   }
 }
 console.log(JSON.stringify({compiler_version:ts.version,source_files:files.length,local_imports:imports,errors,
-  syntax_checked:true,react_typecheck_performed:false,native_build_performed:false},null,2));
+  syntax_checked:true,declaration_conflicts_checked:true,react_typecheck_performed:false,native_build_performed:false},null,2));
 if(errors.length||files.length===0)process.exitCode=1;
