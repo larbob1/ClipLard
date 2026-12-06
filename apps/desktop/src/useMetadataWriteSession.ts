@@ -1,5 +1,5 @@
 import {useRef,useState} from "react";
-import {reviewMetadataEditor} from "./backend";
+import {reviewMetadataEditor,readMetadataRecovery} from "./backend";
 import {beginMetadataWrite,settleMetadataWrite,beginMetadataRecovery,settleMetadataRecovery,resetMetadataWrite,type MetadataWriteSession,type MetadataRecovery,type MetadataWriteRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
 
 // App lifetime only; retain exact digests, never persist the submitted text or retry.
@@ -22,8 +22,7 @@ export function useMetadataWriteSession(){
     const owner=current.current,check=beginMetadataRecovery(owner,currentRecovery.current);
     if(!check||owner.state!=="uncertain")return;
     updateRecovery(check);
-    const {campaign_id,candidate_id,platform}=owner.reference;
-    try{updateRecovery(settleMetadataRecovery(current.current,currentRecovery.current,check,await reviewMetadataEditor({mode:"open",campaign_id,candidate_id,platform})));}
+    try{updateRecovery(settleMetadataRecovery(current.current,currentRecovery.current,check,await readMetadataRecovery(owner.reference)));}
     catch{updateRecovery(settleMetadataRecovery(current.current,currentRecovery.current,check,null));}
   }
   function reset(reviewed:boolean){

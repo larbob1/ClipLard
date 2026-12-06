@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4f9060699b98efb26093a4244508edd44b2346cc
+Prior baseline: bd319edf6734d0eaf15f9f46cec6784cb1a1dd6d
 
 ## Implemented
+- Cycle 445: cycle 444 desktop CI 47664571447 and both Linux Python jobs passed; cycle 443 three Python jobs passed, remaining Windows job pending at inspection. Metadata app-owned recovery now reads exact historical target/head, displays recorded approval and requires owned observation plus explicit acknowledgement to reset uncertainty. Failed/unavailable inspection retains the session; no promotion to verified receipt or automatic retry. Updated isolated/static tests; new CI and native interaction pending. No schema/dependency/permission changes.
 - Cycle 444: cycle 441/442 Python matrices passed all four jobs; cycle 443 both Linux Python jobs passed, Windows pending at inspection. R014 adds fixed bounded metadata recovery IPC and strict TypeScript request/response validation including exact reference echo, chronological target/head, independently derived match/approval status and false authority flags. Updated fixed inventory to 96 commands (45 stdin, 51 argument), added isolated and static tests. Existing UI/hook unchanged; new CI and native compile pending. No schema, dependency or permission changes.
 - Cycle 443: cycle 442 desktop CI 47664014760 and both Linux jobs in 47664014763 passed; cycle 441/442 Windows pending at inspection. Recorded R013 source evidence and native boundaries; started R014 historical metadata/translation recovery with bounded existing-schema-only metadata CLI, exact historical target/head and scope, strict canonical stored payload checks, recorded approval classification and no text/source access or write attribution. Two fixture regression methods staged; new CI pending, frontend/native integration not yet implemented. No schema or publication changes.
 - Cycle 442: cycle 440 corrective Python matrix 47663589057 passed all four jobs; cycle 441 desktop contracts 47663828402 and both Linux jobs in 47663828383 passed, Windows pending at inspection. Six guarded draft/metadata inventory and preview paths now focus persistent headings before disabling/removing controls; draft reset restores focus only after controller reset succeeds. Added static regression and R013 native acceptance checklist. No scope, retry, approval, schema or backend changes. New CI pending, native interaction unverified.
@@ -59,9 +60,9 @@ Prior baseline: 4f9060699b98efb26093a4244508edd44b2346cc
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 444 CI and cycle 443 Windows jobs; correct failures first.
-2. R014 connect historical metadata observation to the app-owned session and explicit recovery UI; preserve uncertain-write protections.
-3. Review equivalent translation revision recovery; keep restart durability and native acceptance separate.
+1. Verify cycle 445 CI and remaining earlier Windows jobs; correct failures first.
+2. R014 implement equivalent historical translation revision recovery backend; retain source-independent recorded-only semantics.
+3. Connect translation recovery IPC/contract and explicit UI; keep restart durability and native acceptance separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

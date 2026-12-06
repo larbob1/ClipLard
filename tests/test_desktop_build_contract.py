@@ -458,6 +458,17 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertEqual(len(stdin_routes),45)
         self.assertEqual(len(EXPECTED_HANDLERS)-len(stdin_routes),51)
 
+    def test_historical_metadata_recovery_requires_owned_observation(self):
+        hook=(DESKTOP/"src"/"useMetadataWriteSession.ts").read_text(encoding="utf-8")
+        self.assertIn("await readMetadataRecovery(owner.reference)",hook)
+        self.assertNotIn('reviewMetadataEditor({mode:"open"',hook)
+        contract=(DESKTOP/"src"/"metadataAuthoringContract.ts").read_text(encoding="utf-8")
+        self.assertIn('reviewed===true&&check.state==="observed"&&check.owner===state',contract)
+        panel=(DESKTOP/"src"/"MetadataEditorPanel.tsx").read_text(encoding="utf-8")
+        session=panel.split("export function MetadataWriteSessionPanel",1)[1]
+        for marker in ('check.state==="observed"&&check.owner===state','check.state!=="observed"||check.owner!==state','check.result.target','check.result.head','check.result.approval_status'):
+            self.assertIn(marker,session)
+
     def test_historical_metadata_recovery_bridge_is_fixed_and_read_only(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_metadata_recovery(",1)[1].split("#[tauri::command]",1)[0]

@@ -95,7 +95,7 @@ export function canonicalMetadataPlan(p:MetadataPlan):string{
 export type MetadataWriteRequest=Extract<MetadataRequest,{mode:"save"|"approve"}>;
 export type MetadataWriteReference=MetadataScope&{mode:"save"|"approve";base_sha256:string;revision:number;sha256:string};
 export type MetadataWriteSession={state:"idle"}|{state:"pending"|"uncertain"|"verified";reference:MetadataWriteReference};
-export type MetadataRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:MetadataWriteSession}|{state:"observed";owner:MetadataWriteSession;revision:number|null;sha256:string|null;approved:boolean;matches:boolean};
+export type MetadataRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:MetadataWriteSession}|{state:"observed";owner:MetadataWriteSession;result:MetadataRecoveryResult};
 const sameScope=(a:MetadataScope,b:MetadataScope)=>a.campaign_id===b.campaign_id&&a.candidate_id===b.candidate_id&&a.platform===b.platform;
 export function metadataPreparation(snapshot:MetadataEditorResult,metadata:ManualMetadata):Extract<MetadataRequest,{mode:"prepare"}>|null{
   const r={mode:"prepare" as const,campaign_id:snapshot.campaign_id,candidate_id:snapshot.candidate_id,platform:snapshot.platform,
@@ -138,16 +138,16 @@ export function settleMetadataWrite(state:MetadataWriteSession,owner:MetadataWri
   return {state:result&&result.mode===state.reference.mode&&matchesMetadataOutcome(state.reference,result)?"verified":"uncertain",reference:state.reference};
 }
 export function beginMetadataRecovery(state:MetadataWriteSession,check:MetadataRecovery):MetadataRecovery|null{
-  return state.state==="uncertain"&&check.state!=="checking"?{state:"checking",owner:state}:null;
+  return state.state==="uncertain"&&check.state!=="checking"&&validMetadataRecoveryReference(state.reference)?{state:"checking",owner:state}:null;
 }
-export function settleMetadataRecovery(state:MetadataWriteSession,check:MetadataRecovery,owner:MetadataRecovery,result:MetadataEditorResult|null):MetadataRecovery{
+export function settleMetadataRecovery(state:MetadataWriteSession,check:MetadataRecovery,owner:MetadataRecovery,result:MetadataRecoveryResult|null):MetadataRecovery{
   if(check!==owner||check.state!=="checking"||state!==check.owner||state.state!=="uncertain")return check;
-  if(!result||result.mode!=="open"||!sameScope(state.reference,result))return {state:"unavailable",owner:state};
-  return {state:"observed",owner:state,revision:result.current?.revision??null,sha256:result.current?.sha256??null,approved:result.current?.approved??false,matches:matchesMetadataOutcome(state.reference,result)};
+  if(!result||canonicalMetadataValue(result.reference)!==canonicalMetadataValue(state.reference))return {state:"unavailable",owner:state};
+  return {state:"observed",owner:state,result};
 }
 export function resetMetadataWrite(state:MetadataWriteSession,check:MetadataRecovery,reviewed:boolean):MetadataWriteSession{
-  if(state.state==="pending"||check.state==="checking"||(state.state==="uncertain"&&(!reviewed||check.state==="idle")))return state;
-  return {state:"idle"};
+  if(state.state==="verified"&&check.state!=="checking")return {state:"idle"};
+  return state.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===state&&canonicalMetadataValue(check.result.reference)===canonicalMetadataValue(state.reference)?{state:"idle"}:state;
 }
 
 export type MetadataBrowseRequest=MetadataScope&Expected&({mode:"history";page:number}|{mode:"suggest"});
