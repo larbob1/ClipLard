@@ -36,6 +36,13 @@ class BackupTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(read_settings(conn)["gpu_busy_percent"], 80)
 
+    def test_missing_draft_table_rejects_current_schema_backup(self):
+        with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_edit_drafts")
+        with self.assertRaises((sqlite3.Error,ValueError)):
+            backup_database(self.data,self.snapshot)
+        self.assertFalse(self.snapshot.exists())
+
     def test_backup_never_overwrites(self):
         self.snapshot.write_bytes(b"keep me")
         with self.assertRaises(FileExistsError):

@@ -1,9 +1,8 @@
-"""Exercise staged draft DDL over schema 41 in disposable SQLite databases."""
+"""Exercise installed schema 42 and populated schema-41 upgrades in disposable SQLite databases."""
 import sqlite3
 import unittest
 
 from cliplard.migrations import migrate,SCHEMA_VERSION
-from cliplard.advisory_edit_schema import DDL
 from cliplard.advisory_edit_recipe import encode,decode
 
 
@@ -14,7 +13,11 @@ class AdvisoryEditSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
-        self.assertEqual(SCHEMA_VERSION,41)
+        self.assertEqual(SCHEMA_VERSION,42)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],42)
+        self.conn.execute("DROP TABLE advisory_edit_drafts")
+        self.conn.execute("DROP INDEX advisory_lineage_campaign_identity")
+        self.conn.execute("PRAGMA user_version=41")
         self.assertIsNone(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_edit_drafts'").fetchone())
         self.cid="a"*32
         self.other="b"*32
@@ -46,10 +49,7 @@ class AdvisoryEditSchemaTests(unittest.TestCase):
                   "recipe_json":raw,"recorded_at":13}
 
     def install(self):
-        with self.conn:
-            self.conn.execute("BEGIN IMMEDIATE")
-            for statement in DDL:
-                self.conn.execute(statement)
+        migrate(self.conn)
 
     def insert(self,**overrides):
         row={**self.row,**overrides}
@@ -63,7 +63,10 @@ class AdvisoryEditSchemaTests(unittest.TestCase):
         raw,digest=self.conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchone()
         self.assertEqual(decode(raw,digest),self.recipe)
         self.assertEqual(self.conn.execute("SELECT * FROM advisory_clip_lineage").fetchall(),before)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],41)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],42)
+        self.conn.commit()
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchall(),[(raw,digest)])
         for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
             self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
         self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])

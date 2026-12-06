@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Install schema 42 advisory edit drafts transactionally; update health and snapshot validation and historical migration fixtures.
 - Stage isolated advisory edit draft DDL and disposable integrity/rollback fixtures without advancing installed schema 41.
 - Define bounded canonical advisory edit recipes with exact replay settings, strict metadata validation and a separate persistence/retention design.
 - Add exact read-only advisory caption/trim desktop IPC and explicit interactive trim/mode compatibility controls.

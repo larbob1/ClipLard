@@ -208,6 +208,7 @@ class MediaTaskTests(unittest.TestCase):
         with database(self.data) as conn:
             task=self.enqueue(conn)
             claim_task(conn,task["id"],self.sample,clock=lambda:12)
+            conn.execute("DROP TABLE advisory_edit_drafts")
             conn.execute("DROP TABLE advisory_clip_lineage")
             conn.execute("DROP INDEX long_run_campaign_identity")
             conn.execute("DROP TABLE long_window_attempt_evidence")

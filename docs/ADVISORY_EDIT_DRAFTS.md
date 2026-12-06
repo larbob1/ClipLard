@@ -1,6 +1,6 @@
 # Advisory edit drafts: storage and retention plan
 
-Status: canonical recipe contract and staged schema DDL implemented; schema remains 41. Migration and write APIs not yet implemented.
+Status: canonical recipe contract and schema 42 migration implemented; application write APIs not yet implemented.
 
 ## Scope and reopening
 
@@ -16,12 +16,12 @@ Use an immutable, content-addressed recipe, separate from production caption/tim
 
 ## Retention and recovery
 
-No automatic deletion or cascading loss of drafts. Future explicit scoped removal must show exact affected draft/parent identities, require confirmation and transactionally check dependencies; parent deletion fails while drafts reference it. A separate confirmed dependent-removal workflow may be designed later. Revocation blocks active reconstruction but does not silently delete metadata. Backups retain historical metadata until separately removed; clarify that database deletion cannot erase prior backups. Include migration rollback, populated upgrade, health inventory, backup validation, and downgrade fixture tests before enabling persistence. No deletion API, migrations or production writes are introduced in this cycle.
+No automatic deletion or cascading loss of drafts. Future explicit scoped removal must show exact affected draft/parent identities, require confirmation and transactionally check dependencies; parent deletion fails while drafts reference it. A separate confirmed dependent-removal workflow may be designed later. Revocation blocks active reconstruction but does not silently delete metadata. Backups retain historical metadata until separately removed; clarify that database deletion cannot erase prior backups. Include migration rollback, populated upgrade, health inventory, backup validation, and downgrade fixture tests before enabling persistence. No deletion API or production writes are introduced.
 
 ## Next implementation
 
 Stage the isolated schema and integrity tests, then install transactionally and implement writer-locked compatibility reconstruction. Follow with exact read/save APIs and desktop confirmation. Native media/inference validation and production conversion remain gated.
 
-## Staged SQL constraints
+## Installed SQL constraints
 
-`cliplard/advisory_edit_schema.py` defines the composite parent key, content-addressed draft table and campaign/lineage/time/digest history index. The foreign key explicitly restricts parent removal or key changes while a draft exists. SQL checks bound text bytes, reject embedded NULs and constrain digests and timestamps. SQL does not verify canonical JSON, parent payload agreement, current eligibility or the proposed 100-recipe quota; those remain mandatory application-level checks. Disposable tests stage the DDL over populated schema 41 and exercise rollback, scope, duplicate rejection, retention and indexed order. No migration is invoked for this staged DDL in the application.
+`cliplard/advisory_edit_schema.py` defines the composite parent key, content-addressed draft table and campaign/lineage/time/digest history index. The foreign key explicitly restricts parent removal or key changes while a draft exists. SQL checks bound text bytes, reject embedded NULs and constrain digests and timestamps. SQL does not verify canonical JSON, parent payload agreement, current eligibility or the proposed 100-recipe quota; those remain mandatory application-level checks. Disposable tests stage the DDL over populated schema 41 and exercise rollback, scope, duplicate rejection, retention and indexed order. Migration 42 installs this DDL transactionally. Backup validation checks the new table columns and foreign keys; database health checks the new table and indexes. Older backups require separate compatible-version handling under the existing exact-schema restore policy.

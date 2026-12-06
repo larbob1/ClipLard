@@ -1,4 +1,4 @@
-"""Staged advisory edit draft schema; not installed by schema 41.
+"""Advisory edit draft schema installed transactionally by migration 42.
 
 Structural constraints only. Canonical recipe and parent manifest verification,
 current eligibility, idempotency and per-lineage quota are application duties.

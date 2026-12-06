@@ -84,6 +84,7 @@ class StoreTests(unittest.TestCase):
             data = Path(tmp)
             with database(data) as conn:
                 campaign = create_campaign(conn, "Preserve")
+                conn.execute("DROP TABLE advisory_edit_drafts")
                 conn.execute("DROP TABLE advisory_clip_lineage")
                 conn.execute("DROP INDEX long_run_campaign_identity")
                 conn.execute("DROP TABLE long_window_attempt_evidence")

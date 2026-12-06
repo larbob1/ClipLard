@@ -225,6 +225,7 @@ class RendererTests(unittest.TestCase):
     def test_v9_upgrade(self):
         self.prepare()
         with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_edit_drafts")
             conn.execute("DROP TABLE advisory_clip_lineage")
             conn.execute("DROP INDEX long_run_campaign_identity")
             conn.execute("DROP TABLE long_window_attempt_evidence")
@@ -450,6 +451,7 @@ class RendererTests(unittest.TestCase):
         with self.mocks():
             result=self.render()
         with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_edit_drafts")
             conn.execute("DROP TABLE advisory_clip_lineage")
             conn.execute("DROP INDEX long_run_campaign_identity")
             conn.execute("DROP TABLE long_window_attempt_evidence")
