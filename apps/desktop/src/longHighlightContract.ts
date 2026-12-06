@@ -258,3 +258,62 @@ export function matchAdvisoryLineageItem(item:AdvisoryLineageItem,lineage:LongCl
     item.source_end_ms===lineage.source_end_ms&&item.clip_audio_ms===lineage.clip_audio_ms&&
     item.segment_count===lineage.segment_count&&item.word_count===lineage.word_count;
 }
+
+
+export type AdvisoryCaptionMode="segments"|"words"|"emphasis";
+export interface AdvisoryCaptionSettings {trim_start_ms:number;trim_end_ms:number;mode:AdvisoryCaptionMode}
+export interface AdvisoryCaptionCompatibility {
+  schema_version:1;kind:"advisory-caption-trim-v1";campaign_id:string;run_id:string;review_sha256:string;
+  proposal_sha256:string;lineage_sha256:string;clip_transcript_sha256:string;simulated:boolean;
+  all_completed_windows_have_evidence:boolean;source_audio_ms:number;proposal_source_start_ms:number;
+  proposal_source_end_ms:number;trim_start_ms:number;trim_end_ms:number;source_start_ms:number;
+  source_end_ms:number;duration_ms:number;mode:AdvisoryCaptionMode;cue_count:number;cue_coverage_ms:number;
+  cue_intervals_sha256:string;srt_sha256:string|null;srt_bytes:number;compatibility_sha256:string;
+  expected_compatibility_matched:boolean;read_only:true;advisory_only:true;caption_timing_checked:true;
+  srt_compatible:boolean;runtime_verified:false;media_duration_verified:false;editing_authorized:false;
+  caption_export_authorized:false;candidate_creation_authorized:false;rendering_enabled:false;publishing_enabled:false;
+}
+export function validateAdvisoryCaptionSelection(lineage:LongClipLineage,settings:AdvisoryCaptionSettings,expected:string|null):void{
+  if(!hex(lineage.campaign_id,32)||!hex(lineage.run_id,32)||!hex(lineage.lineage_sha256,64)||
+    !integer(lineage.clip_audio_ms,1000,120000)||
+    !object(settings)||!exact(settings,["trim_start_ms","trim_end_ms","mode"])||
+    !integer(settings.trim_start_ms,0,lineage.clip_audio_ms-1000)||
+    !integer(settings.trim_end_ms,settings.trim_start_ms+1000,lineage.clip_audio_ms)||
+    !["segments","words","emphasis"].includes(settings.mode)||(expected!==null&&!hex(expected,64)))
+    throw Error("Invalid advisory caption selection");
+}
+/** Validate against an already checked projection and the exact requested trim.
+ * Hash syntax and equality do not independently verify subtitle payload bytes.
+ */
+export function parseAdvisoryCaptionCompatibility(v:unknown,lineage:LongClipLineage,
+  settings:AdvisoryCaptionSettings,expected:string|null):AdvisoryCaptionCompatibility{
+  validateAdvisoryCaptionSelection(lineage,settings,expected);
+  const duration=settings.trim_end_ms-settings.trim_start_ms;
+  if(!object(v)||!exact(v,["schema_version","kind","campaign_id","run_id","review_sha256","proposal_sha256",
+    "lineage_sha256","clip_transcript_sha256","simulated","all_completed_windows_have_evidence","source_audio_ms",
+    "proposal_source_start_ms","proposal_source_end_ms","trim_start_ms","trim_end_ms","source_start_ms","source_end_ms",
+    "duration_ms","mode","cue_count","cue_coverage_ms","cue_intervals_sha256","srt_sha256","srt_bytes",
+    "compatibility_sha256","expected_compatibility_matched","read_only","advisory_only","caption_timing_checked",
+    "srt_compatible","runtime_verified","media_duration_verified","editing_authorized","caption_export_authorized",
+    "candidate_creation_authorized","rendering_enabled","publishing_enabled"])||
+    v.schema_version!==1||v.kind!=="advisory-caption-trim-v1"||v.campaign_id!==lineage.campaign_id||v.run_id!==lineage.run_id||
+    v.review_sha256!==lineage.review_sha256||v.proposal_sha256!==lineage.proposal_sha256||
+    v.lineage_sha256!==lineage.lineage_sha256||v.clip_transcript_sha256!==lineage.clip_transcript_sha256||
+    v.simulated!==lineage.simulated||v.all_completed_windows_have_evidence!==lineage.all_completed_windows_have_evidence||
+    v.source_audio_ms!==lineage.source_audio_ms||v.proposal_source_start_ms!==lineage.source_start_ms||
+    v.proposal_source_end_ms!==lineage.source_end_ms||v.trim_start_ms!==settings.trim_start_ms||
+    v.trim_end_ms!==settings.trim_end_ms||v.source_start_ms!==lineage.source_start_ms+settings.trim_start_ms||
+    v.source_end_ms!==lineage.source_start_ms+settings.trim_end_ms||v.duration_ms!==duration||v.mode!==settings.mode||
+    !integer(v.cue_count,0,Math.min(10000,duration,lineage.segment_count+lineage.word_count))||
+    !integer(v.cue_coverage_ms,v.cue_count,duration)||!hex(v.cue_intervals_sha256,64)||
+    !integer(v.srt_bytes,0,1048576)||v.srt_compatible!==(v.cue_count>0)||
+    (v.cue_count===0?(v.cue_coverage_ms!==0||v.srt_bytes!==0||v.srt_sha256!==null):
+      (v.srt_bytes===0||!hex(v.srt_sha256,64)))||
+    !hex(v.compatibility_sha256,64)||v.expected_compatibility_matched!==(expected!==null)||
+    (expected!==null&&v.compatibility_sha256!==expected)||v.read_only!==true||v.advisory_only!==true||
+    v.caption_timing_checked!==true||v.runtime_verified!==false||v.media_duration_verified!==false||
+    v.editing_authorized!==false||v.caption_export_authorized!==false||v.candidate_creation_authorized!==false||
+    v.rendering_enabled!==false||v.publishing_enabled!==false)
+    throw Error("Invalid advisory caption compatibility response");
+  return v as unknown as AdvisoryCaptionCompatibility;
+}

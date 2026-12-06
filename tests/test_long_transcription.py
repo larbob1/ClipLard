@@ -830,6 +830,27 @@ class LongTranscriptionTests(unittest.TestCase):
         before=db.read_bytes()
         self.assertEqual(report(self.data,self.cid,rid,clock=lambda:12,**options),result)
         self.assertEqual(db.read_bytes(),before)
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        args=["--data-dir",str(self.data),"long-transcription-caption-compatibility",self.cid,rid,
+              "--expected-review-sha256",options["expected_review_sha256"],"--proposal-sha256",options["proposal_sha256"],
+              "--expected-lineage-sha256",options["expected_lineage_sha256"],"--trim-start-ms","1000","--trim-end-ms","3000",
+              "--mode","emphasis","--min-ms","1000","--target-ms","3000","--max-ms","4000"]
+        def fixed_report(*args,**kwargs):
+            return report(*args,clock=lambda:12,**kwargs)
+        with patch("cliplard.long_caption_compatibility.report",side_effect=fixed_report), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                self.assertEqual(main(args),0)
+            self.assertEqual(json.loads(out.getvalue()),result)
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                self.assertEqual(main(args+["--expected-compatibility-sha256",result["compatibility_sha256"]]),0)
+            self.assertEqual(json.loads(out.getvalue()),{**result,"expected_compatibility_matched":True})
+            with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                self.assertNotEqual(main(args+["--expected-compatibility-sha256","0"*64]),0)
+        self.assertEqual(db.read_bytes(),before)
         with database(self.data) as conn:
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()

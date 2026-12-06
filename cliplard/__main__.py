@@ -484,6 +484,21 @@ def main(argv=None) -> int:
     lineage_lookup=commands.add_parser("long-transcription-lineage-lookup",help="Read-only exact saved advisory lineage lookup")
     lineage_lookup.add_argument("campaign_id")
     lineage_lookup.add_argument("lineage_sha256")
+    caption_compat=commands.add_parser("long-transcription-caption-compatibility",help="Read-only exact advisory caption and trim compatibility")
+    caption_compat.add_argument("campaign_id")
+    caption_compat.add_argument("run_id")
+    caption_compat.add_argument("--expected-review-sha256",required=True)
+    caption_compat.add_argument("--proposal-sha256",required=True)
+    caption_compat.add_argument("--expected-lineage-sha256",required=True)
+    caption_compat.add_argument("--trim-start-ms",type=int,required=True)
+    caption_compat.add_argument("--trim-end-ms",type=int,required=True)
+    caption_compat.add_argument("--mode",choices=("segments","words","emphasis"),default="segments")
+    caption_compat.add_argument("--min-ms",type=int,default=15000)
+    caption_compat.add_argument("--target-ms",type=int,default=30000)
+    caption_compat.add_argument("--max-ms",type=int,default=60000)
+    caption_compat.add_argument("--keyword",action="append",default=[])
+    caption_compat.add_argument("--limit",type=int,default=5)
+    caption_compat.add_argument("--expected-compatibility-sha256")
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -910,7 +925,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -981,6 +996,15 @@ def main(argv=None) -> int:
         if args.command == "long-transcription-lineage-history":
             from .long_lineage_history import history_report
             print(json.dumps(history_report(args.data_dir,args.campaign_id,page=args.page)))
+            return 0
+        if args.command == "long-transcription-caption-compatibility":
+            from .long_caption_compatibility import report
+            print(json.dumps(report(args.data_dir,args.campaign_id,args.run_id,
+                expected_review_sha256=args.expected_review_sha256,proposal_sha256=args.proposal_sha256,
+                expected_lineage_sha256=args.expected_lineage_sha256,trim_start_ms=args.trim_start_ms,
+                trim_end_ms=args.trim_end_ms,mode=args.mode,min_ms=args.min_ms,target_ms=args.target_ms,
+                max_ms=args.max_ms,keywords=tuple(args.keyword),limit=args.limit,
+                expected_compatibility_sha256=args.expected_compatibility_sha256)))
             return 0
         if args.command == "long-transcription-clip-lineage":
             from .long_clip_lineage import report

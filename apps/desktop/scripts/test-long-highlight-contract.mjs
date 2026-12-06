@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -145,3 +145,39 @@ for(const change of [{schema_version:2},{kind:"other"},{campaign_id:run},{run_id
   {source_end_ms:601001},{clip_audio_ms:1001},{segment_count:2},{word_count:1}])
   assert.equal(M({...saved,...change},lineage),false);
 console.log("Advisory save reconciliation manifest comparison assertions passed");
+
+const trimSettings={trim_start_ms:0,trim_end_ms:1000,mode:"segments"};
+const compatibility={schema_version:1,kind:"advisory-caption-trim-v1",campaign_id:campaign,run_id:run,
+  review_sha256:lineage.review_sha256,proposal_sha256:lineage.proposal_sha256,lineage_sha256:lineage.lineage_sha256,
+  clip_transcript_sha256:lineage.clip_transcript_sha256,simulated:lineage.simulated,
+  all_completed_windows_have_evidence:lineage.all_completed_windows_have_evidence,source_audio_ms:lineage.source_audio_ms,
+  proposal_source_start_ms:600000,proposal_source_end_ms:601000,...trimSettings,source_start_ms:600000,source_end_ms:601000,
+  duration_ms:1000,cue_count:1,cue_coverage_ms:900,cue_intervals_sha256:"6".repeat(64),srt_sha256:"7".repeat(64),
+  srt_bytes:45,compatibility_sha256:"8".repeat(64),expected_compatibility_matched:false,
+  read_only:true,advisory_only:true,caption_timing_checked:true,srt_compatible:true,runtime_verified:false,
+  media_duration_verified:false,editing_authorized:false,caption_export_authorized:false,
+  candidate_creation_authorized:false,rendering_enabled:false,publishing_enabled:false};
+const emptyCaption={...compatibility,cue_count:0,cue_coverage_ms:0,srt_sha256:null,srt_bytes:0,srt_compatible:false};
+assert.deepEqual(C(compatibility,lineage,trimSettings,null),compatibility);
+assert.deepEqual(C(emptyCaption,lineage,trimSettings,null),emptyCaption);
+assert.deepEqual(C({...compatibility,expected_compatibility_matched:true},lineage,trimSettings,compatibility.compatibility_sha256),
+  {...compatibility,expected_compatibility_matched:true});
+for(const mode of ["words","emphasis"])assert.deepEqual(C({...compatibility,mode},lineage,{...trimSettings,mode},null),{...compatibility,mode});
+for(const change of [{schema_version:2},{kind:"production"},{campaign_id:run},{run_id:campaign},{review_sha256:"0".repeat(64)},
+  {proposal_sha256:"0".repeat(64)},{lineage_sha256:"0".repeat(64)},{clip_transcript_sha256:"0".repeat(64)},
+  {simulated:false},{all_completed_windows_have_evidence:true},{source_audio_ms:600999},{proposal_source_start_ms:0},
+  {proposal_source_end_ms:1000},{trim_start_ms:1},{trim_end_ms:999},{source_start_ms:0},{source_end_ms:1000},
+  {duration_ms:999},{mode:"words"},{cue_count:2},{cue_count:-1},{cue_count:0},{cue_coverage_ms:0},{cue_coverage_ms:1001},
+  {cue_intervals_sha256:"bad"},{srt_sha256:null},{srt_bytes:0},{srt_bytes:1048577},{srt_compatible:false},
+  {compatibility_sha256:"bad"},{expected_compatibility_matched:true},{read_only:false},{advisory_only:false},
+  {caption_timing_checked:false},{runtime_verified:true},{media_duration_verified:true},{editing_authorized:true},
+  {caption_export_authorized:true},{candidate_creation_authorized:true},{rendering_enabled:true},{publishing_enabled:true},
+  {text:"private"},{srt:"private"}])
+  assert.throws(()=>C({...compatibility,...change},lineage,trimSettings,null),/Invalid/);
+for(const change of [{cue_coverage_ms:1},{srt_bytes:1},{srt_sha256:"7".repeat(64)},{srt_compatible:true}])
+  assert.throws(()=>C({...emptyCaption,...change},lineage,trimSettings,null),/Invalid/);
+for(const change of [{trim_start_ms:-1},{trim_start_ms:true},{trim_end_ms:999},{trim_end_ms:1001},{mode:"unknown"},{extra:true}])
+  assert.throws(()=>C(compatibility,lineage,{...trimSettings,...change},null),/Invalid/);
+assert.throws(()=>C(compatibility,lineage,trimSettings,compatibility.compatibility_sha256),/Invalid/);
+assert.throws(()=>C({...compatibility,expected_compatibility_matched:true},lineage,trimSettings,"0".repeat(64)),/Invalid/);
+console.log("Advisory caption compatibility contract assertions passed");

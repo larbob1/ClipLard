@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose read-only advisory caption compatibility CLI and exact desktop response/trim validation with empty-output and digest fences.
 - Add read-only advisory caption/trim compatibility preview with exact lineage reconstruction, source interval fingerprints and bounded in-memory SRT validation.
 - Add strict advisory source/clip/trim timestamp mapping, preserve projection digests, and document downstream caption/timeline/render coordinate boundaries.
 - Add exact read-only desktop save reconciliation, full stored manifest comparison, and explicit found/missing/unavailable status handling.
