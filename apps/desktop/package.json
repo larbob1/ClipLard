@@ -17,6 +17,7 @@
     "test:queue-contract": "node scripts/test-queue-contract.mjs",
     "test:long-run-contract": "node scripts/test-long-run-contract.mjs",
     "test:attempt-evidence-contract": "node scripts/test-attempt-evidence-contract.mjs",
+    "test:execution-observation-contract": "node scripts/test-execution-observation-contract.mjs",
     "test:long-highlight-contract": "node scripts/test-long-highlight-contract.mjs",
     "test:highlight-timeline": "node scripts/test-highlight-timeline.mjs",
     "check:backend-types": "node scripts/check-backend-types.mjs",

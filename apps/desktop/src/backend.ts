@@ -11,6 +11,7 @@ import {verifyAdvisoryCaptionRemovalPreview,parseAdvisoryCaptionRemovalResult,pa
 import {advisoryConversionSelectionMetadata,verifyAdvisoryConversionReview,
   type AdvisoryConversionSelection,type AdvisoryConversionReview} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
+import {parseExecutionObservationInventory,validateObservationSelection,type ExecutionObservationInventory} from "./executionObservationContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
 import { invoke } from "@tauri-apps/api/core";
@@ -1013,6 +1014,11 @@ export async function readLongRunHistory(campaignId:string,page:number):Promise<
 export async function readAttemptEvidence(campaignId:string,runId:string,page:number,expected:string|null=null):Promise<AttemptEvidencePage>{
   validateAttemptSelection(campaignId,runId,page,expected);
   return parseAttemptEvidence(await invoke<unknown>("backend_attempt_evidence",{campaignId,runId,page,expected}),campaignId,runId,page,expected);
+}
+
+export async function readExecutionObservations(campaignId:string,runId:string,expected:string|null=null):Promise<ExecutionObservationInventory>{
+  validateObservationSelection(campaignId,runId,expected);
+  return parseExecutionObservationInventory(await invoke<unknown>("backend_execution_observations",{campaignId,runId,expected}),campaignId,runId,expected);
 }
 
 export async function readLongHighlightReview(campaignId:string,runId:string,settings:LongHighlightSettings,expected:string|null=null):Promise<LongHighlightReview>{

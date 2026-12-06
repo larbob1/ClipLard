@@ -19,6 +19,7 @@ const scripts=[
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",
+  "test-execution-observation-contract.mjs",
   "test-long-highlight-contract.mjs",
   "test-highlight-timeline.mjs"
 ];

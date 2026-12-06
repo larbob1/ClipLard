@@ -1,6 +1,7 @@
 import {LongHighlightPanel} from "./LongHighlightPanel";
 import {AdvisoryLineageHistoryPanel} from "./AdvisoryLineageHistoryPanel";
 import {AttemptEvidencePanel} from "./AttemptEvidencePanel";
+import {ExecutionObservationPanel} from "./ExecutionObservationPanel";
 import {useEffect,useState} from "react";
 import {readLongRunHistory} from "./backend";
 import {type LongRunHistory} from "./longRunContract";
@@ -60,6 +61,8 @@ export function LongRunHistoryPanel({refresh}:{refresh:number}){
       </div>}
       {saved?.history===result&&<AdvisoryLineageHistoryPanel key={result.campaign_id} campaignId={result.campaign_id}/>}
       {selected&&<AttemptEvidencePanel key={result.campaign_id+":"+selected.id} campaignId={result.campaign_id} runId={selected.id} configSha256={selected.config_sha256} simulated={selected.simulated}/>}
+      {selected&&!result.campaign_paused&&<ExecutionObservationPanel key={result.campaign_id+":"+selected.id} campaignId={result.campaign_id} runId={selected.id} simulated={selected.simulated}/>}
+      {selected&&result.campaign_paused&&<p>Current-eligibility receipt review is unavailable for paused campaigns. Historical attempt metadata remains available above.</p>}
       {highlightRun&&<LongHighlightPanel key={result.campaign_id+":"+highlightRun.id} campaignId={result.campaign_id} runId={highlightRun.id} totalMs={highlightRun.total_ms} simulated={highlightRun.simulated} configSha256={highlightRun.config_sha256}/>}
     </>}
     <p>Stored metadata only: no permission, payload integrity, media duration, runtime or worker liveness verification. No launch, retry, recovery, production conversion or publishing controls.</p>
