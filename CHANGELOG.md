@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct duplicate subtitle test fixture declaration without weakening revision or managed file recovery assertions.
 - Integrate exact historical translation revision recovery into the app-owned session, requiring successful observation and explicit acknowledgement before uncertain reset.
 - Add fixed bounded historical translation recovery desktop bridge and strict recorded-observation validation.
 - Add bounded read-only historical translation revision and approval observation without disclosing subtitle text or reading source/export media.

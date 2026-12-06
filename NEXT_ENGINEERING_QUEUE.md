@@ -202,3 +202,5 @@ Cycle 446: historical translation revision CLI staged separately from managed fi
 Cycle 447: translation historical recovery IPC/contract staged; 97 fixed handlers (46 stdin, 51 argument), exact reference, language, chronology, classification and negative authority checks. Cycle 445 matrix and cycle 446 Linux passed. New CI/native compile pending, UI unchanged. Next app-owned integration.
 
 Cycle 448: translation historical observation controller/UI integrated; unavailable or stale inspection cannot clear uncertainty, exact owned observation and acknowledgement required. Managed subtitle file recovery unchanged. All six planned R014 source components implemented; parity review and new CI pending, native acceptance remains separate.
+
+Cycle 449: cycle 448 desktop isolated suites 32/33 passed; subtitle authoring script failed parsing due to duplicate observation binding. Renamed historical revision fixture variables; separate file recovery fixture and all assertions retained. Simple top-level declaration scan passed. Both cycle 448 Linux jobs passed; corrective CI pending. R014 parity checkpoint remains next.

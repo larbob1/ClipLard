@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: ba0fdbd582a011d97a410a3c4ef9a944b5fe8c09
+Prior baseline: fb5f305e52d47c2205e9ba11832e3ad2c700ea9e
 
 ## Implemented
+- Cycle 449: cycle 448 desktop CI 47665492535 failed 1 of 33 isolated suites because test-subtitle-authoring.mjs redeclared observation at module scope; the other 32 suites passed, including the new translation recovery suite. Both Linux Python jobs in 47665492456 passed. Renamed revision recovery fixture bindings to distinct names, preserving all assertions and the separate managed file recovery fixture; simple top-level declaration scan found no duplicates. Corrective CI pending; no runtime/schema/permission changes.
 - Cycle 448: cycle 447 desktop CI 47665280042 and both Linux Python jobs passed; cycle 446/447 Windows pending at inspection. Integrated historical translation revision inspection into app-owned controller and explicit UI; successful owned observation plus acknowledgement required before uncertain reset, unavailable inspection retains guard. Separate managed subtitle file recovery unchanged. Updated isolated/static tests and native acceptance checklist. New CI and actual native interaction pending. No schema/dependency/permission changes.
 - Cycle 447: cycle 445 Python matrix passed all four jobs; cycle 446 both Linux jobs passed, Windows pending at inspection. Added fixed bounded historical translation recovery IPC and strict TypeScript validation, including canonical target language, exact reference, chronology, independent match/approval classification and false text disclosure, cue alignment, media checks and authority flags. Updated command inventory to 97 fixed handlers (46 stdin, 51 argument); isolated and static tests staged. Existing translation session UI unchanged; native compile and new CI pending. No schema/dependency/permission changes.
 - Cycle 446: cycle 445 desktop CI 47664811221 and both Linux Python jobs passed; cycle 444 three Python jobs passed, remaining Windows pending at inspection. Added bounded historical translation revision CLI distinct from managed subtitle file recovery; validates campaign/export/language scope, exact target/head chronology, canonical digest and stored text shape without returning text or reading source/export bytes. Does not establish cue alignment, current eligibility or originating write. Two fixture tests staged; new CI and frontend/native integration pending. No schema/dependency/permission changes.
@@ -63,7 +64,7 @@ Prior baseline: ba0fdbd582a011d97a410a3c4ef9a944b5fe8c09
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 448 CI and remaining Windows jobs; correct failures first.
+1. Verify cycle 449 corrective desktop CI and remaining prior Windows jobs; correct failures first.
 2. Audit R014 backend/frontend parity, malformed evidence and source acceptance; keep restart durability and native acceptance separate.
 3. Select next independent engineering work after R014 checkpoint.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
