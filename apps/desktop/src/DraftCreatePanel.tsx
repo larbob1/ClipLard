@@ -1,13 +1,14 @@
 import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {reviewSelection} from "./campaignReviewSelection";
-import {readExportInventory,readMockAccounts,prepareMockDraft,createMockDraft} from "./backend";
-import {selectedExport,makeDraftSelection,draftMetadataLimits,sameDraftSelection,draftConfirmationReady,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
+import {readExportInventory,readMockAccounts,prepareMockDraft} from "./backend";
+import {selectedExport,makeDraftSelection,draftMetadataLimits,sameDraftSelection,draftConfirmationReady,type ExportInventory,type DraftSelection,type DraftPlan} from "./draftCreateContract";
 import type {AccountSnapshot} from "./mockAccountContract";
 import {useInlineFocus} from "./useInlineFocus";
 import {MockDraftPanel} from "./MockDraftPanel";
+import type {DraftCreationController} from "./useDraftCreationSession";
 
-export function DraftCreatePanel({source}:{source:CampaignReviewSource}){
+export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;creation:DraftCreationController}){
   const [campaign,setCampaign]=useState("");
   const [inventory,setInventory]=useState<ExportInventory|null>(null);
   const [clipId,setClipId]=useState("");
@@ -18,8 +19,10 @@ export function DraftCreatePanel({source}:{source:CampaignReviewSource}){
   const [busy,setBusy]=useState<"exports"|"accounts"|"prepare"|"create"|null>(null);
   const [prepared,setPrepared]=useState<{selection:DraftSelection;plan:DraftPlan}|null>(null);
   const [confirmed,setConfirmed]=useState(false);
-  const [receipt,setReceipt]=useState<DraftCreated|null>(null);
-  const [uncertain,setUncertain]=useState(false);
+  const session=creation.state;
+  const receipt=session.state==="saved"?session:null;
+  const uncertain=session.state==="uncertain"?session:null;
+  const pending=session.state==="pending"?session:null;
   const [notice,setNotice]=useState("");
   const [inspect,setInspect]=useState(false);
   const lock=useRef(false),hint=useId();
@@ -29,8 +32,8 @@ export function DraftCreatePanel({source}:{source:CampaignReviewSource}){
   const limits=account?draftMetadataLimits(account.platform):null;
   const selection=campaignValid&&clip&&account?makeDraftSelection(campaign,clip,account,{title,description}):null;
   const plan=prepared&&sameDraftSelection(selection,prepared.selection)?prepared.plan:null;
-  const focus=useInlineFocus(plan!==null);
-  const editingBlocked=busy!==null||uncertain||receipt!==null;
+  const focus=useInlineFocus(plan!==null&&session.state==="idle");
+  const editingBlocked=busy!==null||session.state!=="idle";
   const canConfirm=draftConfirmationReady(selection,prepared?.selection??null,plan,confirmed,editingBlocked);
   function clearPlan(){setPrepared(null);setConfirmed(false);setNotice("");}
   function resetInputs(){setClipId("");setAccountId("");setInventory(null);setAccounts(null);setTitle("");setDescription("");clearPlan();}
@@ -59,13 +62,12 @@ export function DraftCreatePanel({source}:{source:CampaignReviewSource}){
   async function create(){
     if(lock.current||!canConfirm||!selection||!plan)return;
     lock.current=true;setBusy("create");setNotice("");setConfirmed(false);
-    try{setReceipt(await createMockDraft(selection,plan,true));}
-    catch{setUncertain(true);setNotice("Creation result could not be verified. A local draft may already exist. Inspect the separate draft inventory for this campaign and export/account pair before starting another preparation. Do not automatically retry.");}
+    try{await creation.create(selection,plan,true);}
     finally{setPrepared(null);lock.current=false;setBusy(null);}
   }
-  function startAgain(){
-    if(lock.current)return;
-    setReceipt(null);setInspect(false);setUncertain(false);resetInputs();
+  function startAgain(reviewed:boolean){
+    if(lock.current||!creation.reset(reviewed))return;
+    setInspect(false);resetInputs();
   }
   return <section className="panel"><h2 ref={focus.fallback} tabIndex={-1}>Create offline mock publication draft</h2>
     <p>Choose an existing exported clip and a simulated fixture account. Enter reviewed metadata, prepare, then explicitly confirm saving one immutable local draft. No real account login, posting, scheduling, or new rights.</p>
@@ -101,8 +103,8 @@ export function DraftCreatePanel({source}:{source:CampaignReviewSource}){
       <p id={hint}>{selection?"Exact recorded selection and metadata ready for preparation.":"Select a campaign, recorded export, ready simulated fixture and valid metadata within fixture and encoded-size limits."}</p>
       <button type="submit" disabled={editingBlocked||!selection} aria-describedby={hint} onClick={e=>focus.remember(e.currentTarget)}>{busy==="prepare"?"Preparing…":"Prepare read-only draft plan"}</button>
     </form>
-    <p role="status">{busy==="exports"?"Reading recorded exports…":busy==="accounts"?"Reading simulated account records…":busy==="prepare"?"Checking local source and export provenance…":busy==="create"?"Confirming exact local draft creation…":notice||(receipt?"Local mock draft creation verified.":plan?"Read-only preparation completed.":"")}</p>
-    {plan&&selection&&<div ref={focus.region} tabIndex={-1} role="group" aria-label="Exact mock draft confirmation" className="inline-review-focus"><div className="campaign">
+    <p role="status">{busy==="exports"?"Reading recorded exports…":busy==="accounts"?"Reading simulated account records…":busy==="prepare"?"Checking local source and export provenance…":(busy==="create"||pending)?"Confirming exact local draft creation…":uncertain?"Creation result unverified; review stored records before another attempt.":notice||(receipt?"Local mock draft creation verified.":plan?"Read-only preparation completed.":"")}</p>
+    {plan&&selection&&session.state==="idle"&&<div ref={focus.region} tabIndex={-1} role="group" aria-label="Exact mock draft confirmation" className="inline-review-focus"><div className="campaign">
       <h3>Review prepared local draft</h3>
       <p>Campaign: <code>{selection.campaign_id}</code> · Export: <code>{selection.clip_id}</code></p>
       <p>Simulated {selection.platform} account: <code>{selection.account_id}</code> · revision {selection.account_revision}</p>
@@ -112,10 +114,17 @@ export function DraftCreatePanel({source}:{source:CampaignReviewSource}){
       <label><input type="checkbox" checked={confirmed} disabled={editingBlocked} onChange={e=>setConfirmed(e.target.checked)}/>I reviewed this exact selection and confirm saving one local simulated draft.</label>
       <div className="toolbar"><button type="button" disabled={!canConfirm} onClick={()=>void create()}>Confirm local mock draft creation</button><button type="button" disabled={editingBlocked} onClick={clearPlan}>Cancel preparation</button></div>
     </div></div>}
-    {uncertain&&<div className="campaign"><h3>Unverified creation result</h3><p>Review the separate draft inventory below. A refresh or navigation is not evidence that the write failed. The backend rejects duplicate export/account pairs.</p><button type="button" disabled={busy!==null} onClick={startAgain}>I reviewed recorded drafts — reset selection</button></div>}
-    {receipt&&<div className="campaign"><h3>Saved local mock draft</h3><p>Draft ID: <code>{receipt.draft.id}</code></p><p>Title: {receipt.draft.metadata.title}. No publication or reservation.</p>
-      <div className="toolbar"><button type="button" onClick={()=>setInspect(v=>!v)}>{inspect?"Close saved draft inspection":"Inspect saved draft"}</button><button type="button" onClick={startAgain}>Start another draft</button></div>
-      {inspect&&<MockDraftPanel key={receipt.draft.id} pinned={{campaign_id:receipt.draft.campaign_id,id:receipt.draft.id,platform:receipt.draft.platform}}/>}
+    {session.state!=="idle"&&<div className="campaign"><h3>{pending?"Pending local creation":uncertain?"Unverified creation result":"Saved local mock draft"}</h3>
+      <p>Campaign: <code>{session.reference.campaign_id}</code> · Export: <code>{session.reference.clip_id}</code></p>
+      <p>Simulated {session.reference.platform} fixture: <code>{session.reference.account_id}</code> · revision {session.reference.account_revision}</p>
+      <p>Metadata SHA-256: <code>{session.reference.metadata_sha256}</code></p>
+      <p>Plan SHA-256: <code>{session.reference.plan_sha256}</code></p>
+      <p>This record survives workspace navigation and refresh during the current app session only; it is not a persistent recovery journal.</p>
+      {pending&&<p>Do not submit another creation while this request is pending.</p>}
+      {uncertain&&<><p>Inspect the separate draft inventory for this exact campaign, export and fixture account. A missing or unavailable result is not proof that the write failed. No automatic retry. The backend rejects duplicate export/account pairs.</p><button type="button" disabled={busy!==null} onClick={()=>startAgain(true)}>I reviewed recorded drafts — reset selection</button></>}
+      {receipt&&<><p>Draft ID: <code>{receipt.draft_id}</code>. No publication or reservation.</p>
+        <div className="toolbar"><button type="button" onClick={()=>setInspect(v=>!v)}>{inspect?"Close saved draft inspection":"Inspect saved draft"}</button><button type="button" disabled={busy!==null} onClick={()=>startAgain(false)}>Start another draft</button></div>
+        {inspect&&<MockDraftPanel key={receipt.draft_id} pinned={{campaign_id:receipt.reference.campaign_id,id:receipt.draft_id,platform:receipt.reference.platform}}/>}</>}
     </div>}
   </section>;
 }

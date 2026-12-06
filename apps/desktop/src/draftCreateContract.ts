@@ -96,3 +96,25 @@ export function draftConfirmationReady(current:DraftSelection|null,prepared:Draf
   return !blocked&&confirmed===true&&current!==null&&plan!==null&&sameDraftSelection(current,prepared)&&
     matchesDraftPlan(current,plan,plan.metadata_sha256);
 }
+
+export type DraftSessionReference=Pick<DraftPlan,"campaign_id"|"clip_id"|"account_id"|"platform"|"account_revision"|"output_sha256"|"metadata_sha256"|"plan_sha256">;
+export type DraftCreationSession={state:"idle"}|{state:"pending"|"uncertain";reference:DraftSessionReference}|{state:"saved";reference:DraftSessionReference;draft_id:string};
+export function beginDraftSession(current:DraftCreationSession,s:DraftSelection,p:DraftPlan,confirmed:boolean):DraftCreationSession|null{
+  if(current.state!=="idle"||confirmed!==true||!matchesDraftPlan(s,p,p.metadata_sha256))return null;
+  const reference={campaign_id:p.campaign_id,clip_id:p.clip_id,account_id:p.account_id,platform:p.platform,
+    account_revision:p.account_revision,output_sha256:p.output_sha256,metadata_sha256:p.metadata_sha256,plan_sha256:p.plan_sha256};
+  return {state:"pending",reference};
+}
+export function settleDraftSession(current:DraftCreationSession,expected:DraftCreationSession,result:DraftCreated|null):DraftCreationSession{
+  // Only the exact pending object owns its completion. No new mutation while pending.
+  if(current!==expected||current.state!=="pending")return current;
+  const reference=current.reference,d=result?.draft;
+  if(!result||!d||!hex(d.id,32)||d.campaign_id!==reference.campaign_id||d.clip_id!==reference.clip_id||
+    d.account_id!==reference.account_id||d.platform!==reference.platform||d.payload_sha256!==reference.metadata_sha256||
+    result.plan_sha256!==reference.plan_sha256)return {state:"uncertain",reference};
+  return {state:"saved",reference,draft_id:d.id};
+}
+export function resetDraftSession(current:DraftCreationSession,reviewed:boolean):DraftCreationSession{
+  if(current.state==="pending"||(current.state==="uncertain"&&reviewed!==true))return current;
+  return {state:"idle"};
+}
