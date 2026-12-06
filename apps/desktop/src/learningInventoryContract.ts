@@ -252,3 +252,50 @@ export function settleLearningWrite(owner:LearningWriteSession,pending:LearningW
 export function dismissLearningWrite(owner:LearningWriteSession,ack:boolean):LearningWriteSession{
   return owner.state==="verified"&&ack===true?{state:"idle"}:owner;
 }
+
+export type LearningRecoveryObservation={reference:LearningWriteReference;observed_at:number;target:LearningRevision|null;previous:LearningRevision|null;head:LearningRevision|null;previous_matches:boolean;status:"matching"|"conflicting"|"absent"};
+export type LearningRecoverySession={state:"idle"}|{state:"checking"|"unavailable";owner:LearningWriteSession}|{state:"observed";owner:LearningWriteSession;observation:LearningRecoveryObservation};
+function recoveryHead(v:unknown,now:number):LearningRevision|null{
+  if(v===null)return null;
+  if(!obj(v)||!int(v.revision,1,1000)||!weight(v.semantic))throw Error("Invalid historical learning revision");
+  return parseLearningHead(v,v.revision,v.semantic,now);
+}
+export function validLearningRecoveryReference(v:unknown):v is LearningWriteReference{
+  if(!obj(v)||!exact(v,["campaign_id","revision","semantic","action","evidence_sha256","review_sha256","reviewed_at","previous_head"])||
+    !hex(v.campaign_id,32)||!int(v.revision,1,1000)||!weight(v.semantic)||!int(v.reviewed_at,0,4102444800)||
+    !hex(v.evidence_sha256,64)||!hex(v.review_sha256,64)||(v.action!=="apply"&&v.action!=="reset"))return false;
+  try{
+    const previous=recoveryHead(v.previous_head,v.reviewed_at);
+    if(v.revision===1?previous!==null:previous?.revision!==v.revision-1)return false;
+    return v.action==="reset"?v.semantic===40&&v.evidence_sha256===emptyEvidence:Math.abs(v.semantic-(previous?.semantic??40))===5&&v.evidence_sha256!==emptyEvidence;
+  }catch{return false;}
+}
+export function parseLearningRecovery(v:unknown,r:LearningWriteReference):LearningRecoveryObservation{
+  const negative=["evidence_payloads_disclosed","review_digest_persisted","write_attempt_verified","absence_proves_failure","revision_written","automatic_apply","production_enabled","model_training_performed","live_metrics_used","platform_contacted","publishing_enabled"];
+  if(!validLearningRecoveryReference(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","target","previous","head","previous_matches","status","simulated","read_only","recorded_history_checked",...negative])||
+    v.schema_version!==1||!validLearningRecoveryReference(v.reference)||canonicalLearningValue(v.reference)!==canonicalLearningValue(r)||
+    !int(v.observed_at,r.reviewed_at,4102444800)||v.simulated!==true||v.read_only!==true||v.recorded_history_checked!==true||!negative.every(k=>v[k]===false))throw Error("Invalid learning recovery observation");
+  const target=recoveryHead(v.target,v.observed_at),previous=recoveryHead(v.previous,v.observed_at),head=recoveryHead(v.head,v.observed_at);
+  const latest=head?.revision??0;
+  if((latest>=r.revision?target?.revision!==r.revision:target!==null)||
+    (r.revision>1&&latest>=r.revision-1?previous?.revision!==r.revision-1:previous!==null)||
+    (target&&head&&(target.created_at>head.created_at||target.revision===latest&&canonicalLearningValue(target)!==canonicalLearningValue(head)))||
+    (previous&&head&&(previous.created_at>head.created_at||previous.revision===latest&&canonicalLearningValue(previous)!==canonicalLearningValue(head)))||
+    (target&&previous&&(target.created_at<previous.created_at||target.action==="apply"&&Math.abs(target.semantic-previous.semantic)!==5)))throw Error("Inconsistent historical learning revisions");
+  if(head&&target&&head.revision===target.revision+1&&head.action==="apply"&&Math.abs(head.semantic-target.semantic)!==5)throw Error("Inconsistent adjacent learning revision");
+  const previous_matches=canonicalLearningValue(previous)===canonicalLearningValue(r.previous_head);
+  const status=target===null?"absent":previous_matches&&target.semantic===r.semantic&&target.action===r.action&&target.evidence_sha256===r.evidence_sha256&&target.created_at>=r.reviewed_at?"matching":"conflicting";
+  if(v.previous_matches!==previous_matches||v.status!==status)throw Error("Invalid learning recovery classification");
+  return {reference:structuredClone(r),observed_at:v.observed_at,target,previous,head,previous_matches,status};
+}
+export function beginLearningRecovery(owner:LearningWriteSession,current:LearningRecoverySession):LearningRecoverySession|null{
+  return owner.state==="uncertain"&&current.state!=="checking"&&validLearningRecoveryReference(owner.reference)?{state:"checking",owner}:null;
+}
+export function settleLearningRecovery(owner:LearningWriteSession,current:LearningRecoverySession,checking:LearningRecoverySession,observation:LearningRecoveryObservation|null):LearningRecoverySession{
+  if(current!==checking||checking.state!=="checking"||checking.owner!==owner||owner.state!=="uncertain")return current;
+  return observation&&canonicalLearningValue(observation.reference)===canonicalLearningValue(owner.reference)&&int(observation.observed_at,owner.reference.reviewed_at,4102444800)?{state:"observed",owner,observation}:{state:"unavailable",owner};
+}
+export function acknowledgeLearningRecovery(owner:LearningWriteSession,recovery:LearningRecoverySession,ack:boolean):LearningWriteSession{
+  if(owner.state==="verified")return dismissLearningWrite(owner,ack);
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+}

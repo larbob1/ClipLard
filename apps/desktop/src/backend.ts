@@ -1,4 +1,4 @@
-import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,expectedLearningChangePlan,verifyLearningChange,type LearningChangeRequest,type LearningChangeResult,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
+import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,expectedLearningChangePlan,verifyLearningChange,validLearningRecoveryReference,parseLearningRecovery,type LearningWriteReference,type LearningRecoveryObservation,type LearningChangeRequest,type LearningChangeResult,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
 import {validBrandingInventoryRequest,parseBrandingInventory,validBrandingEditorRequest,verifyBrandingEditor,validBrandingRecoveryReference,parseBrandingRecovery,type BrandingInventoryRequest,type BrandingInventory,type BrandingEditorRequest,type BrandingEditorResult,type BrandingWriteReference,type BrandingRecoveryResult} from "./brandingInventoryContract";
 import {validCaptionRequest,verifyCaptionResult,validCaptionRecoveryReference,parseCaptionRecovery,type CaptionRequest,type CaptionResult,type CaptionWriteReference,type CaptionRecoveryResult} from "./captionEditorContract";
 import {validTimelineRequest,parseTimelineResult,canonicalTimelineRevision,canonicalTimelinePlan,validTimelineRecoveryReference,parseTimelineRecovery,type TimelineRequest,type TimelineResult,type TimelineWriteReference,type TimelineRecoveryResult} from "./timelineEditorContract";
@@ -767,6 +767,11 @@ export async function reviewBrandingEdit(request:BrandingEditorRequest):Promise<
   const r=structuredClone(request);
   if(!validBrandingEditorRequest(r))throw Error("Invalid branding editor request");
   return verifyBrandingEditor(await invoke<unknown>("backend_branding_editor",{payload:r}),r,metadataHash);
+}
+export async function readLearningRecovery(reference:LearningWriteReference):Promise<LearningRecoveryObservation>{
+  const r=structuredClone(reference);
+  if(!validLearningRecoveryReference(r))throw Error("Invalid learning recovery reference");
+  return parseLearningRecovery(await invoke<unknown>("backend_learning_recovery",{payload:r}),r);
 }
 export async function reviewLearningChange(request:LearningChangeRequest):Promise<LearningChangeResult>{
   const r=structuredClone(request);

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect read-only synthetic learning historical recovery to desktop with independent classification and explicit acknowledgement of uncertain writes; no retry or attribution.
 - Stage read-only historical synthetic learning recovery with exact target/prior/head observations and matching/conflicting/absent classification; no attribution or retry.
 - Expose explicit synthetic preference apply/reset confirmation with exact first-page baseline and app-owned pending/verified/uncertain revision guard; no retry or production ranking changes.
 - Add fixed synthetic preference change IPC with independent apply/reset plan reconstruction, exact revision receipts and baseline matching; desktop write controls remain gated.

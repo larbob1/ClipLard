@@ -153,7 +153,8 @@ export function LearningInventoryPanel({source,controller}:{source:CampaignRevie
 }
 
 export function LearningWriteSessionPanel({controller,onLocalAI}:{controller:LearningWriteController;onLocalAI:()=>void}){
-  const [ack,setAck]=useState(false),s=controller.state;
+  const [ack,setAck]=useState(false),s=controller.state,check=controller.recovery;
+  const checking=check.state==="checking";
   if(s.state==="idle")return null;
   const r=s.reference;
   return <section className="panel" aria-label="Synthetic learning write session">
@@ -161,10 +162,21 @@ export function LearningWriteSessionPanel({controller,onLocalAI}:{controller:Lea
     <p>Campaign <code>{r.campaign_id}</code> · expected revision {r.revision} · {r.action} · {100-r.semantic}% heuristic / {r.semantic}% semantic.</p>
     <p>Evidence SHA-256: <code style={{overflowWrap:"anywhere"}}>{r.evidence_sha256}</code></p>
     <p>Reviewed proposal or reset plan SHA-256: <code style={{overflowWrap:"anywhere"}}>{r.review_sha256}</code></p>
-    <p role="status">{s.state==="pending"?"Waiting for the exact synthetic revision receipt.":s.state==="verified"?"Receipt matches the exact reviewed synthetic change.":"The revision may already exist. Do not retry. Further learning operations are blocked until read-only recovery is available."}</p>
+    <p role="status">{s.state==="pending"?"Waiting for the exact synthetic revision receipt.":s.state==="verified"?"Receipt matches the exact reviewed synthetic change.":"The revision may already exist. Do not retry. Inspect recorded history before acknowledging the uncertain operation."}</p>
     {s.state==="verified"&&<><p>Observed {new Date(s.receipt.observed_at*1000).toISOString()}.</p>
       <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the exact revision receipt.</label>
       <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh history</button></>}
+    {s.state==="uncertain"&&<>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting recorded history…":"Inspect exact historical revision (read only)"}</button>
+      <p role="status">{checking?"Reading recorded synthetic preferences…":check.state==="unavailable"?"History inspection unavailable. No outcome inferred.":check.state==="observed"?check.observation.status==="matching"?"Observed historical revision matches the expected record.":check.observation.status==="conflicting"?"Observed historical revision conflicts with the expected record.":"The expected revision was absent at inspection.":""}</p>
+      {check.state==="observed"&&<>
+        <p>Observed {new Date(check.observation.observed_at*1000).toISOString()} · {check.observation.status} · previous reference {check.observation.previous_matches?"matches":"differs"}.</p>
+        <dl>{[{label:"Target revision",item:check.observation.target},{label:"Previous revision",item:check.observation.previous},{label:"Current head",item:check.observation.head}].map(({label,item})=><div key={label}><dt>{label}</dt><dd>{item?<>Revision {item.revision} · {item.action} · {item.heuristic}% heuristic / {item.semantic}% semantic · {new Date(item.created_at*1000).toISOString()}<div><code style={{overflowWrap:"anywhere"}}>{item.evidence_sha256}</code></div></>:"None recorded"}</dd></div>)}</dl>
+        <p>The reviewed proposal or reset digest was not stored as a write-attribution token. A match does not prove which operation created the record; absence does not prove failure.</p>
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the historical observation and understand the original write remains uncertain.</label>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observation and require fresh history</button>
+      </>}
+    </>}
     <button type="button" onClick={onLocalAI}>Open Local AI</button>
     <p>App-session guard only, not restart durable. No automatic retry or production ranking authority.</p>
   </section>;

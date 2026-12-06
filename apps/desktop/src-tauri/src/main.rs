@@ -1181,6 +1181,55 @@ async fn backend_branding_editor(payload:serde_json::Value)->Result<serde_json::
 }
 
 #[tauri::command]
+async fn backend_learning_recovery(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid synthetic learning recovery reference.")?;
+    let keys=["campaign_id","revision","semantic","action","evidence_sha256","review_sha256","reviewed_at","previous_head"];
+    if obj.len()!=keys.len()||!keys.iter().all(|k|obj.contains_key(*k))||
+       !obj["campaign_id"].as_str().is_some_and(|v|hex_id(v,32))||
+       !["evidence_sha256","review_sha256"].iter().all(|k|obj[*k].as_str().is_some_and(|v|hex_id(v,64)))||
+       !obj["revision"].as_u64().is_some_and(|v|(1..=1000).contains(&v))||
+       !obj["semantic"].as_u64().is_some_and(|v|v<=100&&v%5==0)||
+       !obj["reviewed_at"].as_u64().is_some_and(|v|v<=4102444800)||
+       !matches!(obj["action"].as_str(),Some("apply"|"reset")){
+        return Err("Invalid synthetic learning recovery reference.".into());
+    }
+    let revision=obj["revision"].as_u64().unwrap_or(0);
+    let semantic=obj["semantic"].as_u64().unwrap_or(101);
+    let reviewed=obj["reviewed_at"].as_u64().unwrap_or(0);
+    let empty="44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+    let baseline=if revision==1{
+        if !obj["previous_head"].is_null(){return Err("Invalid initial learning reference.".into());}
+        40
+    }else{
+        let p=obj["previous_head"].as_object().ok_or("Invalid previous learning reference.")?;
+        let fields=["revision","semantic","heuristic","action","created_at","evidence_sha256"];
+        if p.len()!=fields.len()||!fields.iter().all(|k|p.contains_key(*k))||
+           p["revision"].as_u64()!=Some(revision-1)||
+           !p["semantic"].as_u64().is_some_and(|v|v<=100&&v%5==0&&p["heuristic"].as_u64()==Some(100-v))||
+           !p["created_at"].as_u64().is_some_and(|v|v<=reviewed)||
+           !p["evidence_sha256"].as_str().is_some_and(|v|hex_id(v,64)){
+            return Err("Invalid previous learning reference.".into());
+        }
+        let s=p["semantic"].as_u64().unwrap_or(101);
+        match p["action"].as_str(){
+            Some("reset") if s==40&&p["evidence_sha256"].as_str()==Some(empty)=>{},
+            Some("apply") if p["evidence_sha256"].as_str()!=Some(empty)&&(revision!=2||s.abs_diff(40)==5)=>{},
+            _=>return Err("Invalid previous learning action.".into())
+        }
+        s
+    };
+    match obj["action"].as_str(){
+        Some("reset") if semantic==40&&obj["evidence_sha256"].as_str()==Some(empty)=>{},
+        Some("apply") if semantic.abs_diff(baseline)==5&&obj["evidence_sha256"].as_str()!=Some(empty)=>{},
+        _=>return Err("Invalid expected learning action.".into())
+    }
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid learning recovery reference.")?;
+    if bytes.len()>2048{return Err("Learning recovery request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-learning-recovery"],Some(bytes)))
+        .await.map_err(|_|"Synthetic learning recovery observation unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_learning_change(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid synthetic learning change selection.")?;
     if !obj.get("campaign_id").and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,32))||
@@ -1575,7 +1624,7 @@ async fn backend_setup_diagnostics()->Result<serde_json::Value,String>{
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_subtitle_sidecar, backend_subtitle_export, backend_subtitle_recovery, backend_learning_inventory, backend_learning_proposal, backend_learning_change, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_branding_inventory, backend_branding_editor, backend_branding_recovery, backend_timeline_editor, backend_timeline_recovery, backend_caption_editor, backend_caption_recovery, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_subtitle_sidecar, backend_subtitle_export, backend_subtitle_recovery, backend_learning_inventory, backend_learning_proposal, backend_learning_change, backend_learning_recovery, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_branding_inventory, backend_branding_editor, backend_branding_recovery, backend_timeline_editor, backend_timeline_recovery, backend_caption_editor, backend_caption_recovery, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: e12904e6f6be670c03de92d10468faff37efb92d
+Prior baseline: b7ada5967f117f3e9df925a66af471580a9dc368
 
 ## Implemented
+- Cycle 425: cycle 423 desktop CI passed and three Python jobs passed; cycle 424 Python CI 47659707441 both Linux jobs passed, Windows pending at inspection. Connected bounded read-only recovery IPC with nested reference and independent historical target/previous/head chronology and classification validation. Added app-owned inspection state and explicit observation acknowledgement without upgrading an uncertain write to verified. No retry, raw evidence disclosure, attribution or production authority. New isolated and static assertions; CI pending and native acceptance unverified.
 - Cycle 424: cycle 422 Python CI 47659208203 all four passed; cycle 423 desktop CI 47659485713 and both Linux Python jobs 47659485851 passed, Windows pending at inspection. Added existing-schema-only read-only synthetic learning historical recovery CLI, exact bounded expected revision/action/weights/evidence/prior-head reference, single checked history snapshot and matching/conflicting/absent classification even with later heads. Review digest echoed only, no write attribution or failure proof, no raw evidence disclosure. Three synthetic regression methods; new CI pending. Desktop recovery bridge/UI and native acceptance remain outstanding.
 - Cycle 423: cycle 421 Python CI 47658952766 all four passed; cycle 422 desktop CI 47659208192 and both Linux Python jobs 47659208203 passed, Windows pending at inspection. Added explicit synthetic apply and reset controls with first-page exact baseline, separate read-only reset plan and acknowledgement, shared panel lock and app-owned pending/verified/uncertain write session. Exact revision/evidence and prior head receipt matching; uncertain operations block further learning writes without retry; only verified receipt dismissal until recovery. Added isolated guard and static UI assertions. New CI pending; native execution and restart durability unverified.
 - Cycle 422: cycle 419 Python matrix all four passed; cycle 420 three Python jobs passed; cycle 421 Python CI 47658952766 both Linux jobs passed, Windows pending at inspection. Added fixed 2048-byte native learning change IPC, independent pre-invoke proposal/reset plan reconstruction and digest validation, exact before/after receipt checks and reviewed inventory baseline helpers. Added rejection/receipt and static route assertions. No desktop write controls yet, no live metrics or production ranking integration. New CI pending; native execution unverified.
@@ -40,9 +41,9 @@ Prior baseline: e12904e6f6be670c03de92d10468faff37efb92d
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 424 Python CI and remaining prior jobs; correct failures first.
-2. R012 fixed recovery IPC, independent target/prior/head validation and explicit uncertain-write acknowledgement.
-3. R012 native acceptance checklist and R013 handoff; no production ranking integration.
+1. Verify cycle 425 desktop/Python CI and remaining prior jobs; correct failures first.
+2. R012 native acceptance checklist and R013 cross-language parity/accessibility audit handoff; no production ranking integration.
+3. R013 prioritize concrete cross-language contract defects and regression evidence.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.
