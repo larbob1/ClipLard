@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d2d73d9ff75304832a1f95c745d691c6041a5532
+Prior baseline: f8009878ad229bdc0c3239ecf26e9b70ee7f4725
 
 ## Implemented
+- Cycle 441: cycle 440 corrective Python CI 47663589057 both Linux jobs passed, Windows pending at inspection. Added persistent app-wide live status summary for ten local write sessions (uncertain first, pending, local receipt recorded, idle); fixed operation names and status only, no reference data or operation authority. Draft/reservation saved state normalized for display. Added isolated contract assertions and static wiring test; new CI and actual native announcements pending. No write gate, retry or backend changes.
 - Cycle 440: cycle 438 Python matrix 47663252621 passed all four jobs; cycle 439 desktop CI 47663426831 passed, both Linux Python jobs in 47663426836 failed on one stale exact JSX assertion in test_learning_inventory_is_read_only_and_campaign_scoped (Linux 3.12: 1279 discovered, 1256 passed, one failed, 22 skipped). Updated assertion to retain learning remount key, source, controller and explicit focus callback requirements; strengthened static contract to check each of seven app call sites independently. Source checks confirmed all seven tags retain session state key and callback. No runtime, write guard or schema changes. New CI pending; native acceptance remains unverified.
 - Cycle 439: cycle 436 Python matrix 47662875041 passed; cycle 438 desktop CI 47663252558 and both Linux jobs in 47663252621 passed; cycle 437 three Python jobs passed, remaining Windows pending at inspection. Seven app-keyed editor surfaces now focus the persistent workspace heading before eight explicitly guarded write submissions (including nested branding and separate subtitle export). Ten read-only editor operations retain local heading focus. Existing remount keys, write guards, receipt checks and stale-state invalidation unchanged; no late focus request. Static regression staged; full new CI and native interaction pending.
 - Cycle 438: cycle 435 Python matrix 47662553453 passed all four jobs; cycle 437 desktop CI 47663059972 and both Linux jobs in 47663059865 passed, cycle 436/437 Windows pending at inspection. Nine app-wide receipt/recovery panels now restore focus to the persistent current workspace heading only after a successful guarded dismissal/reset (15 paths); failed/blocked dismissals do not move focus. No navigation, retry, eligibility, acknowledgement or write-session guard changes. Static regression staged; native focus and new CI pending. Editor-local headings can still unmount when app-owned session keys change; review write-start focus separately.
@@ -55,9 +56,9 @@ Prior baseline: d2d73d9ff75304832a1f95c745d691c6041a5532
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 440 corrective CI and remaining cycle 439 Windows jobs; correct failures first.
-2. R013 review remaining failure-state recovery and announcement consistency; preserve uncertain-write gates.
-3. R013 final regression review; no native acceptance claim.
+1. Verify cycle 441 CI and remaining prior Windows jobs; correct failures first.
+2. R013 final regression review and remaining failure-state consistency; preserve uncertain-write gates.
+3. Record R013 source acceptance boundaries and select next independent queue item; no native acceptance claim.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

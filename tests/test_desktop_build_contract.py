@@ -282,6 +282,18 @@ class DesktopBuildContractTests(unittest.TestCase):
             source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
             self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1} ref={editorHeading}>',source)
 
+    def test_session_summary_is_mounted_and_uses_only_fixed_session_states(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        marker='<p className="muted" role="status" aria-atomic="true" aria-label="Local write sessions">{sessionSummary({'
+        self.assertEqual(app.count(marker),1)
+        block=app.split(marker,1)[1].split("})}</p>",1)[0]
+        self.assertEqual(block.count(".state.state"),10)
+        for name,controller in (("draft","draftCreation"),("reservation","reservation"),("metadata","metadataWrite"),("subtitle","subtitleWrite"),("subtitleExport","subtitleExport"),("timeline","timelineWrite"),("caption","captionWrite"),("branding","brandingWrite"),("learning","learningWrite"),("metadataImport","metadataImport")):
+            self.assertIn(name+":"+controller+".state.state,",block)
+        self.assertNotIn(".reference",block)
+        self.assertLess(app.index(marker),app.index('{active!=="Publishing"&&draftCreation.state.state'))
+        self.assertIn('"test-session-summary.mjs"',(DESKTOP/"scripts"/"check-offline.mjs").read_text(encoding="utf-8"))
+
     def test_session_dismissal_restores_workspace_focus_only_after_success(self):
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
         self.assertIn("function restoreWorkspaceFocus(){pageHeading.current?.focus();}",app)

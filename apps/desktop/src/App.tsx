@@ -1,4 +1,5 @@
 import {useInlineFocus} from "./useInlineFocus";
+import {sessionSummary} from "./sessionSummary";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { readBackendStatus, jobStates, taskStates, changeCampaignState, readCampaignDetail, saveCampaign, type CampaignSave, type CampaignStatus, type BackendStatus, type TaskCounts } from "./backend";
 
@@ -238,6 +239,18 @@ export function App() {
             <button disabled={loading || changing} onClick={() => { setConfirmResume(null); setEditor(null); setLoading(true); setRequest(n => n + 1); }}>{loading ? "Refreshing…" : "Refresh status"}</button>
             <span className="muted">Stored status records · does not verify live processes</span>
           </div>
+          <p className="muted" role="status" aria-atomic="true" aria-label="Local write sessions">{sessionSummary({
+            draft:draftCreation.state.state,
+            reservation:reservation.state.state,
+            metadata:metadataWrite.state.state,
+            subtitle:subtitleWrite.state.state,
+            subtitleExport:subtitleExport.state.state,
+            timeline:timelineWrite.state.state,
+            caption:captionWrite.state.state,
+            branding:brandingWrite.state.state,
+            learning:learningWrite.state.state,
+            metadataImport:metadataImport.state.state,
+          })}</p>
           {active!=="Publishing"&&draftCreation.state.state!=="idle"&&<section className="panel" aria-label="Local draft creation session"><p role="status">{draftCreation.state.state==="pending"?"Confirmed local draft creation is awaiting a result.":draftCreation.state.state==="uncertain"?"Local draft creation result unverified; inspect recorded drafts before retrying.":"A local simulated draft was saved in this session."}</p><button type="button" onClick={()=>navigate("Publishing")}>Review draft creation in Publishing</button></section>}
           <ReservationSessionPanel key={reservation.state.state==="idle"?"idle":reservation.state.reference.plan_sha256} controller={reservation} onCalendar={()=>navigate("Schedule")} onDismissed={restoreWorkspaceFocus}/>
           <MetadataWriteSessionPanel key={metadataWrite.state.state==="idle"?"idle":metadataWrite.state.reference.mode+":"+metadataWrite.state.reference.sha256} controller={metadataWrite} onPublishing={()=>navigate("Publishing")} onDismissed={restoreWorkspaceFocus}/>

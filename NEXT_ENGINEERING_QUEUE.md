@@ -186,3 +186,5 @@ Cycle 438: nine app-wide session panels restore persistent workspace focus only 
 Cycle 439: eight explicitly guarded write-start paths across seven keyed editor surfaces focus the persistent workspace before session transitions, retaining remount-based stale state invalidation. Ten read-only paths keep local headings. Static regression staged; native focus and new CI pending. Continue remaining error-state/announcement audit.
 
 Cycle 440: cycle 439 desktop contracts passed but both Linux Python jobs failed on one stale learning inventory JSX assertion. Corrected exact expected tag and added individual seven-surface callback/remount checks; source inspection passed. No runtime change; corrective CI pending. Resume remaining failure-state/announcement audit after verification.
+
+Cycle 441: corrective Linux CI passed; added persistent local write-session announcement for ten fixed operation states, uncertainty-first and no reference details. Isolated summary contract and static wiring tests staged. Native assistive technology and new CI pending. Next final regression/remaining failure-state review.
