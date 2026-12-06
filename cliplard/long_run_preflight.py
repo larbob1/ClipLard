@@ -12,9 +12,10 @@ from .media_tools import _tool,probe_snapshot
 from .processing_input import verified_input
 from .setup_diagnostics import _package
 from .segmented_audio import extract_window
+from .transcription_runtime_review import review as review_runtime
 
 
-def review(conn,campaign_id,run_id,ffprobe,sample,*,confirmed=False,ffmpeg=None,window_index=None,clock=time.time):
+def review(conn,campaign_id,run_id,ffprobe,sample,*,confirmed=False,ffmpeg=None,window_index=None,expected_review_sha256=None,clock=time.time):
     """Check current assets and probe duration on an eligible temporary snapshot.
 
     The optional one-window decode verifies PCM sample count, not source-wide
@@ -27,6 +28,9 @@ def review(conn,campaign_id,run_id,ffprobe,sample,*,confirmed=False,ffmpeg=None,
     _tool(ffprobe)
     if (ffmpeg is None)!=(window_index is None) or (window_index is not None and type(window_index) is not int):
         raise ValueError("Provide both trusted FFmpeg and a window index")
+    if expected_review_sha256 is not None and (ffmpeg is None or not isinstance(expected_review_sha256,str)
+            or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
+        raise ValueError("Expected runtime review requires selected decoder and digest")
     if ffmpeg is not None:
         _tool(ffmpeg)
     run=_run(conn,campaign_id,run_id)
@@ -41,6 +45,8 @@ def review(conn,campaign_id,run_id,ffprobe,sample,*,confirmed=False,ffmpeg=None,
     if selected is None or selected["config_sha256"]!=run["config_sha256"]:
         raise ValueError("Run model configuration changed")
     with media_slot(conn,"inspect",sample,clock=clock):
+        if expected_review_sha256 is not None:
+            review_runtime(ffmpeg,ffprobe,confirmed=True,expected_sha256=expected_review_sha256)
         config,digest=verified_preference(conn,campaign_id)
         identity=_identity("faster-whisper",config.model_label,False,config.device,digest)
         if identity!=tuple(run[k] for k in ("provider","model","config_sha256","simulated","device")):
@@ -79,6 +85,9 @@ def review(conn,campaign_id,run_id,ffprobe,sample,*,confirmed=False,ffmpeg=None,
             raise ValueError("Run or model configuration changed")
         _eligible(conn,run,clock)
         packages={name:_package(name) for name in PACKAGES}
+        if expected_review_sha256 is not None:
+            review_runtime(ffmpeg,ffprobe,confirmed=True,expected_sha256=expected_review_sha256)
+            _eligible(conn,run,clock)
     blockers=[]
     if not matches:
         blockers.append("container_duration_mismatch")
@@ -99,6 +108,8 @@ def review(conn,campaign_id,run_id,ffprobe,sample,*,confirmed=False,ffmpeg=None,
             "seek_accuracy_verified":False,
             "source_permission_checked":True,"registered_model_bytes_checked":True,
             "package_metadata":packages,"blockers":blockers,
+            "runtime_review_sha256":expected_review_sha256,
+            "runtime_review_rechecked":expected_review_sha256 is not None,
             "duration_verified":False,"decoded_audio_coverage_verified":False,
             "runtime_verified":False,"cache_authorized":False,"worker_started":False,
             "launch_authorized":False,"publishing_enabled":False}

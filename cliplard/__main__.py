@@ -775,6 +775,11 @@ def main(argv=None) -> int:
     lh=commands.add_parser("long-transcription-list",help="Read-only recorded long transcription run history")
     lh.add_argument("campaign_id")
     lh.add_argument("--page",type=int,default=0)
+    lr=commands.add_parser("long-transcription-runtime-review",help="Review trusted executable bytes and installed package metadata; no inference")
+    lr.add_argument("--ffmpeg",type=Path,required=True)
+    lr.add_argument("--ffprobe",type=Path,required=True)
+    lr.add_argument("--confirm-review",action="store_true",required=True)
+    lr.add_argument("--expected-review-sha256")
     lp=commands.add_parser("long-transcription-preflight",help="Explicit registered-model and source probe review; no inference")
     lp.add_argument("campaign_id")
     lp.add_argument("run_id")
@@ -782,6 +787,7 @@ def main(argv=None) -> int:
     lp.add_argument("--confirm-probe",action="store_true",required=True)
     lp.add_argument("--ffmpeg",type=Path,help="Optional trusted decoder for one selected window")
     lp.add_argument("--window-index",type=int,help="Require --ffmpeg and decode only this window")
+    lp.add_argument("--expected-review-sha256",help="Recheck reviewed executable bytes and package metadata before/after probe")
     lp.add_argument("--gaming",action="store_true",default=None)
     lp.add_argument("--idle-confirmed",action="store_true",default=None)
     ls=commands.add_parser("long-transcription-status")
@@ -832,7 +838,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -877,6 +883,11 @@ def main(argv=None) -> int:
         if args.command == "timeline-render-preflight":
             print(json.dumps(timeline_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
                 revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile)))
+            return 0
+        if args.command == "long-transcription-runtime-review":
+            from .transcription_runtime_review import review
+            print(json.dumps(review(args.ffmpeg,args.ffprobe,confirmed=args.confirm_review,
+                                    expected_sha256=args.expected_review_sha256)))
             return 0
         if args.command == "long-transcription-list":
             from .long_run_history import report
@@ -1215,7 +1226,7 @@ def main(argv=None) -> int:
                 from .long_run_preflight import review
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
                 result=review(conn,args.campaign_id,args.run_id,args.ffprobe,sample,confirmed=args.confirm_probe,
-                              ffmpeg=args.ffmpeg,window_index=args.window_index)
+                              ffmpeg=args.ffmpeg,window_index=args.window_index,expected_review_sha256=args.expected_review_sha256)
             elif args.command == "long-transcription-create":
                 result=create_configured_run(conn,args.campaign_id,args.source_id,total_ms=args.total_ms,
                     core_ms=args.core_ms,context_ms=args.context_ms,expected_config_sha256=args.config_sha256,

@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: defb8e8f45cedc96261f967aebaf98785f7fb78b
+Prior baseline: bf794bc14b6aab0e14ca1471692b108a3f9cd682
 
 ## Implemented
-- Cycle 184: cycle 183 Linux Python 3.13 CI job 145884905970 ran 847 tests, 837 passed, ten skipped; configured preflight regression passed. Both Linux jobs passed, Windows pending at inspection; cycle 182 all four passed. Extended explicit configured-run preflight with paired --ffmpeg and --window-index options. After container-duration and audio-presence checks, verifies exact PCM sample count for one bounded planned window, records only count/status, rechecks permission and model assets after decode. Distinguishes failed/not attempted/exact sample count; no whole-source coverage, seek accuracy, runtime identity or launch claim. Updated stale bounded runner documentation. Added mocked decoder/CLI regression for final context window, invalid arguments, short PCM, mismatched duration, changed model and unchanged attempts/slot cleanup. CI pending; no actual new native decode, inference, schema, IPC, install or Codex session.
+- Cycle 185: cycle 184 Linux Python 3.13 CI job 145885533467 ran 848 tests, 838 passed, ten skipped; single-window decode regression passed. Both Linux jobs passed, Windows pending at inspection; cycle 183 all four passed. Added explicit no-execution long-transcription-runtime-review command, bounded SHA-256 executable byte checks (Python/FFmpeg/FFprobe), sanitized installed inference package metadata, deterministic review digest and optional expected digest comparison. Preflight can opt in to recheck reviewed evidence before/after probe and decode; full runtime identity, package code, shared libraries, GPU and cache authorization explicitly unverified. Three synthetic regression tests cover digest changes, metadata absence, invalid file bounds, no subprocess/database. New CI pending; no new native execution, installation, schema, IPC, or Codex session.
 
 ## Next
-1. Verify cycle 184 CI and correct regressions.
-2. Prepare explicit execution-time runtime identity and model/source fences for the production worker; leave reusable cache disabled.
+1. Verify cycle 185 CI and correct regressions.
+2. Add configured worker integration with explicit trusted runtime review, model/source fences and exact decoded coverage; disable cache and require native validation before acceptance.
 3. Batch local dependency provisioning/native validation only with explicit approval; no live publishing.
 
 NOT RELEASE READY.

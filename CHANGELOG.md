@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add bounded transcription executable-byte and package-metadata review with optional preflight comparison.
 - Add opt-in single-window decoded PCM sample-count checks to configured long-transcription preflight.
 - Add confirmed long-transcription configured-run probe preflight with current model and source checks.
 - Add bounded read-only long-transcription run history with recorded window coverage.
