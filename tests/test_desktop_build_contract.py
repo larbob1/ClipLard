@@ -287,6 +287,8 @@ class DesktopBuildContractTests(unittest.TestCase):
             if operation=="save":
                 self.assertIn("!confirmed",route)
                 self.assertIn("hex_id(&expected_record,64)",route)
+                self.assertIn("hex_id(&expected_generation,64)",route)
+                self.assertIn('"--expected-generation",&expected_generation',route)
                 self.assertIn("--confirm-private-caption-storage",route)
             else:
                 self.assertNotIn("--confirm-private-caption-storage",route)
@@ -304,6 +306,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("parseAdvisoryCaptionRevisionSave",save)
         self.assertLess(save.index("verifyAdvisoryCaptionRevisionPrepared"),save.index("await invoke"))
         self.assertIn("expectedRecord:checked.record_sha256",save)
+        self.assertIn("expectedGeneration:checked.generation",save)
         self.assertIn("serializeAdvisoryCaptionCorrections(0,",save)
         self.assertIn("verifyAdvisoryCaptionRevisionRecovery(result,selected,item,page)",frontend)
 

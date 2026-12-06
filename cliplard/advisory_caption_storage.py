@@ -2,6 +2,7 @@
 from contextlib import closing
 import time
 
+from .advisory_caption_generation import read_locked,require_locked
 from .advisory_caption_revision import _patches,build,decode
 from .advisory_caption_schema import MAX_REVISIONS_PER_DRAFT,MAX_REVISIONS_PER_LINEAGE
 from .advisory_edit_drafts import _selection,_reconstruct_saved_locked,_read
@@ -49,11 +50,12 @@ def prepare(conn,campaign_id,lineage_sha256,draft_sha256,*,expected_base_sha256,
         raise ValueError("Incompatible database schema")
     with conn:
         conn.execute("BEGIN")
+        generation,_,_=read_locked(conn)
         run,_,_,_,digest,record=_locked(conn,campaign_id,lineage_sha256,draft_sha256,
             expected_base_sha256,expected_revision_sha256,patches,clock)
         _eligible(conn,run,clock)
     _eligible(conn,run,clock)
-    return {**_metadata(record,digest),"read_only":True,"persisted":False,
+    return {**_metadata(record,digest),"generation":generation,"read_only":True,"persisted":False,
             "current_eligibility_checked":True}
 
 
@@ -62,13 +64,13 @@ def prepare_report(data_dir,campaign_id,lineage_sha256,draft_sha256,**options):
 
 
 def save(conn,campaign_id,lineage_sha256,draft_sha256,*,expected_base_sha256,
-         expected_revision_sha256,replacements,expected_record_sha256,confirmed=False,clock=time.time):
+         expected_revision_sha256,replacements,expected_record_sha256,expected_generation=None,confirmed=False,clock=time.time):
     """Reconstruct and insert only the exact confirmed record under a writer lock.
 
     The caller must obtain explicit confirmation after disclosing local text
     storage. Identical saves retain their timestamp, including at quota.
     """
-    if confirmed is not True or not _hex(expected_record_sha256,64):
+    if confirmed is not True or not _hex(expected_record_sha256,64) or not _hex(expected_generation,64):
         raise ValueError("Explicit caption revision save confirmation required")
     _selection(conn,campaign_id,lineage_sha256,draft_sha256)
     patches=_request(campaign_id,lineage_sha256,draft_sha256,expected_base_sha256,
@@ -78,6 +80,7 @@ def save(conn,campaign_id,lineage_sha256,draft_sha256,*,expected_base_sha256,
         raise ValueError("Caption revision save requires current schema and foreign keys")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        require_locked(conn,expected_generation)
         run,parent,item,raw,digest,record=_locked(conn,campaign_id,lineage_sha256,draft_sha256,
             expected_base_sha256,expected_revision_sha256,patches,clock)
         if digest!=expected_record_sha256:
@@ -114,14 +117,15 @@ def save(conn,campaign_id,lineage_sha256,draft_sha256,*,expected_base_sha256,
             created=True
         # A detected change rolls back the insert; SQLite cannot lock media bytes.
         _eligible(conn,run,clock)
-    return {**_metadata(record,digest),"recorded_at":recorded_at,"created":created,
+        require_locked(conn,expected_generation)
+    return {**_metadata(record,digest),"generation":expected_generation,"recorded_at":recorded_at,"created":created,
             "persisted":True,"current_eligibility_checked":True}
 
 
 def save_report(data_dir,campaign_id,lineage_sha256,draft_sha256,*,expected_base_sha256,
-                expected_revision_sha256,replacements,expected_record_sha256,confirmed=False,clock=time.time):
+                expected_revision_sha256,replacements,expected_record_sha256,expected_generation=None,confirmed=False,clock=time.time):
     """Existing exact-schema database only; no creation or implicit migration."""
-    if confirmed is not True or not _hex(expected_record_sha256,64):
+    if confirmed is not True or not _hex(expected_record_sha256,64) or not _hex(expected_generation,64):
         raise ValueError("Explicit caption revision save confirmation required")
     patches=_request(campaign_id,lineage_sha256,draft_sha256,expected_base_sha256,
                      expected_revision_sha256,replacements)
@@ -130,4 +134,5 @@ def save_report(data_dir,campaign_id,lineage_sha256,draft_sha256,*,expected_base
         conn.execute("PRAGMA foreign_keys=ON")
         return save(conn,campaign_id,lineage_sha256,draft_sha256,
             expected_base_sha256=expected_base_sha256,expected_revision_sha256=expected_revision_sha256,
-            replacements=patches,expected_record_sha256=expected_record_sha256,confirmed=True,clock=clock)
+            replacements=patches,expected_record_sha256=expected_record_sha256,
+            expected_generation=expected_generation,confirmed=True,clock=clock)

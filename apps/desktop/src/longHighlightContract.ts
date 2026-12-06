@@ -651,13 +651,13 @@ export interface AdvisoryCaptionRevisionMetadata extends DraftDisabled{
   srt_sha256:string;srt_bytes:number;changed_count:number;advisory_only:true;timing_unchanged:true;transcript_modified:false;
 }
 export interface AdvisoryCaptionRevisionPrepared extends AdvisoryCaptionRevisionMetadata{
-  read_only:true;persisted:false;current_eligibility_checked:true;
+  generation:string;read_only:true;persisted:false;current_eligibility_checked:true;
 }
 export interface AdvisoryCaptionRevisionItem extends AdvisoryCaptionRevisionMetadata{
   recorded_at:number;persisted:true;
 }
 export interface AdvisoryCaptionRevisionSave extends AdvisoryCaptionRevisionItem{
-  created:boolean;current_eligibility_checked:true;
+  generation:string;created:boolean;current_eligibility_checked:true;
 }
 const revisionMetadataKeys=["schema_version","record_sha256","campaign_id","lineage_sha256","draft_sha256",
   "compatibility_sha256","base_sha256","revision_sha256","cue_count","duration_ms","srt_sha256","srt_bytes",
@@ -690,8 +690,8 @@ export async function verifyAdvisoryCaptionRevisionPrepared(v:unknown,replay:Adv
   const selected=structuredClone(replay),patches=structuredClone(replacements),response=structuredClone(v);
   const page=await verifyAdvisoryCaptionTextPage(preview,selected,preview.page,preview.base_sha256,patches,preview.revision_sha256);
   serializeAdvisoryCaptionCorrections(249,page.base_sha256,patches,page.total);
-  const meta=revisionMetadata(response,selected.item,["read_only","persisted","current_eligibility_checked"]);
-  if(!object(response)||response.read_only!==true||response.persisted!==false||response.current_eligibility_checked!==true||
+  const meta=revisionMetadata(response,selected.item,["generation","read_only","persisted","current_eligibility_checked"]);
+  if(!object(response)||!hex(response.generation,64)||response.read_only!==true||response.persisted!==false||response.current_eligibility_checked!==true||
     meta.base_sha256!==page.base_sha256||meta.revision_sha256!==page.revision_sha256||meta.cue_count!==page.total||
     meta.changed_count!==page.changed_count||meta.srt_sha256!==page.srt_sha256||meta.srt_bytes!==page.srt_bytes)
     throw Error("Invalid caption revision preparation");
@@ -705,8 +705,8 @@ export async function verifyAdvisoryCaptionRevisionPrepared(v:unknown,replay:Adv
 }
 export function parseAdvisoryCaptionRevisionSave(v:unknown,draft:AdvisoryDraftItem,
   prepared:AdvisoryCaptionRevisionPrepared):AdvisoryCaptionRevisionSave{
-  const meta=revisionMetadata(v,draft,["recorded_at","persisted","created","current_eligibility_checked"]);
-  if(!object(v)||!sameRevision(meta,prepared)||v.persisted!==true||v.current_eligibility_checked!==true||
+  const meta=revisionMetadata(v,draft,["generation","recorded_at","persisted","created","current_eligibility_checked"]);
+  if(!object(v)||!hex(v.generation,64)||v.generation!==prepared.generation||!sameRevision(meta,prepared)||v.persisted!==true||v.current_eligibility_checked!==true||
     typeof v.created!=="boolean"||!integer(v.recorded_at,draft.recorded_at,4102444800))
     throw Error("Invalid caption revision save receipt");
   return v as unknown as AdvisoryCaptionRevisionSave;

@@ -1221,7 +1221,7 @@ export async function saveAdvisoryCaptionRevision(replay:AdvisoryDraftReplay,pre
   const correctionJson=serializeAdvisoryCaptionCorrections(0,checked.base_sha256,patches,selected.compatibility.cue_count);
   return parseAdvisoryCaptionRevisionSave(await invoke<unknown>("backend_advisory_caption_revision_save",{
     campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,
-    expectedRevision:checked.revision_sha256,expectedRecord:checked.record_sha256,correctionJson,confirmed
+    expectedRevision:checked.revision_sha256,expectedRecord:checked.record_sha256,expectedGeneration:checked.generation,correctionJson,confirmed
   }),selected.item,checked);
 }
 

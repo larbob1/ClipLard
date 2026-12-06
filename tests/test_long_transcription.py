@@ -54,9 +54,9 @@ class LongTranscriptionTests(unittest.TestCase):
         options={"expected_base_sha256":"d"*64,"expected_revision_sha256":"e"*64,
                  "replacements":[{"index":0,"expected_cue_sha256":"f"*64,"text":"Synthetic."}]}
         with self.assertRaises(ValueError):
-            save_report(missing,*scope,**options,expected_record_sha256="0"*64,confirmed=False)
+            save_report(missing,*scope,**options,expected_record_sha256="0"*64,expected_generation="1"*64,confirmed=False)
         with self.assertRaises((ValueError,OSError,sqlite3.Error)):
-            save_report(missing,*scope,**options,expected_record_sha256="0"*64,confirmed=True)
+            save_report(missing,*scope,**options,expected_record_sha256="0"*64,expected_generation="1"*64,confirmed=True)
         self.assertFalse(missing.exists())
         missing.mkdir()
         path=missing/"cliplard.sqlite3"
@@ -68,7 +68,7 @@ class LongTranscriptionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_report(missing,*scope,**options)
         with self.assertRaises(ValueError):
-            save_report(missing,*scope,**options,expected_record_sha256="0"*64,confirmed=True)
+            save_report(missing,*scope,**options,expected_record_sha256="0"*64,expected_generation="1"*64,confirmed=True)
         self.assertEqual(path.read_bytes(),before)
 
     def test_resume_and_deterministic_merge(self):
@@ -1095,8 +1095,23 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertFalse(prepared_revision["persisted"])
             self.assertNotIn("Corrected",json.dumps(prepared_revision))
             self.assertNotIn("replacements",prepared_revision)
-            save_options={**revision_options,"expected_record_sha256":prepared_revision["record_sha256"],"confirmed":True}
-            for change in ({"confirmed":False},{"confirmed":1},{"expected_record_sha256":"0"*64},
+            from cliplard import advisory_caption_generation as generation_fence
+            self.assertEqual(prepared_revision["generation"],generation_fence.read_state(conn)[0])
+            save_options={**revision_options,"expected_record_sha256":prepared_revision["record_sha256"],
+                          "expected_generation":prepared_revision["generation"],"confirmed":True}
+            with self.assertRaises(ValueError):
+                revision_storage.save(conn,*scope,**{k:v for k,v in save_options.items() if k!="expected_generation"},clock=lambda:14)
+            conn.execute("BEGIN IMMEDIATE")
+            rotated=generation_fence.advance_locked(conn,prepared_revision["generation"])
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"generation changed"):
+                revision_storage.save(conn,*scope,**save_options,clock=lambda:14)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],0)
+            fresh=revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:14)
+            self.assertEqual(fresh,{**prepared_revision,"generation":rotated})
+            prepared_revision=fresh
+            save_options={**save_options,"expected_generation":rotated}
+            for change in ({"confirmed":False},{"confirmed":1},{"expected_record_sha256":"0"*64},{"expected_generation":"0"*64},{"expected_generation":None},
                            {"expected_revision_sha256":"0"*64},{"expected_base_sha256":"0"*64}):
                 with self.subTest(change=change),self.assertRaises(ValueError):
                     revision_storage.save(conn,*scope,**{**save_options,**change},clock=lambda:14)
@@ -1132,7 +1147,7 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(row[2],14)
             history_result=revision_history.history(conn,*scope,page=2)
             self.assertEqual((history_result["total"],history_result["page"],history_result["page_size"]),(1,0,10))
-            expected_item={k:v for k,v in saved_revision.items() if k not in ("created","current_eligibility_checked")}
+            expected_item={k:v for k,v in saved_revision.items() if k not in ("created","current_eligibility_checked","generation")}
             self.assertEqual(history_result["items"],[expected_item])
             self.assertTrue(history_result["historical_only"])
             self.assertFalse(history_result["current_eligibility_checked"])
@@ -1194,7 +1209,7 @@ class LongTranscriptionTests(unittest.TestCase):
                 "--expected-revision-sha256",corrected["revision_sha256"]]
             save_argv=revision_prefix+[revision_command+"save",*scope,
                 "--expected-revision-sha256",corrected["revision_sha256"],
-                "--expected-record-sha256",row[1],"--confirm-private-caption-storage"]
+                "--expected-record-sha256",row[1],"--expected-generation",prepared_revision["generation"],"--confirm-private-caption-storage"]
             history_argv=revision_prefix+[revision_command+"history",*scope,"--page","2"]
             lookup_argv=revision_prefix+[revision_command+"lookup",*scope,row[1]]
             replay_argv=revision_prefix+[revision_command+"replay",*scope,row[1],
@@ -1232,6 +1247,12 @@ class LongTranscriptionTests(unittest.TestCase):
                 wrong_record=save_argv.copy()
                 wrong_record[wrong_record.index("--expected-record-sha256")+1]="0"*64
                 self.assertNotEqual(revision_cli(wrong_record,body)[0],0)
+                stale=save_argv.copy()
+                stale[stale.index("--expected-generation")+1]="0"*64
+                self.assertNotEqual(revision_cli(stale,body)[0],0)
+                i=save_argv.index("--expected-generation")
+                with self.assertRaises(SystemExit):
+                    revision_cli(save_argv[:i]+save_argv[i+2:],body)
                 self.assertNotEqual(revision_cli(replay_argv[:-1]+["250"])[0],0)
             self.assertEqual(db.read_bytes(),before_history)
 
@@ -1271,7 +1292,7 @@ class LongTranscriptionTests(unittest.TestCase):
                 with patch.object(revision_storage,quota,1):
                     with self.assertRaisesRegex(ValueError,"limit reached"):
                         revision_storage.save(conn,*scope,**other_options,expected_record_sha256=other_record["record_sha256"],
-                                              confirmed=True,clock=lambda:15)
+                                              expected_generation=other_record["generation"],confirmed=True,clock=lambda:15)
                     self.assertFalse(revision_storage.save(conn,*scope,**save_options,clock=lambda:15)["created"])
             conn.execute("UPDATE advisory_caption_revisions SET record_json='{}'")
             conn.commit()
@@ -1297,7 +1318,7 @@ class LongTranscriptionTests(unittest.TestCase):
                       "expected_revision_sha256":previewed["revision_sha256"]}
                 prepared=revision_storage.prepare(conn,*scope,**opts,clock=lambda:15)
                 revision_storage.save(conn,*scope,**opts,expected_record_sha256=prepared["record_sha256"],
-                                      confirmed=True,clock=lambda:15)
+                                      expected_generation=prepared["generation"],confirmed=True,clock=lambda:15)
             first_page=revision_history.history(conn,*scope)
             last_page=revision_history.history(conn,*scope,page=2)
             self.assertEqual((first_page["total"],len(first_page["items"]),last_page["page"],len(last_page["items"])),(11,10,1,1))
@@ -1305,6 +1326,17 @@ class LongTranscriptionTests(unittest.TestCase):
             keys=[(v["recorded_at"],v["record_sha256"]) for v in first_page["items"]]
             self.assertEqual(keys,sorted(keys,reverse=True))
             self.assertNotIn("Fixture correction",json.dumps(first_page))
+            conn.execute("BEGIN IMMEDIATE")
+            fresh_generation=generation_fence.advance_locked(conn,save_options["expected_generation"])
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"generation changed"):
+                revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
+            fresh=revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:15)
+            self.assertEqual(fresh,{**prepared_revision,"generation":fresh_generation})
+            save_options={**save_options,"expected_generation":fresh_generation}
+            self.assertEqual(revision_storage.save(conn,*scope,**save_options,clock=lambda:15),
+                             {**saved_revision,"generation":fresh_generation,"created":False})
+            self.assertEqual(revision_history.history(conn,*scope),first_page)
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
             with self.assertRaises(ValueError):
@@ -1731,7 +1763,7 @@ class LongTranscriptionTests(unittest.TestCase):
                                    "base_sha256":base,"replacements":patches}))
             opts={"expected_base_sha256":base,"expected_revision_sha256":revision,"replacements":patches}
             receipt=storage.prepare(conn,*scope,**opts,clock=lambda:14)
-            return scope,{**opts,"expected_record_sha256":receipt["record_sha256"],"confirmed":True}
+            return scope,{**opts,"expected_record_sha256":receipt["record_sha256"],"expected_generation":receipt["generation"],"confirmed":True}
 
         def persist(conn,prepared,now=14):
             scope,opts=prepared

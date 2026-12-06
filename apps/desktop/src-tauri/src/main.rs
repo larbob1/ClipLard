@@ -394,17 +394,17 @@ async fn backend_advisory_caption_revision_prepare(campaign_id:String,lineage_sh
 }
 
 #[tauri::command]
-async fn backend_advisory_caption_revision_save(campaign_id:String,lineage_sha256:String,draft_sha256:String,expected_revision:String,expected_record:String,correction_json:String,confirmed:bool)->Result<serde_json::Value,String>{
+async fn backend_advisory_caption_revision_save(campaign_id:String,lineage_sha256:String,draft_sha256:String,expected_revision:String,expected_record:String,expected_generation:String,correction_json:String,confirmed:bool)->Result<serde_json::Value,String>{
     let bytes=correction_json.into_bytes();
     if !confirmed||!hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||
-        !hex_id(&expected_revision,64)||!hex_id(&expected_record,64)||
+        !hex_id(&expected_revision,64)||!hex_id(&expected_record,64)||!hex_id(&expected_generation,64)||
         bytes.is_empty()||bytes.len()>16384||bytes.first()!=Some(&b'{')||bytes.last()!=Some(&b'}')||bytes.contains(&0){
         return Err("Invalid confirmed caption revision save.".into());
     }
     // Private replacement text is stdin only. Never retry a failed write implicitly.
     tauri::async_runtime::spawn_blocking(move||run_backend_input(&["long-transcription-caption-revision-save",
         &campaign_id,&lineage_sha256,&draft_sha256,"--expected-revision-sha256",&expected_revision,
-        "--expected-record-sha256",&expected_record,"--confirm-private-caption-storage"],Some(bytes)))
+        "--expected-record-sha256",&expected_record,"--expected-generation",&expected_generation,"--confirm-private-caption-storage"],Some(bytes)))
         .await.map_err(|_|"Caption revision save unavailable.".to_string())?
 }
 

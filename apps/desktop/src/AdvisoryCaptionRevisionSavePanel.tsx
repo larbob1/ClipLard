@@ -27,6 +27,10 @@ export function AdvisoryCaptionRevisionSavePanel({replay,preview,replacements}:{
     }catch{setState({kind:"prepare_error"});}
     finally{lock.current=false;}
   }
+  function discardPreparation(){
+    if(lock.current)return;
+    setConfirmed(false);setLookup("idle");setState({kind:"idle"});
+  }
   async function submit(){
     if(lock.current||!confirmed||(state.kind!=="ready"&&state.kind!=="uncertain"))return;
     const prepared=state.prepared;
@@ -81,8 +85,9 @@ export function AdvisoryCaptionRevisionSavePanel({replay,preview,replacements}:{
         <button type="button" disabled={busy} onClick={()=>{void checkStatus();}}>{lookup==="checking"?"Checking…":"Check revision save status"}</button>
         {lookup==="missing"&&<p role="status">No matching record at lookup time. This does not prove the earlier save failed.</p>}
         {lookup==="unavailable"&&<p role="status">Lookup unavailable. The record may still exist.</p>}
-        <p>A separately confirmed retry of this exact revision is duplicate-safe and rechecks eligibility.</p>
+        <p>A separately confirmed retry of this exact revision is duplicate-safe only within the prepared database generation and rechecks eligibility. If storage changed or was restored, discard this preparation and explicitly prepare again.</p>
       </div>}
+      <button type="button" disabled={busy} onClick={discardPreparation}>Discard preparation and confirmation</button>
       <label className="check-label"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I confirm saving this exact correction set as unencrypted local text, including database backups.</label>
       <button type="button" disabled={busy||!confirmed} onClick={()=>{void submit();}}>{state.kind==="saving"?"Saving…":state.kind==="uncertain"?"Retry exact revision save":"Save exact caption revision"}</button>
       {state.kind==="saving"&&<p role="status">Revalidating and saving. Leaving or changing the preview does not cancel an already requested save.</p>}

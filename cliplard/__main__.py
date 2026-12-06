@@ -551,6 +551,7 @@ def main(argv=None) -> int:
     for revision_write in (revision_prepare,revision_save):
         revision_write.add_argument("--expected-revision-sha256",required=True)
     revision_save.add_argument("--expected-record-sha256",required=True)
+    revision_save.add_argument("--expected-generation",required=True,help="Generation from exact preparation; never refresh automatically")
     revision_save.add_argument("--confirm-private-caption-storage",action="store_true",required=True,
         help="Confirm replacement text will be stored unencrypted locally and included in database backups")
     for revision_read in (revision_lookup,revision_replay):
@@ -1091,7 +1092,7 @@ def main(argv=None) -> int:
                 result=advisory_caption_storage.prepare_report(*scope,**options)
             else:
                 result=advisory_caption_storage.save_report(*scope,**options,
-                    expected_record_sha256=args.expected_record_sha256,
+                    expected_record_sha256=args.expected_record_sha256,expected_generation=args.expected_generation,
                     confirmed=args.confirm_private_caption_storage)
             print(json.dumps(result))
             return 0

@@ -288,15 +288,16 @@ const recordBody={schema_version:1,kind:"advisory-caption-revision-record-v1",ca
 const {kind:_recordKind,replacements:_recordPatches,...recordFields}=recordBody;
 const revMeta={...recordFields,record_sha256:hash(recordBody),changed_count:1,
   advisory_only:true,timing_unchanged:true,transcript_modified:false,...disabled};
-const revPrepared={...revMeta,read_only:true,persisted:false,current_eligibility_checked:true};
+const generation="a".repeat(64);
+const revPrepared={...revMeta,generation,read_only:true,persisted:false,current_eligibility_checked:true};
 assert.deepEqual(await RP(revPrepared,draftReplay,editedPage,corrections),revPrepared);
-for(const change of [{record_sha256:"0".repeat(64)},{changed_count:0},{persisted:true},{replacements:corrections},
+for(const change of [{generation:null},{generation:"bad"},{record_sha256:"0".repeat(64)},{changed_count:0},{persisted:true},{replacements:corrections},
   {srt_bytes:56},{current_eligibility_checked:false},{publishing_enabled:true}])
   await assert.rejects(()=>RP({...revPrepared,...change},draftReplay,editedPage,corrections),/Invalid/);
 const revItem={...revMeta,recorded_at:21,persisted:true};
-const revSave={...revItem,created:true,current_eligibility_checked:true};
+const revSave={...revItem,generation,created:true,current_eligibility_checked:true};
 assert.deepEqual(RS(revSave,draftItem,revPrepared),revSave);
-for(const change of [{recorded_at:19},{created:1},{base_sha256:"0".repeat(64)},{record_json:"private"},{persisted:false}])
+for(const change of [{generation:"b".repeat(64)},{generation:null},{recorded_at:19},{created:1},{base_sha256:"0".repeat(64)},{record_json:"private"},{persisted:false}])
   assert.throws(()=>RS({...revSave,...change},draftItem,revPrepared),/Invalid/);
 const revScope={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,
   campaign_paused:false,parent:saved,draft:draftItem,read_only:true,historical_only:true,
