@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage standalone MOV container preflight deriving bounded candidate sample timing before native review, with mandatory local-reference and paired chunk checks.
 - Require direct local-reference and paired chunk-layout evidence in combined source timeline schema 5, including exact track/count/byte coverage reconciliation.
 - Stage opt-in direct MOV chunk-layout inspection with bounded table capture, actual mdat intervals, local-reference prerequisite and paired layout digest.
 - Stage optional direct local MOV reference inspection and bounded two-track chunk overlap review.

@@ -174,3 +174,5 @@ Cycle 312 stages optional direct local reference inspection and pure paired chun
 Cycle 313 stages opt-in actual chunk table traversal and paired layout comparison under existing direct MOV inspector. Combined source-bound mandatory reference/layout check and native acceptance remain pending. No acceptance checkbox completed.
 
 Cycle 314 integrates mandatory direct reference and chunk-layout checks into the combined diagnostic (schema 5). Early independent container preflight and actual native fixture acceptance still required; codec payload semantics, actual bytes and runtime remain unverified. No acceptance checkbox completed.
+
+Cycle 315 stages standalone container-only preflight (derived candidate expectations plus required reference/layout checks). Unified early invocation and final independent native reconciliation remain pending, as does actual native fixture acceptance. No acceptance checkbox completed.

@@ -19,6 +19,7 @@ from .transcription_runtime_review import _same_opened_file
 from .mov_sample_timing import review_stts,MAX_ENTRIES,MAX_SAMPLES,MAX_TICKS
 from .mov_local_references import review_local_references,MAX_DESCRIPTION_BYTES
 from .mov_chunk_layout import review_track_pair,MAX_CHUNKS,MAX_RUNS,MAX_VARIABLE_SAMPLES
+from .video_timeline import MAX_FRAMES as MAX_VIDEO_FRAMES
 
 MAX_BOXES=4096
 MAX_TRACKS=2
@@ -155,9 +156,29 @@ class _Reader:
         start,end=self.one(table,b"stts")
         if end-start>8+8*MAX_ENTRIES:
             raise _Reject("incomplete","stts_entry_budget_exceeded")
+        timing_payload=self.read(start,end-start)
+        if expected is None:
+            # Derive a candidate cadence from the first explicit stts run and
+            # independently declared mdhd duration; never infer native counts.
+            if len(timing_payload)<16:
+                raise _Reject("invalid","stts_extent_invalid")
+            version_flags,entry_count,_,delta=struct.unpack_from(">IIII",timing_payload)
+            if version_flags:
+                raise _Reject("unsupported","stts_version_or_flags")
+            if not entry_count or not delta or media_duration%delta:
+                raise _Reject("unsupported","preflight_sample_grid_unsupported")
+            count=media_duration//delta
+            if handler=="soun":
+                if media_scale not in (16000,44100,48000) or delta!=1:
+                    raise _Reject("unsupported","preflight_audio_grid_unsupported")
+            elif not 1<=Fraction(media_scale,delta)<=120:
+                raise _Reject("unsupported","preflight_video_rate_unsupported")
+            if not 1<=count<=MAX_SAMPLES or (handler=="vide" and count>MAX_VIDEO_FRAMES):
+                raise _Reject("incomplete","preflight_sample_count_budget")
+            expected={"expected_samples":count,"expected_ticks":media_duration,"expected_delta":delta}
         if expected["expected_ticks"]!=media_duration:
             raise _Reject("mismatch","sample_media_duration_differs")
-        review=review_stts(self.read(start,end-start),**expected)
+        review=review_stts(timing_payload,**expected)
         if review["status"]!="matched":
             raise _Reject(review["status"],"stts_"+str(review["reason"]))
         # stsz sample count is an independent declared count, not a byte-range
@@ -216,7 +237,7 @@ def _signature(info):
 def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha256=None,
                       sample_expectations=None,expected_sample_sha256=None,
                       check_local_references=False,check_chunk_layout=False,
-                      expected_layout_sha256=None):
+                      expected_layout_sha256=None,derive_sample_expectations=False):
     """Review selected direct MOV timing, reference and layout metadata.
 
     Optional sample expectations require constant stts timing and matching
@@ -229,7 +250,12 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
     if (confirmed is not True or not _integer(duration_ms,1,MAX_AUDIO_MS)
             or (expected_edit_sha256 is not None and not _hex(expected_edit_sha256,64))):
         raise ValueError("Explicit MOV edit review required")
-    if type(check_local_references) is not bool or (check_local_references and sample_expectations is None):
+    if (type(derive_sample_expectations) is not bool
+            or (derive_sample_expectations and (sample_expectations is not None
+                or check_local_references is not True or check_chunk_layout is not True))):
+        raise ValueError("Derived preflight requires complete direct reference/layout review")
+    review_samples=sample_expectations is not None or derive_sample_expectations
+    if type(check_local_references) is not bool or (check_local_references and not review_samples):
         raise ValueError("Local reference review requires sample expectations")
     if type(check_chunk_layout) is not bool or (check_chunk_layout and not check_local_references):
         raise ValueError("Chunk layout review requires local reference review")
@@ -246,7 +272,7 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                     or not _integer(v["expected_delta"],1,2**32-1)
                     or v["expected_samples"]*v["expected_delta"]!=v["expected_ticks"]):
                 raise ValueError("Invalid sample timing expectations")
-    if expected_sample_sha256 is not None and (sample_expectations is None or not _hex(expected_sample_sha256,64)):
+    if expected_sample_sha256 is not None and (not review_samples or not _hex(expected_sample_sha256,64)):
         raise ValueError("Invalid sample timing fingerprint")
     path=Path(snapshot)
     if path.suffix.lower() not in (".mov",".mp4",".m4v"):
@@ -259,6 +285,7 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
     result={"schema_version":1,"kind":"mov-direct-edit-review-v1","status":"invalid",
         "reason":None,"duration_ms":duration_ms,"checked_boxes":0,"tracks":[],
         "sample_timing_checked":False,"sample_timing_sha256":None,
+        "container_preflight_checked":False,"derived_sample_expectations":None,
         "direct_local_references_checked":False,"data_references_verified":False,
         "chunk_layout_checked":False,"cross_track_layout_checked":False,
         "chunk_layout_sha256":None,"expected_layout_matched":False,
@@ -314,8 +341,9 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                     raise _Reject("mismatch","media_duration_differs")
                 result["tracks"].append({"track_id":tid,"handler":handler,"edit":edit,
                     "media_timescale":media_scale,"media_duration":media_duration})
-                if sample_expectations is not None:
-                    sample=reader.sample_timing(minf,handler,sample_expectations[handler],media_duration,
+                if review_samples:
+                    expected=None if derive_sample_expectations else sample_expectations[handler]
+                    sample=reader.sample_timing(minf,handler,expected,media_duration,
                         media_scale=media_scale,check_local_references=check_local_references,
                         layout_tables=layout_tables)
                     result["sample_tracks"].append({"track_id":tid,"handler":handler,**sample})
@@ -329,7 +357,7 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                 if digest!=expected_edit_sha256:
                     raise _Reject("mismatch","edit_fingerprint_changed")
                 result["expected_edit_matched"]=True
-            if sample_expectations is not None:
+            if review_samples:
                 sample_identity={"kind":"mov-direct-sample-timing-v1","edit_sha256":digest,
                     "tracks":sorted(result["sample_tracks"],key=lambda row:row["track_id"])}
                 sample_digest=hashlib.sha256(json.dumps(sample_identity,sort_keys=True,separators=(",",":"),
@@ -364,6 +392,13 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                     if layout_digest!=expected_layout_sha256:
                         raise _Reject("mismatch","chunk_layout_fingerprint_changed")
                     result["expected_layout_matched"]=True
+                if derive_sample_expectations:
+                    result.update(container_preflight_checked=True,
+                        derived_sample_expectations={row["handler"]:{
+                            "expected_samples":row["sample_count"],
+                            "expected_ticks":row["duration_ticks"],
+                            "expected_delta":row["sample_delta"]}
+                            for row in result["sample_tracks"]})
         except _Reject as exc:
             result.update(status=exc.status,reason=exc.reason)
         result["checked_boxes"]=reader.count
@@ -372,3 +407,14 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
     if path.is_symlink() or path.resolve(strict=True)!=path or _signature(path.stat())!=_signature(before):
         raise ValueError("MOV snapshot changed")
     return result
+
+
+def preflight_mov(snapshot,*,duration_ms,confirmed=False):
+    """Review container-declared timing, local references and chunk layout.
+
+    No subprocess or native tool is invoked. The candidate expectations are
+    derived from the source tables, not independently verified native data.
+    Only the narrow supported MOV profile is eligible for a metadata match.
+    """
+    return inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=confirmed,
+        derive_sample_expectations=True,check_local_references=True,check_chunk_layout=True)
