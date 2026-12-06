@@ -152,3 +152,5 @@ Cycle 301 stages narrow exact declared A/V interval checks. Matching headers do 
 Cycle 302 stages a source-bound composed metadata review. Native acceptance must still establish video frame continuity, edit-list semantics, actual source decode and loaded runtime, plus permission/resource lifecycle. Mocked probe calls and pure parser matches are not native acceptance. No acceptance checkbox completed.
 
 Cycle 303 stages pure supplied progressive CFR video-frame metadata continuity review. Native acceptance must independently establish selected cadence, time base, explicit durations, presentation order, side data, full EOF and decoded contents. VFR, B-frame/reordered, interlaced and repeat-picture cases remain unsupported. No acceptance checkbox completed.
+
+Cycle 304 stages bounded native progressive MPEG-4 video frame metadata streaming. Confirm actual target FFprobe output grammar, explicit duration, cadence and presentation flags with synthetic native fixtures; unsupported versions remain deferred. No native acceptance checkbox completed.
