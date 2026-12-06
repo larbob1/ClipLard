@@ -12,7 +12,8 @@ import tempfile
 import wave
 
 from .media_tools import _input,_tool,_run
-from .segmented_audio import _seconds
+from .segmented_audio import _seconds,AudioWindow
+from .sequential_pcm import decode_reference
 from .transcription_runtime_review import _fingerprint
 from .seek_timing_reference import (source_pcm,measure_pcm,DURATION_MS,CASES,
                                     MARGIN_MS,MAX_INTERIOR_ERROR)
@@ -57,7 +58,7 @@ def run_timing_fixture(ffmpeg,ffprobe,*,profile,confirmed=False):
         "interior_margin_ms":MARGIN_MS,"max_allowed_interior_error":MAX_INTERIOR_ERROR,
         "status":"unavailable","reason":"tool_unavailable","tool_fingerprints":None,
         "source_pcm_sha256":None,"container_sha256":None,"fixture_timeline_checked":False,
-        "sequential":None,"cases":[],"production_extractor_used":False,
+        "sequential":None,"cases":[],"sequential_slice_review":None,"production_extractor_used":False,
         "native_seek_verified":False,"runtime_verified":False,"trusted_producer_verified":False,
         "admission_allowed":False,"cache_authorized":False,"rendering_enabled":False,"publishing_enabled":False}
     if ffmpeg is None or ffprobe is None:
@@ -105,6 +106,23 @@ def run_timing_fixture(ffmpeg,ffprobe,*,profile,confirmed=False):
                     result["sequential"]["sample_count_matches"] and
                     observed==sequential[start*32:end*32])
                 result["cases"].append(measured)
+            # Independently repeat the sequential decode using the strict
+            # candidate helper. Compare the full buffer and every fixed slice.
+            # This does not change the existing windowed-extraction outcome.
+            if result["sequential"]["sample_count_matches"]:
+                stage="sequential_candidate_failed"
+                candidate=decode_reference(ffmpeg,media,DURATION_MS)
+                slices=[]
+                for index,(start,end) in enumerate(CASES):
+                    part=candidate.window(AudioWindow(index,start,end,start,end))
+                    measured=measure_pcm(part,start,end)
+                    measured["matches_sequential_slice"]=part==sequential[start*32:end*32]
+                    slices.append(measured)
+                result["sequential_slice_review"]={
+                    "reference":candidate.identity(),"repeat_decode_matches":candidate.pcm==sequential,
+                    "cases":slices,"all_cases_match":candidate.pcm==sequential and all(
+                        c["sample_count_matches"] and c["interior_markers_match"] and
+                        c["matches_sequential_slice"] for c in slices)}
             stage="tool_or_fixture_changed"
             if (before!={"ffmpeg":_fingerprint(decoder),"ffprobe":_fingerprint(probe)}
                     or _fingerprint(media)["sha256"]!=result["container_sha256"]):

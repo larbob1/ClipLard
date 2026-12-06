@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 931882a581677616842c5dcf0588062cb60adfb8
+Prior baseline: 31e0c9b0b0fd0e4100848420b48fc0c7cc22e326
 
 ## Implemented
-- Cycle 291: cycle 290 Linux CI 47611607172 passed both jobs (996 tests, 984 passed, 12 skips Linux 3.13 including native fixtures). Direct isolated FFmpeg 7.1.5 timing experiments exposed sample-count and sequential-slice discrepancies after resampled seeks. Added independent analytic marker timeline and fixed four-profile bounded timing diagnostic with actual stream origin validation and six regression cases including optional native. Production extraction unchanged. New CI pending; direct experiment is not full harness/owner acceptance. Schema 45 unchanged; no production authority.
+- Cycle 292: cycle 291 Linux CI 47611918950 passed both jobs (1002 tests, 989 passed, 13 skips Linux 3.13; native timing skipped). Added bounded immutable sequential PCM prototype (600-second cap), exact EOF length and absolute slice checks, four unit tests and optional native repeat-decode/slice comparison. Direct isolated FFmpeg 7.1.5 experiment matched all 20 windows across four timing profiles, with repeat-equal full buffers and zero checked interior error. New CI pending. No worker activation, schema change, native attestation or production authority.
 
 ## Next
 1. Verify Python CI and optional native outcomes.
-2. Investigate bounded sequential resampling reference strategy, exact sample alignment and resource cost; do not relax production extraction constraints or imply general seek verification.
-3. Loaded-runtime capture, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
+2. Design bounded long-source sequential PCM storage or streaming with explicit byte budget, cleanup, ownership and permission fences; stage isolated synthetic tests before any worker integration.
+3. Loaded-runtime capture, source timeline continuity, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

@@ -80,6 +80,11 @@ class TimingFixtureTests(unittest.TestCase):
                 self.assertTrue(result["sequential"]["sample_count_matches"])
                 self.assertTrue(result["sequential"]["interior_markers_match"])
                 self.assertEqual(len(result["cases"]),len(CASES))
+                candidate=result["sequential_slice_review"]
+                self.assertIsNotNone(candidate)
+                self.assertTrue(candidate["all_cases_match"])
+                self.assertTrue(candidate["repeat_decode_matches"])
+                self.assertEqual(len(candidate["cases"]),len(CASES))
                 self.assertFalse(result["native_seek_verified"])
                 self.assertFalse(result["admission_allowed"])
                 if result["status"]=="matched":
