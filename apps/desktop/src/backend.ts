@@ -1,3 +1,4 @@
+import {validMetadataLibraryRequest,parseMetadataLibrary,type MetadataLibraryRequest,type MetadataLibraryResult} from "./metadataLibraryContract";
 import {validImportRequest,parseImportResult,canonicalImportPlan,validImportRecoveryRequest,parseImportRecovery,type ImportRequest,type ImportResult,type ImportRecoveryRequest,type ImportRecoveryResult} from "./metadataImportContract";
 import {validTranscriptQualitySelection,parseTranscriptQuality,validTranscriptInventoryRequest,parseTranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type TranscriptInventoryRequest,type TranscriptInventory} from "./transcriptQualityContract";
 import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
@@ -737,6 +738,11 @@ export async function readMetadataImportRecovery(reference:ImportRecoveryRequest
   const r=structuredClone(reference);
   if(!validImportRecoveryRequest(r))throw Error("Invalid metadata recovery reference");
   return parseImportRecovery(await invoke<unknown>("backend_metadata_import_recovery",{payload:r}),r);
+}
+export async function readMetadataLibrary(request:MetadataLibraryRequest):Promise<MetadataLibraryResult>{
+  const r=structuredClone(request);
+  if(!validMetadataLibraryRequest(r))throw Error("Invalid metadata library selection");
+  return parseMetadataLibrary(await invoke<unknown>("backend_metadata_library",{payload:r}),r);
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);

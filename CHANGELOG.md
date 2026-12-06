@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Update the exact engineering queue preservation test for R001–R013 and add bounded fixed native metadata library routing, strict frontend inventory/retention response validation and isolated contract tests.
 - Add existing-schema-only read-only desktop metadata inventory and retention preview, reusing campaign listing and stale/shared counts; exact identity projection, scoped filters, bounded responses and no deletion or acquisition.
 - Connect metadata recovery to fixed native IPC and strict observation contracts, sequential bounded batch inspection, per-batch snapshot tables and explicit acknowledgement after complete inspection. Never retry or attribute a write from observations.
 - Stage bounded read-only metadata import reconciliation for exact retained identity/digest batches; matching, unchanged, conflicting and absent observations without file rereads, write attribution or automatic retry.

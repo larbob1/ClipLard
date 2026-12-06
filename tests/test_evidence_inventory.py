@@ -51,7 +51,7 @@ class EvidenceInventoryTests(unittest.TestCase):
         queue=read("NEXT_ENGINEERING_QUEUE.md")
         rows=re.findall(r"^\| (R\d{3}) \| P[012] \| ([^|]+) \|",queue,re.M)
         self.assertEqual(Counter(identifier for identifier,_ in rows),
-                         Counter(f"R{i:03d}" for i in range(1,7)))
+                         Counter(f"R{i:03d}" for i in range(1,14)))
         for identifier,scope in rows:
             linked=re.findall(r"W\d{3}",scope)
             self.assertTrue(linked,identifier)
