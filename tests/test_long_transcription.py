@@ -940,6 +940,53 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 
+    def test_advisory_lineage_concurrent_save_and_history_paging(self):
+        import sqlite3
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from contextlib import closing
+        from cliplard.long_clip_lineage import preview,save
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.long_lineage_history import history
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        def selection(conn,limit):
+            opts={**settings,"limit":limit}
+            review=preview_long_highlights(conn,self.cid,self.rid,clock=lambda:12,**opts)
+            opts.update(expected_review_sha256=review["review_sha256"],
+                        proposal_sha256=review["candidates"][0]["proposal_sha256"])
+            projection=preview(conn,self.cid,self.rid,clock=lambda:12,**opts)
+            return {**opts,"expected_lineage_sha256":projection["lineage_sha256"]}
+        with database(self.data) as conn:
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Synthetic."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            options=selection(conn,1)
+        barrier=Barrier(2)
+        def concurrent_save():
+            with closing(sqlite3.connect(self.data/"cliplard.sqlite3",timeout=10)) as conn:
+                conn.execute("PRAGMA foreign_keys=ON")
+                barrier.wait(timeout=10)
+                return save(conn,self.cid,self.rid,confirmed=True,clock=lambda:12,**options)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            futures=[workers.submit(concurrent_save) for _ in range(2)]
+            results=[f.result(timeout=20) for f in futures]
+        self.assertEqual(sorted(r["created"] for r in results),[False,True])
+        self.assertEqual({r["lineage_sha256"] for r in results},{options["expected_lineage_sha256"]})
+        with database(self.data) as conn:
+            for limit in range(2,27):
+                save(conn,self.cid,self.rid,confirmed=True,clock=lambda:12,**selection(conn,limit))
+            first=history(conn,self.cid)
+            second=history(conn,self.cid,page=1)
+            self.assertEqual((first["total"],len(first["items"]),len(second["items"])),(26,25,1))
+            ids=[item["lineage_sha256"] for item in first["items"]+second["items"]]
+            self.assertEqual(ids,sorted(set(ids),reverse=True))
+            self.assertEqual(history(conn,self.cid,page=40000),second)
+            self.assertEqual(history(conn,self.other)["total"],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash

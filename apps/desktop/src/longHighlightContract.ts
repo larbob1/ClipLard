@@ -135,3 +135,79 @@ export function parseLongClipLineage(v:unknown,review:LongHighlightReview,propos
     throw Error("Invalid clip lineage response");
   return v as unknown as LongClipLineage;
 }
+
+export interface AdvisoryLineageSave {
+  schema_version:1;campaign_id:string;run_id:string;proposal_sha256:string;lineage_sha256:string;
+  recorded_at:number;created:boolean;advisory_only:true;runtime_verified:false;media_duration_verified:false;
+  production_lineage_verified:false;legacy_insert_authorized:false;candidate_creation_authorized:false;publishing_enabled:false;
+}
+/** Compare the response with the exact, previously validated advisory projection. */
+export function parseAdvisoryLineageSave(v:unknown,lineage:LongClipLineage):AdvisoryLineageSave{
+  if(!object(v)||!exact(v,["schema_version","campaign_id","run_id","proposal_sha256","lineage_sha256",
+    "recorded_at","created","advisory_only","runtime_verified","media_duration_verified","production_lineage_verified",
+    "legacy_insert_authorized","candidate_creation_authorized","publishing_enabled"])||
+    v.schema_version!==1||v.campaign_id!==lineage.campaign_id||v.run_id!==lineage.run_id||
+    v.proposal_sha256!==lineage.proposal_sha256||v.lineage_sha256!==lineage.lineage_sha256||
+    !integer(v.recorded_at,0,4102444800)||typeof v.created!=="boolean"||v.advisory_only!==true||
+    v.runtime_verified!==false||v.media_duration_verified!==false||v.production_lineage_verified!==false||
+    v.legacy_insert_authorized!==false||v.candidate_creation_authorized!==false||v.publishing_enabled!==false)
+    throw Error("Invalid advisory lineage save response");
+  return v as unknown as AdvisoryLineageSave;
+}
+
+export type AdvisoryLineageItem=Omit<LongClipLineage,"expected_lineage_matched"|"read_only"|"runtime_verified"|
+  "media_duration_verified"|"production_lineage_verified"|"legacy_insert_authorized"|"candidate_creation_authorized"|
+  "publishing_enabled">&{recorded_at:number};
+export interface AdvisoryLineageHistory {
+  schema_version:1;campaign_id:string;campaign_paused:boolean;page:number;page_size:25;total:number;
+  items:AdvisoryLineageItem[];read_only:true;historical_only:true;manifest_digests_checked:true;
+  current_permission_verified:false;journal_revalidated:false;runtime_verified:false;media_duration_verified:false;
+  production_lineage_verified:false;candidate_creation_authorized:false;publishing_enabled:false;
+}
+const historicalDigests=["journal_sha256","review_sha256","proposal_sha256","attempt_evidence_sha256",
+  "config_sha256","permission_sha256","clip_transcript_sha256","lineage_sha256"] as const;
+export function validateAdvisoryHistorySelection(campaignId:string,page:number):void{
+  if(!hex(campaignId,32)||!integer(page,0,40000))throw Error("Invalid advisory history selection");
+}
+/** The backend checks the canonical manifest hashes; the desktop checks shape,
+ * scope, ordering and bounds. Neither check grants current permission.
+ */
+export function parseAdvisoryLineageHistory(v:unknown,campaignId:string,requestedPage:number):AdvisoryLineageHistory{
+  validateAdvisoryHistorySelection(campaignId,requestedPage);
+  if(!object(v)||!exact(v,["schema_version","campaign_id","campaign_paused","page","page_size","total","items",
+    "read_only","historical_only","manifest_digests_checked","current_permission_verified","journal_revalidated",
+    "runtime_verified","media_duration_verified","production_lineage_verified","candidate_creation_authorized","publishing_enabled"])||
+    v.schema_version!==1||v.campaign_id!==campaignId||typeof v.campaign_paused!=="boolean"||
+    v.page_size!==25||!integer(v.total,0,1000000)||v.page!==Math.min(requestedPage,Math.max(0,Math.ceil(v.total/25)-1))||
+    !integer(v.page,0,40000)||!Array.isArray(v.items)||v.items.length!==Math.min(25,v.total-v.page*25)||
+    v.read_only!==true||v.historical_only!==true||v.manifest_digests_checked!==true||
+    v.current_permission_verified!==false||v.journal_revalidated!==false||v.runtime_verified!==false||
+    v.media_duration_verified!==false||v.production_lineage_verified!==false||
+    v.candidate_creation_authorized!==false||v.publishing_enabled!==false)
+    throw Error("Invalid advisory lineage history response");
+  const ids=new Set<string>(),proposals=new Set<string>();
+  let previous:AdvisoryLineageItem|undefined;
+  for(const item of v.items){
+    if(!object(item)||!exact(item,["schema_version","kind","campaign_id","run_id",...historicalDigests,
+      "simulated","all_completed_windows_have_evidence","source_audio_ms","source_start_ms","source_end_ms",
+      "clip_audio_ms","segment_count","word_count","recorded_at"])||
+      item.schema_version!==1||item.kind!=="advisory-clip-projection-v1"||item.campaign_id!==campaignId||
+      !hex(item.run_id,32)||!historicalDigests.every(k=>hex(item[k],64))||
+      typeof item.simulated!=="boolean"||typeof item.all_completed_windows_have_evidence!=="boolean"||
+      (item.simulated&&item.all_completed_windows_have_evidence)||
+      !integer(item.source_audio_ms,1,7200000)||!integer(item.source_start_ms,0,item.source_audio_ms-1)||
+      !integer(item.source_end_ms,item.source_start_ms+1,item.source_audio_ms)||
+      !integer(item.clip_audio_ms,1000,120000)||item.clip_audio_ms!==item.source_end_ms-item.source_start_ms||
+      !integer(item.segment_count,1,64)||!integer(item.word_count,0,item.segment_count*2000)||
+      !integer(item.recorded_at,0,4102444800))
+      throw Error("Invalid advisory lineage history item");
+    const record=item as unknown as AdvisoryLineageItem;
+    const proposal=record.run_id+":"+record.proposal_sha256;
+    if(ids.has(record.lineage_sha256)||proposals.has(proposal)||
+      (previous&&(record.recorded_at>previous.recorded_at||
+        (record.recorded_at===previous.recorded_at&&record.lineage_sha256>=previous.lineage_sha256))))
+      throw Error("Invalid advisory lineage history ordering or duplicate");
+    ids.add(record.lineage_sha256);proposals.add(proposal);previous=record;
+  }
+  return v as unknown as AdvisoryLineageHistory;
+}

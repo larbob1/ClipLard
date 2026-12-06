@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -78,3 +78,43 @@ rejectLineage(lineage,review,first.proposal_sha256,configuration,lineageDigest);
 rejectLineage({...lineage,expected_lineage_matched:true},review,first.proposal_sha256,configuration,"9".repeat(64));
 rejectLineage(lineage,review,first.proposal_sha256,configuration,"bad");
 console.log(lineageAssertions+" clip lineage contract assertions passed");
+
+const receipt={schema_version:1,campaign_id:campaign,run_id:run,proposal_sha256:first.proposal_sha256,lineage_sha256:lineageDigest,
+  recorded_at:12,created:true,advisory_only:true,runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,
+  legacy_insert_authorized:false,candidate_creation_authorized:false,publishing_enabled:false};
+const checkedLineage=L(lineage,review,first.proposal_sha256,configuration,null);
+assert.deepEqual(S(receipt,checkedLineage),receipt);
+assert.deepEqual(S({...receipt,created:false},checkedLineage),{...receipt,created:false});
+for(const change of [{schema_version:2},{campaign_id:run},{run_id:campaign},{proposal_sha256:second.proposal_sha256},
+  {lineage_sha256:digest},{recorded_at:-1},{recorded_at:4102444801},{recorded_at:0.5},{created:1},{advisory_only:false},
+  {runtime_verified:true},{media_duration_verified:true},{production_lineage_verified:true},{legacy_insert_authorized:true},
+  {candidate_creation_authorized:true},{publishing_enabled:true},{source_path:"private"}])
+  assert.throws(()=>S({...receipt,...change},checkedLineage),/Invalid/);
+const {expected_lineage_matched,read_only,runtime_verified,media_duration_verified,production_lineage_verified,
+  legacy_insert_authorized,candidate_creation_authorized,publishing_enabled,...manifest}=lineage;
+const saved={...manifest,recorded_at:12};
+const history={schema_version:1,campaign_id:campaign,campaign_paused:false,page:0,page_size:25,total:1,items:[saved],
+  read_only:true,historical_only:true,manifest_digests_checked:true,current_permission_verified:false,journal_revalidated:false,
+  runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,candidate_creation_authorized:false,publishing_enabled:false};
+assert.deepEqual(H(history,campaign,0),history);
+assert.deepEqual(H(history,campaign,40000),history);
+assert.deepEqual(H({...history,total:0,items:[]},campaign,3),{...history,total:0,items:[]});
+for(const change of [{campaign_id:run},{schema_version:2},{campaign_paused:0},{page:1},{page_size:26},{total:2},{total:1000001},
+  {items:[]},{read_only:false},{historical_only:false},{manifest_digests_checked:false},{current_permission_verified:true},
+  {journal_revalidated:true},{runtime_verified:true},{media_duration_verified:true},{production_lineage_verified:true},
+  {candidate_creation_authorized:true},{publishing_enabled:true}])
+  assert.throws(()=>H({...history,...change},campaign,0),/Invalid/);
+for(const change of [{run_id:"bad"},{campaign_id:run},{kind:"production"},{permission_sha256:"bad"},{simulated:1},
+  {all_completed_windows_have_evidence:true},{source_start_ms:0},{source_end_ms:602000},{clip_audio_ms:1},
+  {segment_count:65},{word_count:2001},{recorded_at:-1},{payload_json:"private"},{lineage_sha256:"bad"}])
+  assert.throws(()=>H({...history,items:[{...saved,...change}]},campaign,0),/Invalid/);
+const pageItems=Array.from({length:26},(_,i)=>({...saved,recorded_at:12,lineage_sha256:(100-i).toString(16).padStart(64,"0"),
+  proposal_sha256:(200+i).toString(16).padStart(64,"0")}));
+const page0={...history,total:26,items:pageItems.slice(0,25)},page1={...history,total:26,page:1,items:pageItems.slice(25)};
+assert.deepEqual(H(page0,campaign,0),page0);
+assert.deepEqual(H(page1,campaign,1),page1);
+assert.throws(()=>H({...page0,items:[...page0.items].reverse()},campaign,0),/Invalid/);
+assert.throws(()=>H({...page0,items:[page0.items[0],...page0.items.slice(0,24)]},campaign,0),/Invalid/);
+assert.throws(()=>H({...page0,items:[page0.items[0],{...page0.items[1],proposal_sha256:page0.items[0].proposal_sha256},...page0.items.slice(2)]},campaign,0),/Invalid/);
+assert.throws(()=>H(history,campaign,40001),/Invalid/);
+console.log("Advisory save and historical lineage contract assertions passed");

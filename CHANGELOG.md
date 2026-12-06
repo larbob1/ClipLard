@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add strict desktop advisory save/history response contracts and real two-connection duplicate save and multi-page history regression fixtures.
 - Add explicitly confirmed advisory lineage save CLI and bounded read-only historical manifest inspection without migration side effects.
 - Add internal explicitly confirmed advisory lineage save with writer-locked reconstruction, exact digest checks and idempotent conflict-safe insertion.
 - Correct schema-2/3 downgrade fixtures to remove advisory lineage before parent tables; add populated schema-40 journal preservation and schema-41 idempotency regression.
