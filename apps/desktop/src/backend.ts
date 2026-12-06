@@ -1,4 +1,4 @@
-import {validTranscriptQualitySelection,parseTranscriptQuality,type TranscriptQualitySelection,type TranscriptQualityResult} from "./transcriptQualityContract";
+import {validTranscriptQualitySelection,parseTranscriptQuality,validTranscriptInventoryRequest,parseTranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type TranscriptInventoryRequest,type TranscriptInventory} from "./transcriptQualityContract";
 import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
 import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
 import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
@@ -718,6 +718,11 @@ export async function readTranscriptQuality(request:TranscriptQualitySelection):
   const r=structuredClone(request);
   if(!validTranscriptQualitySelection(r))throw Error("Invalid transcript quality selection");
   return parseTranscriptQuality(await invoke<unknown>("backend_transcript_quality",{payload:r}),r);
+}
+export async function readTranscriptInventory(request:TranscriptInventoryRequest):Promise<TranscriptInventory>{
+  const r=structuredClone(request);
+  if(!validTranscriptInventoryRequest(r))throw Error("Invalid transcript inventory selection");
+  return parseTranscriptInventory(await invoke<unknown>("backend_transcript_inventory",{payload:r}),r);
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);

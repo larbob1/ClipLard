@@ -93,3 +93,35 @@ export function qualityTime(ms:number):string{
   if(!int(ms,0,7200000))throw Error("Invalid timing value");
   return [Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(v=>String(v).padStart(2,"0")).join(":")+"."+String(ms%1000).padStart(3,"0");
 }
+
+export type TranscriptInventoryRequest={mode:TranscriptQualitySelection["mode"];campaign_id:string;page:number};
+export type TranscriptInventoryItem={id:string;duration_ms:number;created_at:number;simulated:boolean;recorded_completed_windows:number|null};
+export type TranscriptInventory=TranscriptInventoryRequest&{observed_at:number;page_size:25;capacity:10000;total:number;truncated:boolean;items:TranscriptInventoryItem[]};
+export function validTranscriptInventoryRequest(v:unknown):v is TranscriptInventoryRequest{
+  return obj(v)&&exact(v,["mode","campaign_id","page"])&&(v.mode==="transcript"||v.mode==="long_run")&&hex(v.campaign_id,32)&&int(v.page,0,399);
+}
+export function parseTranscriptInventory(v:unknown,r:TranscriptInventoryRequest):TranscriptInventory{
+  const negatives=["record_eligibility_checked","payload_integrity_checked","media_integrity_checked","speech_accuracy_verified","publishing_enabled"];
+  if(!validTranscriptInventoryRequest(r)||!obj(v)||!exact(v,["schema_version","mode","campaign_id","observed_at","page","page_size","capacity","total","truncated","items","read_only","recorded_only",...negatives])||
+    v.schema_version!==1||v.mode!==r.mode||v.campaign_id!==r.campaign_id||!int(v.observed_at,0,4102444800)||
+    v.page_size!==25||v.capacity!==10000||!int(v.total,0,10000)||v.page!==Math.min(r.page,Math.max(0,Math.ceil(v.total/25)-1))||
+    typeof v.truncated!=="boolean"||(v.truncated&&v.total!==10000)||v.read_only!==true||v.recorded_only!==true||!negatives.every(k=>v[k]===false))throw Error("Invalid transcript inventory");
+  const page=v.page as number,total=v.total,long=r.mode==="long_run";
+  if(!Array.isArray(v.items)||v.items.length!==Math.min(25,Math.max(0,total-page*25)))throw Error("Invalid inventory page length");
+  const items:TranscriptInventoryItem[]=[],seen=new Set<string>();
+  for(const row of v.items){
+    if(!obj(row)||!exact(row,["id","duration_ms","created_at","simulated","recorded_completed_windows"])||
+      !hex(row.id,32)||seen.has(row.id)||!int(row.duration_ms,1,long?7200000:600000)||!int(row.created_at,0,v.observed_at)||
+      typeof row.simulated!=="boolean"||(long?!int(row.recorded_completed_windows,1,256):row.simulated||row.recorded_completed_windows!==null))throw Error("Invalid recorded transcript row");
+    const previous=items[items.length-1];
+    if(previous&&(previous.created_at<row.created_at||(previous.created_at===row.created_at&&previous.id>=row.id)))throw Error("Invalid inventory order");
+    seen.add(row.id);
+    items.push({id:row.id,duration_ms:row.duration_ms,created_at:row.created_at,simulated:row.simulated,recorded_completed_windows:row.recorded_completed_windows as number|null});
+  }
+  return {mode:r.mode,campaign_id:r.campaign_id,page,observed_at:v.observed_at,page_size:25,capacity:10000,total,truncated:v.truncated,items};
+}
+export function selectTranscriptInventory(page:TranscriptInventory|null,mode:TranscriptQualitySelection["mode"],campaign:string,id:string,available:boolean):TranscriptQualitySelection|null{
+  if(!available||!page||page.mode!==mode||page.campaign_id!==campaign||page.items.filter(row=>row.id===id).length!==1)return null;
+  const r={mode,campaign_id:campaign,record_id:id};
+  return validTranscriptQualitySelection(r)?r:null;
+}

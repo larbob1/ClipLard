@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {validTranscriptQualitySelection:V,parseTranscriptQuality:P,matchesQualitySelection:M,qualityBreakdown:B,qualityIndicatorView:I,qualityTime:T}=await loadContract(new URL("../src/transcriptQualityContract.ts",import.meta.url));
+const {validTranscriptQualitySelection:V,parseTranscriptQuality:P,matchesQualitySelection:M,qualityBreakdown:B,qualityIndicatorView:I,qualityTime:T,validTranscriptInventoryRequest:VI,parseTranscriptInventory:PI,selectTranscriptInventory:SI}=await loadContract(new URL("../src/transcriptQualityContract.ts",import.meta.url));
 const r={mode:"transcript",campaign_id:"a".repeat(32),record_id:"b".repeat(32)};
 const review_counts={short_word:1,long_word:1,long_gap:2,missing_word_timing:1,text_normalization_needed:1,invalid_text:0,low_language_confidence:1,no_segments:0,merge_conflict:0};
 const review_indicators=[{code:"long_gap",start_ms:0,end_ms:5000},{code:"text_normalization_needed",start_ms:5000,end_ms:8000},{code:"short_word",start_ms:5000,end_ms:5020},{code:"long_word",start_ms:5100,end_ms:7900},{code:"missing_word_timing",start_ms:9000,end_ms:10000},{code:"long_gap",start_ms:10000,end_ms:15000},{code:"low_language_confidence",start_ms:null,end_ms:null}];
@@ -43,3 +43,24 @@ assert.equal(T(3601234),"01:00:01.234");
 assert.equal(T(7200000),"02:00:00.000");
 for(const bad of [-1,7200001,1.5,NaN])assert.throws(()=>T(bad));
 console.log("Timing quality view scope, coverage breakdown, truncation and time formatting assertions passed");
+
+const invReq={mode:"transcript",campaign_id:r.campaign_id,page:0};
+const invRows=[{id:"b".repeat(32),duration_ms:15000,created_at:19,simulated:false,recorded_completed_windows:null},{id:"c".repeat(32),duration_ms:6000,created_at:18,simulated:false,recorded_completed_windows:null}];
+const invRaw={schema_version:1,...invReq,observed_at:20,page_size:25,capacity:10000,total:2,truncated:false,items:invRows,read_only:true,recorded_only:true,record_eligibility_checked:false,payload_integrity_checked:false,media_integrity_checked:false,speech_accuracy_verified:false,publishing_enabled:false};
+const inv=PI(invRaw,invReq);
+assert.deepEqual(SI(inv,"transcript",r.campaign_id,r.record_id,true),r);
+assert.equal(SI(inv,"transcript",r.campaign_id,r.record_id,false),null);
+assert.equal(SI(inv,"long_run",r.campaign_id,r.record_id,true),null);
+assert.equal(SI(inv,"transcript",r.record_id,r.record_id,true),null);
+assert.equal(SI(inv,"transcript",r.campaign_id,"d".repeat(32),true),null);
+assert.equal(SI(null,"transcript",r.campaign_id,r.record_id,true),null);
+assert.equal(VI({...invReq,page:399}),true);
+for(const bad of [{...invReq,page:400},{...invReq,page:true},{...invReq,record_id:r.record_id}])assert.equal(VI(bad),false);
+for(const bad of [{...invRaw,record_eligibility_checked:true},{...invRaw,truncated:true},{...invRaw,total:3},{...invRaw,page:1},
+  {...invRaw,items:[...invRows].reverse()},{...invRaw,items:[invRows[0],invRows[0]]},{...invRaw,items:[{...invRows[0],simulated:true},invRows[1]]},
+  {...invRaw,items:[{...invRows[0],created_at:21},invRows[1]]},{...invRaw,items:[{...invRows[0],payload:"private"},invRows[1]]}])assert.throws(()=>PI(bad,invReq));
+assert.equal(PI(invRaw,{...invReq,page:399}).page,0);
+const li={...invReq,mode:"long_run"},lr={...invRaw,...li,items:invRows.map(row=>({...row,simulated:true,recorded_completed_windows:2}))};
+assert.equal(PI(lr,li).items[0].recorded_completed_windows,2);
+assert.throws(()=>PI({...lr,items:[{...lr.items[0],recorded_completed_windows:0},lr.items[1]]},li));
+console.log("Transcript inventory bounds, ordering, scope and explicit selection assertions passed");

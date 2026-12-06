@@ -1,25 +1,44 @@
 import {useState,useRef} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
-import {validScopedReviewTarget} from "./campaignReviewSelection";
-import {readTranscriptQuality} from "./backend";
-import {validTranscriptQualitySelection,matchesQualitySelection,qualityCodes,qualityLabels,qualityBreakdown,qualityIndicatorView,qualityTime,type TranscriptQualitySelection,type TranscriptQualityResult,type QualityCode} from "./transcriptQualityContract";
+import {validScopedReviewTarget,reviewSelection} from "./campaignReviewSelection";
+import {readTranscriptQuality,readTranscriptInventory} from "./backend";
+import {validTranscriptQualitySelection,matchesQualitySelection,qualityCodes,qualityLabels,qualityBreakdown,qualityIndicatorView,qualityTime,selectTranscriptInventory,type TranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type QualityCode} from "./transcriptQualityContract";
 
 export function TranscriptQualityPanel({source}:{source:CampaignReviewSource}){
   const [mode,setMode]=useState<TranscriptQualitySelection["mode"]>("transcript");
   const [campaign,setCampaign]=useState(""),[record,setRecord]=useState("");
   const [result,setResult]=useState<TranscriptQualityResult|null>(null);
+  const [inventory,setInventory]=useState<TranscriptInventory|null>(null),[inventoryBusy,setInventoryBusy]=useState(false),[inventoryError,setInventoryError]=useState("");
+  const [entry,setEntry]=useState<"inventory"|"manual">("inventory");
   const [filter,setFilter]=useState<QualityCode|"all">("all");
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const lock=useRef(false);
   const selection:TranscriptQualitySelection={mode,campaign_id:campaign,record_id:record};
-  const scoped=validScopedReviewTarget(source.status,source.loading,campaign,record)&&validTranscriptQualitySelection(selection);
+  const campaignAvailable=reviewSelection(source.status,source.loading,campaign).selected===campaign&&campaign!=="";
+  const blocked=busy||inventoryBusy;
+  const page=campaignAvailable&&!inventoryBusy&&inventory?.mode===mode&&inventory.campaign_id===campaign?inventory:null;
+  const scoped=validScopedReviewTarget(source.status,source.loading,campaign,record)&&validTranscriptQualitySelection(selection)&&
+    (entry==="manual"||!!selectTranscriptInventory(page,mode,campaign,record,campaignAvailable));
   const current=matchesQualitySelection(result,selection,scoped)&&!busy?result:null;
   const q=current?.quality;
   const metrics=q?qualityBreakdown(q):null;
   const view=q?qualityIndicatorView(q,filter):null;
   function clear(){setResult(null);setFilter("all");setError("");}
+  function resetInventory(){setInventory(null);setInventoryError("");setRecord("");clear();}
+  async function loadInventory(page:number){
+    if(lock.current||blocked||!campaignAvailable||entry!=="inventory")return;
+    lock.current=true;setInventoryBusy(true);resetInventory();
+    try{setInventory(await readTranscriptInventory({mode,campaign_id:campaign,page}));}
+    catch{setInventoryError("Recorded inventory unavailable. Retry or select manual entry.");}
+    finally{lock.current=false;setInventoryBusy(false);}
+  }
+  function choose(id:string){
+    if(blocked||entry!=="inventory")return;
+    const chosen=selectTranscriptInventory(page,mode,campaign,id,campaignAvailable);
+    clear();setRecord(chosen?.record_id??"");
+  }
   async function load(){
-    if(lock.current||busy||!scoped)return;
+    if(lock.current||blocked||!scoped)return;
     lock.current=true;setBusy(true);clear();
     try{setResult(await readTranscriptQuality(selection));}
     catch{setError("Timing review unavailable. Check the exact record ID, local source eligibility, and whether the long run is complete. Large source or run checks may exceed the desktop timeout.");}
@@ -27,13 +46,29 @@ export function TranscriptQualityPanel({source}:{source:CampaignReviewSource}){
   }
   return <section className="panel" aria-label="Transcript timing quality"><h2>Transcript timing quality review</h2>
     <p>Read-only diagnostics for recorded transcripts or complete long-transcription runs. These indicators describe saved timing data, not speech recognition accuracy, silence, translation accuracy or readiness to publish.</p>
-    <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void load();}}>
-      <label>Record type<select value={mode} disabled={busy} onChange={e=>{setMode(e.target.value as TranscriptQualitySelection["mode"]);setRecord("");clear();}}>
+    <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void load();}}>
+      <label>Record type<select value={mode} disabled={blocked} onChange={e=>{setMode(e.target.value as TranscriptQualitySelection["mode"]);resetInventory();}}>
         <option value="transcript">Recorded transcript</option><option value="long_run">Complete long-transcription run</option>
       </select></label>
-      <CampaignReviewSelector source={source} value={campaign} busy={busy} onChange={id=>{setCampaign(id);setRecord("");clear();}}/>
-      <label>{mode==="transcript"?"Transcript ID":"Long-run ID"}<input required maxLength={32} value={record} disabled={busy} onChange={e=>{setRecord(e.target.value);clear();}}/></label>
-      <button type="submit" disabled={busy||!scoped}>{busy?"Reviewing recorded timing…":"Load timing quality report"}</button>
+      <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{setCampaign(id);resetInventory();}}/>
+      <label>Record selection<select value={entry} disabled={blocked} onChange={e=>{setEntry(e.target.value as "inventory"|"manual");resetInventory();}}>
+        <option value="inventory">Recorded inventory</option><option value="manual">Enter exact ID manually</option>
+      </select></label>
+      {entry==="inventory"?<div className="campaign">
+        <p>Recorded metadata only. Current eligibility, payload integrity, and media are checked separately by the timing review.</p>
+        <button type="button" disabled={blocked||!campaignAvailable} onClick={()=>void loadInventory(page?.page??0)}>{inventoryBusy?"Loading records…":"Load recorded inventory"}</button>
+        <p role="status">{inventoryBusy?"Reading metadata…":inventoryError||(page?String(page.total)+(page.truncated?"+ (capped inventory)":"")+" recorded entries. Select one explicitly.":"")}</p>
+        {page&&<><label>Recorded {mode==="transcript"?"transcript":"long run"}<select required value={record} disabled={blocked||page.items.length===0} onChange={e=>choose(e.target.value)}>
+          <option value="">Select a recorded entry</option>
+          {page.items.map(row=><option key={row.id} value={row.id}>{row.id} · {qualityTime(row.duration_ms)} · {new Date(row.created_at*1000).toISOString()}{row.simulated?" · simulated":""}{row.recorded_completed_windows===null?"":" · "+row.recorded_completed_windows+" recorded completed windows"}</option>)}
+        </select></label>
+        <p>Page {page.page+1} of {Math.max(1,Math.ceil(page.total/25))} · observed {new Date(page.observed_at*1000).toISOString()}</p>
+        <div className="toolbar" role="group" aria-label="Transcript inventory pagination">
+          <button type="button" disabled={blocked||page.page===0} onClick={()=>void loadInventory(page.page-1)}>Previous records</button>
+          <button type="button" disabled={blocked||(page.page+1)*25>=page.total} onClick={()=>void loadInventory(page.page+1)}>Next records</button>
+        </div></>}
+      </div>:<label>{mode==="transcript"?"Transcript ID":"Long-run ID"}<input required maxLength={32} value={record} disabled={blocked} onChange={e=>{setRecord(e.target.value);clear();}}/></label>}
+      <button type="submit" disabled={blocked||!scoped}>{busy?"Reviewing recorded timing…":"Load timing quality report"}</button>
     </form>
     <p role="status">{busy?"Checking selected local records…":error||(current?"Timing snapshot loaded.":"Select an exact record to review.")}</p>
     {current&&q&&metrics&&view&&<div className="campaign">
