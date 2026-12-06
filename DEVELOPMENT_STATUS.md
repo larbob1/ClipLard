@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f89509c23c17e39f2fe16b67e7043b9d159e6fd5
+Prior baseline: 55a280ca7b25ca2277e35a6272a465e832e213ac
 
 ## Implemented
-- Cycle 324: cycle 323 desktop CI 47619883797 passed; no Python workflow for its frontend/docs-only diff. Cycle 322 Python CI 47619715288 three jobs passed, Windows 3.12 pending at inspection. Added independent bounded analytics campaign browsing, explicit primary/optional distinct comparison roles across pages, global refresh reset, full result identity and backend-aligned UTC date validation. Added 21 pure assertions; new CI pending. No new IPC, schema, permission or live analytics.
+- Cycle 325: cycle 324 desktop CI 47620071864 passed; cycle 322 Python matrix 47619715288 all four jobs passed. Added library-row candidate revision/export lineage review entry points, pinned exact campaign/target and compatible modes, library navigation reset and existing inline focus handling. Existing manual review and exact saved revision validation preserved. Thirteen pure assertions added; new CI pending. No new IPC, schema, rendering, publishing or permission changes.
 
 ## Next
-1. Verify cycle 324 desktop CI; correct regressions first.
-2. Review existing desktop navigation for redundant/manual target selection and improve source/clip review usability.
+1. Verify cycle 325 desktop CI; correct regressions first.
+2. Improve library target/review UX and review references or address next independent desktop task.
 3. Native desktop/media acceptance, actual inference, hardware performance and production admission remain deferred.
 
 NOT RELEASE READY.

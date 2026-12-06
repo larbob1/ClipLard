@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {reviewSelection,validScopedReviewTarget,chooseAnalyticsCampaign,validAnalyticsChoices,validAnalyticsDates}=await loadContract(new URL("../src/campaignReviewSelection.ts",import.meta.url));
+const {reviewSelection,validScopedReviewTarget,chooseAnalyticsCampaign,validAnalyticsChoices,validAnalyticsDates,selectLibraryReviewTarget,matchesLibraryReviewTarget}=await loadContract(new URL("../src/campaignReviewSelection.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32);
 const first={page:0,page_size:25,campaign_count:26,campaigns:[{id:a,name:"Same name"}]};
 const last={page:1,page_size:25,campaign_count:26,campaigns:[{id:b,name:"Same name"}]};
@@ -41,4 +41,20 @@ assert.equal(validAnalyticsDates(0,31*86400),true);
 for(const [start,end] of [[0,0],[0,32*86400],[-86400,0],[0,1],[0,NaN],[4102358400,4102444800]]){
  assert.equal(validAnalyticsDates(start,end),false);
 }
-console.log("Campaign review selection assertions passed; no native UI validation.");
+const library={view:"candidates",items:[{id:b,campaign_id:a,state:"pending"}]};
+const chosen=selectLibraryReviewTarget(library,false,b);
+assert.deepEqual(chosen,{kind:"candidate",campaignId:a,targetId:b});
+assert.equal(matchesLibraryReviewTarget(chosen,"timeline",a,b),true);
+assert.equal(matchesLibraryReviewTarget(chosen,"composition",a,b),true);
+assert.equal(matchesLibraryReviewTarget(chosen,"export",a,b),false);
+assert.equal(matchesLibraryReviewTarget(chosen,"timeline",b,b),false);
+assert.equal(matchesLibraryReviewTarget(chosen,"timeline",a,a),false);
+const exported=selectLibraryReviewTarget({...library,view:"exports"},false,b);
+assert.equal(matchesLibraryReviewTarget(exported,"export",a,b),true);
+assert.equal(matchesLibraryReviewTarget(exported,"timeline",a,b),false);
+assert.equal(selectLibraryReviewTarget(library,true,b),null);
+assert.equal(selectLibraryReviewTarget(library,false,a),null);
+assert.equal(selectLibraryReviewTarget({...library,view:"sources"},false,b),null);
+assert.equal(selectLibraryReviewTarget(null,false,b),null);
+assert.equal(selectLibraryReviewTarget({...library,items:[{id:b,campaign_id:"bad",state:"pending"}]},false,b),null);
+console.log("Campaign and library review selection assertions passed; no native UI validation.");

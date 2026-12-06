@@ -33,3 +33,18 @@ export function validAnalyticsDates(start:number,end:number):boolean{
   return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end<=4102358400&&
     start%86400===0&&end%86400===0&&end>start&&end-start<=31*86400;
 }
+
+export type LibraryReviewTarget={kind:"candidate"|"export";campaignId:string;targetId:string};
+type LibraryReviewPage={view:string;items:readonly {id:string;campaign_id:string;state:string}[]};
+// Select an exact record from the current validated library page, not a campaign-list page.
+export function selectLibraryReviewTarget(page:LibraryReviewPage|null,loading:boolean,id:string):LibraryReviewTarget|null{
+  if(loading||!page||(page.view!=="candidates"&&page.view!=="exports")||!/^[0-9a-f]{32}$/.test(id))return null;
+  const row=page.items.find(item=>item.id===id);
+  if(!row||!/^[0-9a-f]{32}$/.test(row.campaign_id))return null;
+  return {kind:page.view==="candidates"?"candidate":"export",campaignId:row.campaign_id,targetId:row.id};
+}
+export function matchesLibraryReviewTarget(target:LibraryReviewTarget,mode:string,campaign:string,id:string):boolean{
+  return (target.kind==="candidate"&&(mode==="timeline"||mode==="composition")||target.kind==="export"&&mode==="export")
+    &&/^[0-9a-f]{32}$/.test(campaign)&&/^[0-9a-f]{32}$/.test(id)
+    &&target.campaignId===campaign&&target.targetId===id;
+}

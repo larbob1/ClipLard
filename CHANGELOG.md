@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Open scoped clip revision and export lineage reviews directly from selected library records without manual campaign/target ID entry.
 - Add independent paginated analytics campaign browsing with explicit cross-page comparison selection and backend-aligned UTC date validation.
 - Extend explicit paginated campaign selection to draft and clip reviews; invalidate dependent identifiers and revision references on scope changes.
 - Use explicit paginated campaign selection in scheduler, simulated calendar and cost reviews; reset selections on shared page changes or status refresh.

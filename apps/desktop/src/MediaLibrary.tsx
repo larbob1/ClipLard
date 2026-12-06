@@ -7,6 +7,8 @@ import {readLibrary,libraryStates,previewCandidate,reviewLibraryCandidate,verify
 import {PermissionEditor} from "./PermissionEditor";
 import {SourceAudit} from "./SourceAudit";
 import {InspectionHistory} from "./InspectionHistory";
+import {ClipReviewPanel} from "./ClipReviewPanel";
+import {selectLibraryReviewTarget,type LibraryReviewTarget} from "./campaignReviewSelection";
 
 function time(ms:number){return (ms/1000).toFixed(2)+" s";}
 export function MediaLibrary({initialView,refresh,onChanged}:{initialView:LibraryView;refresh:number;onChanged:()=>void}){
@@ -25,17 +27,18 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
   const [permission,setPermission]=useState<PermissionDetail|null>(null);
   const [auditCampaign,setAuditCampaign]=useState<string|null>(null);
   const [inspection,setInspection]=useState<LibrarySource|null>(null);
+  const [clipReview,setClipReview]=useState<LibraryReviewTarget|null>(null);
   const lock=useRef(false);
-  const reviewFocus=useInlineFocus(review!==null||permission!==null||auditCampaign!==null||inspection!==null);
+  const reviewFocus=useInlineFocus(review!==null||permission!==null||auditCampaign!==null||inspection!==null||clipReview!==null);
   const scope=useRef(0);
   useLayoutEffect(()=>{scope.current++;return()=>{scope.current++;};},[view,page,state,query,revision,refresh]);
   useEffect(()=>{
-    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);setAuditCampaign(null);setInspection(null);
+    let cancelled=false;setLoading(true);setReview(null);setConfirmed(false);setPermission(null);setAuditCampaign(null);setInspection(null);setClipReview(null);
     readLibrary(view,page,state,query).then(v=>{if(!cancelled)setResult(v);},()=>{if(!cancelled)setResult(null);})
       .finally(()=>{if(!cancelled)setLoading(false);});
     return()=>{cancelled=true;};
   },[view,page,state,query,revision,refresh]);
-  function switchView(v:LibraryView){setLoading(true);setView(v);setState("all");setPage(0);}
+  function switchView(v:LibraryView){setClipReview(null);setLoading(true);setView(v);setState("all");setPage(0);}
   async function startReview(item:LibraryCandidate,decision:"approved"|"rejected"){
     if(lock.current||loading)return;
     lock.current=true;setBusy(true);setNotice("");setConfirmed(false);
@@ -82,6 +85,11 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
     catch{setNotice("Source check unavailable or timed out. Use the local CLI for large files.");}
     finally{lock.current=false;setBusy(false);}
   }
+  function openClipReview(id:string,button:HTMLButtonElement){
+    if(lock.current||busy||loading||review||clipReview||permission||inspection||auditCampaign)return;
+    const selected=selectLibraryReviewTarget(result,loading,id);
+    if(selected){reviewFocus.remember(button);setClipReview(selected);}
+  }
   function details(item:LibraryItem){
     if("start_ms" in item)return <>{time(item.start_ms)} – {time(item.end_ms)} · score {item.score}/100</>;
     if("duration_seconds" in item)return <>{item.width} × {item.height} · {item.duration_seconds.toFixed(2)} s · {item.profile}</>;
@@ -92,9 +100,9 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
     {initialView!=="sources"&&<div className="toolbar">
       <button disabled={busy||loading||view==="candidates"} onClick={()=>switchView("candidates")}>Candidates</button>
       <button disabled={busy||loading||view==="exports"} onClick={()=>switchView("exports")}>Exports</button></div>}
-    <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();setPage(0);setQuery(search);setRevision(n=>n+1);}}>
+    <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();setClipReview(null);setLoading(true);setPage(0);setQuery(search);setRevision(n=>n+1);}}>
       <label>Campaign or source/export path search<input value={search} maxLength={100} disabled={busy} onChange={e=>setSearch(e.target.value)}/></label>
-      <label>State<select value={state} disabled={busy} onChange={e=>{setLoading(true);setState(e.target.value);setPage(0);}}>
+      <label>State<select value={state} disabled={busy} onChange={e=>{setClipReview(null);setLoading(true);setState(e.target.value);setPage(0);}}>
         {libraryStates[view].map(s=><option key={s} value={s}>{s==="recorded"?"Permission recorded":s}</option>)}</select></label>
       <button type="submit" disabled={busy}>Search</button>
     </form>
@@ -112,16 +120,22 @@ export function MediaLibrary({initialView,refresh,onChanged}:{initialView:Librar
       <div className="toolbar"><button disabled={!confirmed||busy||loading} onClick={()=>void apply()}>Confirm review</button>
         <button disabled={busy} onClick={()=>setReview(null)}>Back</button></div>
     </div></div>}
+    {clipReview&&!loading&&<div ref={reviewFocus.region} tabIndex={-1} role="group" aria-label="Selected clip review" className="inline-review-focus">
+      <div className="toolbar"><button type="button" onClick={()=>setClipReview(null)}>Close selected review</button></div>
+      <ClipReviewPanel key={clipReview.kind+":"+clipReview.campaignId+":"+clipReview.targetId} pinned={clipReview}/>
+    </div>}
     {loading?<p role="status">Loading library…</p>:!result?<p role="status">Library unavailable.</p>:<>
       <p>{result.total} records · Page {result.page+1} of {Math.max(1,Math.ceil(result.total/25))}</p>
-      <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>{setLoading(true);setPage(result.page-1);}}>Previous</button>
-        <button disabled={busy||result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>{setLoading(true);setPage(result.page+1);}}>Next</button></div>
+      <div className="toolbar"><button disabled={busy||result.page===0} onClick={()=>{setClipReview(null);setLoading(true);setPage(result.page-1);}}>Previous</button>
+        <button disabled={busy||result.page>=40000||(result.page+1)*25>=result.total} onClick={()=>{setClipReview(null);setLoading(true);setPage(result.page+1);}}>Next</button></div>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Local media library records (scrollable)"><table><caption>Local media library records</caption><thead><tr><th scope="col">Campaign / File</th><th scope="col">State</th><th scope="col">Details</th><th scope="col">Actions</th></tr></thead>
         <tbody>{result.items.map(item=><tr key={item.id}><td>{item.campaign_name}<p>{item.filename}</p><details><summary>Record ID</summary><code>{item.id}</code></details></td>
           <td>{item.state==="recorded"?"Permission recorded":item.state}</td><td>{details(item)}</td><td>
-            {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"approved");}}>Review / approve</button>}
-              {item.state!=="rejected"&&<button disabled={busy||!!review} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"rejected");}}>Reject</button>}</>:
-              "duration_seconds" in item?<button disabled={busy||!!review} onClick={()=>void verify(item)}>Verify export</button>:<><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setAuditCampaign(item.campaign_id);}}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setInspection(item);}}>Inspection history</button></>}
+            {"revision" in item?<>{item.state!=="approved"&&<button disabled={busy||!!review||!!clipReview} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"approved");}}>Review / approve</button>}
+              {item.state!=="rejected"&&<button disabled={busy||!!review||!!clipReview} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"rejected");}}>Reject</button>}
+              <button type="button" disabled={busy||!!review||!!clipReview} onClick={e=>openClipReview(item.id,e.currentTarget)}>Review revisions</button></>:
+              "duration_seconds" in item?<><button disabled={busy||!!review||!!clipReview} onClick={()=>void verify(item)}>Verify export</button>
+                <button type="button" disabled={busy||!!review||!!clipReview} onClick={e=>openClipReview(item.id,e.currentTarget)}>Review export lineage</button></>:<><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setAuditCampaign(item.campaign_id);}}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setInspection(item);}}>Inspection history</button></>}
           </td></tr>)}</tbody></table></div>
       {result.items.length===0&&<p role="status">No matching records.</p>}
     </>}
