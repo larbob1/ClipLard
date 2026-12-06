@@ -184,3 +184,14 @@ Cycle 317: isolated FFmpeg/FFprobe detected, complete source checkout blocked by
 Cycle 318 adds workflow-scoped prerequisite detection and troubleshooting guidance to offline setup JSON. A detected group is not native acceptance; platform libraries, dependency resolution, configured interpreter execution, fixture isolation, codec validation and real inference remain separate. No native execution or new acceptance checkbox.
 
 Cycle 319: Settings setup panel source uses a fixed no-argument diagnostic IPC and projected response contract; static and isolated contract checks pending. Native GUI/typecheck/compilation not performed. Existing explicit interpreter and directory launcher prerequisites remain. No acceptance checkbox completed.
+
+## Short candidate caption editor acceptance — cycle 400 (R009)
+
+Reviewed source `5efa7733dd5994988b629a8f1f92ad164aa5a391`. Current fixed route inventory is 85. All checks below remain outstanding as native acceptance. Use disposable synthetic data and an approved build environment, never the owner's real records.
+
+- [ ] Actual React typecheck/build and Tauri build on Windows/Linux; exercise both caption IPC routes, bounded stdin, malformed scope/Unicode, timeout and no private text in argv/logs.
+- [ ] Select approved candidates, load segment/word cues, edit timing/text, add/remove cues, verify explicit preparation and save, then separate approval; test stale source/permission/head/approval fences and navigation during delayed responses.
+- [ ] Independently compare SRT byte count/digest with actual backend output; confirm schematic style previews do not imply rendered output or saved styles. Verify fixed font availability, glyph bounds, safe-zone clearance and ASS timing with synthetic decoded media separately.
+- [ ] Interrupt save and approval results, inspect exact recorded historical references after revocation, test matching/conflicting/absent/unavailable and explicit acknowledgement. No automatic retry. Confirm app-session scope and record restart-durability gap rather than claiming persisted recovery.
+- [ ] Review approved current caption in composition with exact trim/profile; reject intersecting or rounding-lost cues, superseded and unapproved revisions. Verify actual media output and native integration only in approved separate render test.
+- [ ] Verify keyboard focus, accessible input names, cue removal, confirmation/error announcements and reflow. Record exact commit, OS, tools, results and sanitized evidence; no WCAG or release claim.

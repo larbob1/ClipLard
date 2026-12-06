@@ -133,3 +133,70 @@ class BrandingTests(unittest.TestCase):
             conn.commit()
             with self.assertRaises(ValueError):
                 self.preview(conn,ref)
+
+    def test_desktop_branding_inventory_is_scoped_latest_and_asset_free(self):
+        import json
+        from unittest.mock import patch
+        from cliplard.desktop_branding_inventory import report
+        with database(self.data) as conn:
+            first=self.save(conn,logo_path=self.logo,logo_confirmed=True)
+            newer=self.save(conn,template_id=first["template_id"],expected_revision=1,
+                            name="Updated",logo_path=self.logo,logo_confirmed=True)
+            save(conn,self.other,name="Other",font="serif",color="#FFFFFF",caption_style="box",clock=lambda:20)
+        self.logo.unlink()
+        req={"campaign_id":self.cid,"page":0}
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("cliplard.branding.read_logo",side_effect=AssertionError("No asset reads")):
+            result=report(self.data,json.dumps(req),clock=lambda:21)
+        self.assertEqual(result["total"],1)
+        item=result["items"][0]
+        self.assertEqual((item["revision"],item["sha256"],item["name"]),(2,newer["sha256"],"Updated"))
+        self.assertEqual((item["logo"]["width"],item["logo"]["height"]),(4,2))
+        self.assertNotIn(str(self.logo),json.dumps(result))
+        self.assertNotIn("path",item["logo"])
+        self.assertFalse(result["logo_bytes_checked"])
+        self.assertFalse(result["revision_written"])
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_branding_inventory_pages_cli_and_scope(self):
+        import json
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        from cliplard.__main__ import main
+        from cliplard.desktop_branding_inventory import report
+        req={"campaign_id":self.cid,"page":0}
+        self.assertEqual(report(self.data,json.dumps(req),clock=lambda:20)["items"],[])
+        with database(self.data) as conn:
+            refs=[self.save(conn,name="Template "+str(i)) for i in range(27)]
+        first=report(self.data,json.dumps(req),clock=lambda:20)
+        last=report(self.data,json.dumps({**req,"page":40000}),clock=lambda:20)
+        self.assertEqual((first["total"],len(first["items"]),last["page"],len(last["items"])),(27,25,1,2))
+        self.assertEqual([i["template_id"] for i in first["items"]+last["items"]],sorted(r["template_id"] for r in refs))
+        for changes in ({"campaign_id":"0"*32},{"page":True},{"page":40001},{"extra":True}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                report(self.data,json.dumps({**req,**changes}),clock=lambda:20)
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-branding-inventory"]),0)
+            self.assertEqual(json.loads(out.getvalue())["total"],27)
+        missing=self.root/"missing"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(req),clock=lambda:20)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_branding_inventory_rejects_corrupt_head(self):
+        import json
+        from cliplard.crop_plans import _payload,_digest
+        from cliplard.desktop_branding_inventory import report
+        with database(self.data) as conn:
+            self.save(conn)
+            raw=conn.execute("SELECT payload_json FROM branding_templates").fetchone()[0]
+            data=json.loads(raw)
+            data["font"]="untrusted"
+            bad=_payload(data)
+            conn.execute("UPDATE branding_templates SET payload_json=?,payload_sha256=?",(bad,_digest(bad)))
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({"campaign_id":self.cid,"page":0}),clock=lambda:20)
