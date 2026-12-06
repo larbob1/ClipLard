@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 44015a111825a8ed8936cc69f0a39f700e06da7e
+Prior baseline: 2fd4db3870f5b7c5707d7a4ad722a733b8b4c6dd
 
 ## Implemented
-- Cycle 179: cycle 178 Linux Python 3.13 CI job 145881533844 ran 839 tests, 829 passed, ten skipped; new static diagnostic wiring passed, compiler fixture skipped. Both Linux jobs passed, Windows pending; cycle 177 all four passed. Added npm run check:dependencies fixed eight-package metadata/lockfile presence inventory, no package code execution, install, network or compatibility claim. Added disposable Node fixture coverage for missing/detected/malformed metadata and lock presence. Prepared owner-reviewable native prerequisite plan from local report and official Tauri 2 Arch/Windows prerequisites, preserving no-install boundary and requiring isolated app-data for smoke. No source dependency version, system package, native permission, driver or bundle changes. New CI pending; no local run of the new inventory yet.
+- Cycle 180: cycle 179 Linux Python 3.13 CI job 145882230010 ran 840 tests, 830 passed, ten skipped; read-only dependency inventory fixture passed. Both Linux jobs passed, Windows pending at inspection; cycle 178 all four passed. All current native development builds require explicit operator-selected CLIPLARD_DESKTOP_DATA_DIR (absolute existing non-symlink directory, canonicalized, reject root); fixed launcher inserts --data-dir before every typed command and fails closed when missing/invalid, avoiding implicit normal-data selection. Intentional launch configuration change applies also to release-mode development binaries; CLI defaults unchanged. Added static source guards and disposable CLI fixture verifying normal default remains uncreated. Updated desktop/native/offline docs. Not an OS sandbox or race/symlinked database defense; explicit trusted fixture directory and separate WebView isolation needed. Rust compiler unavailable in sandbox; native compilation, actual argument delivery and Windows path behavior unverified. New CI pending; no new IPC, schema, permissions, dependencies, installations or Codex session.
 
 ## Next
-1. Verify cycle 179 CI and inventory fixture; correct regressions.
-2. Continue deferred source integration, prioritizing a safe isolated desktop smoke data-root design and actual frontend type diagnostics.
-3. Batch local dependency provisioning and native validation only with explicit approval; no live publishing.
+1. Verify cycle 180 CI and correct regressions.
+2. Advance D013 production long-transcription integration with bounded source-level CLI and explicit trusted runtime identity review; no actual inference.
+3. Batch local dependency provisioning/native validation only with explicit approval. No live publishing.
 
 NOT RELEASE READY.

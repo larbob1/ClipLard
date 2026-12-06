@@ -102,7 +102,42 @@ class DesktopBuildContractTests(unittest.TestCase):
         for values in (registered,commands,invokes):
             self.assertEqual(len(values),len(set(values)))
             self.assertEqual(set(values),EXPECTED_HANDLERS)
-        self.assertIn('command.args(["-I", "-m", "cliplard"]).args(args)',rust)
+        self.assertIn('command.args(["-I", "-m", "cliplard", "--data-dir"]).arg(data_dir).args(args)',rust)
+
+    def test_desktop_launcher_requires_operator_selected_data_directory(self):
+        rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
+        helper=rust.split("fn configured_data_dir()",1)[1].split("// Private launcher",1)[0]
+        launcher=rust.split("fn run_backend_input(",1)[1].split("#[tauri::command]",1)[0]
+        self.assertIn('std::env::var_os("CLIPLARD_DESKTOP_DATA_DIR")',helper)
+        self.assertIn("!path.is_absolute()",helper)
+        self.assertIn("symlink_metadata(&path)",helper)
+        self.assertIn("info.file_type().is_symlink()",helper)
+        self.assertIn("path.canonicalize()",helper)
+        self.assertIn("resolved.parent().is_none()",helper)
+        self.assertIn("let data_dir = configured_data_dir()?;",launcher)
+        self.assertLess(launcher.index("configured_data_dir()?"),launcher.index("command.spawn()"))
+        self.assertNotIn("unwrap_or",helper)
+        frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertNotIn("CLIPLARD_DESKTOP_DATA_DIR",frontend)
+
+    def test_cli_explicit_desktop_data_directory_leaves_default_uncreated(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from cliplard.__main__ import main
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            default=root/"normal"
+            isolated=root/"fixture data"
+            isolated.mkdir()
+            with patch("cliplard.__main__.default_data_dir",return_value=default),redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                self.assertEqual(main(["--data-dir",str(isolated),"desktop-status","--page","0"]),0)
+            result=json.loads(out.getvalue())
+            self.assertEqual(result["schema_version"],2)
+            self.assertEqual(result["campaign_count"],0)
+            self.assertFalse(result["publishing_enabled"])
+            self.assertTrue((isolated/"cliplard.sqlite3").is_file())
+            self.assertFalse(default.exists())
 
     def test_python_ci_remains_read_only_and_offline_regression(self):
         # Narrow source check; not a YAML parser or action provenance audit.

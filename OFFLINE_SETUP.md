@@ -74,3 +74,5 @@ No real account connections, publishing authorization, paid services, downloads 
 ## Desktop dependency inventory
 
 From apps/desktop, `npm run check:dependencies` reads only the fixed declared package metadata and npm/Cargo lockfile presence; it requires Node but not installed frontend dependencies. Missing or unknown metadata is not a runtime verdict. See [NATIVE_BUILD_CHECKLIST.md](NATIVE_BUILD_CHECKLIST.md) for the host-specific prerequisite review and approval boundaries. The separate `npm run check:backend-types` uses a virtual IPC declaration and is not an actual Tauri typecheck.
+
+Desktop development builds additionally require the launch-environment variable `CLIPLARD_DESKTOP_DATA_DIR` to name an existing absolute trusted backend data directory. Use a new empty fixture directory for testing; the native launcher does not fall back to the normal application database. See [desktop README](apps/desktop/README.md). CLI defaults are unchanged; use explicit `--data-dir` for CLI smoke tests. Native runtime, path-race and WebView cache isolation are still unverified.

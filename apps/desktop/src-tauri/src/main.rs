@@ -2,6 +2,27 @@
 
 use std::{io::{Read, Write}, path::PathBuf, process::{Command, Stdio}, thread, time::{Duration, Instant}};
 
+// The launch environment is selected by the local operator, never the WebView.
+// Development builds require an explicit existing directory: no default-data fallback.
+fn configured_data_dir() -> Result<PathBuf, String> {
+    let path = std::env::var_os("CLIPLARD_DESKTOP_DATA_DIR")
+        .map(PathBuf::from)
+        .ok_or("Configure CLIPLARD_DESKTOP_DATA_DIR with an explicit existing backend data directory.")?;
+    if !path.is_absolute() {
+        return Err("Backend data directory must be absolute.".into());
+    }
+    let info = std::fs::symlink_metadata(&path)
+        .map_err(|_| "Backend data directory unavailable.")?;
+    if !info.is_dir() || info.file_type().is_symlink() {
+        return Err("Backend data directory must be an existing directory, not a symbolic link.".into());
+    }
+    let resolved = path.canonicalize().map_err(|_| "Backend data directory unavailable.")?;
+    if resolved.parent().is_none() || !resolved.is_dir() {
+        return Err("Invalid backend data directory.".into());
+    }
+    Ok(resolved)
+}
+
 // Private launcher: only the typed command handlers below construct arguments.
 // The WebView cannot supply executable paths, generic commands or options.
 fn run_backend(args: &[&str]) -> Result<serde_json::Value, String> {
@@ -19,8 +40,9 @@ fn run_backend_input(args: &[&str], input: Option<Vec<u8>>) -> Result<serde_json
     if !python.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("exe")) {
         return Err("Backend interpreter must be a Windows executable.".into());
     }
+    let data_dir = configured_data_dir()?;
     let mut command = Command::new(python);
-    command.args(["-I", "-m", "cliplard"]).args(args)
+    command.args(["-I", "-m", "cliplard", "--data-dir"]).arg(data_dir).args(args)
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {

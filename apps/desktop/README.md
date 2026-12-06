@@ -4,7 +4,7 @@ Tauri 2 / React / TypeScript development scaffold. Native execution and frontend
 
 Requirements: Node.js 22, npm, Rust stable, Python 3.12+, and the OS prerequisites listed at https://v2.tauri.app/start/prerequisites/.
 
-From the repository root, install the Python package into a dedicated virtual environment (non-editable install for isolated interpreter mode). Set CLIPLARD_PYTHON to the absolute path of that environment's Python executable in the process environment launching Tauri. Only use a trusted interpreter and installed package; do not set this to an untrusted executable. No HTTP service or token is required for this fixed native IPC command.
+From the repository root, install the Python package into a dedicated virtual environment (non-editable install for isolated interpreter mode). Set CLIPLARD_PYTHON to the absolute path of that environment's Python executable and CLIPLARD_DESKTOP_DATA_DIR to an absolute existing trusted backend data directory in the process environment launching Tauri (use an empty disposable directory for smoke testing). Only use a trusted interpreter and installed package; do not set this to an untrusted executable. No HTTP service or token is required for this fixed native IPC command.
 
 From apps/desktop, after reviewing dependency versions:
 
@@ -55,3 +55,11 @@ See ../../NATIVE_BUILD_CHECKLIST.md for source configuration review, static guar
 After approved dependency installation, run `npm run check:source` to recursively parse the TS/TSX source inventory and verify direct named local imports and local stylesheet references using the installed TypeScript compiler API. This does not install packages, start Vite, typecheck React props or compile Tauri. `npm run build` remains the actual frontend typecheck/build gate.
 
 Processing includes a read-only queued task inspection panel. Copy the campaign ID from task history, select kind and optional CPU/GPU comparison, and inspect up to 25 records per page. The fixed queue-inspection command does not start workers, verify permissions or resources, or recover tasks; task controls remain separate. Native validation pending.
+
+## Explicit desktop backend data directory (development builds)
+
+The native launcher now requires both `CLIPLARD_PYTHON` and `CLIPLARD_DESKTOP_DATA_DIR` in its launch environment. Choose an absolute, existing, trusted directory. For smoke testing, create a new empty disposable directory and use its absolute path, not your normal application data or an existing project database. The launcher rejects missing, relative, unavailable, non-directory and direct symlink paths, canonicalizes the directory, and passes `--data-dir` before the fixed CLI subcommand. Missing or invalid configuration fails closed; the backend does not run. This applies to all current development builds, including release-mode test binaries. CLI default behavior is unchanged.
+
+This is an operator-selected storage location, not an OS sandbox or a defense against hostile directory replacement, symlinked database files or arbitrary source paths. Do not choose untrusted directories; native runtime and Windows path behavior remain unverified. No new WebView option, IPC handler or capability permission is exposed.
+
+For the next approved smoke, use an empty fixture directory and an installed non-editable backend in a dedicated environment. Set both environment variables before launch; on Linux use export, on PowerShell use $env assignments. First confirm the CLI with the explicit --data-dir, then launch the desktop and verify the fixture database is the only database initialized. Also isolate WebView/application cache via a disposable OS profile or approved platform-specific isolation; the backend directory alone does not isolate all native runtime state.
