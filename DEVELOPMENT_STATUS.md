@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 4542e916915c7beccfb10bd62134cb25a9171fc5
+Prior baseline: 80a453f08b57143a11269ec5aa27b1221f150f6f
 
 ## Implemented
-- Cycle 318: cycle 317 Linux CI 47618484442 passed both jobs (1136 discovered, 1114 passed, 22 skips Linux 3.13). Added five workflow-scoped offline prerequisite groups, detected/missing/unknown distinction, fixed redacted troubleshooting guidance and separate remaining runtime checks. Three tests; updated README schema to 45. New CI pending. No native execution, dependency installation, database access or launcher change.
+- Cycle 319: cycle 318 Linux CI 47618709090 passed both jobs (1139 discovered, 1117 passed, 22 skips Linux 3.13). Added Settings setup/prerequisite panel, fixed no-argument diagnostic IPC, strict projected response contract and static route/isolated contract tests. New CI pending. Native frontend/Rust compilation and GUI not executed; no dependency installs, plugin permission changes, database migration or launch authority change.
 
 ## Next
-1. Verify CI; correct regressions first.
-2. Advance independent desktop/setup diagnostics and review onboarding documentation or read-only UI integration without new launch authority.
-3. Native acceptance, loaded runtime, reference hardware benchmarking and production admission remain deferred.
+1. Verify Python and available offline frontend contract CI; correct regressions first.
+2. Advance independent onboarding/desktop usability work with no new launch authority.
+3. Native media/desktop acceptance, actual inference, hardware performance and production admission remain deferred.
 
 NOT RELEASE READY.

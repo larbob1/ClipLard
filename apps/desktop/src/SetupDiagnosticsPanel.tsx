@@ -1,0 +1,43 @@
+import {useRef,useState} from "react";
+import {readSetupDiagnostics} from "./backend";
+import {type SetupDiagnostics} from "./setupContract";
+
+const labels:Record<string,string>={cli:"Command-line interface",desktop_launch:"Desktop launch",
+  desktop_build:"Desktop build",media_processing:"Media processing",local_transcription:"Local transcription",
+  current_python_minimum:"Python 3.12 or newer",target_platform:"Linux or Windows",
+  configured_interpreter:"Configured backend interpreter",configured_data_directory:"Configured data directory"};
+const human=(s:string)=>labels[s]??s.replaceAll("_"," ");
+function help(name:string){
+  if(name==="configured_interpreter")return "Check the absolute installed interpreter path in the desktop launch environment.";
+  if(name==="configured_data_directory")return "Select a dedicated existing, non-root development directory; avoid symbolic links and junctions.";
+  if(name==="target_platform")return "Desktop development targets Linux and Windows.";
+  if(name==="current_python_minimum")return "Check that the current backend Python is version 3.12 or newer.";
+  if(["faster-whisper","ctranslate2","av"].includes(name))return "Review package metadata in the intended local Python environment.";
+  return "Review the local tool installation and PATH.";
+}
+export function SetupDiagnosticsPanel(){
+  const [result,setResult]=useState<SetupDiagnostics|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const lock=useRef(false);
+  async function load(){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setResult(null);setError("");
+    try{setResult(await readSetupDiagnostics());}
+    catch{setError("Setup diagnostics unavailable. Check the backend launch configuration; no changes were requested.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  return <section className="panel" aria-busy={busy}><h2>Setup and prerequisites</h2>
+    <p>Read-only detection of local tools, package metadata and launch configuration. Detection is not runtime validation. No installation, database changes or publishing are requested.</p>
+    <button type="button" disabled={busy} onClick={()=>void load()}>{busy?"Checking…":"Check prerequisites"}</button>
+    <p role="status">{busy?"Checking local prerequisites…":error||(result?"Prerequisite inventory loaded. Runtime verification is still required.":"Not checked yet.")}</p>
+    <p>If the desktop cannot launch, run <code>python -m cliplard setup-diagnostics</code> in the intended local environment.</p>
+    {result?.groups.map(group=><article className="campaign" key={group.group}>
+      <h3>{human(group.group)}</h3>
+      <p>{group.status==="detected"?"Listed prerequisites detected":group.status==="unknown"?"Detection inconclusive":"Attention required"} — runtime not verified.</p>
+      <dl>{group.checks.map(check=><div key={check.check}><dt>{human(check.check)}</dt>
+        <dd>{human(check.state)}{check.state!=="detected"&&<>. {help(check.check)}</>}</dd></div>)}</dl>
+      <p>Remaining validation: {group.remaining.map(human).join("; ")}.</p>
+    </article>)}
+  </section>;
+}

@@ -182,3 +182,5 @@ Cycle 316 requires early complete container preflight and final independent nati
 Cycle 317: isolated FFmpeg/FFprobe detected, complete source checkout blocked by GitHub DNS failure. Native repository harness not run. Offline setup diagnostics now reports explicit desktop data-directory configuration states without paths, directory creation, DB access or subprocesses. Detected settings do not establish isolation, writability, launcher compatibility or native build acceptance.
 
 Cycle 318 adds workflow-scoped prerequisite detection and troubleshooting guidance to offline setup JSON. A detected group is not native acceptance; platform libraries, dependency resolution, configured interpreter execution, fixture isolation, codec validation and real inference remain separate. No native execution or new acceptance checkbox.
+
+Cycle 319: Settings setup panel source uses a fixed no-argument diagnostic IPC and projected response contract; static and isolated contract checks pending. Native GUI/typecheck/compilation not performed. Existing explicit interpreter and directory launcher prerequisites remain. No acceptance checkbox completed.

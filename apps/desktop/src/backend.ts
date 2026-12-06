@@ -1,3 +1,4 @@
+import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
 import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
 import {validateAdvisoryCaptionPageSelection,serializeAdvisoryCaptionCorrections,verifyAdvisoryCaptionTextPage,
   type AdvisoryCaptionReplacement,type AdvisoryCaptionTextPage} from "./longHighlightContract";
@@ -1343,4 +1344,10 @@ export async function readAdvisoryConversionReview(replay:AdvisoryDraftReplay,se
     expectedRevision:metadata.revision_sha256,expectedReview
   });
   return await verifyAdvisoryConversionReview(result,selected,caption,expectedReview);
+}
+
+
+/** Fixed metadata-only command; no caller-supplied paths or arguments. */
+export async function readSetupDiagnostics():Promise<SetupDiagnostics>{
+  return parseSetupDiagnostics(await invoke<unknown>("backend_setup_diagnostics"));
 }

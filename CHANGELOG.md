@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add read-only Settings setup/prerequisite panel with a fixed argument-free diagnostic route and projected response contract.
 - Group offline setup prerequisites by workflow, distinguish unknown from missing and provide fixed redacted troubleshooting guidance.
 - Report redacted desktop data-directory launch configuration in offline setup diagnostics without creating or opening app data.
 - Require container preflight before unified native probes and pin final independent timing/reference/layout reconciliation (combined schema 6).
