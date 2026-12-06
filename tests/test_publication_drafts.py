@@ -120,6 +120,63 @@ class DraftTests(unittest.TestCase):
             report(missing,json.dumps({"campaign_id":self.cid,"page":0}))
         self.assertFalse(missing.exists())
 
+    def test_legacy_draft_cli_inspections_are_read_only(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from cliplard.__main__ import main
+        from cliplard.activity import record
+        from cliplard.publication_inspection import database as inspection_database
+        import sqlite3
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            record(conn,"settings.completed",clock=self.clock)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        commands=[["mock-drafts",self.cid],["mock-draft-preview",self.cid,draft["id"]]]
+        def call(data,args):
+            out,err=StringIO(),StringIO()
+            with redirect_stdout(out),redirect_stderr(err):
+                code=main(["--data-dir",str(data),*args])
+            self.assertNotIn(str(self.root),err.getvalue())
+            return code,out.getvalue()
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no writable database opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics"))):
+            for args in commands:
+                code,out=call(self.data,args)
+                self.assertEqual(code,0)
+                self.assertFalse(json.loads(out)["publishing_enabled"])
+                missing=self.root/"missing"
+                self.assertEqual(call(missing,args)[0],1)
+                self.assertFalse(missing.exists())
+            self.assertEqual(call(self.data,["mock-draft-preview",self.cid,"0"*32])[0],1)
+        self.assertEqual(db.read_bytes(),before)
+        with inspection_database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA query_only").fetchone()[0],1)
+            self.assertEqual(conn.execute("PRAGMA trusted_schema").fetchone()[0],0)
+            with self.assertRaises(sqlite3.OperationalError):
+                conn.execute("DELETE FROM publication_drafts")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM publication_drafts").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM activity_events").fetchone()[0],1)
+
+    def test_legacy_inspection_rejects_incompatible_schema_without_migration(self):
+        from contextlib import redirect_stdout,redirect_stderr,closing
+        from io import StringIO
+        from cliplard.__main__ import main
+        import sqlite3
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        db=self.data/"cliplard.sqlite3"
+        with database(self.data) as conn:
+            conn.execute("PRAGMA user_version=1")
+        before=db.read_bytes()
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(self.data),"mock-drafts",self.cid]),1)
+            self.assertEqual(main(["--data-dir",str(self.data),"mock-draft-preview",self.cid,draft["id"]]),1)
+        self.assertEqual(db.read_bytes(),before)
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],1)
+
     def test_persistence_and_preview(self):
         with database(self.data) as conn:
             draft=self.draft(conn)

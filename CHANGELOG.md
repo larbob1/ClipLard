@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Route legacy mock draft list/preview, calendar list and attempt status through existing-current-schema read-only database connections without persistent inspection diagnostics.
 - Align mock draft preview validation with compatibility metadata bounds and project exact offline response fields; suppress review results outside their current selection.
 - Expose explicit offline metadata/subtitle compatibility review in draft previews, with immutable draft comparisons and refresh/reset safeguards.
 - Add fixed bounded desktop draft compatibility bridge and strict identity-bound reference/result validation ahead of UI integration.

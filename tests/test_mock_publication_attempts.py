@@ -257,6 +257,30 @@ class AttemptTests(unittest.TestCase):
             self.assertEqual(preview(conn,other,at_utc=600)["total"],0)
             self.assertEqual(conn.execute("SELECT state FROM mock_publication_attempts").fetchone()[0],"pending")
 
+    def test_legacy_calendar_and_attempt_cli_existing_database_only(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        missing=self.root/"missing"
+        commands=[["mock-calendar",self.cid],["mock-attempt-status",self.cid,did]]
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no writable opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics"))):
+            for args in commands:
+                with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                    self.assertEqual(main(["--data-dir",str(self.data),*args]),0)
+                self.assertFalse(json.loads(out.getvalue())["publishing_enabled"])
+                with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                    self.assertEqual(main(["--data-dir",str(missing),*args]),1)
+            with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                self.assertEqual(main(["--data-dir",str(self.data),"mock-attempt-status",self.cid,"0"*32]),1)
+        self.assertFalse(missing.exists())
+        self.assertEqual(path.read_bytes(),before)
+
     def test_calendar_review_cli_existing_database_only(self):
         from cliplard.__main__ import main
         from contextlib import redirect_stdout,redirect_stderr
