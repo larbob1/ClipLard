@@ -1,6 +1,7 @@
 import {useEffect,useId,useState} from "react";
 import {readLongClipLineage} from "./backend";
 import {AdvisoryLineageSavePanel} from "./AdvisoryLineageSavePanel";
+import {AdvisoryCaptionCompatibilityPanel} from "./AdvisoryCaptionCompatibilityPanel";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import {type LongHighlightReview,type LongHighlightSettings,type LongClipLineage} from "./longHighlightContract";
 
@@ -11,6 +12,7 @@ export function LongClipLineagePanel({review,settings,proposalSha256,configSha25
   const heading=useId();
   const [query,setQuery]=useState<Query>({expected:null});
   const [outcome,setOutcome]=useState<Outcome|null>(null);
+  const [captionSelection,setCaptionSelection]=useState<LongClipLineage|null>(null);
   useEffect(()=>{
     let cancelled=false;
     readLongClipLineage(review,settings,proposalSha256,configSha256,query.expected).then(
@@ -33,6 +35,8 @@ export function LongClipLineagePanel({review,settings,proposalSha256,configSha25
       </dl>
       <button type="button" onClick={()=>setQuery({expected:result.lineage_sha256})}>Recheck exact lineage</button>
       <AdvisoryLineageSavePanel key={result.lineage_sha256} review={review} settings={settings} proposalSha256={proposalSha256} configSha256={configSha256} lineage={result}/>
+      <button type="button" aria-expanded={captionSelection===result} onClick={()=>setCaptionSelection(captionSelection===result?null:result)}>{captionSelection===result?"Close caption and trim preview":"Review caption and trim compatibility"}</button>
+      {captionSelection===result&&<AdvisoryCaptionCompatibilityPanel key={result.lineage_sha256} review={review} settings={settings} proposalSha256={proposalSha256} configSha256={configSha256} lineage={result}/>}
       <details><summary>Lineage fingerprints</summary>
         <p>Lineage <code>{result.lineage_sha256}</code></p><p>Clip transcript <code>{result.clip_transcript_sha256}</code></p>
         <p>Configuration <code>{result.config_sha256}</code></p><p>Permission record <code>{result.permission_sha256}</code></p>

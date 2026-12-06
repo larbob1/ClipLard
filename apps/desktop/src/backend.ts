@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1059,4 +1059,24 @@ export async function checkAdvisoryLineageSave(lineage:LongClipLineage):Promise<
   const result=parseAdvisoryLineageLookup(await invoke<unknown>("backend_advisory_lineage_lookup",{campaignId,lineageSha256}),campaignId,lineageSha256);
   if(result.item!==null&&!matchAdvisoryLineageItem(result.item,snapshot))throw Error("Stored advisory lineage differs from selected projection");
   return result.item;
+}
+
+export async function readAdvisoryCaptionCompatibility(review:LongHighlightReview,settings:LongHighlightSettings,
+  proposalSha256:string,configSha256:string,lineage:LongClipLineage,trim:AdvisoryCaptionSettings,
+  expectedCompatibility:string|null=null):Promise<AdvisoryCaptionCompatibility>{
+  const requested={min_ms:settings.min_ms,target_ms:settings.target_ms,max_ms:settings.max_ms,limit:settings.limit};
+  const snapshot=structuredClone(review);
+  const checked=parseLongHighlightReview(snapshot,snapshot.campaign_id,snapshot.run_id,requested,
+    snapshot.expected_review_matched?snapshot.review_sha256:null);
+  const projection=structuredClone(lineage);
+  const validated=parseLongClipLineage(projection,checked,proposalSha256,configSha256,
+    projection.expected_lineage_matched?projection.lineage_sha256:null);
+  const trimSnapshot=structuredClone(trim);
+  validateAdvisoryCaptionSelection(validated,trimSnapshot,expectedCompatibility);
+  return parseAdvisoryCaptionCompatibility(await invoke<unknown>("backend_advisory_caption_compatibility",{
+    campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
+    maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256,
+    expectedLineage:validated.lineage_sha256,trimStartMs:trimSnapshot.trim_start_ms,trimEndMs:trimSnapshot.trim_end_ms,
+    mode:trimSnapshot.mode,expectedCompatibility
+  }),validated,trimSnapshot,expectedCompatibility);
 }
