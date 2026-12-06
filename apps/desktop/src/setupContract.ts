@@ -11,7 +11,18 @@ const definitions=[
 ] as const;
 type State="detected"|"not_detected"|"unknown";
 type Status="detected"|"attention_required"|"unknown";
-export type SetupDiagnostics={groups:{group:string;status:Status;checks:{check:string;state:State}[];
+const interpreterReasons=["not_configured","not_absolute","not_windows_executable","file_detected","file_not_detected","unknown"] as const;
+const directoryReasons=["not_configured","not_absolute","link_or_junction","not_directory","filesystem_root","directory_not_detected","directory_detected","unknown"] as const;
+type InterpreterReason=typeof interpreterReasons[number];
+type DirectoryReason=typeof directoryReasons[number];
+function reason<T extends string>(value:unknown,allowed:readonly T[]):T{
+  if(typeof value!=="string"||!allowed.some(v=>v===value))throw Error("Invalid launch configuration");
+  return value as T;
+}
+function configurationState(value:string,positive:string):State{
+  return value===positive?"detected":value==="unknown"?"unknown":"not_detected";
+}
+export type SetupDiagnostics={interpreter:InterpreterReason;directory:DirectoryReason;groups:{group:string;status:Status;checks:{check:string;state:State}[];
   remaining:string[]}[]};
 function object(v:unknown):Record<string,unknown>{
   if(typeof v!=="object"||v===null||Array.isArray(v))throw Error("Invalid setup diagnostic");
@@ -54,5 +65,11 @@ export function parseSetupDiagnostics(value:unknown):SetupDiagnostics{
     if(g.status!==status)throw Error("Inconsistent setup status");
     return {group:d.group,status,checks,remaining:[...d.remaining]};
   });
-  return {groups};
+  const interpreter=reason(r.desktop_interpreter_configuration,interpreterReasons);
+  const directory=reason(r.desktop_data_directory_configuration,directoryReasons);
+  if(groups[1].checks[1].state!==configurationState(interpreter,"file_detected")
+    ||groups[1].checks[2].state!==configurationState(directory,"directory_detected")
+    ||r.desktop_launch_configuration_detected!==(interpreter==="file_detected"&&directory==="directory_detected"))
+    throw Error("Inconsistent launch configuration");
+  return {groups,interpreter,directory};
 }

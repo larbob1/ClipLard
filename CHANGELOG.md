@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Explain fixed desktop launch configuration reasons in setup diagnostics, reconcile reason codes with grouped status and clarify the CLI fallback when the native bridge is unavailable.
 - Add read-only Settings setup/prerequisite panel with a fixed argument-free diagnostic route and projected response contract.
 - Group offline setup prerequisites by workflow, distinguish unknown from missing and provide fixed redacted troubleshooting guidance.
 - Report redacted desktop data-directory launch configuration in offline setup diagnostics without creating or opening app data.

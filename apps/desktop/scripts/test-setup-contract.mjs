@@ -8,7 +8,9 @@ const definitions=[
  ["media_processing",["ffmpeg","ffprobe"],["tool_identity_and_versions","native_codec_and_fixture_validation"]],
  ["local_transcription",["faster-whisper","ctranslate2","av"],["configured_runtime_identity","local_model_assets","actual_inference_and_resource_acceptance"]]
 ];
-const report={schema_version:1,prerequisite_groups:definitions.map(([group,checks,remaining_validation])=>({
+const report={schema_version:1,desktop_interpreter_configuration:"file_detected",
+ desktop_data_directory_configuration:"directory_detected",desktop_launch_configuration_detected:true,
+ prerequisite_groups:definitions.map(([group,checks,remaining_validation])=>({
  group,checks:checks.map(check=>({check,state:"detected",guidance:null})),remaining_validation,status:"detected",runtime_verified:false
 }))};
 for(const k of ["desktop_build_verified","tool_versions_verified","interpreter_identity_verified","native_dependencies_verified",
@@ -33,5 +35,30 @@ for(const mutate of [
  v=>delete v.database_opened
 ]){
  const v=structuredClone(report);mutate(v);assert.throws(()=>parseSetupDiagnostics(v));
+}
+// Every fixed reason is accepted only with its matching projected group state.
+for(const [field,index,positive,reasons] of [
+ ["desktop_interpreter_configuration",1,"file_detected",["not_configured","not_absolute","not_windows_executable","file_not_detected","unknown","file_detected"]],
+ ["desktop_data_directory_configuration",2,"directory_detected",["not_configured","not_absolute","link_or_junction","not_directory","filesystem_root","directory_not_detected","unknown","directory_detected"]]
+]){
+ for(const value of reasons){
+  const v=structuredClone(report);
+  v[field]=value;
+  const launch=v.prerequisite_groups[1];
+  const state=value===positive?"detected":value==="unknown"?"unknown":"not_detected";
+  launch.checks[index].state=state;
+  launch.checks[index].guidance=state==="detected"?null:"PRIVATE";
+  launch.status=state==="detected"?"detected":state==="unknown"?"unknown":"attention_required";
+  v.desktop_launch_configuration_detected=state==="detected";
+  const parsed=parseSetupDiagnostics(v);
+  assert.equal(parsed[index===1?"interpreter":"directory"],value);
+  assert(!JSON.stringify(parsed).includes("PRIVATE"));
+  v.desktop_launch_configuration_detected=!v.desktop_launch_configuration_detected;
+  assert.throws(()=>parseSetupDiagnostics(v));
+ }
+ const malformed=structuredClone(report);malformed[field]="/PRIVATE/path";
+ assert.throws(()=>parseSetupDiagnostics(malformed));
+ const inconsistent=structuredClone(report);inconsistent[field]="unknown";
+ assert.throws(()=>parseSetupDiagnostics(inconsistent));
 }
 console.log("Setup diagnostic contract assertions passed; no native build.");
