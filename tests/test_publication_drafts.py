@@ -623,10 +623,6 @@ class DraftTests(unittest.TestCase):
         reference={k:plan[k] for k in ("campaign_id","clip_id","account_id","platform",
                                        "metadata_sha256","export_provenance_sha256")}
         with database(self.data) as conn:
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
-                journal.upgrade_48_locked(conn)
-                conn.execute("PRAGMA user_version = 48")
             def admit():
                 with conn:
                     conn.execute("BEGIN IMMEDIATE")
@@ -644,6 +640,11 @@ class DraftTests(unittest.TestCase):
             absent=journal.review_intent(conn,"draft",now=20,expanded=True)
             self.assertEqual(absent["observation"]["state"],"absent")
             self.assertFalse(absent["observation"]["creation_attempt_verified"])
+            from cliplard.desktop_journal_recovery import report as journal_report
+            inventory=journal_report(self.data,'{"mode":"inventory"}',clock=self.clock)["result"]
+            self.assertEqual(inventory["inventory"]["draft"],1)
+            self.assertEqual(inventory["supported_kinds"],list(journal.KINDS_48))
+            self.assertEqual(journal_report(self.data,'{"mode":"review","kind":"draft"}',clock=self.clock)["result"],absent)
             self.assertTrue(ack(absent)["acknowledged"])
             created=create(conn,self.request(account),clock=self.clock)
             admit()

@@ -1,14 +1,14 @@
-// Staged schema 48 contracts. No live bridge, write claim or replay authority.
+// Schema 48 pair recovery contracts. No write claim or replay authority.
 import type {DraftRecoveryResult} from "./draftCreateContract";
 import type {SlotRecoveryResult} from "./reservationContract";
-import type {JournalKind,JournalReview} from "./journalRecoveryContract";
+import type {RevisionJournalKind,RevisionJournalReview} from "./journalRecoveryContract";
 
 export const expandedKinds=["metadata","subtitle","draft","reservation"] as const;
 export type ExpandedJournalKind=typeof expandedKinds[number];
 export type ExpandedJournalInventory=Record<ExpandedJournalKind,0|1>;
-type NewKind=Exclude<ExpandedJournalKind,JournalKind>;
+type NewKind=Exclude<ExpandedJournalKind,RevisionJournalKind>;
 type NewObservation=(DraftRecoveryResult|SlotRecoveryResult)&{observed_at:number};
-export type ExpandedJournalReview=JournalReview|{kind:NewKind;generation:string;phase:"ready"|"spent";admitted_at:number;reference_sha256:string;review_sha256:string;observation:NewObservation};
+export type ExpandedJournalReview=RevisionJournalReview|{kind:NewKind;generation:string;phase:"ready"|"spent";admitted_at:number;reference_sha256:string;review_sha256:string;observation:NewObservation};
 type Parsers={draft:(v:unknown)=>DraftRecoveryResult;reservation:(v:unknown)=>SlotRecoveryResult};
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
 const exact=(v:Record<string,unknown>,keys:readonly string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -123,4 +123,8 @@ export function expandedPairEvidenceRows(review:Extract<ExpandedJournalReview,{k
     }
   }
   return rows;
+}
+
+export function isPairJournalReview(review:ExpandedJournalReview):review is Extract<ExpandedJournalReview,{kind:NewKind}>{
+  return review.kind==="draft"||review.kind==="reservation";
 }

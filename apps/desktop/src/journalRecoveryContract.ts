@@ -1,15 +1,18 @@
 import type {MetadataRecoveryResult} from "./metadataAuthoringContract";
 import type {TranslationRecoveryResult} from "./subtitleAuthoringContract";
-export type JournalKind="metadata"|"subtitle";
-export type JournalInventory=Record<JournalKind,0|1>;
-export type JournalReview={kind:JournalKind;generation:string;phase:"ready"|"spent";admitted_at:number;reference_sha256:string;review_sha256:string;observation:MetadataRecoveryResult|TranslationRecoveryResult};
+import type {ExpandedJournalKind,ExpandedJournalReview,ExpandedJournalInventory} from "./expandedJournalContract";
+export type RevisionJournalKind="metadata"|"subtitle";
+export type RevisionJournalReview={kind:RevisionJournalKind;generation:string;phase:"ready"|"spent";admitted_at:number;reference_sha256:string;review_sha256:string;observation:MetadataRecoveryResult|TranslationRecoveryResult};
+export type JournalKind=ExpandedJournalKind;
+export type JournalInventory=ExpandedJournalInventory;
+export type JournalReview=ExpandedJournalReview;
 export type JournalAcknowledgement={mode:"acknowledge";kind:JournalKind;generation:string;reviewed_at:number;review_sha256:string;confirmed:true};
 export type JournalReceipt={kind:JournalKind;generation:string;acknowledged:true};
 const obj=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
 const exact=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const hex=(v:unknown,n:number):v is string=>typeof v==="string"&&v.length===n&&/^[0-9a-f]+$/.test(v);
 const epoch=(v:unknown):v is number=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=4102444800;
-export const validJournalKind=(v:unknown):v is JournalKind=>v==="metadata"||v==="subtitle";
+export const validJournalKind=(v:unknown):v is JournalKind=>v==="metadata"||v==="subtitle"||v==="draft"||v==="reservation";
 export function validJournalAcknowledgement(v:unknown):v is JournalAcknowledgement{
   return obj(v)&&exact(v,["mode","kind","generation","reviewed_at","review_sha256","confirmed"])&&v.mode==="acknowledge"&&validJournalKind(v.kind)&&hex(v.generation,32)&&epoch(v.reviewed_at)&&hex(v.review_sha256,64)&&v.confirmed===true;
 }
@@ -20,24 +23,24 @@ function envelope(v:unknown,mode:string):Record<string,unknown>{
 }
 export function parseJournalInventory(v:unknown):JournalInventory{
   const r=envelope(v,"inventory");
-  if(!exact(r,["supported_kinds","inventory","supported_inventory_checked","complete_inventory_checked"])||!Array.isArray(r.supported_kinds)||r.supported_kinds.length!==2||r.supported_kinds[0]!=="metadata"||r.supported_kinds[1]!=="subtitle"||r.supported_inventory_checked!==true||r.complete_inventory_checked!==false||!obj(r.inventory)||!exact(r.inventory,["metadata","subtitle"]))throw Error("Invalid supported journal inventory");
-  const {metadata,subtitle}=r.inventory;
-  if((metadata!==0&&metadata!==1)||(subtitle!==0&&subtitle!==1))throw Error("Invalid journal count");
-  return {metadata,subtitle};
+  if(!exact(r,["supported_kinds","inventory","supported_inventory_checked","complete_inventory_checked"])||!Array.isArray(r.supported_kinds)||r.supported_kinds.length!==4||r.supported_kinds[0]!=="metadata"||r.supported_kinds[1]!=="subtitle"||r.supported_kinds[2]!=="draft"||r.supported_kinds[3]!=="reservation"||r.supported_inventory_checked!==true||r.complete_inventory_checked!==false||!obj(r.inventory)||!exact(r.inventory,["metadata","subtitle","draft","reservation"]))throw Error("Invalid supported journal inventory");
+  const {metadata,subtitle,draft,reservation}=r.inventory;
+  if((metadata!==0&&metadata!==1)||(subtitle!==0&&subtitle!==1)||(draft!==0&&draft!==1)||(reservation!==0&&reservation!==1))throw Error("Invalid journal count");
+  return {metadata,subtitle,draft,reservation};
 }
 function canonical(v:unknown):string{
   if(Array.isArray(v))return "["+v.map(canonical).join(",")+"]";
   if(obj(v))return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}";
   return JSON.stringify(v)??"null";
 }
-export async function parseJournalReview(v:unknown,kind:JournalKind,parseObservation:(v:unknown)=>JournalReview["observation"],hash:(v:string)=>Promise<string>):Promise<JournalReview>{
-  if(!validJournalKind(kind))throw Error("Invalid journal kind");
+export async function parseJournalReview(v:unknown,kind:RevisionJournalKind,parseObservation:(v:unknown)=>RevisionJournalReview["observation"],hash:(v:string)=>Promise<string>):Promise<RevisionJournalReview>{
+  if(kind!=="metadata"&&kind!=="subtitle")throw Error("Invalid journal kind");
   const r=envelope(v,"review");
   if(!exact(r,["schema_version","kind","generation","phase","admitted_at","reference_sha256","observation","review_sha256"])||r.schema_version!==1||r.kind!==kind||!hex(r.generation,32)||(r.phase!=="ready"&&r.phase!=="spent")||!epoch(r.admitted_at)||!hex(r.reference_sha256,64)||!hex(r.review_sha256,64))throw Error("Invalid journal review");
   const observation=parseObservation(r.observation);
   if(observation.observed_at<r.admitted_at||(kind==="metadata"?!("candidate_state" in observation):!("export_state" in observation)))throw Error("Invalid journal observation scope");
   const {review_sha256,...body}=r;
-  const result:JournalReview={kind,generation:r.generation,phase:r.phase,admitted_at:r.admitted_at,reference_sha256:r.reference_sha256,review_sha256:r.review_sha256,observation};
+  const result:RevisionJournalReview={kind,generation:r.generation,phase:r.phase,admitted_at:r.admitted_at,reference_sha256:r.reference_sha256,review_sha256:r.review_sha256,observation};
   // All nested fields have passed the fixed historical contract; canonical
   // strings contain ASCII identifiers, digests, flags and fixed labels only.
   const reference=canonical(observation.reference),review=canonical(body);
@@ -85,7 +88,7 @@ export function settleJournalAcknowledgement(current:JournalView,operation:Journ
  * Values are already validated by the historical response contracts; no media,
  * submitted content or new authority is derived by this projection.
  */
-export function journalEvidenceRows(review:JournalReview):{label:string;value:string;digest?:true}[]{
+export function journalEvidenceRows(review:RevisionJournalReview):{label:string;value:string;digest?:true}[]{
   const o=review.observation,r=o.reference;
   const utc=(n:number)=>new Date(n*1000).toISOString();
   const rows:{label:string;value:string;digest?:true}[]=[
@@ -116,15 +119,17 @@ export function journalEvidenceRows(review:JournalReview):{label:string;value:st
   return rows;
 }
 
-/** Only the two supported kinds may use this advisory UI clearance.
+/** Only the two durably admitted revision kinds may use this advisory UI clearance.
  * Reviewed, missing, pending and unavailable snapshots fail closed.
- * Never represent these two counts as complete ten-kind coverage.
+ * Never represent these four counts as complete ten-kind coverage.
  */
 export function journalWriteAvailable(view:JournalView,kind:JournalKind):boolean{
-  return validJournalKind(kind)&&view.state==="inventory"&&
-    exact(view.inventory,["metadata","subtitle"])&&
+  return (kind==="metadata"||kind==="subtitle")&&view.state==="inventory"&&
+    exact(view.inventory,["metadata","subtitle","draft","reservation"])&&
     (view.inventory.metadata===0||view.inventory.metadata===1)&&
-    (view.inventory.subtitle===0||view.inventory.subtitle===1)&&view.inventory[kind]===0;
+    (view.inventory.subtitle===0||view.inventory.subtitle===1)&&
+    (view.inventory.draft===0||view.inventory.draft===1)&&
+    (view.inventory.reservation===0||view.inventory.reservation===1)&&view.inventory[kind]===0;
 }
 export type JournalWriteClaim={kind:JournalKind};
 export function beginJournalWrite(view:JournalView,active:JournalWriteClaim|null,kind:JournalKind):JournalWriteClaim|null{

@@ -1,4 +1,4 @@
-"""Bounded local recovery access for the two installed journal kinds.
+"""Bounded local recovery access for the four installed journal kinds.
 
 No replay, external access or ten-kind startup claim. Desktop CLI metadata
 and translation writes retain intents until explicit reviewed acknowledgement.
@@ -20,7 +20,7 @@ def _request(raw):
     mode=request.get("mode")
     if mode=="inventory" and set(request)=={"mode"}:
         return request
-    if request.get("kind") not in journal.KINDS:
+    if request.get("kind") not in journal.KINDS_48:
         raise ValueError("Unsupported local recovery kind")
     if mode=="review" and set(request)=={"mode","kind"}:
         return request
@@ -41,8 +41,8 @@ def report(data_dir,raw,*,clock=None):
     with opener(data_dir) as conn:
         if mode=="inventory":
             records=journal.inspect(conn)
-            result={"supported_kinds":list(journal.KINDS),
-                    "inventory":{kind:int(records[kind]["reference"] is not None) for kind in journal.KINDS},
+            result={"supported_kinds":list(journal.KINDS_48),
+                    "inventory":{kind:int(records[kind]["reference"] is not None) for kind in journal.KINDS_48},
                     "supported_inventory_checked":True,"complete_inventory_checked":False}
         elif mode=="review":
             result=journal.review_intent(conn,request["kind"],now=_epoch(int(clock())))

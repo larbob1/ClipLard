@@ -6,7 +6,7 @@ const {parseMetadataRecovery:metadata,canonicalMetadataValue:canonical}=await lo
 const {parseTranslationRecovery:subtitle}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
 const hash=async v=>createHash("sha256").update(v).digest("hex");
 const envelope=(mode,result)=>({schema_version:1,mode,read_only:mode!=="acknowledge",result,journal_only:true,revision_written:false,write_attempt_verified:false,write_authorized:false,retry_authorized:false,publishing_enabled:false});
-const counts={supported_kinds:["metadata","subtitle"],inventory:{metadata:1,subtitle:0},supported_inventory_checked:true,complete_inventory_checked:false};
+const counts={supported_kinds:["metadata","subtitle","draft","reservation"],inventory:{metadata:1,subtitle:0,draft:0,reservation:0},supported_inventory_checked:true,complete_inventory_checked:false};
 assert.deepEqual(inventory(envelope("inventory",counts)),counts.inventory);
 for(const bad of [{complete_inventory_checked:true},{supported_kinds:["metadata","metadata"]},{inventory:{metadata:0}},{inventory:{metadata:true,subtitle:0}},{inventory:{metadata:0,subtitle:2}}])assert.throws(()=>inventory(envelope("inventory",{...counts,...bad})));
 for(const flag of ["write_authorized","retry_authorized","publishing_enabled","revision_written","write_attempt_verified"])assert.throws(()=>inventory({...envelope("inventory",counts),[flag]:true}));
@@ -20,18 +20,18 @@ for(const kind of ["metadata","subtitle"]){
   for(const bad of [{phase:"idle"},{admitted_at:22},{reference_sha256:"0".repeat(64)},{review_sha256:"0".repeat(64)},{kind:kind==="metadata"?"subtitle":"metadata"},{observation:{...observation,status:"matching"}},{observation:{...observation,observed_at:22}}])await assert.rejects(()=>review(envelope("review",{...record,...bad}),kind,parse,hash));
   const request={mode:"acknowledge",kind,generation:body.generation,reviewed_at:21,review_sha256:record.review_sha256,confirmed:true};
   assert.equal(valid(request),true);
-  for(const bad of [{confirmed:1},{reviewed_at:-1},{now:21},{generation:"x"},{kind:"draft"}])assert.equal(valid({...request,...bad}),false);
+  for(const bad of [{confirmed:1},{reviewed_at:-1},{now:21},{generation:"x"},{kind:"timeline"}])assert.equal(valid({...request,...bad}),false);
   const result={kind,generation:"f".repeat(32),acknowledged:true,write_attempt_verified:false,retry_authorized:false,publishing_enabled:false};
   assert.equal(receipt(envelope("acknowledge",result),request).generation,result.generation);
   for(const bad of [{generation:request.generation},{acknowledged:false},{retry_authorized:true},{kind:"draft"}])assert.throws(()=>receipt(envelope("acknowledge",{...result,...bad}),request));
 }
-console.log("Two-kind journal inventory, review digest and acknowledgement receipt assertions passed");
+console.log("Four-kind journal inventory, review digest and acknowledgement receipt assertions passed");
 
 const {beginJournalInventory,beginJournalReview,beginJournalAcknowledgement,settleJournalInventory,settleJournalReview,settleJournalAcknowledgement}=await loadContract(new URL("../src/journalRecoveryContract.ts",import.meta.url));
 const idle={state:"idle"};
 const load=beginJournalInventory(idle);
 assert.equal(beginJournalInventory(load),null);
-const shown=settleJournalInventory(load,load,{metadata:1,subtitle:0});
+const shown=settleJournalInventory(load,load,{metadata:1,subtitle:0,draft:0,reservation:0});
 assert.equal(beginJournalReview(shown,"subtitle"),null);
 const inspect=beginJournalReview(shown,"metadata");
 assert.equal(beginJournalReview(inspect,"metadata"),null);
@@ -44,7 +44,7 @@ const ack=beginJournalAcknowledgement(selected,owner,true);
 assert.equal(ack.request.reviewed_at,21);
 assert.equal(beginJournalAcknowledgement(ack,owner,true),null);
 assert.equal(settleJournalReview(ack,inspect,owner),ack);
-assert.equal(settleJournalInventory(ack,load,{metadata:0,subtitle:0}),ack);
+assert.equal(settleJournalInventory(ack,load,{metadata:0,subtitle:0,draft:0,reservation:0}),ack);
 assert.deepEqual(settleJournalAcknowledgement(ack,ack,null),{state:"unavailable"});
 assert.deepEqual(settleJournalAcknowledgement(ack,ack,{kind:"metadata",generation:"c".repeat(32),acknowledged:true}),idle);
 assert.equal(settleJournalAcknowledgement(shown,ack,{kind:"metadata",generation:"c".repeat(32),acknowledged:true}),shown);
@@ -82,12 +82,12 @@ for(const kind of ["metadata","subtitle"]){
 console.log("Complete recorded journal evidence projection assertions passed");
 
 const {journalWriteAvailable,beginJournalWrite}=await loadContract(new URL("../src/journalRecoveryContract.ts",import.meta.url));
-const clearInventory={state:"inventory",inventory:{metadata:0,subtitle:0}};
+const clearInventory={state:"inventory",inventory:{metadata:0,subtitle:0,draft:0,reservation:0}};
 for(const unavailable of [{state:"idle"},{state:"unavailable"},{state:"loading",action:"inventory"},{state:"reviewed",inventory:clearInventory.inventory,review:{}},{state:"inventory",inventory:{metadata:0}},{state:"inventory",inventory:{metadata:0,subtitle:2}}]){
   for(const kind of ["metadata","subtitle"]){assert.equal(journalWriteAvailable(unavailable,kind),false);assert.equal(beginJournalWrite(unavailable,null,kind),null);}
 }
-assert.equal(journalWriteAvailable({state:"inventory",inventory:{metadata:1,subtitle:0}},"metadata"),false);
-assert.equal(journalWriteAvailable({state:"inventory",inventory:{metadata:1,subtitle:0}},"subtitle"),true);
+assert.equal(journalWriteAvailable({state:"inventory",inventory:{metadata:1,subtitle:0,draft:0,reservation:0}},"metadata"),false);
+assert.equal(journalWriteAvailable({state:"inventory",inventory:{metadata:1,subtitle:0,draft:0,reservation:0}},"subtitle"),true);
 const claim=beginJournalWrite(clearInventory,null,"metadata");
 assert.deepEqual(claim,{kind:"metadata"});
 assert.equal(beginJournalWrite(clearInventory,claim,"subtitle"),null);

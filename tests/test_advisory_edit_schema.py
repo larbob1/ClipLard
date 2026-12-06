@@ -13,7 +13,7 @@ class AdvisoryEditSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
-        self.assertEqual(SCHEMA_VERSION,47)
+        self.assertEqual(SCHEMA_VERSION,48)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
         self.conn.execute("DROP TABLE local_write_recovery")
         self.conn.execute("DROP TABLE long_window_execution_observations")

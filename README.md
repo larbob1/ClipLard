@@ -395,3 +395,7 @@ When the development desktop already launches, Settings → Setup and prerequisi
 ### Persistent desktop revision recovery (schema 47)
 
 Confirmed writes through the fixed `desktop-metadata-editor` and `desktop-subtitle-editor` commands now retain a persistent recovery intent. After a successful or interrupted write, refresh Persistent write recovery, inspect exact recorded evidence, explicitly acknowledge the intent, then refresh again before another revision write. Acknowledgement does not establish the outcome of an interrupted attempt or grant permission to retry. The separate bounded `desktop-journal-recovery` command supports inventory, review and confirmed acknowledgement; it cannot replay a write. The legacy domain/CLI writers require idle journal slots but are not restart-durable. Only two kinds are covered; native startup/interruption validation remains outstanding.
+
+### Schema 48 development recovery update
+
+Current source migrates schema 47 to schema 48, preserving unresolved journal references and rotating old generations. The recovery panel lists metadata revisions, translation revisions, mock drafts and mock reservations. Only the first two desktop writers currently create durable intents; mock pair writers check their idle slots, but do not admit new intents yet. Native migration/restart acceptance remains pending. Back up a trusted local database before upgrading; do not use older builds against schema 48.
