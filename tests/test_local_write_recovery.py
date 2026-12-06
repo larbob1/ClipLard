@@ -179,3 +179,14 @@ class LocalWriteRecoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError),journal.fenced_database_write(conn,"metadata",self.reference,
                 generation=before["metadata"]["generation"],admitted_at=20):
                 self.fail("Legacy intent executed")
+
+    def test_admission_generation_must_advance(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        before=journal.inspect(self.conn)
+        generation=before["metadata"]["generation"]
+        with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=generation)):
+            with self.assertRaisesRegex(ValueError,"did not advance"):
+                self.admit(generation=generation)
+        self.assertEqual(journal.inspect(self.conn),before)
+        self.assertFalse(self.conn.in_transaction)

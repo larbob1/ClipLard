@@ -658,3 +658,69 @@ class MetadataEditorTests(unittest.TestCase):
             self.assertFalse(fresh["observation"]["absence_proves_failure"])
             journal.acknowledge_intent(conn,"metadata",**{**args,"reviewed_at":21,"review_sha256":fresh["review_sha256"]})
             self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"idle")
+
+    def test_persistent_acknowledgement_wins_claim_body_gap(self):
+        from contextlib import closing
+        import sqlite3
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref={"mode":"save","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                 "revision":1,"sha256":"c"*64,"base_sha256":base}
+            admitted=journal.admit(conn,"metadata",ref,expected_generation=journal.inspect(conn)["metadata"]["generation"],admitted_at=20)
+        path=self.data/"cliplard.sqlite3"
+        receipts=[]
+        def acknowledge_in_gap():
+            with closing(sqlite3.connect(path,timeout=0)) as reviewer:
+                observed=journal.review_intent(reviewer,"metadata",now=21)
+                self.assertEqual(observed["phase"],"spent")
+                self.assertEqual(observed["observation"]["status"],"absent")
+                receipts.append(journal.acknowledge_intent(reviewer,"metadata",
+                    generation=observed["generation"],reviewed_at=21,
+                    review_sha256=observed["review_sha256"],confirmed=True,now=21))
+        class GapConnection(sqlite3.Connection):
+            begins=0
+            def execute(self,sql,parameters=()):
+                if sql=="BEGIN IMMEDIATE":
+                    self.begins+=1
+                    if self.begins==2:
+                        acknowledge_in_gap()
+                return super().execute(sql,parameters)
+        with closing(sqlite3.connect(path,factory=GapConnection)) as writer:
+            with self.assertRaisesRegex(ValueError,"fence changed"):
+                with journal.fenced_database_write(writer,"metadata",ref,generation=admitted["generation"],admitted_at=20):
+                    self.fail("Acknowledged writer entered body")
+            self.assertEqual(writer.begins,2)
+            self.assertFalse(writer.in_transaction)
+            self.assertEqual(len(receipts),1)
+            self.assertTrue(receipts[0]["acknowledged"])
+            self.assertEqual(journal.inspect(writer)["metadata"]["phase"],"idle")
+            self.assertEqual(writer.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],0)
+
+    def test_persistent_acknowledgement_serializes_with_active_writer_and_rejects_reuse(self):
+        from contextlib import closing
+        import sqlite3
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref={"mode":"save","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                 "revision":1,"sha256":"c"*64,"base_sha256":base}
+            admitted=journal.admit(conn,"metadata",ref,expected_generation=journal.inspect(conn)["metadata"]["generation"],admitted_at=20)
+        path=self.data/"cliplard.sqlite3"
+        with closing(sqlite3.connect(path,timeout=0)) as writer,closing(sqlite3.connect(path,timeout=0)) as reviewer:
+            with journal.fenced_database_write(writer,"metadata",ref,generation=admitted["generation"],admitted_at=20):
+                observed=journal.review_intent(reviewer,"metadata",now=21)
+                self.assertEqual(observed["phase"],"spent")
+                args={"generation":observed["generation"],"reviewed_at":21,"review_sha256":observed["review_sha256"],
+                      "confirmed":True,"now":21}
+                with self.assertRaises(sqlite3.OperationalError):
+                    journal.acknowledge_intent(reviewer,"metadata",**args)
+                self.assertFalse(reviewer.in_transaction)
+            receipt=journal.acknowledge_intent(reviewer,"metadata",**args)
+            self.assertEqual(journal.inspect(writer)["metadata"]["phase"],"idle")
+            with self.assertRaises(ValueError):
+                journal.acknowledge_intent(writer,"metadata",**args)
+            second=journal.admit(writer,"metadata",ref,expected_generation=receipt["generation"],admitted_at=22)
+            with self.assertRaises(ValueError):
+                journal.acknowledge_intent(reviewer,"metadata",**{**args,"now":23})
+            self.assertEqual(journal.inspect(reviewer)["metadata"],second)

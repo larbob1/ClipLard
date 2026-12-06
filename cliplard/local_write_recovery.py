@@ -143,7 +143,9 @@ def admit(conn,kind,reference,*,expected_generation,admitted_at):
         current=read_locked(conn)[kind]
         if current["generation"]!=expected_generation or current["reference"] is not None:
             raise ValueError("Local recovery slot unavailable")
-        generation=uuid.uuid4().hex
+        generation=_generation(uuid.uuid4().hex)
+        if generation==expected_generation:
+            raise ValueError("Local recovery generation did not advance")
         changed=conn.execute("""UPDATE local_write_recovery
             SET generation=?,reference_json=?,reference_sha256=?,admitted_at=?,phase='ready'
             WHERE kind=? AND generation=? AND phase='idle' AND reference_json IS NULL""",
