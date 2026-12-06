@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {loadContract} from "./contract-loader.mjs";
+const {parseSixInventory,parseAuthoringJournalReview,validSixAcknowledgement,parseSixReceipt,authoringJournalEvidenceRows}=await loadContract(new URL("../src/sixKindJournalContract.ts",import.meta.url));
+const {parseTimelineRecovery}=await loadContract(new URL("../src/timelineEditorContract.ts",import.meta.url));
+const {parseCaptionRecovery}=await loadContract(new URL("../src/captionEditorContract.ts",import.meta.url));
+const {canonicalMetadataValue:canonical}=await loadContract(new URL("../src/metadataAuthoringContract.ts",import.meta.url));
+const hash=async v=>createHash("sha256").update(v).digest("hex");
+const envelope=(mode,result)=>({schema_version:1,mode,read_only:mode!=="acknowledge",result,journal_only:true,revision_written:false,write_attempt_verified:false,write_authorized:false,retry_authorized:false,publishing_enabled:false});
+const counts={supported_kinds:["metadata","subtitle","draft","reservation","timeline","caption"],inventory:{metadata:0,subtitle:1,draft:0,reservation:0,timeline:1,caption:0},supported_inventory_checked:true,complete_inventory_checked:false};
+assert.deepEqual(parseSixInventory(envelope("inventory",counts)),counts.inventory);
+for(const bad of [{supported_kinds:counts.supported_kinds.slice(0,4)},{supported_kinds:[...counts.supported_kinds].reverse()},{inventory:{metadata:0}},{inventory:{...counts.inventory,caption:true}},{inventory:{...counts.inventory,learning:0}},{complete_inventory_checked:true}])
+  assert.throws(()=>parseSixInventory(envelope("inventory",{...counts,...bad})));
+const base={campaign_id:"a".repeat(32),candidate_id:"b".repeat(32),revision:1,sha256:"c".repeat(64),base_sha256:"d".repeat(64),plan_sha256:"e".repeat(64)};
+const parsers={timeline:v=>parseTimelineRecovery(v,v.reference),caption:v=>parseCaptionRecovery(v,v.reference)};
+const common={schema_version:1,observed_at:24,candidate_state:"approved",read_only:true,recorded_only:true,recorded_payloads_checked:true,source_bytes_checked:false,current_eligibility_checked:false,absence_proves_failure:false,revision_written:false,rendering_enabled:false,launch_authorized:false,publishing_enabled:false};
+for(const [kind,reference] of [["timeline",base],["caption",{...base,operation:"save"}],["caption",{...base,operation:"approve",plan_sha256:null}]]){
+  const caption=kind==="caption";
+  const flags=caption?{write_attempt_verified:false,approval_written:false,approval_status:"unknown"}:{save_attempt_verified:false};
+  const observation={...common,...flags,reference,target:null,head:null,status:"absent"};
+  const body={schema_version:1,kind,generation:"f".repeat(32),phase:"spent",admitted_at:20,reference_sha256:await hash(canonical(reference)),observation};
+  const review=async b=>parseAuthoringJournalReview(envelope("review",{...b,review_sha256:await hash(canonical(b))}),kind,parsers,hash);
+  const empty=await review(body);
+  assert.equal(empty.observation.status,"absent");
+  for(const bad of [{observed_at:19},{observed_at:true},{status:"matching"},{publishing_enabled:true},{extra:"private"},{reference:{...reference,revision:true}}])
+    await assert.rejects(()=>review({...body,observation:{...observation,...bad}}));
+  await assert.rejects(()=>review({...body,reference_sha256:"0".repeat(64)}));
+  await assert.rejects(()=>parseAuthoringJournalReview(envelope("review",{...body,review_sha256:"0".repeat(64)}),kind,parsers,hash));
+  const target={revision:1,sha256:base.sha256,base_sha256:base.base_sha256,created_at:20,...(caption?{approved_at:21}:{})};
+  const head={...target,revision:2,sha256:"1".repeat(64),created_at:23,...(caption?{approved_at:null}:{})};
+  const matching={...observation,target,head,status:"matching",...(caption?{approval_status:"recorded_approved"}:{})};
+  const result=await review({...body,observation:matching});
+  const shown=Object.fromEntries(authoringJournalEvidenceRows(result).map(row=>[row.label,row.value]));
+  assert.equal(shown["Expected plan digest (not verified)"],reference.plan_sha256??"Not applicable");
+  assert.equal(shown["Recorded latest head payload digest"],head.sha256);
+  assert.equal(shown["Recorded target payload digest"],base.sha256);
+  assert.equal(shown["Journal review digest"],result.review_sha256);
+  if(caption)assert.equal(shown["Recorded target approved UTC"],"1970-01-01T00:00:21.000Z");
+  await assert.rejects(()=>review({...body,observation:{...matching,head:{...head,created_at:19}}}));
+  if(caption)await assert.rejects(()=>review({...body,observation:{...matching,head:{...head,created_at:20}}}));
+  const conflict={...matching,target:{...target,sha256:"2".repeat(64)},status:"conflicting",...(caption?{approval_status:"unknown"}:{})};
+  assert.equal((await review({...body,observation:conflict})).observation.status,"conflicting");
+  const request={mode:"acknowledge",kind,generation:body.generation,reviewed_at:24,review_sha256:result.review_sha256,confirmed:true};
+  assert.equal(validSixAcknowledgement(request),true);
+  assert.equal(validSixAcknowledgement({...request,confirmed:1}),false);
+  const receipt={kind,generation:"3".repeat(32),acknowledged:true,write_attempt_verified:false,retry_authorized:false,publishing_enabled:false};
+  assert.equal(parseSixReceipt(envelope("acknowledge",receipt),request).generation,receipt.generation);
+  for(const bad of [{generation:request.generation},{retry_authorized:true},{kind:"draft"}])assert.throws(()=>parseSixReceipt(envelope("acknowledge",{...receipt,...bad}),request));
+}
+console.log("Six-kind inventory, authoring review, evidence and acknowledgement contracts passed");

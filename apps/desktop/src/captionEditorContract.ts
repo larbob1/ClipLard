@@ -225,6 +225,7 @@ export function parseCaptionRecovery(v:unknown,r:CaptionWriteReference):CaptionR
   }
   const target=reference(v.target),head=reference(v.head);
   if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||head.created_at<target.created_at||
+    head.revision>target.revision&&head.created_at<Math.max(target.created_at,target.approved_at??0)||
     head.revision===target.revision&&canonicalCaptionValue(head)!==canonicalCaptionValue(target))||
     !target&&head?.revision===r.revision)throw Error("Inconsistent recorded caption references");
   const status=target===null?"absent":target.sha256===r.sha256&&target.base_sha256===r.base_sha256?"matching":"conflicting";

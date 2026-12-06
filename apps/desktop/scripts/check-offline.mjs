@@ -42,6 +42,7 @@ const scripts=[
   "test-startup-recovery.mjs",
   "test-journal-recovery.mjs",
   "test-expanded-journal.mjs",
+  "test-six-kind-journal.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",

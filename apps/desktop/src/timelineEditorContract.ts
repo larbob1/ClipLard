@@ -205,7 +205,7 @@ export function parseTimelineRecovery(v:unknown,r:TimelineWriteReference):Timeli
     return {...historyRow(x,now,true),base_sha256:x.base_sha256};
   }
   const target=reference(v.target),head=reference(v.head);
-  if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||
+  if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||head.created_at<target.created_at||
     head.revision===target.revision&&canonicalTimelineValue(head)!==canonicalTimelineValue(target))||
     !target&&head?.revision===r.revision)throw Error("Inconsistent recorded timeline references");
   const status=target===null?"absent":target.sha256===r.sha256&&target.base_sha256===r.base_sha256?"matching":"conflicting";
