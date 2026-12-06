@@ -78,3 +78,14 @@ Use only a disposable synthetic database and an approved native development envi
 - [ ] Recover a saved multi-page revision, verify exact identities and timing, revoke permission and ensure further text reads fail while historical metadata remains readable.
 - [ ] Inspect sanitized logs and command arguments; private correction text travels via bounded stdin, not argv or diagnostic persistence.
 - [ ] Review the read-only single-record removal selection; no destructive control is enabled. Actual removal requires separate generation/retirement design and approval, with disposable concurrency/restore fixtures first.
+
+## Generation-bound caption removal acceptance — cycle 261
+
+Current fixed IPC inventory: 62. Supersedes the earlier 59-route and preview-only notes above. Use a disposable synthetic database, never a real user database, for these checks. These are acceptance requirements, not completed native tests.
+
+- [ ] Run strict TypeScript checks and contract assertions, actual React build and native compilation. Confirm the three removal routes have fixed argument and response contracts.
+- [ ] Open removal review for one historical revision; recovered text and any parallel draft replay/editor must close. Check metadata only, distinct preview and confirmation actions, warning about retained plaintext copies and invalidated pending confirmations.
+- [ ] Try stale/missing selection, malformed response, wrong generation and double click. Confirm no unintended write, no implicit refresh or retry, and no stale result appears after changing scope.
+- [ ] Confirm one logical removal on the disposable fixture; refresh history and verify only the selected row is removed, parents and other revisions preserved. Confirm prior save confirmations fail, including duplicate retry. Freshly prepared same-content recreation requires separate confirmation.
+- [ ] Simulate uncertain commit response. Check the original generation and selection receipt, distinguish matched from unknown, and verify no current-absence or erasure assertion. Supersession and restore clear or replace the marker; no automatic retry.
+- [ ] Verify removal after permission revocation without opening source media. Check history refresh and receipt behavior on both platforms, and confirm no caption text enters logs/arguments or diagnostic persistence.

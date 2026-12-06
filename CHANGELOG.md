@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add explicit desktop caption revision removal review, confirmation, receipt reconciliation and history refresh.
 - Connect three fixed native caption removal routes and validated frontend wrappers with exact selection and confirmation checks.
 - Add strict desktop caption removal preview, result and historical receipt response contracts.
 - Expose exact caption removal preview, confirmed removal and historical receipt CLI operations with existing-database-only wrapper.

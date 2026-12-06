@@ -723,6 +723,31 @@ class DesktopBuildContractTests(unittest.TestCase):
         panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
         self.assertNotIn("confirmAdvisoryCaptionRemoval",panel)
 
+    def test_caption_removal_panel_requires_separate_review_and_confirmation(self):
+        history=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
+        parent=(DESKTOP/"src"/"AdvisoryDraftHistoryPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AdvisoryCaptionRemovalPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("removal.outcome===visible",history)
+        self.assertIn("request.outcome===visible&&!removalActive",history)
+        self.assertIn("setRequest(null);setRecovered(null);setRemoval({outcome:visible,item})",history)
+        self.assertIn("key={removalActive.item.record_sha256}",history)
+        self.assertIn("onRefresh={()=>navigate({kind:",history)
+        self.assertIn("setRevisionSelection(null);setRequest({item,outcome:visible})",parent)
+        self.assertIn("setRequest(null);setReplayed(null);setRevisionSelection({item,outcome:visible})",parent)
+        self.assertIn("const lock=useRef(false)",panel)
+        self.assertIn("previewAdvisoryCaptionRemoval(parent,draft,item)",panel)
+        self.assertIn('if(lock.current||!confirmed||state.kind!=="ready")return;',panel)
+        self.assertIn("confirmAdvisoryCaptionRemoval(parent,draft,item,reviewed,true)",panel)
+        self.assertIn('if(lock.current||state.kind!=="uncertain")return;',panel)
+        self.assertIn("readAdvisoryCaptionRemovalReceipt(reviewed.generation,reviewed.selection_sha256)",panel)
+        self.assertIn("setConfirmed(false)",panel)
+        self.assertIn("not secure erasure",panel)
+        self.assertIn("does not cancel an already requested removal",panel)
+        self.assertIn("does not prove removal failed",panel)
+        self.assertIn("Close review and refresh revision history",panel)
+        for forbidden in ("useEffect","invoke<","localStorage","sessionStorage","console.","dangerouslySetInnerHTML","textarea"):
+            self.assertNotIn(forbidden,panel)
+
     def test_caption_revision_save_panel_is_explicit_and_preview_scoped(self):
         editor=(DESKTOP/"src"/"AdvisoryCaptionTextPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionSavePanel.tsx").read_text(encoding="utf-8")

@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 46f2b13b25b9bd4cd119ed70eaf34d96b6c72409
+Prior baseline: 0b7b20a272bdc346234c48c346d5e990561053e7
 
 ## Implemented
-- Cycle 260: cycle 259 CI 47604624825 both Linux jobs passed (Linux 3.13: 940 tests, 930 passed, ten skipped; static removal contract guard passed), Windows pending at inspection. Added three fixed native commands and validated frontend wrappers for removal preview, explicitly confirmed exact removal and historical receipt reconciliation. Reverify snapshotted selection before write; no refresh or retry. All 62 registered handlers, frontend invokes, fixed CLI routes and input limits matched static inventory inspection. Updated regression guards; new CI pending. No visible desktop removal controls, actual user data deletion, schema change or native execution.
-- Prior cycle: strict TypeScript removal preview/result/receipt contracts.
+- Cycle 261: cycle 260 CI 47604799841 both Linux jobs passed (Linux 3.13: 940 tests, 930 passed, ten skipped; exact native confirmation static guard passed), Windows pending at inspection. Added selected-item desktop removal review panel, explicit preview/checkbox/confirmation, synchronous lock, retention disclosures and exact historical reconciliation with no retry. Clear recovered text on entry; mutually exclusive draft replay and revision history; scope-fenced review and explicit history refresh. Added static regression and updated native checklist. New CI pending. No actual user deletion, schema change or native execution.
+- Prior cycle: 62 fixed native routes and validated removal wrappers.
 
 ## Next
-1. Verify CI and resolve regressions.
-2. Implement explicit desktop removal review, local plaintext retention warnings, confirmation, stale selection fences and uncertain-result reconciliation; clear displayed recovered text on removal request and refresh history explicitly.
-3. Update native acceptance checklist and review remaining production conversion and retention limitations. Actual user deletion and native acceptance remain gated.
+1. Verify CI and fix regressions.
+2. Review native acceptance and run isolated frontend contract checks with available installed tooling where possible; do not claim native compilation or execute user database removal.
+3. Continue independent advisory production-conversion design and remaining roadmap tasks; native acceptance and actual user deletion remain gated.
 
 NOT RELEASE READY.

@@ -71,7 +71,7 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
   }
   function reopen(item:AdvisoryDraftItem){
     if(!visible?.result)return;
-    setRequest({item,outcome:visible});
+    setRevisionSelection(null);setRequest({item,outcome:visible});
     setReplayed(null);
   }
   const items=result?.kind==="page"?result.value.items:result?.kind==="lookup"&&result.value.item?[result.value.item]:[];
@@ -101,7 +101,7 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
             <td>{item.recipe.mode}</td>
             <td><details><summary>Inspect saved recipe</summary><RecipeDetails item={item}/></details>
               <button type="button" disabled={active!==null&&replayResult===null} onClick={()=>reopen(item)}>Reopen exact compatibility</button>
-              <button type="button" onClick={()=>{if(visible)setRevisionSelection({item,outcome:visible});}}>Browse saved caption revisions</button></td>
+              <button type="button" onClick={()=>{if(visible){setRequest(null);setReplayed(null);setRevisionSelection({item,outcome:visible});}}}>Browse saved caption revisions</button></td>
           </tr>)}</tbody>
         </table>
       </div>}
@@ -126,6 +126,6 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
         </>}
       </div>}
     </>}
-    <p>Advisory reconstruction, not a production editing session. Caption text requires an explicit preview or recovery after fresh exact replay. Historical revision browsing does not require current source permission. Saving corrections requires separate explicit confirmation. No media playback, export, rendering or publishing controls.</p>
+    <p>Advisory reconstruction, not a production editing session. Caption text requires an explicit preview or recovery after fresh exact replay. Historical revision browsing does not require current source permission. Saving or logically removing corrections requires separate explicit confirmation. Leaving revision review does not cancel an already requested removal. No media playback, export, rendering or publishing controls.</p>
   </section>;
 }

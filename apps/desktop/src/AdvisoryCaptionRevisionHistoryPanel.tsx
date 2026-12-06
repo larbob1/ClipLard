@@ -1,4 +1,5 @@
 import {useEffect,useId,useState} from "react";
+import {AdvisoryCaptionRemovalPanel} from "./AdvisoryCaptionRemovalPanel";
 import {readAdvisoryCaptionRevisionHistory,readAdvisoryCaptionRevisionLookup,replayAdvisoryDraft,recoverAdvisoryCaptionRevision} from "./backend";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import type {AdvisoryLineageItem,AdvisoryDraftItem,AdvisoryCaptionRevisionItem,AdvisoryCaptionRevisionHistory,
@@ -9,6 +10,7 @@ type Result={kind:"page";value:AdvisoryCaptionRevisionHistory}|{kind:"lookup";va
 type Outcome={parent:AdvisoryLineageItem;draft:AdvisoryDraftItem;query:Query;result:Result|null};
 type RecoveryRequest={outcome:Outcome;item:AdvisoryCaptionRevisionItem;page:number};
 type RecoveryOutcome={request:RecoveryRequest;result:AdvisoryCaptionRevisionRecovery|null};
+type RemovalRequest={outcome:Outcome;item:AdvisoryCaptionRevisionItem};
 const validDigest=(s:string)=>s.length===64&&!/[^0-9a-f]/.test(s);
 
 /** Metadata browsing needs no current source access. Each text page is a new
@@ -20,6 +22,7 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
   const [outcome,setOutcome]=useState<Outcome|null>(null);
   const [request,setRequest]=useState<RecoveryRequest|null>(null);
   const [recovered,setRecovered]=useState<RecoveryOutcome|null>(null);
+  const [removal,setRemoval]=useState<RemovalRequest|null>(null);
   useEffect(()=>{
     let cancelled=false;
     const finish=(result:Result|null)=>{if(!cancelled)setOutcome({parent,draft,query,result});};
@@ -31,7 +34,8 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
   },[parent,draft,query]);
   const visible=outcome?.parent===parent&&outcome?.draft===draft&&outcome?.query===query?outcome:null;
   const result=visible?.result;
-  const active=request&&request.outcome===visible?request:null;
+  const removalActive=removal&&removal.outcome===visible?removal:null;
+  const active=request&&request.outcome===visible&&!removalActive?request:null;
   useEffect(()=>{
     if(!active)return;
     let cancelled=false;
@@ -45,16 +49,22 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
   const recovery=recovered?.request===active?recovered:null;
   const page=recovery?.result?.caption_page??null;
   function navigate(next:Query){
-    setRequest(null);setRecovered(null);setOutcome(null);setQuery(next);
+    setRemoval(null);setRequest(null);setRecovered(null);setOutcome(null);setQuery(next);
   }
   function open(item:AdvisoryCaptionRevisionItem,target=0){
-    if(!visible?.result)return;
+    if(!visible?.result||removalActive)return;
     setRecovered(null);setRequest({outcome:visible,item,page:target});
+  }
+  function openRemoval(item:AdvisoryCaptionRevisionItem){
+    if(!visible?.result||removalActive)return;
+    setRequest(null);setRecovered(null);setRemoval({outcome:visible,item});
   }
   const items=result?.kind==="page"?result.value.items:result?.kind==="lookup"&&result.value.item?[result.value.item]:[];
   return <section className="panel" aria-labelledby={heading}>
     <h5 id={heading}>Saved caption revisions</h5>
     <p>Draft <code>{draft.draft_sha256}</code>. Historical metadata only; current permission is checked separately before caption text is shown. Saved replacement text is unencrypted in the local database and its backups.</p>
+    {removalActive?<AdvisoryCaptionRemovalPanel key={removalActive.item.record_sha256} parent={removalActive.outcome.parent}
+      draft={removalActive.outcome.draft} item={removalActive.item} onRefresh={()=>navigate({kind:"page",page:0})}/>:<>
     <button type="button" onClick={()=>navigate({kind:"page",page:0})}>Refresh revision history</button>
     <form className="toolbar task-filters" onSubmit={e=>{e.preventDefault();if(validDigest(digest))navigate({kind:"lookup",digest});}}>
       <label>Exact record fingerprint<input value={digest} maxLength={64} pattern="[0-9a-f]{64}" required onChange={e=>setDigest(e.target.value)}/></label>
@@ -81,7 +91,8 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
               <dt>Revision</dt><dd><code>{item.revision_sha256}</code></dd>
               <dt>Subtitle digest</dt><dd><code>{item.srt_sha256}</code></dd>
             </dl></details>
-            <button type="button" onClick={()=>open(item)}>Recover saved caption text</button></td>
+            <button type="button" onClick={()=>open(item)}>Recover saved caption text</button>
+            <button type="button" onClick={()=>openRemoval(item)}>Review logical removal</button></td>
           </tr>)}</tbody>
         </table>
       </div>}
@@ -103,6 +114,7 @@ export function AdvisoryCaptionRevisionHistoryPanel({parent,draft}:{parent:Advis
           <p>Backend exact reconstruction verified. This page does not independently prove the complete correction list. No editing or export.</p>
         </>}
       </section>}
+    </>}
     </>}
   </section>;
 }
