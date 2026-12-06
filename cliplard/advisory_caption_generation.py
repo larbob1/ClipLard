@@ -2,7 +2,7 @@
 
 The internal removal transaction must rotate the generation atomically with the
 exact row removal. All save and removal confirmation paths must require the
-same generation. Save confirmations bind this generation; no public removal route is enabled.
+same generation. Save confirmations bind this generation; explicit CLI removal exists; no desktop removal route is enabled.
 """
 import secrets
 

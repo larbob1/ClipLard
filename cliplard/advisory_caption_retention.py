@@ -45,7 +45,7 @@ def preview(conn,campaign_id,lineage_sha256,draft_sha256,record_sha256):
             "record_digest_checked":found,"current_permission_verified":False,"journal_revalidated":False,
             "deletion_performed":False,"deletion_authorized":False,"secure_erasure_verified":False,
             "backup_contents_checked":False,"automatic_eviction_enabled":False,"publishing_enabled":False,
-            "limitations":["review_only_no_disposal_operation","generation_is_not_authorization",
+            "limitations":["preview_does_not_perform_removal","generation_is_not_authorization",
                 "manual_database_copies_outside_generation_guarantee",
                 "local_plaintext_may_remain_in_backups_wal_snapshots_or_freed_pages",
                 "no_media_or_parent_removal","no_reclaimable_bytes_estimate",
@@ -56,7 +56,7 @@ def receipt(conn,expected_generation,selection_sha256):
     """Reconcile one supplied opaque identity against the latest stored marker.
 
     Never disclose unrelated markers or assert that a missing match means a
-    removal failed. The future writer must commit marker and removal together.
+    removal failed. The writer commits marker and removal together.
     """
     if (conn.in_transaction or not _hex(expected_generation,64) or not _hex(selection_sha256,64)
             or conn.execute("PRAGMA user_version").fetchone()!=(SCHEMA_VERSION,)):

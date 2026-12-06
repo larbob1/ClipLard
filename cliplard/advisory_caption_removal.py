@@ -1,8 +1,10 @@
-"""Internal confirmed single-row logical removal; no CLI or desktop route.
+"""Confirmed single-row logical removal; no desktop route.
 
 Caller must review the exact generation-bound preview and explicitly disclose
 that copies may retain private text. This operation never erases backups.
 """
+from contextlib import closing
+from .long_lineage_history import _open,_check_schema
 from .advisory_caption_generation import require_locked,advance_locked,read_locked
 from .advisory_caption_retention import _selection_locked
 from .advisory_caption_history import _select,_bounded,_parent_locked
@@ -58,3 +60,18 @@ def remove(conn,campaign_id,lineage_sha256,draft_sha256,record_sha256,*,
             "logical_removal_only":True,"secure_erasure_verified":False,"backup_contents_checked":False,
             "publishing_enabled":False})
     return result
+
+
+def remove_report(data_dir,campaign_id,lineage_sha256,draft_sha256,record_sha256,*,
+                  expected_generation=None,expected_selection_sha256=None,confirmed=False):
+    """Existing current-schema database only; never create or migrate."""
+    if (confirmed is not True or not _hex(campaign_id,32) or
+            any(not _hex(v,64) for v in (lineage_sha256,draft_sha256,record_sha256,
+                                        expected_generation,expected_selection_sha256))):
+        raise ValueError("Explicit caption removal confirmation required")
+    with closing(_open(data_dir,"rw")) as conn:
+        _check_schema(conn)
+        conn.execute("PRAGMA foreign_keys=ON")
+        return remove(conn,campaign_id,lineage_sha256,draft_sha256,record_sha256,
+            expected_generation=expected_generation,expected_selection_sha256=expected_selection_sha256,
+            confirmed=True)

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose exact caption removal preview, confirmed removal and historical receipt CLI operations with existing-database-only wrapper.
 - Implement internal confirmed single-row caption removal with atomic generation rotation and disposable concurrency/rollback coverage.
 - Bind exact caption removal previews to database generation and add latest-only read-only receipt reconciliation.
 - Bind all confirmed caption revision saves to the database generation captured during exact preparation.

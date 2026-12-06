@@ -71,6 +71,42 @@ class LongTranscriptionTests(unittest.TestCase):
             save_report(missing,*scope,**options,expected_record_sha256="0"*64,expected_generation="1"*64,confirmed=True)
         self.assertEqual(path.read_bytes(),before)
 
+    def test_caption_removal_wrapper_never_creates_or_migrates(self):
+        import sqlite3
+        from contextlib import closing
+        from cliplard.advisory_caption_removal import remove_report
+        from cliplard.advisory_caption_retention import preview_report,receipt_report
+        from unittest.mock import patch
+        missing=self.data.parent/"missing-removal"
+        scope=("a"*32,"b"*64,"c"*64,"d"*64)
+        options={"expected_generation":"e"*64,"expected_selection_sha256":"f"*64,"confirmed":True}
+        with patch("cliplard.advisory_caption_removal._open",side_effect=AssertionError("must validate first")):
+            for change in ({"confirmed":False},{"confirmed":1},{"expected_generation":None},{"expected_selection_sha256":"bad"}):
+                with self.assertRaises(ValueError):
+                    remove_report(missing,*scope,**{**options,**change})
+            with self.assertRaises(ValueError):
+                remove_report(missing,"bad",*scope[1:],**options)
+        for operation in (lambda:remove_report(missing,*scope,**options),
+                          lambda:preview_report(missing,*scope),
+                          lambda:receipt_report(missing,"e"*64,"f"*64)):
+            with self.assertRaises((OSError,sqlite3.Error,ValueError)):
+                operation()
+        self.assertFalse(missing.exists())
+        missing.mkdir()
+        db=missing/"cliplard.sqlite3"
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute("CREATE TABLE fixture(value TEXT)")
+            conn.execute("INSERT INTO fixture VALUES ('preserved')")
+            conn.execute("PRAGMA user_version=43")
+            conn.commit()
+        before=db.read_bytes()
+        for operation in (lambda:remove_report(missing,*scope,**options),
+                          lambda:preview_report(missing,*scope),
+                          lambda:receipt_report(missing,"e"*64,"f"*64)):
+            with self.assertRaises(ValueError):
+                operation()
+        self.assertEqual(db.read_bytes(),before)
+
     def test_resume_and_deterministic_merge(self):
         with database(self.data) as conn:
             with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
@@ -1993,9 +2029,45 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay_page(conn,*scope,digest,expected_base_sha256=opts["expected_base_sha256"],
                     expected_revision_sha256=opts["expected_revision_sha256"],clock=lambda:15)
-            second=removal.remove(conn,*scope,digest,expected_generation=new_selection["generation"],
-                expected_selection_sha256=new_selection["selection_sha256"],confirmed=True)
+            from cliplard.__main__ import main
+            from contextlib import redirect_stdout,redirect_stderr
+            from io import StringIO
+            prefix=["--data-dir",str(self.data),"long-transcription-caption-removal-"]
+            def cli(command,args):
+                with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err,patch(
+                        "cliplard.__main__.database",side_effect=AssertionError("no implicit migration")):
+                    code=main(prefix[:2]+[prefix[2]+command]+args)
+                self.assertNotIn("Fixture 0-0",out.getvalue()+err.getvalue())
+                self.assertNotIn("record_json",out.getvalue()+err.getvalue())
+                return code,json.loads(out.getvalue()) if code==0 else None
+            identity=["--expected-generation",new_selection["generation"],
+                      "--expected-selection-sha256",new_selection["selection_sha256"]]
+            args=[*scope,digest,*identity,"--confirm-logical-removal"]
+            before_cli=rows(conn)
+            self.assertEqual(cli("preview",[*scope,digest]),(0,new_selection))
+            self.assertEqual(cli("receipt",identity)[1]["status"],"unknown")
+            with self.assertRaises(SystemExit):
+                cli("confirmed",args[:-1])
+            with self.assertRaises(SystemExit):
+                cli("confirmed",args[:4]+args[6:])
+            with self.assertRaises(SystemExit):
+                cli("confirmed",args+["--all"])
+            stale=args.copy()
+            stale[stale.index("--expected-generation")+1]=selected["generation"]
+            self.assertNotEqual(cli("confirmed",stale)[0],0)
+            wrong=args.copy()
+            wrong[wrong.index("--expected-selection-sha256")+1]="0"*64
+            self.assertNotEqual(cli("confirmed",wrong)[0],0)
+            self.assertEqual(rows(conn),before_cli)
+            self.assertEqual(retention.preview(conn,*scope,digest),new_selection)
+            code,second=cli("confirmed",args)
+            self.assertEqual(code,0)
             self.assertTrue(second["deletion_performed"])
+            self.assertFalse(second["secure_erasure_verified"])
+            self.assertEqual(second["selection_sha256"],new_selection["selection_sha256"])
+            self.assertEqual(cli("receipt",identity),(0,retention.receipt(conn,new_selection["generation"],new_selection["selection_sha256"])))
+            self.assertEqual(cli("preview",[*scope,digest])[1]["found"],False)
+            self.assertNotEqual(cli("confirmed",args)[0],0)
             self.assertEqual(rows(conn),[row for row in before if row[0]!=digest])
             self.assertEqual(retention.receipt(conn,selected["generation"],selected["selection_sha256"])["status"],"unknown")
             self.assertEqual(retention.receipt(conn,new_selection["generation"],new_selection["selection_sha256"])["status"],"latest_marker_matched")
