@@ -131,3 +131,57 @@ export function parseTimelineResult(v:unknown,r:TimelineRequest):TimelineResult{
     base_sha256:base,head,status,decision,history,history_truncated:v.history_truncated,crop_plans:plans,invalid_crop_plans:v.invalid_crop_plans,
     crop_plans_truncated:truncated,active_geometry:active,plan};
 }
+
+export type TimelinePrepareRequest=Extract<TimelineRequest,{mode:"prepare"}>;
+export type TimelineSaveRequest=Extract<TimelineRequest,{mode:"save"}>;
+export function timelineGeometryChoices(s:TimelineResult):TimelineGeometry[]{
+  return s.active_geometry&&!s.crop_plans.some(g=>g.id===s.active_geometry?.id)?[...s.crop_plans,s.active_geometry]:s.crop_plans;
+}
+export function timelineGeometryFor(s:TimelineResult,d:TimelineDecision):TimelineGeometry|null{
+  return timelineGeometryChoices(s).find(g=>g.id===d.crop_plan_id&&g.sha256===d.crop_plan_sha256)??null;
+}
+export function timelinePreparation(s:TimelineResult,d:TimelineDecision):TimelinePrepareRequest|null{
+  if(s.mode==="save"||!timelineDecisionFits(d,s.candidate_start_ms,s.candidate_end_ms,timelineGeometryFor(s,d)))return null;
+  const r:TimelinePrepareRequest={mode:"prepare",campaign_id:s.campaign_id,candidate_id:s.candidate_id,expected_revision:s.head?.revision??0,
+    expected_head_sha256:s.head?.sha256??null,expected_base_sha256:s.base_sha256,decision:structuredClone(d)};
+  return validTimelineRequest(r)?r:null;
+}
+export function sameTimelineBase(a:TimelineResult,b:TimelineResult):boolean{
+  return a.campaign_id===b.campaign_id&&a.candidate_id===b.candidate_id&&a.base_sha256===b.base_sha256&&
+    a.candidate_start_ms===b.candidate_start_ms&&a.candidate_end_ms===b.candidate_end_ms&&a.status===b.status&&
+    canonicalTimelineValue(a.head)===canonicalTimelineValue(b.head)&&canonicalTimelineValue(a.decision)===canonicalTimelineValue(b.decision);
+}
+export function timelineSaveRequest(s:TimelineResult,d:TimelineDecision,confirmed:boolean):TimelineSaveRequest|null{
+  const p=s.plan,r=timelinePreparation(s,d);
+  if(!confirmed||s.mode!=="prepare"||!p||!r||p.campaign_id!==r.campaign_id||p.candidate_id!==r.candidate_id||
+    p.base_sha256!==r.expected_base_sha256||p.expected_revision!==r.expected_revision||p.expected_head_sha256!==r.expected_head_sha256||
+    p.next_revision!==r.expected_revision+1||canonicalTimelineValue(p.decision)!==canonicalTimelineValue(d)||
+    canonicalTimelineValue(p.geometry)!==canonicalTimelineValue(timelineGeometryFor(s,d)))return null;
+  const save:TimelineSaveRequest={...r,mode:"save",confirmed:true,plan_sha256:p.plan_sha256};
+  return validTimelineRequest(save)?save:null;
+}
+export function nextTimelineFrame(d:TimelineDecision,g:TimelineGeometry|null):TimelineFrame|null{
+  if(!g||!timelineDecisionFits(d,0,600000,g)||d.keyframes.length>=120)return null;
+  const last=d.keyframes[d.keyframes.length-1];
+  if(!last||last.time_ms+1>=d.end_ms-d.start_ms)return null;
+  return {...last,time_ms:Math.min(d.end_ms-d.start_ms-1,last.time_ms+1000)};
+}
+export type TimelineWriteReference=TimelineScope&{revision:number;sha256:string;base_sha256:string;plan_sha256:string};
+export type TimelineWriteSession={state:"idle"}|{state:"pending"|"uncertain"|"verified";reference:TimelineWriteReference};
+export function beginTimelineWrite(state:TimelineWriteSession,r:TimelineSaveRequest,s:TimelineResult):TimelineWriteSession|null{
+  const expected=timelineSaveRequest(s,r.decision,true);
+  if(state.state!=="idle"||!expected||!s.plan||canonicalTimelineValue(expected)!==canonicalTimelineValue(r))return null;
+  return {state:"pending",reference:{campaign_id:r.campaign_id,candidate_id:r.candidate_id,revision:s.plan.next_revision,
+    sha256:s.plan.payload_sha256,base_sha256:s.base_sha256,plan_sha256:r.plan_sha256}};
+}
+export function settleTimelineWrite(current:TimelineWriteSession,pending:TimelineWriteSession,result:TimelineResult|null,s:TimelineResult):TimelineWriteSession{
+  if(current!==pending||pending.state!=="pending")return current;
+  const r=pending.reference;
+  const matched=result?.mode==="save"&&result.campaign_id===r.campaign_id&&result.candidate_id===r.candidate_id&&
+    result.status==="current"&&result.base_sha256===r.base_sha256&&result.head?.revision===r.revision&&result.head.sha256===r.sha256&&
+    result.observed_at>=s.observed_at&&result.plan?.plan_sha256===r.plan_sha256&&canonicalTimelineValue(result.plan)===canonicalTimelineValue(s.plan);
+  return {state:matched?"verified":"uncertain",reference:r};
+}
+export function dismissTimelineWrite(state:TimelineWriteSession,ack:boolean):TimelineWriteSession{
+  return state.state==="verified"&&ack===true?{state:"idle"}:state;
+}

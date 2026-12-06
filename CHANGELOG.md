@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add candidate-scoped timeline editor, schematic trim/crop visualization, numeric keyframe controls, recorded history and separate confirmed save with app-owned pending/verified/uncertain guard. No playback or rendering claims.
 - Add fixed bounded desktop timeline route, strict frontend trim/crop/history/plan/receipt validation and independent canonical revision and plan digest checks.
 - Stage bounded desktop timeline open/prepare/confirmed revision save with exact head and base fences, existing geometry/trim validation, scoped history and crop geometry, atomic receipt checks and no render dispatch.
 - Add Discovery recorded metadata library with exact scoped filters, explicit pagination/refresh, UTC stale-link retention preview and import-session snapshot invalidation. No deletion or acquisition controls.
