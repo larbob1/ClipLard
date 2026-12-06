@@ -2,7 +2,7 @@
 
 Schema 41 installs the isolated metadata-only table transactionally. The DDL lives in
 `cliplard/long_lineage_schema.py` and is exercised in disposable SQLite fixtures.
-No application persistence API is enabled. Existing production tables remain unchanged.
+An internal explicit advisory save API is implemented; no CLI or desktop write route is enabled. Existing production tables remain unchanged.
 
 ## Record semantics
 
@@ -14,11 +14,11 @@ stored. The projection digest alone does not verify inference or permission.
 The composite foreign key rejects cross-campaign attribution. SQL checks are
 structural, not proof that the digests or recorded configuration match the run.
 
-## Future persistence transaction
+## Persistence transaction
 
 Require explicit advisory-save intent and exact review, proposal and lineage
-digests. Reconstruct the journal and projection; acquire a writer transaction
-and revalidate all relevant journal/run/permission state before inserting.
+digests. Acquire a writer transaction, reconstruct the exact journal and projection within
+it, and recheck source/permission eligibility immediately before inserting.
 Identical repeated saves must be idempotent; conflicting same-proposal rows
 must fail closed. Never overwrite a row in the application API. A later
 privacy-aware retention design must permit explicit removal; do not add
@@ -37,4 +37,4 @@ be interpreted as current permission or production eligibility.
 - Require native inference and media-duration evidence and a separate production
   authorization design before any promotion.
 
-This is an installed storage foundation, not a production adapter or write API.
+This is an internal advisory metadata save API, not a production adapter.

@@ -291,29 +291,38 @@ def merged_run(conn,campaign_id,run_id,*,clock=time.time,include_lineage=False):
         raise ValueError("Merge requires idle connection")
     with conn:
         conn.execute("BEGIN")
-        run=_run(conn,campaign_id,run_id)
-        _eligible(conn,run,clock)
-        windows=_plan(run)
-        size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
-        if size>MAX_RUN_PAYLOAD:
-            raise ValueError("Run payload exceeds limit")
-        rows=conn.execute("""SELECT window_index,state,payload_json,payload_sha256,attempts
-            FROM long_transcription_windows WHERE run_id=? ORDER BY window_index""",(run_id,)).fetchall()
-        if [r[0] for r in rows]!=list(range(len(windows))):
-            raise ValueError("Window journal mismatch")
-        transcripts=[]
-        for _,state,payload,digest,attempts in rows:
-            if (state!="completed" or not isinstance(payload,str) or _hash(payload)!=digest
-                    or type(attempts) is not int or not 0<=attempts<=3):
-                raise ValueError("Incomplete or changed window result")
-            transcripts.append(decode_transcript(payload))
-        merged=merge_windows(run["total_ms"],windows,tuple(transcripts))
-        from .long_attempt_evidence import inspect_locked
-        evidence=inspect_locked(conn,run,windows)
-        # Hash the complete source/permission/configuration-bound journal.
-        # This identifies recorded evidence, not actual inference provenance.
-        journal_sha256=_hash(_encode({"version":2,"run":run,"attempt_evidence_sha256":evidence["attempt_evidence_sha256"],
-            "windows":[[i,state,digest,attempts] for i,state,_,digest,attempts in rows]}))
+        run,result=_merged_run_locked(conn,campaign_id,run_id,clock=clock,include_lineage=include_lineage)
+    _eligible(conn,run,clock)
+    return result
+
+
+def _merged_run_locked(conn,campaign_id,run_id,*,clock,include_lineage=False):
+    """Internal reconstruction in a caller-owned read or write transaction."""
+    if not conn.in_transaction:
+        raise ValueError("Merge requires transaction")
+    run=_run(conn,campaign_id,run_id)
+    _eligible(conn,run,clock)
+    windows=_plan(run)
+    size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
+    if size>MAX_RUN_PAYLOAD:
+        raise ValueError("Run payload exceeds limit")
+    rows=conn.execute("""SELECT window_index,state,payload_json,payload_sha256,attempts
+        FROM long_transcription_windows WHERE run_id=? ORDER BY window_index""",(run_id,)).fetchall()
+    if [r[0] for r in rows]!=list(range(len(windows))):
+        raise ValueError("Window journal mismatch")
+    transcripts=[]
+    for _,state,payload,digest,attempts in rows:
+        if (state!="completed" or not isinstance(payload,str) or _hash(payload)!=digest
+                or type(attempts) is not int or not 0<=attempts<=3):
+            raise ValueError("Incomplete or changed window result")
+        transcripts.append(decode_transcript(payload))
+    merged=merge_windows(run["total_ms"],windows,tuple(transcripts))
+    from .long_attempt_evidence import inspect_locked
+    evidence=inspect_locked(conn,run,windows)
+    # Hash the complete source/permission/configuration-bound journal.
+    # This identifies recorded evidence, not actual inference provenance.
+    journal_sha256=_hash(_encode({"version":2,"run":run,"attempt_evidence_sha256":evidence["attempt_evidence_sha256"],
+        "windows":[[i,state,digest,attempts] for i,state,_,digest,attempts in rows]}))
     _eligible(conn,run,clock)
     result={"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,
             "journal_sha256":journal_sha256,
@@ -323,4 +332,4 @@ def merged_run(conn,campaign_id,run_id,*,clock=time.time,include_lineage=False):
     if include_lineage:
         # From the same validated read transaction, never expose local path.
         result["lineage"]={k:run[k] for k in ("config_sha256","permission_sha256","provider","model","device")}
-    return result
+    return run,result

@@ -826,6 +826,63 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
 
+    def test_advisory_lineage_save_is_exact_idempotent_and_isolated(self):
+        from cliplard.long_clip_lineage import preview,save
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        with database(self.data) as conn:
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Synthetic."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,self.rid,clock=lambda:12,**settings)
+            options={"expected_review_sha256":review["review_sha256"],
+                     "proposal_sha256":review["candidates"][0]["proposal_sha256"],**settings}
+            projection=preview(conn,self.cid,self.rid,clock=lambda:12,**options)
+            options["expected_lineage_sha256"]=projection["lineage_sha256"]
+            for overrides in ({"confirmed":False},{"confirmed":1},{"expected_lineage_sha256":None},
+                              {"expected_lineage_sha256":"a"*64},{"expected_review_sha256":"b"*64},
+                              {"proposal_sha256":"c"*64}):
+                with self.assertRaises(ValueError):
+                    save(conn,self.cid,self.rid,clock=lambda:12,**{**options,"confirmed":True,**overrides})
+                self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)
+            first=save(conn,self.cid,self.rid,clock=lambda:12,confirmed=True,**options)
+            self.assertTrue(first["created"])
+            self.assertTrue(first["advisory_only"])
+            self.assertFalse(first["candidate_creation_authorized"])
+            self.assertFalse(first["publishing_enabled"])
+            self.assertEqual(save(conn,self.cid,self.rid,clock=lambda:13,confirmed=True,**options),
+                             {**first,"created":False})
+            self.assertEqual(conn.execute("SELECT simulated,recorded_at,clip_transcript_sha256 FROM advisory_clip_lineage").fetchone(),
+                             (1,12,projection["clip_transcript_sha256"]))
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                save(conn,self.cid,self.rid,clock=lambda:12,confirmed=True,**options)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            # A syntactically valid conflicting row must not be overwritten.
+            conn.execute("UPDATE advisory_clip_lineage SET clip_transcript_sha256=?",("e"*64,))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Conflicting advisory lineage"):
+                save(conn,self.cid,self.rid,clock=lambda:12,confirmed=True,**options)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(conn.execute("SELECT clip_transcript_sha256 FROM advisory_clip_lineage").fetchone(),("e"*64,))
+            changed=_encode(Transcript("en",1000,(Segment(0,1000,"Changed."),)).to_dict())
+            conn.execute("UPDATE long_transcription_windows SET payload_json=?,payload_sha256=? WHERE run_id=?",
+                         (changed,_hash(changed),self.rid))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Long highlight review changed"):
+                save(conn,self.cid,self.rid,clock=lambda:12,confirmed=True,**options)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                save(conn,self.cid,self.rid,clock=lambda:12,confirmed=True,**options)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash
