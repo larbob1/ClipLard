@@ -68,3 +68,28 @@ export function parseTranscriptQuality(v:unknown,r:TranscriptQualitySelection):T
       language_confidence:q.language_confidence,merge_conflicts:q.merge_conflicts,context_segments_discarded:q.context_segments_discarded,
       review_counts:c,review_indicators:indicators,omitted_indicators:total-indicators.length}};
 }
+
+export const qualityLabels:Record<QualityCode,string>={
+  short_word:"Word shorter than 40 ms",long_word:"Word longer than 2 seconds",long_gap:"Uncovered interval of at least 5 seconds",
+  missing_word_timing:"Segment without word timestamps",text_normalization_needed:"Segment text normalization indicator",
+  invalid_text:"Invalid text indicator",low_language_confidence:"Recorded language confidence below 0.6",
+  no_segments:"No recorded segments",merge_conflict:"Long-run merge conflict"
+};
+export function matchesQualitySelection(result:TranscriptQualityResult|null,selection:TranscriptQualitySelection,available:boolean):boolean{
+  return available&&validTranscriptQualitySelection(selection)&&result!==null&&result.mode===selection.mode&&
+    result.campaign_id===selection.campaign_id&&result.record_id===selection.record_id;
+}
+export function qualityBreakdown(q:TimingQuality){
+  return {word_ms:q.word_coverage_ms,segment_only_ms:q.segment_coverage_ms-q.word_coverage_ms,
+    uncovered_ms:q.audio_ms-q.segment_coverage_ms,untimed_segments:q.segments-q.segments_with_word_timing,
+    total_indicators:qualityCodes.reduce((sum,k)=>sum+q.review_counts[k],0)};
+}
+export function qualityIndicatorView(q:TimingQuality,filter:QualityCode|"all"){
+  const items=q.review_indicators.filter(item=>filter==="all"||item.code===filter);
+  const total=filter==="all"?qualityBreakdown(q).total_indicators:q.review_counts[filter];
+  return {items,total,omitted:total-items.length};
+}
+export function qualityTime(ms:number):string{
+  if(!int(ms,0,7200000))throw Error("Invalid timing value");
+  return [Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(v=>String(v).padStart(2,"0")).join(":")+"."+String(ms%1000).padStart(3,"0");
+}
