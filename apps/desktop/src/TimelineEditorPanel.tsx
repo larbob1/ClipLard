@@ -9,7 +9,7 @@ const numberValue=(value:string)=>/^\d+$/.test(value)?Number(value):NaN;
 const show=(value:number)=>Number.isFinite(value)?String(value):"";
 const stamp=(ms:number)=>(ms/1000).toFixed(3)+" s";
 
-export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:TimelineWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned:()=>void}){
+export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned,onWriteStart}:{source:CampaignReviewSource;controller:TimelineWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned:()=>void;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[candidate,setCandidate]=useState(pinned?.targetId??"");
   const [snapshot,setSnapshot]=useState<TimelineResult|null>(null),[decision,setDecision]=useState<TimelineDecision|null>(null);
   const [frameIndex,setFrameIndex]=useState(0),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
@@ -47,7 +47,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
   }
   async function commit(){
     if(lock.current||blocked||!selected||!save)return;
-    lock.current=true;editorHeading.current?.focus();setBusy(true);
+    lock.current=true;onWriteStart();setBusy(true);
     try{await controller.submit(save,selected);clear();}
     finally{lock.current=false;setBusy(false);}
   }

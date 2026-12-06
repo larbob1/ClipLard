@@ -5,7 +5,7 @@ import type {BrandingWriteController} from "./useBrandingWriteSession";
 export type BrandingSelection={campaign_id:string;template_id:string;head:BrandingItem|null;observed_at:number};
 const defaults:BrandingSettings={name:"New template",font:"sans",color:"#FFFFFF",caption_style:"outline"};
 const fonts={sans:"sans-serif",serif:"serif",mono:"monospace"};
-export function BrandingEditorPanel({selection,available,controller,onClose}:{selection:BrandingSelection;available:boolean;controller:BrandingWriteController;onClose:()=>void}){
+export function BrandingEditorPanel({selection,available,controller,onClose,onWriteStart}:{selection:BrandingSelection;available:boolean;controller:BrandingWriteController;onClose:()=>void;onWriteStart:()=>void}){
   const [settings,setSettings]=useState<BrandingSettings>(selection.head?{name:selection.head.name,font:selection.head.font,color:selection.head.color,caption_style:selection.head.caption_style}:defaults);
   const [prepared,setPrepared]=useState<BrandingEditorResult|null>(null),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const lock=useRef(false);
@@ -26,7 +26,7 @@ export function BrandingEditorPanel({selection,available,controller,onClose}:{se
   }
   async function submit(){
     if(lock.current||blocked||!visible||!save)return;
-    lock.current=true;setBusy(true);setPrepared(null);setAck(false);
+    lock.current=true;onWriteStart();setBusy(true);setPrepared(null);setAck(false);
     try{await controller.submit(save,visible);}
     finally{lock.current=false;setBusy(false);}
   }

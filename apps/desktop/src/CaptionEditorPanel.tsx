@@ -7,7 +7,7 @@ import type {CaptionWriteController} from "./useCaptionWriteSession";
 const numeric=(v:string)=>/^\d+$/.test(v)?Number(v):NaN;
 const display=(n:number)=>Number.isFinite(n)?String(n):"";
 
-export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:CaptionWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned:()=>void}){
+export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned,onWriteStart}:{source:CampaignReviewSource;controller:CaptionWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned:()=>void;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[candidate,setCandidate]=useState(pinned?.targetId??"");
   const [captionMode,setCaptionMode]=useState<CaptionMode>("segments"),[snapshot,setSnapshot]=useState<CaptionResult|null>(null),[cues,setCues]=useState<CaptionCue[]>([]);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[saveAck,setSaveAck]=useState(false),[approvalAck,setApprovalAck]=useState(false);
@@ -40,7 +40,7 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
   async function write(operation:"save"|"approve"){
     const r=operation==="save"?save:approval;
     if(lock.current||blocked||!selected||!r)return;
-    lock.current=true;editorHeading.current?.focus();setBusy(true);clear();
+    lock.current=true;onWriteStart();setBusy(true);clear();
     try{await controller.submit(r,selected);}
     finally{lock.current=false;setBusy(false);}
   }

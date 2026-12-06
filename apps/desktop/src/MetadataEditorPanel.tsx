@@ -7,7 +7,7 @@ import type {MetadataWriteController} from "./useMetadataWriteSession";
 
 const platforms:MetadataPlatform[]=["youtube","instagram","facebook","tiktok","snapchat"];
 const empty=()=>({title:"",description:"",hashtags:[]});
-export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:MetadataWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned?:()=>void}){
+export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned,onWriteStart}:{source:CampaignReviewSource;controller:MetadataWriteController;pinned?:MetadataCandidateTarget|null;onClearPinned?:()=>void;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[candidate,setCandidate]=useState(pinned?.targetId??"");
   const [platform,setPlatform]=useState<MetadataPlatform>("youtube");
   const [snapshot,setSnapshot]=useState<MetadataEditorResult|null>(null);
@@ -67,7 +67,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
     if(lock.current||blocked||!selected||!request)return;
-    lock.current=true;editorHeading.current?.focus();setBusy(true);clearBrowse();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;onWriteStart();setBusy(true);clearBrowse();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }

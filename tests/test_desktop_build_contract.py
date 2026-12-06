@@ -309,10 +309,10 @@ class DesktopBuildContractTests(unittest.TestCase):
 
     def test_async_editor_focus_precedes_busy_and_snapshot_removal(self):
         operations={
-            "CaptionEditorPanel":("open","prepareRevision","write"),
-            "TimelineEditorPanel":("open","prepareRevision","commit"),
-            "MetadataEditorPanel":("open","prepare","browse","write"),
-            "SubtitleEditorPanel":("open","prepareRevision","write","prepareSidecar","writeSidecar"),
+            "CaptionEditorPanel":("open","prepareRevision"),
+            "TimelineEditorPanel":("open","prepareRevision"),
+            "MetadataEditorPanel":("open","prepare","browse"),
+            "SubtitleEditorPanel":("open","prepareRevision","prepareSidecar"),
         }
         for panel,names in operations.items():
             source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
@@ -326,6 +326,32 @@ class DesktopBuildContractTests(unittest.TestCase):
                     self.assertLess(block.index("if(lock.current||blocked"),block.index("editorHeading.current?.focus()"))
                     self.assertLess(block.index("editorHeading.current?.focus()"),block.index("await "))
                     self.assertIn("lock.current=false;setBusy(false);",block)
+
+    def test_confirmed_write_focus_uses_persistent_workspace_before_remount(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        self.assertEqual(app.count("onWriteStart={restoreWorkspaceFocus}"),7)
+        inventory=(DESKTOP/"src"/"BrandingInventoryPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("onWriteStart={onWriteStart}",inventory)
+        operations={
+            "CaptionEditorPanel":("write",),
+            "TimelineEditorPanel":("commit",),
+            "MetadataEditorPanel":("write",),
+            "SubtitleEditorPanel":("write","writeSidecar"),
+            "BrandingEditorPanel":("submit",),
+            "LearningInventoryPanel":("submitChange",),
+            "MetadataImportPanel":("commit",),
+        }
+        for panel,names in operations.items():
+            source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
+            self.assertIn("onWriteStart:()=>void",source)
+            self.assertEqual(source.count("onWriteStart();"),len(names))
+            for name in names:
+                with self.subTest(panel=panel,operation=name):
+                    block=source.split("async function "+name+"(",1)[1].split("\n  }",1)[0]
+                    self.assertIn("lock.current=true;onWriteStart();",block)
+                    self.assertLess(block.index("if(lock.current||blocked"),block.index("onWriteStart();"))
+                    self.assertLess(block.index("onWriteStart();"),block.index("await "))
+                    self.assertIn("lock.current=false;",block)
 
     def test_editor_row_removal_focus_and_status_are_stable(self):
         caption=(DESKTOP/"src"/"CaptionEditorPanel.tsx").read_text(encoding="utf-8")

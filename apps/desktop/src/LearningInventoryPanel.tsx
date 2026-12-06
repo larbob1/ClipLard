@@ -40,7 +40,7 @@ function ProposalReview({proposal}:{proposal:LearningProposal}){
     <p>Fixture generation, losses and all three digests were independently checked in the frontend. No preference revision has been written. A separate explicit confirmation is required to append a synthetic preference revision.</p>
   </div>;
 }
-export function LearningInventoryPanel({source,controller}:{source:CampaignReviewSource;controller:LearningWriteController}){
+export function LearningInventoryPanel({source,controller,onWriteStart}:{source:CampaignReviewSource;controller:LearningWriteController;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(""),[page,setPage]=useState(0),[inventory,setInventory]=useState<LearningInventory|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const lock=useRef(false);
@@ -95,7 +95,7 @@ export function LearningInventoryPanel({source,controller}:{source:CampaignRevie
   }
   async function submitChange(r:LearningWriteRequest,review:LearningReviewedChange){
     if(lock.current||blocked||!writeBaseline)return;
-    lock.current=true;setBusy(true);clearProposal();setInventory(null);
+    lock.current=true;onWriteStart();setBusy(true);clearProposal();setInventory(null);
     try{await controller.submit(r,review,writeBaseline);}
     finally{lock.current=false;setBusy(false);}
   }

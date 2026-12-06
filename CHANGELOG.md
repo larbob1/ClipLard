@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Focus the persistent workspace before confirmed writes that remount local editors, preserving stale-state invalidation and local read-only focus behavior.
 - Restore focus to the current workspace heading after successful app-wide receipt or recovery-session dismissal without changing navigation or acknowledgement gates.
 - Move focus to persistent editor headings before explicit async operations disable or remove controls; avoid completion-time focus stealing.
 - Preserve keyboard focus on stable editor headings before removing caption cues or crop keyframes; add numbered timeline action names and persistent count/validation announcements.

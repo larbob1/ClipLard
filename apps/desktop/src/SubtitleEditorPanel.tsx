@@ -7,7 +7,7 @@ import type {SubtitleWriteController} from "./useSubtitleWriteSession";
 import type {SubtitleExportController} from "./useSubtitleExportSession";
 
 const stamp=(ms:number)=>String(Math.floor(ms/60000)).padStart(2,"0")+":"+String(Math.floor(ms/1000)%60).padStart(2,"0")+"."+String(ms%1000).padStart(3,"0");
-export function SubtitleEditorPanel({source,controller,exportController,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:SubtitleWriteController;exportController:SubtitleExportController;pinned?:SubtitleExportTarget|null;onClearPinned?:()=>void}){
+export function SubtitleEditorPanel({source,controller,exportController,pinned=null,onClearPinned,onWriteStart}:{source:CampaignReviewSource;controller:SubtitleWriteController;exportController:SubtitleExportController;pinned?:SubtitleExportTarget|null;onClearPinned?:()=>void;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[clip,setClip]=useState(pinned?.targetId??""),[language,setLanguage]=useState("es");
   const [snapshot,setSnapshot]=useState<SubtitleResult|null>(null),[texts,setTexts]=useState<string[]>([]);
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
@@ -50,7 +50,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
     if(lock.current||blocked||!selected||!request)return;
-    lock.current=true;editorHeading.current?.focus();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;onWriteStart();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }
@@ -70,7 +70,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   }
   async function writeSidecar(){
     if(lock.current||blocked||!selected||!preview||!exportRequest)return;
-    lock.current=true;editorHeading.current?.focus();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;onWriteStart();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await exportController.submit(exportRequest,preview,selected);}
     finally{lock.current=false;setBusy(false);}
   }

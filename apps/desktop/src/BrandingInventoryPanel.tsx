@@ -7,7 +7,7 @@ import type {BrandingWriteController} from "./useBrandingWriteSession";
 import {validBrandingInventoryRequest,visibleBrandingInventory,brandingPageNavigation,type BrandingInventory,type BrandingInventoryRequest,type BrandingItem} from "./brandingInventoryContract";
 
 const stamp=(s:number)=>new Date(s*1000).toISOString();
-export function BrandingInventoryPanel({source,controller}:{source:CampaignReviewSource;controller:BrandingWriteController}){
+export function BrandingInventoryPanel({source,controller,onWriteStart}:{source:CampaignReviewSource;controller:BrandingWriteController;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(""),[page,setPage]=useState(0),[inventory,setInventory]=useState<BrandingInventory|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const lock=useRef(false);
@@ -63,7 +63,7 @@ export function BrandingInventoryPanel({source,controller}:{source:CampaignRevie
         <button type="button" disabled={blocked} onClick={()=>void load(selected.page)}>Refresh current page</button>
       </div>
     </div>}
-    {editor&&<BrandingEditorPanel key={editor.template_id} selection={editor} available={available&&editor.campaign_id===campaign&&!!selected} controller={controller} onClose={()=>{setEditor(null);setInventory(null);}}/>}
+    {editor&&<BrandingEditorPanel key={editor.template_id} selection={editor} available={available&&editor.campaign_id===campaign&&!!selected} controller={controller} onClose={()=>{setEditor(null);setInventory(null);}} onWriteStart={onWriteStart}/>}
     <p>Logo paths and bytes are not returned. Logo-bearing templates remain read-only. No asset selection, media rendering or publishing occurs.</p>
   </section>;
 }

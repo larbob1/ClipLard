@@ -6,7 +6,7 @@ import {validImportRequest,matchesImportPreview,confirmedImportRequest,type Impo
 import type {MetadataImportController} from "./useMetadataImportSession";
 
 const keywords=(s:string)=>s===""?[]:s.split(",").map(t=>t.trim());
-export function MetadataImportPanel({source,controller}:{source:CampaignReviewSource;controller:MetadataImportController}){
+export function MetadataImportPanel({source,controller,onWriteStart}:{source:CampaignReviewSource;controller:MetadataImportController;onWriteStart:()=>void}){
   const [campaign,setCampaign]=useState(""),[provider,setProvider]=useState<ImportProvider>("youtube");
   const [path,setPath]=useState(""),[feed,setFeed]=useState(""),[include,setInclude]=useState(""),[exclude,setExclude]=useState(""),[limit,setLimit]=useState("20");
   const [snapshot,setSnapshot]=useState<ImportPreviewSnapshot|null>(null),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -28,7 +28,7 @@ export function MetadataImportPanel({source,controller}:{source:CampaignReviewSo
   }
   async function commit(){
     if(lock.current||blocked||!apply||!selected)return;
-    lock.current=true;
+    lock.current=true;onWriteStart();
     try{await controller.submit(apply,selected);clear();}
     finally{lock.current=false;}
   }
