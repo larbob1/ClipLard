@@ -1,10 +1,9 @@
 import {useRef,useState} from "react";
 import {readJournalInventory,readJournalReview,acknowledgeJournal} from "./backend";
-import {beginJournalInventory,beginJournalReview,beginJournalAcknowledgement,settleJournalInventory,settleJournalReview,settleJournalAcknowledgement,type JournalView,type JournalKind,type JournalReview} from "./journalRecoveryContract";
+import {beginJournalInventory,beginJournalReview,beginJournalAcknowledgement,settleJournalInventory,settleJournalReview,settleJournalAcknowledgement,journalEvidenceRows,type JournalView,type JournalKind,type JournalReview} from "./journalRecoveryContract";
 
 const kinds:JournalKind[]=["metadata","subtitle"];
 const names:Record<JournalKind,string>={metadata:"Metadata revision",subtitle:"Translation revision"};
-const timestamp=(n:number)=>new Date(n*1000).toISOString();
 export function JournalRecoveryPanel(){
   const [view,setView]=useState<JournalView>({state:"idle"});
   const current=useRef(view);
@@ -36,6 +35,7 @@ export function JournalRecoveryPanel(){
       const next=settleJournalAcknowledgement(current.current,operation,result);
       update(next);
       if(next.state==="idle")setNotice("Acknowledgement recorded. Refresh journal inventory before any further review.");
+      else setNotice("Acknowledgement result unverified. Refresh journal inventory; do not repeat the acknowledgement.");
     }catch{
       if(current.current!==operation)return;
       update(settleJournalAcknowledgement(current.current,operation,null));
@@ -54,17 +54,9 @@ export function JournalRecoveryPanel(){
     {reviewed&&<div>
       <h3>Recorded evidence: {names[reviewed.kind]}</h3>
       <dl>
-        <dt>Campaign</dt><dd><code>{reviewed.observation.reference.campaign_id}</code></dd>
-        <dt>Scope</dt><dd>{"candidate_id" in reviewed.observation.reference?reviewed.observation.reference.candidate_id+" / "+reviewed.observation.reference.platform:reviewed.observation.reference.clip_id+" / "+reviewed.observation.reference.target_language}</dd>
-        <dt>Operation / revision</dt><dd>{reviewed.observation.reference.mode} / {reviewed.observation.reference.revision}</dd>
-        <dt>Expected digest</dt><dd><code>{reviewed.observation.reference.sha256}</code></dd>
-        <dt>Journal phase</dt><dd>{reviewed.phase}</dd>
-        <dt>Admitted / observed UTC</dt><dd>{timestamp(reviewed.admitted_at)} / {timestamp(reviewed.observation.observed_at)}</dd>
-        <dt>Historical result</dt><dd>{reviewed.observation.status} / {reviewed.observation.approval_status.replaceAll("_"," ")}</dd>
-        <dt>Recorded target</dt><dd>{reviewed.observation.target?<>{reviewed.observation.target.revision} / <code>{reviewed.observation.target.sha256}</code></>:"Not recorded"}</dd>
-        <dt>Recorded latest head</dt><dd>{reviewed.observation.head?<>{reviewed.observation.head.revision} / <code>{reviewed.observation.head.sha256}</code></>:"Not recorded"}</dd>
+        {journalEvidenceRows(reviewed).map(row=><div key={row.label}><dt>{row.label}</dt><dd style={{overflowWrap:"anywhere"}}>{row.digest?<code>{row.value}</code>:row.value}</dd></div>)}
       </dl>
-      <p>Matching evidence does not verify the interrupted attempt; absence does not establish failure. No current source or eligibility checks are performed. Reviews expire after five minutes and changed evidence requires another review.</p>
+      <p>Matching evidence does not verify the interrupted attempt; absence does not establish failure. Recorded candidate/export states and approval timestamps do not establish current eligibility. No source or export bytes are checked. Reviews expire after five minutes and changed evidence requires another review.</p>
       <label><input type="checkbox" checked={confirmed===reviewed} onChange={e=>setConfirmed(e.target.checked?reviewed:null)}/> I reviewed this exact historical evidence and understand acknowledgement only clears the journal intent.</label>
       <button type="button" disabled={confirmed!==reviewed||busy} onClick={()=>void acknowledge(reviewed)}>Acknowledge reviewed intent</button>
     </div>}

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Present complete recorded journal review evidence before acknowledgement, including base digests, recorded state and revision chronology; preserve refresh-only recovery after uncertain acknowledgement.
 - Add app-owned two-kind journal recovery interface and isolated review/acknowledgement state transitions; no mutation admission yet.
 - Consolidate journal inventory, review and acknowledgement behind one fixed typed IPC invocation helper.
 - Add fixed bounded native journal recovery bridge and typed digest-checked review contracts for the two supported kinds.

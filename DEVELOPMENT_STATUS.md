@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0fa5c1d97ff89778c8fffc74c08f1bd285e54748
+Prior baseline: 9396b918339a1d2e1ff1434aaf6b19f6e6b2ba58
 
 ## Implemented
+- Cycle 466: cycle 465 desktop offline CI 47669922530 and both Linux Python jobs in 47669922540 passed; Windows pending at inspection. Cycle 464 full Python matrix passed (47669671944). Journal review now presents expected/recorded base and payload digests, journal generation and digest identities, recorded candidate/export state, target/head creation and approval times including epoch zero, and explicit absence. Added isolated projection and static wiring regressions. Unexpected non-success acknowledgement settlement explicitly requires refresh. New CI pending; no production admission, schema, native validation or authority changes.
 - Cycle 465: cycle 464 corrective desktop and both Linux Python jobs passed, Windows pending at inspection; cycle 463 full Python matrix failed as recorded. Added app-owned persistent journal recovery panel with manual two-kind inventory, exact historical evidence, confirmation tied to reviewed object, single in-flight action, stale completion rejection and explicit refresh after acknowledgement or uncertainty. Added isolated state-transition assertions and static UI ownership test. New CI pending; native UI and production write admission not enabled, schema 47 unchanged.
 - Cycle 464: cycle 462 full Python matrix passed; cycle 463 desktop CI 47669470967 passed, both Linux Python jobs failed one fixed IPC inventory assertion (100 frontend invoke sites vs 98 unique handlers). Consolidated three journal calls behind a single typed fixed invocation helper and strengthened route assertions for all three modes. Static inventory cross-check confirms 98 unique registered, declared and invoked names; corrective CI pending. No native/backend behavior or schema changes, UI remains next.
 - Cycle 463: cycle 462 both Linux jobs passed, Windows pending; cycle 460 full matrix passed. Added fixed 1024-byte native journal recovery bridge, exact typed inventory/review/acknowledgement contracts, nested existing historical validators and canonical SHA-256 digest verification. Added isolated and static route tests; 98 fixed handlers (47 stdin, 51 arguments). New CI pending. No UI, startup barrier or production mutation admission; two supported kinds only, schema 47 unchanged.
@@ -80,8 +81,8 @@ Prior baseline: 0fa5c1d97ff89778c8fffc74c08f1bd285e54748
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 465 CI and remaining cycle 464 Windows jobs; correct failures first.
-2. R016 review UI evidence completeness and prepare scoped production metadata/translation write admission and legacy writer coverage.
+1. Verify cycle 466 CI and remaining cycle 465 Windows jobs; correct failures first.
+2. R016 prepare scoped production metadata/translation write admission and legacy writer coverage; retain exact reviewed evidence and existing stale checks.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

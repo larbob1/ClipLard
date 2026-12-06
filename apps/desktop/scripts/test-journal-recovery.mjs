@@ -50,3 +50,33 @@ assert.deepEqual(settleJournalAcknowledgement(ack,ack,{kind:"metadata",generatio
 assert.equal(settleJournalAcknowledgement(shown,ack,{kind:"metadata",generation:"c".repeat(32),acknowledged:true}),shown);
 assert.deepEqual(settleJournalReview(inspect,inspect,{...owner,kind:"subtitle"}),{state:"unavailable"});
 assert.deepEqual(settleJournalInventory(load,load,null),{state:"unavailable"});
+
+const {journalEvidenceRows}=await loadContract(new URL("../src/journalRecoveryContract.ts",import.meta.url));
+for(const kind of ["metadata","subtitle"]){
+  const ref={campaign_id:"a".repeat(32),...(kind==="metadata"?{candidate_id:"b".repeat(32),platform:"youtube"}:{clip_id:"b".repeat(32),target_language:"es"}),mode:"approve",revision:1,sha256:"c".repeat(64),base_sha256:"d".repeat(64)};
+  const target={revision:1,sha256:ref.sha256,base_sha256:ref.base_sha256,created_at:0,approved_at:0};
+  const head={revision:2,sha256:"1".repeat(64),base_sha256:"2".repeat(64),created_at:10,approved_at:null};
+  const observation={reference:ref,observed_at:21,...(kind==="metadata"?{candidate_state:"rejected"}:{export_state:"failed"}),target,head,status:"matching",approval_status:"recorded_approved"};
+  const reviewed={kind,generation:"e".repeat(32),phase:"spent",admitted_at:20,reference_sha256:"3".repeat(64),review_sha256:"4".repeat(64),observation};
+  const rows=journalEvidenceRows(reviewed);
+  const byLabel=Object.fromEntries(rows.map(row=>[row.label,row.value]));
+  assert.equal(Object.keys(byLabel).length,rows.length);
+  assert.equal(byLabel["Expected base digest"],ref.base_sha256);
+  assert.equal(byLabel["Journal generation"],reviewed.generation);
+  assert.equal(byLabel["Journal reference digest"],reviewed.reference_sha256);
+  assert.equal(byLabel["Journal review digest"],reviewed.review_sha256);
+  assert.equal(byLabel[kind==="metadata"?"Recorded candidate state":"Recorded export state"],kind==="metadata"?"rejected":"failed");
+  assert.equal(byLabel["Recorded target approved UTC"],"1970-01-01T00:00:00.000Z");
+  assert.equal(byLabel["Recorded latest head approved UTC"],"Not recorded");
+  assert.equal(byLabel["Recorded latest head base digest"],head.base_sha256);
+  assert.equal(byLabel["Recorded latest head payload digest"],head.sha256);
+  const absent=Object.fromEntries(journalEvidenceRows({...reviewed,observation:{...observation,target:null,head:null,status:"absent",approval_status:"unknown"}}).map(row=>[row.label,row.value]));
+  assert.equal(absent["Recorded target"],"Not recorded");
+  assert.equal(absent["Recorded latest head"],"Not recorded");
+  assert.equal(absent["Recorded target approved UTC"],undefined);
+  const conflict=Object.fromEntries(journalEvidenceRows({...reviewed,observation:{...observation,target:{...target,base_sha256:"5".repeat(64)},status:"conflicting",approval_status:"unknown"}}).map(row=>[row.label,row.value]));
+  assert.equal(conflict["Historical result"],"conflicting");
+  assert.equal(conflict["Approval classification"],"unknown");
+  assert.equal(conflict["Recorded target base digest"],"5".repeat(64));
+}
+console.log("Complete recorded journal evidence projection assertions passed");

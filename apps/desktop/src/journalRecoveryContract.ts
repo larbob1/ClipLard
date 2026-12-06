@@ -80,3 +80,38 @@ export function settleJournalAcknowledgement(current:JournalView,operation:Journ
   // Never infer a fresh inventory from an acknowledgement receipt.
   return result&&result.kind===operation.request.kind&&result.generation!==operation.request.generation&&result.acknowledged===true?{state:"idle"}:{state:"unavailable"};
 }
+
+/** Present the complete recorded evidence bound to a reviewed acknowledgement.
+ * Values are already validated by the historical response contracts; no media,
+ * submitted content or new authority is derived by this projection.
+ */
+export function journalEvidenceRows(review:JournalReview):{label:string;value:string;digest?:true}[]{
+  const o=review.observation,r=o.reference;
+  const utc=(n:number)=>new Date(n*1000).toISOString();
+  const rows:{label:string;value:string;digest?:true}[]=[
+    {label:"Campaign",value:r.campaign_id},
+    {label:"Scope",value:"candidate_id" in r?r.candidate_id+" / "+r.platform:r.clip_id+" / "+r.target_language},
+    {label:"Operation / revision",value:r.mode+" / "+r.revision},
+    {label:"Expected payload digest",value:r.sha256,digest:true},
+    {label:"Expected base digest",value:r.base_sha256,digest:true},
+    {label:"Journal generation",value:review.generation,digest:true},
+    {label:"Journal reference digest",value:review.reference_sha256,digest:true},
+    {label:"Journal review digest",value:review.review_sha256,digest:true},
+    {label:"Journal phase",value:review.phase},
+    {label:"Admitted UTC",value:utc(review.admitted_at)},
+    {label:"Observed UTC",value:utc(o.observed_at)},
+    "candidate_state" in o?{label:"Recorded candidate state",value:o.candidate_state}:{label:"Recorded export state",value:o.export_state},
+    {label:"Historical result",value:o.status},
+    {label:"Approval classification",value:o.approval_status.replaceAll("_"," ")}
+  ];
+  for(const [label,record] of [["Recorded target",o.target],["Recorded latest head",o.head]] as const){
+    rows.push({label,value:record===null?"Not recorded":String(record.revision)});
+    if(record!==null)rows.push(
+      {label:label+" payload digest",value:record.sha256,digest:true},
+      {label:label+" base digest",value:record.base_sha256,digest:true},
+      {label:label+" created UTC",value:utc(record.created_at)},
+      {label:label+" approved UTC",value:record.approved_at===null?"Not recorded":utc(record.approved_at)}
+    );
+  }
+  return rows;
+}
