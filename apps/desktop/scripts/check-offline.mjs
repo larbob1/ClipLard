@@ -27,6 +27,7 @@ const scripts=[
   "test-draft-create.mjs",
   "test-reservation-contract.mjs",
   "test-metadata-authoring.mjs",
+  "test-metadata-recovery.mjs",
   "test-subtitle-authoring.mjs",
   "test-transcript-quality.mjs",
   "test-metadata-import.mjs",

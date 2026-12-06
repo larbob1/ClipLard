@@ -205,3 +205,35 @@ export function parseMetadataBrowseResult(v:unknown,r:MetadataBrowseRequest):Met
     s.metadata.description!==s.metadata.title)throw Error("Invalid exact cue suggestion");
   return {...shared,mode:"suggest",history:null,suggestion:{metadata:metadataCopy(s.metadata),reason:null}};
 }
+
+// Historical observation contains no metadata text or current eligibility verdict.
+export type MetadataRecoveryHead={revision:number;sha256:string;base_sha256:string;created_at:number;approved_at:number|null};
+export type MetadataRecoveryResult={reference:MetadataWriteReference;observed_at:number;candidate_state:"pending"|"approved"|"rejected";target:MetadataRecoveryHead|null;head:MetadataRecoveryHead|null;status:"matching"|"conflicting"|"absent";approval_status:"recorded_approved"|"recorded_unapproved"|"unknown"};
+export function validMetadataRecoveryReference(v:unknown):v is MetadataWriteReference{
+  return obj(v)&&exact(v,[...scopeKeys,"mode","revision","sha256","base_sha256"])&&scope(v)&&
+    (v.mode==="save"||v.mode==="approve")&&int(v.revision,1,1000)&&hex(v.sha256,64)&&hex(v.base_sha256,64);
+}
+export function parseMetadataRecovery(v:unknown,r:MetadataWriteReference):MetadataRecoveryResult{
+  const flags=["metadata_disclosed","source_bytes_checked","current_eligibility_checked","write_attempt_verified","absence_proves_failure","revision_written","approval_written","publishing_enabled"];
+  if(!validMetadataRecoveryReference(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","candidate_state","target","head","status","approval_status","read_only","recorded_only","recorded_payloads_checked",...flags])||
+    v.schema_version!==1||!validMetadataRecoveryReference(v.reference)||canonicalMetadataValue(v.reference)!==canonicalMetadataValue(r)||
+    !int(v.observed_at,0,epoch)||v.read_only!==true||v.recorded_only!==true||v.recorded_payloads_checked!==true||
+    !flags.every(k=>v[k]===false)||(v.candidate_state!=="pending"&&v.candidate_state!=="approved"&&v.candidate_state!=="rejected"))throw Error("Invalid metadata recovery response");
+  const now=v.observed_at;
+  function recorded(x:unknown):MetadataRecoveryHead|null{
+    if(x===null)return null;
+    if(!obj(x)||!exact(x,["revision","sha256","base_sha256","created_at","approved_at"])||
+      !int(x.revision,1,1000)||!hex(x.sha256,64)||!hex(x.base_sha256,64)||!int(x.created_at,0,now)||
+      !(x.approved_at===null||int(x.approved_at,x.created_at,now)))throw Error("Invalid recorded metadata reference");
+    return {revision:x.revision,sha256:x.sha256,base_sha256:x.base_sha256,created_at:x.created_at,approved_at:x.approved_at};
+  }
+  const target=recorded(v.target),head=recorded(v.head);
+  if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||
+    (head.revision===target.revision?canonicalMetadataValue(head)!==canonicalMetadataValue(target):
+    head.created_at<Math.max(target.created_at,target.approved_at??0)))||
+    !target&&head?.revision===r.revision)throw Error("Inconsistent historical metadata references");
+  const status=target===null?"absent":target.sha256===r.sha256&&target.base_sha256===r.base_sha256?"matching":"conflicting";
+  const approval_status=status!=="matching"?"unknown":target?.approved_at===null?"recorded_unapproved":"recorded_approved";
+  if(v.status!==status||v.approval_status!==approval_status)throw Error("Metadata recovery classification mismatch");
+  return {reference:{...r},observed_at:now,candidate_state:v.candidate_state,target,head,status,approval_status};
+}

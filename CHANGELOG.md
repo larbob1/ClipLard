@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed bounded desktop metadata recovery bridge and strict historical observation response contract.
 - Add bounded read-only historical metadata revision and approval observation independent of current source eligibility, without disclosing metadata content.
 - Preserve persistent heading focus during draft and metadata inventory reads and successful draft-session reset; document native accessibility acceptance checks.
 - Add a persistent app-wide local session status summary with fixed operation labels and uncertainty-first ordering, without exposing private reference data.

@@ -7,7 +7,7 @@ import {validMetadataLibraryRequest,parseMetadataLibrary,type MetadataLibraryReq
 import {validImportRequest,parseImportResult,canonicalImportPlan,validImportRecoveryRequest,parseImportRecovery,type ImportRequest,type ImportResult,type ImportRecoveryRequest,type ImportRecoveryResult} from "./metadataImportContract";
 import {validTranscriptQualitySelection,parseTranscriptQuality,validTranscriptInventoryRequest,parseTranscriptInventory,type TranscriptQualitySelection,type TranscriptQualityResult,type TranscriptInventoryRequest,type TranscriptInventory} from "./transcriptQualityContract";
 import {validSubtitleRequest,parseSubtitleResult,canonicalSubtitleRevision,canonicalSubtitlePlan,canonicalSubtitleSrt,validSubtitleSidecarRequest,verifySubtitleSidecar,verifySubtitleExportPreparation,parseSubtitleExportReceipt,validSubtitleExportRecoveryReference,parseSubtitleExportObservation,type SubtitleExportRecoveryReference,type SubtitleExportObservation,type SubtitleExportRequest,type SubtitleExportReceipt,type SubtitleSidecarRequest,type SubtitleSidecarResult,type SubtitleRequest,type SubtitleResult} from "./subtitleAuthoringContract";
-import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
+import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,validMetadataBrowseRequest,parseMetadataBrowseResult,type MetadataBrowseRequest,type MetadataBrowseResult,type MetadataRequest,type MetadataEditorResult,validMetadataRecoveryReference,parseMetadataRecovery,type MetadataWriteReference,type MetadataRecoveryResult} from "./metadataAuthoringContract";
 import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
@@ -800,6 +800,11 @@ export async function readMetadataLibrary(request:MetadataLibraryRequest):Promis
   const r=structuredClone(request);
   if(!validMetadataLibraryRequest(r))throw Error("Invalid metadata library selection");
   return parseMetadataLibrary(await invoke<unknown>("backend_metadata_library",{payload:r}),r);
+}
+export async function readMetadataRecovery(reference:MetadataWriteReference):Promise<MetadataRecoveryResult>{
+  const r=structuredClone(reference);
+  if(!validMetadataRecoveryReference(r))throw Error("Invalid metadata recovery reference");
+  return parseMetadataRecovery(await invoke<unknown>("backend_metadata_recovery",{payload:r}),r);
 }
 export async function readCaptionRecovery(reference:CaptionWriteReference):Promise<CaptionRecoveryResult>{
   const r=structuredClone(reference);
