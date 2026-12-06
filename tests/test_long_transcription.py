@@ -1145,6 +1145,31 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertTrue(looked["found"])
             self.assertEqual(looked["item"],expected_item)
             self.assertEqual(db.read_bytes(),before_history)
+            from cliplard import advisory_caption_recovery as recovery
+            recovery_options={"expected_base_sha256":corrected["base_sha256"],
+                              "expected_revision_sha256":corrected["revision_sha256"],"clock":lambda:15}
+            recovered=recovery.replay_report(self.data,*scope,row[1],**recovery_options)
+            self.assertEqual(recovered["record"],expected_item)
+            self.assertEqual(recovered["caption_page"],corrected)
+            self.assertTrue(recovered["exact_replay_matched"])
+            self.assertFalse(recovered["caption_export_authorized"])
+            self.assertNotIn("replacements",json.dumps(recovered))
+            self.assertNotIn("record_json",json.dumps(recovered))
+            self.assertEqual(recovery.replay_page(conn,*scope,row[1],page=249,**recovery_options),recovered)
+            self.assertEqual(db.read_bytes(),before_history)
+            for invalid in ({"page":True},{"page":250},{"expected_base_sha256":"0"*64},
+                            {"expected_revision_sha256":"0"*64}):
+                with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                    recovery.replay_page(conn,*scope,row[1],**{**recovery_options,**invalid})
+            with self.assertRaises(ValueError):
+                recovery.replay_page(conn,*scope,"0"*64,**recovery_options)
+            with self.assertRaises(ValueError):
+                recovery.replay_page(conn,self.other,*scope[1:],row[1],**recovery_options)
+            with patch.object(recovery,"_eligible",side_effect=[None,ValueError("source changed")]):
+                with self.assertRaises(ValueError):
+                    recovery.replay_page(conn,*scope,row[1],**recovery_options)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(db.read_bytes(),before_history)
             for invalid in (-1,3,True,0.5):
                 with self.assertRaises(ValueError):
                     revision_history.history(conn,*scope,page=invalid)
@@ -1173,7 +1198,8 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.execute("UPDATE advisory_caption_revisions SET record_json='{}'")
             conn.commit()
             for read in (lambda:revision_history.history(conn,*scope),
-                         lambda:revision_history.lookup(conn,*scope,row[1])):
+                         lambda:revision_history.lookup(conn,*scope,row[1]),
+                         lambda:recovery.replay_page(conn,*scope,row[1],**recovery_options)):
                 with self.assertRaises(ValueError):
                     read()
             with self.assertRaisesRegex(ValueError,"Conflicting"):
@@ -1207,6 +1233,8 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions WHERE record_sha256=?",(row[1],)).fetchone(),row)
             self.assertEqual(revision_history.history(conn,*scope),first_page)
             self.assertEqual(revision_history.lookup(conn,*scope,row[1]),looked)
+            with self.assertRaises(ValueError):
+                recovery.replay_report(self.data,*scope,row[1],**recovery_options)
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,rid,clock=lambda:12,**options)
             with self.assertRaises(ValueError):

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add exact stored advisory caption revision recovery with fresh eligibility and bounded text pages.
 - Add bounded text-free advisory caption revision history and exact record lookup with stored integrity checks.
 - Add internal confirmed advisory caption revision preparation/save with text-free receipts, exact writer-locked replay and quota enforcement.
 - Install advisory caption revision schema 43 transactionally; update snapshot and health inventory and historical migration fixtures.
