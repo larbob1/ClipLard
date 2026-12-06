@@ -901,3 +901,17 @@ class TranslationTests(unittest.TestCase):
             conn.execute("UPDATE translation_revisions SET payload_json=?,payload_sha256=?",(raw,digest))
             conn.commit()
         self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock)["status"],"matching")
+
+    def test_historical_translation_recovery_rejects_regressed_head_chronology(self):
+        from cliplard.desktop_translation_recovery import report
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            first=self.edit(conn)
+            self.review(conn,first)
+            self.edit(conn,["Second fixture"],origin="manual")
+            conn.execute("UPDATE translation_revisions SET approved_at=21 WHERE revision=1")
+            conn.commit()
+        ref={"mode":"approve","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":1,"sha256":first["sha256"],"base_sha256":base}
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref),clock=lambda:22)

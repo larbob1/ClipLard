@@ -83,7 +83,8 @@ def _decode(row,platform):
         raise ValueError("Metadata integrity failed")
     data=json.loads(raw)
     if (not isinstance(data,dict) or set(data)!={"schema_version","base_sha256","origin","metadata"}
-            or data["schema_version"]!=1 or not re.fullmatch(r"[0-9a-f]{64}",data["base_sha256"])
+            or type(data["schema_version"]) is not int or data["schema_version"]!=1
+            or not isinstance(data["base_sha256"],str) or not re.fullmatch(r"[0-9a-f]{64}",data["base_sha256"])
             or data["origin"] not in ("manual","extractive_fixture_v1")):
         raise ValueError("Invalid stored metadata")
     _validate(platform,data["metadata"])

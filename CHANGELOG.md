@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Harden metadata stored schema/base validation and sparse hashtag rejection; add historical revision chronology parity regressions.
 - Correct duplicate subtitle test fixture declaration without weakening revision or managed file recovery assertions.
 - Integrate exact historical translation revision recovery into the app-owned session, requiring successful observation and explicit acknowledgement before uncertain reset.
 - Add fixed bounded historical translation recovery desktop bridge and strict recorded-observation validation.

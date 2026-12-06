@@ -91,3 +91,7 @@ for(const bad of [{...suggestionRaw,suggestion:{...suggestionRaw.suggestion,requ
   {...suggestionRaw,suggestion:{...suggestionRaw.suggestion,metadata:{...exactCue,hashtags:["#Example"]}}},
   {...suggestionRaw,suggestion:{...suggestionRaw.suggestion,metadata:null}},{...suggestionRaw,approval_written:true}])assert.throws(()=>PB(bad,suggestRequest));
 console.log("Metadata history and exact cue browse assertions passed");
+
+const {validManualMetadata:validDenseMetadata}=await loadContract(new URL("../src/metadataAuthoringContract.ts",import.meta.url));
+for(const hashtags of [new Array(1),[,"#fixture"],["#fixture",,]])assert.equal(validDenseMetadata({title:"Fixture",description:"",hashtags},"youtube"),false);
+assert.equal(validDenseMetadata({title:"Fixture",description:"",hashtags:["#fixture"]},"youtube"),true);

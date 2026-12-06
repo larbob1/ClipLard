@@ -46,3 +46,8 @@ for(const input of [{...obs,target:null,status:"absent",approval_status:"unknown
 }
 assert.equal(owner.state,"uncertain");
 console.log("Historical translation session ownership, unavailable inspection block and acknowledgement assertions passed");
+
+// Historical approval must precede creation of a superseding head.
+assert.throws(()=>parse({...obs,target:{...target,approved_at:16}},ref));
+assert.throws(()=>parse({...obs,target:{...target,base_sha256:head.sha256}},ref));
+assert.throws(()=>parse({...obs,head:{...head,revision:1001}},ref));

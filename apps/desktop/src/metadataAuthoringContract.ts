@@ -22,7 +22,7 @@ export function validManualMetadata(v:unknown,p:MetadataPlatform):v is ManualMet
   return platform(p)&&obj(v)&&exact(v,["title","description","hashtags"])&&typeof v.title==="string"&&typeof v.description==="string"&&
     v.title.trim().length>0&&Array.from(v.title).length<=bounds[p][0]&&Array.from(v.description).length<=bounds[p][1]&&
     !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v.title)&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v.description.replaceAll("\n",""))&&
-    Array.isArray(v.hashtags)&&v.hashtags.length<=10&&v.hashtags.every(t=>typeof t==="string"&&/^#[A-Za-z0-9_]{1,40}$/.test(t)&&!/[\r\n]/.test(t))&&
+    Array.isArray(v.hashtags)&&v.hashtags.length<=10&&Array.from(v.hashtags).every(t=>typeof t==="string"&&/^#[A-Za-z0-9_]{1,40}$/.test(t)&&!/[\r\n]/.test(t))&&
     new Set(v.hashtags.map(t=>t.toLowerCase())).size===v.hashtags.length;
 }
 export function canonicalMetadataValue(v:unknown):string{

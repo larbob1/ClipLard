@@ -403,6 +403,6 @@ export function parseTranslationRecovery(v:unknown,r:SubtitleWriteReference):Tra
     !target&&head?.revision===r.revision)throw Error("Inconsistent historical translation references");
   const status=target===null?"absent":target.sha256===r.sha256&&target.base_sha256===r.base_sha256?"matching":"conflicting";
   const approval_status=status!=="matching"?"unknown":target?.approved_at===null?"recorded_unapproved":"recorded_approved";
-  if(v.status!==status||v.approval_status!==approval_status)throw Error("Metadata recovery classification mismatch");
+  if(v.status!==status||v.approval_status!==approval_status)throw Error("Translation recovery classification mismatch");
   return {reference:{...r},observed_at:now,export_state:v.export_state,target,head,status,approval_status};
 }

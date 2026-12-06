@@ -565,7 +565,12 @@ class MetadataEditorTests(unittest.TestCase):
             raw,digest=conn.execute("SELECT payload_json,payload_sha256 FROM metadata_revisions").fetchone()
             duplicate=raw.replace('"schema_version":1','"schema_version":1,"schema_version":1')
             self.assertNotEqual(duplicate,raw)
-            for bad in (duplicate,raw+" ",raw.replace('"schema_version":1','"schema_version":true')):
+            data=json.loads(raw)
+            malformed=[duplicate,raw+" ",raw.replace('"schema_version":1','"schema_version":true')]
+            for changed in ({"base_sha256":None},{"base_sha256":[]},{"metadata":None},{"schema_version":1.0},
+                            {"origin":{}},{"metadata":{"title":"Fixture","description":"","hashtags":[None]}}):
+                malformed.append(json.dumps({**data,**changed},sort_keys=True,separators=(",",":"),ensure_ascii=True))
+            for bad in malformed:
                 conn.execute("UPDATE metadata_revisions SET payload_json=?,payload_sha256=?",
                              (bad,hashlib.sha256(bad.encode()).hexdigest()))
                 conn.commit()
@@ -574,3 +579,27 @@ class MetadataEditorTests(unittest.TestCase):
             conn.execute("UPDATE metadata_revisions SET payload_json=?,payload_sha256=?",(raw,digest))
             conn.commit()
         self.assertEqual(report(self.data,json.dumps(reference),clock=self.clock)["status"],"matching")
+
+    def test_metadata_decoder_rejects_noncanonical_schema_and_base_types(self):
+        from cliplard.metadata_editor import _decode
+        payload={"schema_version":1,"base_sha256":"a"*64,"origin":"manual",
+                 "metadata":{"title":"Fixture","description":"","hashtags":[]}}
+        for changed in ({"schema_version":True},{"schema_version":1.0},{"base_sha256":None},
+                        {"base_sha256":[]},{"base_sha256":42}):
+            raw=json.dumps({**payload,**changed},sort_keys=True,separators=(",",":"))
+            row=(1,raw,hashlib.sha256(raw.encode()).hexdigest(),20,None)
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                _decode(row,"youtube")
+
+    def test_historical_metadata_recovery_rejects_regressed_head_chronology(self):
+        from cliplard.desktop_metadata_recovery import report
+        with database(self.data) as conn:
+            first=self.edit(conn,{"title":"First","description":"","hashtags":[]})
+            self.review(conn,first)
+            self.edit(conn,{"title":"Second","description":"","hashtags":[]})
+            conn.execute("UPDATE metadata_revisions SET approved_at=21 WHERE revision=1")
+            conn.commit()
+        ref={"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+             "revision":1,"sha256":first["sha256"],"base_sha256":first["base_sha256"]}
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref),clock=lambda:22)

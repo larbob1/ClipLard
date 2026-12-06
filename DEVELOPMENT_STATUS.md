@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: fb5f305e52d47c2205e9ba11832e3ad2c700ea9e
+Prior baseline: feb46d823debf50fed6e4efecae766e3e75aff7b
 
 ## Implemented
+- Cycle 450: cycle 449 corrective desktop CI 47665678143 passed all isolated suites; cycle 447 Python matrix passed all four jobs; cycle 448 both Linux jobs passed, Windows pending at inspection. R014 parity review hardened legacy metadata decoder schema/base types (controlled ValueError), rejected sparse frontend hashtag arrays, corrected translation error label, and added Python/TypeScript malformed payload and superseding-head chronology regressions. New CI pending; R014 source checkpoint recorded against prior verified evidence, not native acceptance. No schema/dependency/permission changes.
 - Cycle 449: cycle 448 desktop CI 47665492535 failed 1 of 33 isolated suites because test-subtitle-authoring.mjs redeclared observation at module scope; the other 32 suites passed, including the new translation recovery suite. Both Linux Python jobs in 47665492456 passed. Renamed revision recovery fixture bindings to distinct names, preserving all assertions and the separate managed file recovery fixture; simple top-level declaration scan found no duplicates. Corrective CI pending; no runtime/schema/permission changes.
 - Cycle 448: cycle 447 desktop CI 47665280042 and both Linux Python jobs passed; cycle 446/447 Windows pending at inspection. Integrated historical translation revision inspection into app-owned controller and explicit UI; successful owned observation plus acknowledgement required before uncertain reset, unavailable inspection retains guard. Separate managed subtitle file recovery unchanged. Updated isolated/static tests and native acceptance checklist. New CI and actual native interaction pending. No schema/dependency/permission changes.
 - Cycle 447: cycle 445 Python matrix passed all four jobs; cycle 446 both Linux jobs passed, Windows pending at inspection. Added fixed bounded historical translation recovery IPC and strict TypeScript validation, including canonical target language, exact reference, chronology, independent match/approval classification and false text disclosure, cue alignment, media checks and authority flags. Updated command inventory to 97 fixed handlers (46 stdin, 51 argument); isolated and static tests staged. Existing translation session UI unchanged; native compile and new CI pending. No schema/dependency/permission changes.
@@ -64,9 +65,9 @@ Prior baseline: fb5f305e52d47c2205e9ba11832e3ad2c700ea9e
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 449 corrective desktop CI and remaining prior Windows jobs; correct failures first.
-2. Audit R014 backend/frontend parity, malformed evidence and source acceptance; keep restart durability and native acceptance separate.
-3. Select next independent engineering work after R014 checkpoint.
+1. Verify cycle 450 CI and remaining prior Windows jobs; correct failures first.
+2. Complete R014 source acceptance after new regression evidence; keep restart durability and native acceptance separate.
+3. Select next independent engineering work from live gaps.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.
