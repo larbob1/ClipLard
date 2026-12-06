@@ -59,46 +59,52 @@ def open_editor(conn,campaign_id,candidate_id,*,mode="segments",clock=time.time)
         raise ValueError("Invalid caption editor request")
     with conn:
         conn.execute("BEGIN")
-        row,base=_base(conn,campaign_id,candidate_id,clock)
-        stored=_head(conn,candidate_id)
-        duration=row["end_ms"]-row["start_ms"]
-        status="new"
-        approved=False
-        if stored:
-            data=_decode(stored)
-            if data["base_sha256"]==base:
-                validate_cues(data["cues"],duration,data["mode"])
-                return {"candidate_id":candidate_id,"revision":stored[0],"sha256":stored[2],
-                        "base_sha256":base,"status":"current","approved":stored[4] is not None,
-                        "mode":data["mode"],"cues":data["cues"],"duration_ms":duration,
-                        "publishing_enabled":False}
-            status="stale"
-        transcript=_check_candidate(conn,campaign_id,row,clock=clock).transcript
-        if mode=="words":
-            # Individual actual word timestamps, complete segment fallback only.
-            cues=[]
-            for segment in transcript.segments:
-                if segment.end_ms<=row["start_ms"] or segment.start_ms>=row["end_ms"]:
-                    continue
-                if segment.words:
-                    from .captions import _clean
-                    for word in segment.words:
-                        text=_clean(word.text)
-                        if row["start_ms"]<=word.start_ms<word.end_ms<=row["end_ms"] and text:
-                            cues.append(Cue(word.start_ms-row["start_ms"],word.end_ms-row["start_ms"],text))
-                elif row["start_ms"]<=segment.start_ms<segment.end_ms<=row["end_ms"]:
-                    from .captions import _clean
-                    text=_clean(segment.text)
-                    if text:
-                        cues.append(Cue(segment.start_ms-row["start_ms"],segment.end_ms-row["start_ms"],text))
-        else:
-            cues=build_cues(transcript,row["start_ms"],row["end_ms"],mode=mode)
-        if len(cues)>MAX_CUES or sum(len(c.text.encode("utf-8")) for c in cues)>MAX_PAYLOAD:
-            raise ValueError("Initial captions exceed editor bounds")
-        return {"candidate_id":candidate_id,"revision":stored[0] if stored else 0,
-                "sha256":stored[2] if stored else None,"base_sha256":base,
-                "status":status,"approved":approved,"mode":mode,"cues":[asdict(c) for c in cues],
-                "duration_ms":duration,"publishing_enabled":False}
+        return _open_locked(conn,campaign_id,candidate_id,mode=mode,clock=clock)
+
+
+def _open_locked(conn,campaign_id,candidate_id,*,mode,clock):
+    if not conn.in_transaction:
+        raise ValueError("Caption operation requires active transaction")
+    row,base=_base(conn,campaign_id,candidate_id,clock)
+    stored=_head(conn,candidate_id)
+    duration=row["end_ms"]-row["start_ms"]
+    status="new"
+    approved=False
+    if stored:
+        data=_decode(stored)
+        if data["base_sha256"]==base:
+            validate_cues(data["cues"],duration,data["mode"])
+            return {"candidate_id":candidate_id,"revision":stored[0],"sha256":stored[2],
+                    "base_sha256":base,"status":"current","approved":stored[4] is not None,
+                    "mode":data["mode"],"cues":data["cues"],"duration_ms":duration,
+                    "publishing_enabled":False}
+        status="stale"
+    transcript=_check_candidate(conn,campaign_id,row,clock=clock).transcript
+    if mode=="words":
+        # Individual actual word timestamps, complete segment fallback only.
+        cues=[]
+        for segment in transcript.segments:
+            if segment.end_ms<=row["start_ms"] or segment.start_ms>=row["end_ms"]:
+                continue
+            if segment.words:
+                from .captions import _clean
+                for word in segment.words:
+                    text=_clean(word.text)
+                    if row["start_ms"]<=word.start_ms<word.end_ms<=row["end_ms"] and text:
+                        cues.append(Cue(word.start_ms-row["start_ms"],word.end_ms-row["start_ms"],text))
+            elif row["start_ms"]<=segment.start_ms<segment.end_ms<=row["end_ms"]:
+                from .captions import _clean
+                text=_clean(segment.text)
+                if text:
+                    cues.append(Cue(segment.start_ms-row["start_ms"],segment.end_ms-row["start_ms"],text))
+    else:
+        cues=build_cues(transcript,row["start_ms"],row["end_ms"],mode=mode)
+    if len(cues)>MAX_CUES or sum(len(c.text.encode("utf-8")) for c in cues)>MAX_PAYLOAD:
+        raise ValueError("Initial captions exceed editor bounds")
+    return {"candidate_id":candidate_id,"revision":stored[0] if stored else 0,
+            "sha256":stored[2] if stored else None,"base_sha256":base,
+            "status":status,"approved":approved,"mode":mode,"cues":[asdict(c) for c in cues],
+            "duration_ms":duration,"publishing_enabled":False}
 
 
 def save(conn,campaign_id,candidate_id,cues,*,mode,expected_revision,expected_base_sha256,clock=time.time):
@@ -107,24 +113,30 @@ def save(conn,campaign_id,candidate_id,cues,*,mode,expected_revision,expected_ba
         raise ValueError("Invalid caption save precondition")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        row,base=_base(conn,campaign_id,candidate_id,clock)
-        head=_head(conn,candidate_id)
-        if expected_revision!=(head[0] if head else 0) or expected_base_sha256!=base:
-            raise ValueError("Caption editor changed; refresh before saving")
-        if head:
-            _decode(head)
-        duration=row["end_ms"]-row["start_ms"]
-        checked=validate_cues(cues,duration,mode)
-        payload=_payload({"base_sha256":base,"mode":mode,"cues":[asdict(c) for c in checked]})
-        if len(payload.encode("utf-8"))>MAX_PAYLOAD:
-            raise ValueError("Oversized caption revision")
-        now=int(clock())
-        if now<row["reviewed_at"] or (head and now<max(head[3],head[4] or 0)):
-            raise ValueError("Invalid revision time")
-        digest=_digest(payload)
-        conn.execute("INSERT INTO caption_revisions VALUES (?,?,?,?,?,NULL)",
-                     (candidate_id,expected_revision+1,payload,digest,now))
-        return {"revision":expected_revision+1,"sha256":digest,"base_sha256":base,"approved":False}
+        return _save_locked(conn,campaign_id,candidate_id,cues,mode=mode,expected_revision=expected_revision,expected_base_sha256=expected_base_sha256,clock=clock)
+
+
+def _save_locked(conn,campaign_id,candidate_id,cues,*,mode,expected_revision,expected_base_sha256,clock):
+    if not conn.in_transaction:
+        raise ValueError("Caption operation requires active transaction")
+    row,base=_base(conn,campaign_id,candidate_id,clock)
+    head=_head(conn,candidate_id)
+    if expected_revision!=(head[0] if head else 0) or expected_base_sha256!=base:
+        raise ValueError("Caption editor changed; refresh before saving")
+    if head:
+        _decode(head)
+    duration=row["end_ms"]-row["start_ms"]
+    checked=validate_cues(cues,duration,mode)
+    payload=_payload({"base_sha256":base,"mode":mode,"cues":[asdict(c) for c in checked]})
+    if len(payload.encode("utf-8"))>MAX_PAYLOAD:
+        raise ValueError("Oversized caption revision")
+    now=int(clock())
+    if now<row["reviewed_at"] or (head and now<max(head[3],head[4] or 0)):
+        raise ValueError("Invalid revision time")
+    digest=_digest(payload)
+    conn.execute("INSERT INTO caption_revisions VALUES (?,?,?,?,?,NULL)",
+                 (candidate_id,expected_revision+1,payload,digest,now))
+    return {"revision":expected_revision+1,"sha256":digest,"base_sha256":base,"approved":False}
 
 
 def approve(conn,campaign_id,candidate_id,revision,digest,*,confirmed=False,clock=time.time):
@@ -132,22 +144,28 @@ def approve(conn,campaign_id,candidate_id,revision,digest,*,confirmed=False,cloc
         raise ValueError("Explicit caption approval required")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        row,base=_base(conn,campaign_id,candidate_id,clock)
-        head=_head(conn,candidate_id)
-        if not head or (head[0],head[2])!=(revision,digest):
-            raise ValueError("Caption revision changed")
-        data=_decode(head)
-        if data["base_sha256"]!=base:
-            raise ValueError("Caption provenance changed")
-        cues=validate_cues(data["cues"],row["end_ms"]-row["start_ms"],data["mode"])
-        encode_srt(cues,duration_ms=row["end_ms"]-row["start_ms"])
-        now=int(clock())
-        if now<head[3] or (head[4] is not None and now<head[4]):
-            raise ValueError("Invalid approval time")
-        if head[4] is None:
-            conn.execute("UPDATE caption_revisions SET approved_at=? WHERE candidate_id=? AND revision=?",
-                         (now,candidate_id,revision))
-        return {"revision":revision,"sha256":digest,"approved":True,"publishing_enabled":False}
+        return _approve_locked(conn,campaign_id,candidate_id,revision,digest,clock=clock)
+
+
+def _approve_locked(conn,campaign_id,candidate_id,revision,digest,*,clock):
+    if not conn.in_transaction:
+        raise ValueError("Caption operation requires active transaction")
+    row,base=_base(conn,campaign_id,candidate_id,clock)
+    head=_head(conn,candidate_id)
+    if not head or (head[0],head[2])!=(revision,digest):
+        raise ValueError("Caption revision changed")
+    data=_decode(head)
+    if data["base_sha256"]!=base:
+        raise ValueError("Caption provenance changed")
+    cues=validate_cues(data["cues"],row["end_ms"]-row["start_ms"],data["mode"])
+    encode_srt(cues,duration_ms=row["end_ms"]-row["start_ms"])
+    now=int(clock())
+    if now<head[3] or (head[4] is not None and now<head[4]):
+        raise ValueError("Invalid approval time")
+    if head[4] is None:
+        conn.execute("UPDATE caption_revisions SET approved_at=? WHERE candidate_id=? AND revision=?",
+                     (now,candidate_id,revision))
+    return {"revision":revision,"sha256":digest,"approved":True,"publishing_enabled":False}
 
 
 def approved_cues(conn,campaign_id,candidate_id,revision,digest,*,historical=False,clock=time.time):

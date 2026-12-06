@@ -368,3 +368,108 @@ class CaptionEditorTests(unittest.TestCase):
         self.assertNotIn("PRIVATE_CAPTION",json.dumps(result))
         self.assertNotIn("caption_timing",result["summary"])
         self.assertFalse(result["rendering_enabled"])
+
+    def test_desktop_caption_prepare_save_and_separate_approval(self):
+        from cliplard.desktop_caption_editor import report
+        from unittest.mock import patch
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"caption_mode":"words"}
+        def call(r,now=20):
+            return report(self.data,json.dumps(r),clock=lambda:now)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        opened=call(req)
+        self.assertEqual(opened["status"],"new")
+        self.assertEqual(len(opened["cues"]),2)
+        self.assertIsNone(opened["head"])
+        cues=[{"start_ms":0,"end_ms":3000,"text":"Corrected café."}]
+        prep={**req,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+              "expected_base_sha256":opened["base_sha256"],"expected_approved_at":None,"cues":cues}
+        planned=call(prep)["plan"]
+        self.assertEqual(len(planned["preview"]["styles"]),4)
+        self.assertTrue(all(s["status"]=="compiled" for s in planned["preview"]["styles"]))
+        self.assertEqual(db.read_bytes(),before)
+        save_req={**prep,"mode":"save","confirmed":True,"plan_sha256":planned["plan_sha256"]}
+        for change in ({"confirmed":False},{"plan_sha256":"0"*64},{"cues":[{**cues[0],"text":"Changed"}]}):
+            with self.assertRaises(ValueError):
+                call({**save_req,**change})
+        with patch("cliplard.desktop_caption_editor.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                call(save_req)
+        self.assertEqual(db.read_bytes(),before)
+        saved=call(save_req)
+        self.assertEqual(saved["head"]["sha256"],planned["payload_sha256"])
+        self.assertIsNone(saved["head"]["approved_at"])
+        self.assertEqual(saved["cues"],cues)
+        self.assertTrue(saved["revision_written"])
+        self.assertFalse(saved["style_saved"])
+        self.assertFalse(saved["approval_written"])
+        self.assertFalse(saved["media_rendered"])
+        with self.assertRaises(ValueError):
+            call(save_req)
+        approve_req={k:v for k,v in prep.items() if k not in ("caption_mode","cues")}
+        approve_req.update(mode="approve",confirmed=True,expected_revision=1,expected_head_sha256=saved["head"]["sha256"])
+        after=db.read_bytes()
+        with patch("cliplard.desktop_caption_editor.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                call(approve_req,21)
+        self.assertEqual(db.read_bytes(),after)
+        approved=call(approve_req,21)
+        self.assertTrue(approved["approval_written"])
+        self.assertFalse(approved["revision_written"])
+        self.assertEqual(approved["head"]["approved_at"],21)
+        self.assertEqual(approved["head"]["sha256"],saved["head"]["sha256"])
+        self.assertFalse(approved["publishing_enabled"])
+        with self.assertRaises(ValueError):
+            call(approve_req,22)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
+        self.assertEqual(self.source.read_bytes(),b"synthetic")
+
+    def test_desktop_caption_bounds_style_diagnostics_and_stale_approval(self):
+        from cliplard.desktop_caption_editor import report
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"caption_mode":"segments"}
+        opened=report(self.data,json.dumps(req),clock=self.clock)
+        prep={**req,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+              "expected_base_sha256":opened["base_sha256"],"expected_approved_at":None,
+              "cues":[{"start_ms":0,"end_ms":5,"text":"Short"},{"start_ms":10,"end_ms":3000,"text":"x"*500}]}
+        plan=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        self.assertEqual(plan["preview"]["ass_rounding_dropped_cues"],1)
+        self.assertTrue(all(s["status"]=="unavailable" for s in plan["preview"]["styles"]))
+        for cues in ([],[{"start_ms":0,"end_ms":4001,"text":"Too far"}],
+                     [{"start_ms":0,"end_ms":10,"text":"bad\nline"}],
+                     [{"start_ms":i,"end_ms":i+1,"text":"x"} for i in range(101)]):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**prep,"cues":cues}),clock=self.clock)
+        with database(self.data) as conn:
+            saved=self.save(conn,self.open(conn))
+            review_candidate(conn,self.cid,self.candidate,"approved",clock=lambda:21)
+            conn.commit()
+        stale=report(self.data,json.dumps(req),clock=lambda:22)
+        self.assertEqual(stale["status"],"stale")
+        self.assertEqual(stale["head"]["sha256"],saved["sha256"])
+        approve_req={"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,
+                     "expected_revision":1,"expected_head_sha256":saved["sha256"],
+                     "expected_base_sha256":stale["base_sha256"],"expected_approved_at":None,"confirmed":True}
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(approve_req),clock=lambda:22)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(req),clock=lambda:22)
+
+    def test_desktop_caption_cli_and_missing_database(self):
+        from cliplard.__main__ import main
+        from cliplard.desktop_caption_editor import report
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"caption_mode":"segments"}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-caption-editor"]),0)
+        self.assertTrue(json.loads(out.getvalue())["read_only"])
+        missing=self.data.parent/"missing-caption"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(req),clock=self.clock)
+        self.assertFalse(missing.exists())
