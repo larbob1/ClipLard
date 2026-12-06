@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage explicit confirmed managed subtitle export CLI with exact plan revalidation, deterministic filename, private staging and exclusive non-overwriting hard link; no arbitrary destination paths or publication.
 - Add interactive approved SRT/WebVTT preparation and exact plain-text payload preview in the subtitle editor, bound to the saved approved revision and format; no destination or file writes.
 - Add fixed native approved sidecar preparation route and independent frontend SRT/VTT encoding, revision/payload/plan digests, byte count and approved snapshot matching; no destination or file writes.
 - Stage read-only approved translation sidecar preparation for SRT and WebVTT with exact revision/source/approval fences, bounded cues and canonical payload/plan digests; no destination or file writes.

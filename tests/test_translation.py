@@ -582,3 +582,107 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises((OSError,ValueError)):
             report(missing,json.dumps(req),clock=self.clock)
         self.assertFalse(missing.exists())
+
+    def _managed_sidecar_selection(self,fmt="srt"):
+        from cliplard.desktop_subtitle_sidecar import report
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref=self.edit(conn,["Ejemplo & café 😀"],origin="manual")
+            self.review(conn,ref)
+        req={"campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":ref["revision"],"translation_sha256":ref["sha256"],"source_sha256":base,
+             "approved_at":20,"format":fmt}
+        plan=report(self.data,json.dumps(req),clock=self.clock)["plan"]
+        return req,plan
+
+    def test_desktop_managed_sidecar_confirmed_exact_bytes_and_no_overwrite(self):
+        from cliplard.desktop_subtitle_export import report,DIRECTORY
+        from cliplard.desktop_subtitle_sidecar import report as prepare
+        from unittest.mock import patch
+        req,plan=self._managed_sidecar_selection()
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        directory=self.data/DIRECTORY
+        exact={**req,"confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        for bad in ({"confirmed":False},{"plan_sha256":"0"*64},{"destination":str(self.root/"bad.srt")},{"format":"vtt"}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                report(self.data,json.dumps({**exact,**bad}),clock=self.clock)
+        with patch("cliplard.desktop_subtitle_export.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(exact),clock=self.clock)
+        self.assertFalse(directory.exists())
+        for fmt in ("srt","vtt"):
+            selection={**req,"format":fmt}
+            plan=prepare(self.data,json.dumps(selection),clock=self.clock)["plan"]
+            confirmed={**selection,"confirmed":True,"plan_sha256":plan["plan_sha256"]}
+            result=report(self.data,json.dumps(confirmed),clock=self.clock)
+            name=result["destination"]["filename"]
+            path=directory/name
+            self.assertEqual(path.suffix,"."+fmt)
+            self.assertEqual(result["payload_sha256"],hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertEqual(result["size_bytes"],len(path.read_bytes()))
+            self.assertEqual(result["payload_sha256"],plan["payload_sha256"])
+            self.assertTrue(result["non_overwriting"])
+            self.assertFalse(result["publishing_enabled"])
+            self.assertNotIn(str(self.data),json.dumps(result))
+            original=path.read_bytes()
+            with self.assertRaises(FileExistsError):
+                report(self.data,json.dumps(confirmed),clock=self.clock)
+            self.assertEqual(path.read_bytes(),original)
+        self.assertEqual(len(list(directory.iterdir())),2)
+        self.assertEqual(list(self.data.glob(".cliplard-sidecar-*")),[])
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_managed_sidecar_rejects_stale_and_link_failure(self):
+        from cliplard.desktop_subtitle_export import report,DIRECTORY
+        from unittest.mock import patch
+        req,plan=self._managed_sidecar_selection("vtt")
+        confirmed={**req,"confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        directory=self.data/DIRECTORY
+        with patch("os.link",side_effect=OSError("Hard links unavailable")):
+            with self.assertRaises(OSError):
+                report(self.data,json.dumps(confirmed),clock=self.clock)
+        self.assertEqual(list(directory.iterdir()),[])
+        self.assertEqual(list(self.data.glob(".cliplard-sidecar-*")),[])
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        self.output.write_bytes(b"export bytes")
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        self.assertEqual(list(directory.iterdir()),[])
+
+    def test_desktop_managed_sidecar_refuses_redirected_destination_and_cli(self):
+        from cliplard.desktop_subtitle_export import report,DIRECTORY
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        req,plan=self._managed_sidecar_selection()
+        confirmed={**req,"confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        directory=self.data/DIRECTORY
+        directory.write_bytes(b"not a directory")
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(confirmed),clock=self.clock)
+        self.assertEqual(directory.read_bytes(),b"not a directory")
+        directory.unlink()
+        outside=self.root/"outside"
+        outside.mkdir()
+        try:
+            directory.symlink_to(outside,target_is_directory=True)
+        except (OSError,NotImplementedError):
+            pass
+        else:
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(confirmed),clock=self.clock)
+            self.assertEqual(list(outside.iterdir()),[])
+            directory.unlink()
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(confirmed).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-subtitle-export"]),0)
+            receipt=json.loads(out.getvalue())
+        self.assertTrue(receipt["sidecar_written"])
+        self.assertTrue((directory/receipt["destination"]["filename"]).is_file())
