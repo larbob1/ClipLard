@@ -1588,6 +1588,155 @@ class LongTranscriptionTests(unittest.TestCase):
             for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
 
+    def test_caption_revision_concurrent_capacity_and_mult_page_recovery(self):
+        import json
+        import sqlite3
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import closing
+        from threading import Barrier
+        from cliplard.advisory_edit_drafts import save as save_draft
+        from cliplard.advisory_edit_recipe import build,decode
+        from cliplard.long_clip_lineage import preview as lineage_preview,save as save_lineage
+        from cliplard.long_caption_compatibility import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.transcription import Word
+        from cliplard.advisory_caption_pages import read_page,correction_report
+        from cliplard.advisory_caption_schema import MAX_REVISIONS_PER_DRAFT,MAX_REVISIONS_PER_LINEAGE
+        from cliplard import advisory_caption_storage as storage,advisory_caption_history as history
+        from cliplard.advisory_caption_recovery import replay_page
+        self.assertEqual((MAX_REVISIONS_PER_DRAFT,MAX_REVISIONS_PER_LINEAGE),(25,100))
+        settings={"min_ms":1000,"target_ms":3000,"max_ms":4000,"limit":5}
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=603000,core_ms=300000,context_ms=0,
+                provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                confirmed=True,clock=lambda:10)["id"]
+            words=tuple(Word(50+i*160,150+i*160,f"Word{i}.") for i in range(18))
+            clip=Transcript("en",3000,(Segment(0,3000," ".join(w.text for w in words),words),))
+            for index,transcript in enumerate((Transcript("en",300000,()),Transcript("en",300000,()),clip)):
+                raw=_encode(transcript.to_dict())
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",(raw,_hash(raw),rid,index))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            selection={**settings,"expected_review_sha256":review["review_sha256"],
+                "proposal_sha256":review["candidates"][0]["proposal_sha256"]}
+            projection=lineage_preview(conn,self.cid,rid,clock=lambda:12,**selection)
+            self.assertEqual((projection["source_start_ms"],projection["source_end_ms"]),(600000,603000))
+            lineage=projection["lineage_sha256"]
+            selection["expected_lineage_sha256"]=lineage
+            save_lineage(conn,self.cid,rid,confirmed=True,clock=lambda:12,**selection)
+            scopes=[]
+            originals=[]
+            for start in range(5):
+                compat=preview(conn,self.cid,rid,clock=lambda:12,**selection,
+                    trim_start_ms=start,trim_end_ms=3000,mode="emphasis")
+                raw,digest=build(compat,**settings)
+                save_draft(conn,self.cid,decode(raw,digest),expected_draft_sha256=digest,confirmed=True,clock=lambda:13)
+                scope=(self.cid,lineage,digest)
+                first=read_page(conn,*scope,clock=lambda:14)
+                pages=[first]+[read_page(conn,*scope,page=p,expected_base_sha256=first["base_sha256"],clock=lambda:14) for p in (1,2)]
+                self.assertEqual([len(p["cues"]) for p in pages],[8,8,2])
+                originals.append(pages)
+                scopes.append(scope)
+
+        def options(conn,draft_index,revision_index):
+            scope=scopes[draft_index]
+            pages=originals[draft_index]
+            base=pages[0]["base_sha256"]
+            patches=[{"index":cue["index"],"expected_cue_sha256":cue["original_cue_sha256"],
+                      "text":f"Fixture {draft_index}-{revision_index}-{cue['index']} 😀."}
+                     for cue in (pages[0]["cues"][0],pages[1]["cues"][0],pages[2]["cues"][1])]
+            revision=_hash(_encode({"schema_version":1,"kind":"advisory-caption-text-revision-v1",
+                                   "base_sha256":base,"replacements":patches}))
+            opts={"expected_base_sha256":base,"expected_revision_sha256":revision,"replacements":patches}
+            receipt=storage.prepare(conn,*scope,**opts,clock=lambda:14)
+            return scope,{**opts,"expected_record_sha256":receipt["record_sha256"],"confirmed":True}
+
+        def persist(conn,prepared,now=14):
+            scope,opts=prepared
+            return storage.save(conn,*scope,**opts,clock=lambda:now)
+
+        def race(prepared):
+            barrier=Barrier(2)
+            def worker(pair):
+                with closing(sqlite3.connect(self.data/"cliplard.sqlite3",timeout=10)) as conn:
+                    conn.execute("PRAGMA foreign_keys=ON")
+                    conn.execute("PRAGMA trusted_schema=OFF")
+                    barrier.wait(timeout=10)
+                    try:
+                        return persist(conn,pair)
+                    except ValueError as exc:
+                        if str(exc)!="Caption revision storage limit reached":
+                            raise
+                        self.assertFalse(conn.in_transaction)
+                        return None
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                futures=[workers.submit(worker,pair) for pair in prepared]
+                return [future.result(timeout=25) for future in futures]
+
+        with database(self.data) as conn:
+            first=options(conn,0,0)
+        duplicates=race((first,first))
+        self.assertEqual(sorted(v["created"] for v in duplicates),[False,True])
+        self.assertEqual({v["recorded_at"] for v in duplicates},{14})
+        with database(self.data) as conn:
+            for i in range(1,24):
+                self.assertTrue(persist(conn,options(conn,0,i))["created"])
+            draft_boundary=[options(conn,0,i) for i in (24,25)]
+        draft_race=race(draft_boundary)
+        self.assertEqual(sum(v is not None for v in draft_race),1)
+        with database(self.data) as conn:
+            self.assertEqual(history.history(conn,*scopes[0])["total"],25)
+            for draft_index,count in ((1,25),(2,25),(3,24)):
+                for i in range(count):
+                    self.assertTrue(persist(conn,options(conn,draft_index,i))["created"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],99)
+            lineage_boundary=[options(conn,3,24),options(conn,4,0)]
+        lineage_race=race(lineage_boundary)
+        self.assertEqual(sum(v is not None for v in lineage_race),1)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],100)
+            self.assertFalse(persist(conn,first,now=15)["created"])
+            for boundary,outcomes in ((draft_boundary,draft_race),(lineage_boundary,lineage_race)):
+                for prepared,outcome in zip(boundary,outcomes):
+                    scope,opts=prepared
+                    found=history.lookup(conn,*scope,opts["expected_record_sha256"])
+                    self.assertEqual(found["found"],outcome is not None)
+                    if outcome is None:
+                        with self.assertRaisesRegex(ValueError,"limit reached"):
+                            persist(conn,prepared,now=15)
+            full_history=[history.history(conn,*scopes[0],page=p) for p in range(3)]
+            self.assertEqual([len(p["items"]) for p in full_history],[10,10,5])
+            keys=[(item["recorded_at"],item["record_sha256"]) for p in full_history for item in p["items"]]
+            self.assertEqual(keys,sorted(set(keys),reverse=True))
+            scope,opts=first
+            recovered=[]
+            for p in range(3):
+                request={"page":p,"expected_base_sha256":opts["expected_base_sha256"],"replacements":opts["replacements"]}
+                fresh=correction_report(self.data,*scope,json.dumps(request,ensure_ascii=False),clock=lambda:15)
+                report=replay_page(conn,*scope,opts["expected_record_sha256"],page=p,
+                    expected_base_sha256=opts["expected_base_sha256"],
+                    expected_revision_sha256=opts["expected_revision_sha256"],clock=lambda:15)
+                self.assertEqual(report["caption_page"],fresh)
+                self.assertLessEqual(len((json.dumps(report)+"\n").encode("utf-8")),65536)
+                self.assertNotIn("replacements",json.dumps(report))
+                recovered.extend(report["caption_page"]["cues"])
+            self.assertEqual([cue["index"] for cue in recovered],list(range(18)))
+            self.assertEqual([cue["index"] for cue in recovered if cue["manually_changed"]],[0,8,17])
+            self.assertEqual([(c["source_start_ms"],c["source_end_ms"]) for c in recovered],
+                             [(c["source_start_ms"],c["source_end_ms"]) for p in originals[0] for c in p["cues"]])
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+            for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            self.assertEqual(history.history(conn,*scope)["total"],25)
+            with self.assertRaises(ValueError):
+                replay_page(conn,*scope,opts["expected_record_sha256"],
+                    expected_base_sha256=opts["expected_base_sha256"],
+                    expected_revision_sha256=opts["expected_revision_sha256"],clock=lambda:15)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash
