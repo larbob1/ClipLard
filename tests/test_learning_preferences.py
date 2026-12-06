@@ -448,3 +448,50 @@ class LearningPreferencesTests(unittest.TestCase):
         with self.assertRaises((OSError,ValueError)):
             report(missing,json.dumps(ref),clock=lambda:30)
         self.assertFalse(missing.exists())
+
+    def test_learning_history_rejects_noncanonical_and_semantically_invalid_evidence(self):
+        from cliplard.publication_drafts import _json,_digest
+        from cliplard.desktop_learning_inventory import report as inventory
+        from cliplard.desktop_learning_proposal import report as proposal
+        from cliplard.desktop_learning_recovery import report as recovery
+        from cliplard.desktop_learning_change import report as change
+        ref,req=self._learning_recovery_reference()
+        change(self.root,json.dumps(req),clock=lambda:21)
+        with database(self.root) as conn:
+            original=conn.execute("SELECT evidence_json FROM synthetic_learning_revisions WHERE campaign_id=?",(self.cid,)).fetchone()[0]
+        def mutate(**updates):
+            e=json.loads(original)
+            e["report"].update(updates)
+            return _json(e)
+        invalid=[json.dumps(json.loads(original),indent=1),
+                 '{"fixture_sha256":"'+("f"*64)+'",'+original[1:],
+                 mutate(training_count=True),mutate(holdout_count=9),
+                 mutate(schema_version=True),mutate(evaluated_semantic=40),
+                 mutate(minimum_mean_squared_gain=0),mutate(training_loss={"baseline_sum":1,"candidate_sum":0}),
+                 mutate(holdout_loss={"baseline_sum":1000000001,"candidate_sum":0}),
+                 mutate(holdout_loss={"baseline_sum":1000000,"candidate_sum":True}),
+                 mutate(extra="unexpected"),mutate(baseline_semantic=40.0),
+                 mutate(training_loss={"baseline_sum":float("nan"),"candidate_sum":0})]
+        for raw in invalid:
+            with self.subTest(raw=raw[:120]):
+                with database(self.root) as conn:
+                    conn.execute("UPDATE synthetic_learning_revisions SET evidence_json=?,evidence_sha256=? WHERE campaign_id=?",
+                                 (raw,_digest(raw),self.cid))
+                    conn.commit()
+                    with self.assertRaises(ValueError):
+                        status(conn,self.cid)
+                calls=((inventory,{"campaign_id":self.cid,"page":0}),
+                       (proposal,{"campaign_id":self.cid,"expected_revision":1,"expected_semantic":45,"fixture_id":"semantic_gain_v1"}),
+                       (recovery,ref),
+                       (change,{"mode":"prepare_reset","campaign_id":self.cid,"expected_revision":1,"expected_semantic":45}))
+                for fn,request in calls:
+                    with self.assertRaises(ValueError):
+                        fn(self.root,json.dumps(request),clock=lambda:30)
+        with database(self.root) as conn:
+            conn.execute("UPDATE synthetic_learning_revisions SET evidence_json=?,evidence_sha256=? WHERE campaign_id=?",
+                         (original,_digest(original),self.cid))
+            conn.commit()
+            self.assertEqual(status(conn,self.cid)["revision"],1)
+        observed=inventory(self.root,json.dumps({"campaign_id":self.cid,"page":0}),clock=lambda:30)
+        self.assertEqual(observed["items"][0]["evidence_sha256"],_digest(original))
+        self.assertEqual(recovery(self.root,json.dumps(ref),clock=lambda:30)["status"],"matching")

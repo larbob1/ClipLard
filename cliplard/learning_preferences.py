@@ -3,7 +3,9 @@ from dataclasses import asdict
 import json
 import time
 
-from .bounded_learning import FixtureObservation, MAX_ROWS, STEP, propose
+from .bounded_learning import FixtureObservation, MAX_ROWS, MIN_GROUPS, MIN_GAIN, STEP, propose
+from .desktop_validation import parse_request
+from .crop_plans import _hex
 from .campaigns import get_campaign
 from .publication_drafts import _id, _json, _digest
 from .scheduler_config import _epoch
@@ -20,9 +22,41 @@ def _idle(conn, cid):
     _id(cid)
 
 
+def _valid_review_evidence(evidence,previous,semantic):
+    """Validate persisted review structure, not the unavailable original rows."""
+    if set(evidence)!={"fixture_sha256","report"} or not _hex(evidence["fixture_sha256"]):
+        return False
+    report=evidence["report"]
+    fields={"schema_version","simulated","publishing_enabled","automatic_apply","training_count",
+            "holdout_count","baseline_semantic","proposed_semantic","evaluated_semantic",
+            "training_loss","holdout_loss","minimum_mean_squared_gain","status"}
+    if not isinstance(report,dict) or set(report)!=fields:
+        return False
+    if (type(report["schema_version"]) is not int or report["schema_version"]!=1
+            or report["simulated"] is not True or report["automatic_apply"] is not False
+            or report["publishing_enabled"] is not False or report["status"]!="review_proposal"
+            or type(report["minimum_mean_squared_gain"]) is not int
+            or report["minimum_mean_squared_gain"]!=MIN_GAIN
+            or any(type(report[k]) is not int for k in ("baseline_semantic","proposed_semantic","evaluated_semantic"))
+            or report["baseline_semantic"]!=previous or report["proposed_semantic"]!=semantic
+            or report["evaluated_semantic"]!=semantic or abs(semantic-previous)!=STEP):
+        return False
+    for count_key,loss_key in (("training_count","training_loss"),("holdout_count","holdout_loss")):
+        count=report[count_key]
+        loss=report[loss_key]
+        if (type(count) is not int or not MIN_GROUPS<=count<=MAX_ROWS
+                or not isinstance(loss,dict) or set(loss)!={"baseline_sum","candidate_sum"}
+                or any(type(v) is not int or not 0<=v<=100000000*count for v in loss.values())
+                or loss["baseline_sum"]-loss["candidate_sum"]<MIN_GAIN*count):
+            return False
+    return True
+
+
 def _history(conn, cid):
     get_campaign(conn, cid)
-    rows = conn.execute("""SELECT revision,semantic,action,evidence_json,evidence_sha256,created_at
+    rows = conn.execute("""SELECT revision,semantic,action,
+        CASE WHEN typeof(evidence_json)='text' AND length(CAST(evidence_json AS BLOB))<=4096
+             THEN evidence_json END,evidence_sha256,created_at
         FROM synthetic_learning_revisions WHERE campaign_id=? ORDER BY revision LIMIT ?""",
         (cid, MAX_REVISIONS+1)).fetchall()
     if len(rows)>MAX_REVISIONS:
@@ -31,22 +65,15 @@ def _history(conn, cid):
     previous=DEFAULT
     stamp=0
     for i,(revision,semantic,action,raw,digest,created) in enumerate(rows,1):
-        if (revision!=i or type(semantic) is not int or not 0<=semantic<=100
-                or _epoch(created)<stamp or not isinstance(raw,str)
-                or len(raw)>4096 or _digest(raw)!=digest):
+        if (type(revision) is not int or revision!=i or type(semantic) is not int
+                or not 0<=semantic<=100 or semantic%STEP or _epoch(created)<stamp
+                or not isinstance(raw,str) or not _hex(digest) or _digest(raw)!=digest):
             raise ValueError("Learning history integrity failed")
-        evidence=json.loads(raw)
-        if not isinstance(evidence,dict):
-            raise ValueError("Invalid learning evidence")
+        evidence=parse_request(raw,4096)
+        if not isinstance(evidence,dict) or _json(evidence)!=raw:
+            raise ValueError("Invalid or noncanonical learning evidence")
         if action=="apply":
-            report=evidence.get("report")
-            if (abs(semantic-previous)!=STEP or not isinstance(report,dict)
-                    or report.get("baseline_semantic")!=previous
-                    or report.get("proposed_semantic")!=semantic
-                    or report.get("status")!="review_proposal"
-                    or report.get("simulated") is not True
-                    or report.get("automatic_apply") is not False
-                    or report.get("publishing_enabled") is not False):
+            if not _valid_review_evidence(evidence,previous,semantic):
                 raise ValueError("Invalid stored learning proposal")
         elif action!="reset" or semantic!=DEFAULT or evidence!={}:
             raise ValueError("Invalid learning reset")

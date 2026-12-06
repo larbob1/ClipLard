@@ -215,3 +215,13 @@ Reviewed source `cc314b13638476f485cffb3627035703e834928b`; fixed IPC inventory 
 - [ ] Confirm managed path under configured data root; verify non-overwriting hard link, actual file bytes, duplicate refusal and unsupported filesystem errors. Do not use actual user media or change exported video.
 - [ ] Interrupt receipt; inspect matching/conflicting/absent/unavailable managed files; verify independent size/digest, no content/path disclosure or current eligibility claim, explicit acknowledgement, no retry. Restart durability still open.
 - [ ] Exercise keyboard/focus/reflow, Windows path/reparse behavior and native hostile filesystem concurrency separately. Optional native destination picker remains separately gated. No publication permission or platform contact.
+
+## Synthetic learning preference acceptance — cycle 426 (R012)
+
+Reviewed source `6de9f2500daae8c7b6cace5a0cfa1b18dc4f7605`; fixed IPC inventory 95. All native checks remain outstanding; disposable synthetic data root only.
+
+- [ ] Actual React typecheck/build and Linux/Windows Tauri IPC for inventory, proposal, change and recovery; reject malformed keys, oversized input, stale baseline and unconfirmed writes.
+- [ ] Verify campaign isolation, history pagination, all five fixed fixtures, current/evaluated/recommended weights, loss units, rejection reasons, independent digests and capacity boundary. No live metrics/model training or production consumer.
+- [ ] Explicit apply/reset confirmation on first-page snapshot; exact before/after revisions, immutable prior history, stale and duplicate refusal, rollback on receipt failure.
+- [ ] Interrupt response and inspect matching/conflicting/absent/unavailable historical target/prior/current head; explicit acknowledgement, fresh history, no retry or write attribution. Restart durability remains open.
+- [ ] Keyboard-only navigation, focus recovery, labels, live status, reflow and assistive technology validation; no claim from source review alone.
