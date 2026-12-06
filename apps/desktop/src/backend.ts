@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1026,4 +1026,9 @@ export async function readLongClipLineage(review:LongHighlightReview,settings:Lo
     campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
     maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256,expectedLineage
   }),checked,proposalSha256,configSha256,expectedLineage);
+}
+
+export async function readAdvisoryLineageHistory(campaignId:string,page:number):Promise<AdvisoryLineageHistory>{
+  validateAdvisoryHistorySelection(campaignId,page);
+  return parseAdvisoryLineageHistory(await invoke<unknown>("backend_advisory_lineage_history",{campaignId,page}),campaignId,page);
 }

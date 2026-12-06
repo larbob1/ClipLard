@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed read-only advisory lineage history desktop IPC and campaign-scoped historical browser with paging and stored metadata inspection.
 - Add strict desktop advisory save/history response contracts and real two-connection duplicate save and multi-page history regression fixtures.
 - Add explicitly confirmed advisory lineage save CLI and bounded read-only historical manifest inspection without migration side effects.
 - Add internal explicitly confirmed advisory lineage save with writer-locked reconstruction, exact digest checks and idempotent conflict-safe insertion.

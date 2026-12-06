@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: aebb808a96dc13093e288e417a54e900d3fb97c4
+Prior baseline: bc9d126e2afcfb5bdffafa4e0104da4e7b384d89
 
 ## Implemented
-- Cycle 213: cycle 210 corrective CI all four jobs passed; cycle 211 three jobs passed with one Windows pending; cycle 212 both Linux jobs passed, Windows pending. Added exact desktop save receipt and historical page contracts, including scope, fixed authorization flags, bounded counts and ranges, requested page clamping, strict ordering and duplicate rejection. History validates shape and digest syntax; canonical manifest verification is performed by the backend, not independently by desktop. Expanded existing compiler fixture and added real two-connection simultaneous save plus 26-record paging regression fixture using distinct review settings. Source verification only; compiler and CI results pending. No desktop mutation route, production conversion or publishing.
-- Prior cycle: explicit advisory lineage CLI save and history.
+- Cycle 214: cycles 211 and 212 all four CI jobs passed; cycle 213 both Linux jobs passed, Windows pending at inspection. Added bounded read-only advisory history IPC with validated campaign/page arguments and exact desktop response parsing. Explicit saved lineage browser opens from selected long-run campaign history, including empty campaigns, mutually exclusive with live review panels. Displays historical UTC save timestamps, source and clip-local intervals, counts and fingerprints; supports refresh and clamped paging, rejects stale async results. Pages are separate snapshots, not a stable cross-page snapshot. Static handler and UI guards updated. Source verification only; full compiler/native/interactive checks pending. No desktop save or production conversion route.
+- Prior cycle: save/history validators and concurrent-save/paging regressions.
 
 ## Next
-1. Verify CI, resolve failures and obtain compiler-backed checks where available.
-2. Add fixed read-only history IPC and historical review panel; explicit save route only after contract validation.
+1. Verify current CI and resolve failures; obtain compiler-backed checks where available.
+2. Add explicit advisory save desktop route and confirmation/receipt UI with reconciliation after ambiguous errors.
 3. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.
