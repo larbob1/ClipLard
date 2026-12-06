@@ -15,6 +15,7 @@ const scripts=[
   "test-cost-contract.mjs",
   "test-review-contract.mjs",
   "test-setup-contract.mjs",
+  "test-onboarding.mjs",
   "test-schedule-consistency.mjs",
   "test-clip-consistency.mjs",
   "test-queue-contract.mjs",

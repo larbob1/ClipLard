@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {loadContract} from "./contract-loader.mjs";
+const {onboardingStep}=await loadContract(new URL("../src/onboarding.ts",import.meta.url));
+assert.equal(onboardingStep(true,null),"checking");
+assert.equal(onboardingStep(true,{campaign_count:5,source_videos:9}),"checking");
+assert.equal(onboardingStep(false,null),"setup");
+assert.equal(onboardingStep(false,{campaign_count:0,source_videos:0}),"campaign");
+assert.equal(onboardingStep(false,{campaign_count:0,source_videos:12}),"campaign");
+assert.equal(onboardingStep(false,{campaign_count:3,source_videos:0}),"discovery");
+assert.equal(onboardingStep(false,{campaign_count:3,source_videos:12}),"review");
+console.log("Onboarding navigation assertions passed; no readiness or native validation.");

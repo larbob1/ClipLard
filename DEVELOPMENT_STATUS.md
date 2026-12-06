@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b575a4f4541d771dee35121d57b73dcb5f2926d0
+Prior baseline: e040a0cc13ae75c533cca3a46197987497be3b84
 
 ## Implemented
-- Cycle 320: cycle 319 desktop offline contract CI 47619014409 succeeded; Python CI 47619014380 both Linux jobs succeeded (1140 discovered, 1118 passed, 22 skipped on Linux 3.13; Windows pending at inspection). Added fixed, allowlisted desktop launch configuration reason codes, cross-checks against grouped states and launch detection, reason-specific guidance and explicit bridge-unavailable CLI fallback. Added isolated contract assertions for all supported reasons, inconsistent status and raw-path rejection. New CI pending. No changes to native launcher, IPC authority, database schema, installation or publication.
+- Cycle 321: cycle 320 desktop CI 47619303600 succeeded; no Python workflow for its frontend/docs-only diff. Cycle 319 Python CI 47619014380 passed all four jobs (Linux 3.13: 1140 discovered, 1118 passed, 22 skipped). Added advisory Dashboard onboarding using global counts, shared navigation, all-page stored-status refresh, visible campaign IDs, and connected Schedule to existing read-only scheduler/calendar panels. Seven isolated navigation assertions wired into both runners; new CI pending. No new commands, permissions, schema, worker execution or live publishing.
 
 ## Next
-1. Verify cycle 320 Python and offline desktop contract CI; correct regressions first.
-2. Advance independent onboarding and desktop usability work; retain fixed read-only bridge boundaries.
-3. Native media/desktop acceptance, actual inference, hardware performance and production admission remain deferred.
+1. Review cycle 321 CI, correct regressions first.
+2. Improve campaign selection in existing read-only review panels and avoid manual identifier transcription where practical.
+3. Native desktop/media acceptance, inference, hardware performance and production admission remain deferred.
 
 NOT RELEASE READY.

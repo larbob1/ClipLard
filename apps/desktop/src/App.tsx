@@ -20,6 +20,7 @@ import { CampaignCostPanel } from "./CampaignCostPanel";
 import { BackupPanel } from "./BackupPanel";
 import { MaintenancePanel } from "./MaintenancePanel";
 import { SetupDiagnosticsPanel } from "./SetupDiagnosticsPanel";
+import {onboardingStep} from "./onboarding";
 
 const sections = [
   ["Dashboard", "Overview of discovery, processing and publishing."],
@@ -28,11 +29,11 @@ const sections = [
   ["Source videos", "Manage local media and verify reuse permissions."],
   ["Clips", "Review generated clips, captions, framing and exports."],
   ["Processing", "Manage local AI jobs and resource limits."],
-  ["Schedule", "Plan authorized posts and review upcoming publication slots."],
+  ["Schedule", "Review recorded scheduler readiness and simulated publication slots."],
   ["Publishing", "Inspect publication outcomes and retry status."],
-  ["Accounts", "Manage official social account integrations."],
+  ["Accounts", "Review simulated account records; live integrations are not enabled."],
   ["Local AI", "Configure transcription, inference and hardware resources."],
-  ["Analytics", "Review authorized performance metrics."],
+  ["Analytics", "Review stored synthetic metrics and local cost estimates."],
   ["Permissions", "Track licenses, attribution, expiration and takedowns."],
   ["Logs", "Inspect application activity and diagnostic events."],
   ["Settings", "Manage application preferences and data storage."],
@@ -136,6 +137,12 @@ export function App() {
     ).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [request, page]);
+  function navigate(name:Section){
+    if(name===active)return;
+    navigationScope.current++;
+    setEditor(null);setConfirmResume(null);setWorkflowCampaign(null);setActive(name);
+  }
+  const step=onboardingStep(loading,status);
   const description = sections.find(([name]) => name === active)?.[1];
   return (
     <div className="shell">
@@ -145,7 +152,7 @@ export function App() {
         <nav aria-label="Application navigation">
           {sections.map(([name]) => (
             <button key={name} className={active === name ? "nav active" : "nav"}
-              aria-current={active === name ? "page" : undefined} onClick={() => {if(name!==active){navigationScope.current++;setEditor(null);setConfirmResume(null);setWorkflowCampaign(null);setActive(name);}}}>
+              aria-current={active === name ? "page" : undefined} onClick={() => navigate(name)}>
               {name}
             </button>
           ))}
@@ -157,11 +164,24 @@ export function App() {
         <div className="content">
           <p className="eyebrow">CLIPLARD / DEVELOPMENT BUILD</p>
           <h1 id="workspace-heading" ref={pageHeading} tabIndex={-1}>{active}</h1><p className="muted">{description}</p>
-          {["Dashboard","Campaigns","Processing","Source videos","Clips","Permissions","Discovery","Local AI"].includes(active) && <div className="toolbar">
+          <div className="toolbar">
             <button disabled={loading || changing} onClick={() => { setConfirmResume(null); setEditor(null); setLoading(true); setRequest(n => n + 1); }}>{loading ? "Refreshing…" : "Refresh status"}</button>
-            <span className="muted">Stored records · local campaign controls</span>
-          </div>}
+            <span className="muted">Stored status records · does not verify live processes</span>
+          </div>
           {active === "Dashboard" ? <>
+            <section className="panel"><h2>Getting started</h2>
+              <p>This development workspace uses local media, explicit permissions and simulated publishing only. These suggestions use global record counts, not workflow readiness.</p>
+              {step==="checking"?<p role="status">Checking stored application status…</p>:
+                step==="setup"?<><p>Backend status unavailable. Check the trusted interpreter and dedicated data-directory launch configuration. Use the offline CLI diagnostic if the bridge cannot start.</p>
+                  <div className="toolbar"><button type="button" onClick={()=>navigate("Settings")}>Open setup diagnostics</button></div></>:
+                step==="campaign"?<><p>No campaign is registered. Create a manual, paused campaign before configuring its discovery and processing policies.</p>
+                  <div className="toolbar"><button type="button" onClick={()=>navigate("Campaigns")}>Open campaigns</button></div></>:
+                step==="discovery"?<><p>No source videos are registered globally. Review a trusted local discovery folder and record appropriate reuse permissions separately.</p>
+                  <div className="toolbar"><button type="button" onClick={()=>navigate("Discovery")}>Open discovery</button></div></>:
+                <><p>Campaign and source records exist. Review each source permission and local AI setup before processing. Records alone do not establish eligibility, current bytes, model readiness or campaign association.</p>
+                  <div className="toolbar"><button type="button" onClick={()=>navigate("Permissions")}>Review permissions</button><button type="button" onClick={()=>navigate("Local AI")}>Review local AI</button></div></>}
+              {step!=="setup"&&<div className="toolbar"><button type="button" onClick={()=>navigate("Settings")}>Setup and prerequisites</button></div>}
+            </section>
             <section className="metrics" aria-label="System overview">
               {[
                 ["Source videos", status?.source_videos, "Registered local candidates"],
@@ -177,7 +197,7 @@ export function App() {
                 <dt>Permission records</dt><dd>{status?.permission_records ?? "—"}</dd>
                 <dt>Production transcripts</dt><dd>{status?.production_transcripts ?? "—"}</dd></dl>
               <p>Permission records are date-checked, not verified against current file bytes. Export counts are journal records, not live integrity checks.</p>
-              {!status && !loading && <p>Install the matching backend and configure CLIPLARD_PYTHON in the desktop launch environment.</p>}
+              {!status && !loading && <p>Check the matching backend, CLIPLARD_PYTHON and CLIPLARD_DESKTOP_DATA_DIR in the desktop launch environment.</p>}
             </section>
             <section className="panel"><h2>Discovery queue</h2>
               {status ? <dl>{jobStates.map(state => <div className="count-row" key={state}><dt>{state}</dt><dd>{status.discovery_jobs[state]}</dd></div>)}</dl> : <p>Backend unavailable.</p>}
@@ -201,6 +221,7 @@ export function App() {
               </div>
               <div className="campaign-list">{status.campaigns.map(c => <article className="campaign" key={c.id}>
                 <h3>{c.name}</h3>
+                <p>Campaign ID: <code>{c.id}</code></p>
                 <p>{c.automation_mode.replaceAll("_"," ")} · {c.paused ? "Paused" : "Resumed"}</p>
                 <div className="toolbar"><button disabled={loading || changing || editor!==null || confirmResume !== null} onClick={e => {
                   if (c.paused) {reviewFocus.remember(e.currentTarget);setConfirmResume(c);} else void applyState(c,true);
@@ -219,7 +240,7 @@ export function App() {
             <h2>Media processing queue</h2>
             {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
             <p>Running records can include interrupted workers awaiting recovery.</p>
-          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key="scheduler" mode="scheduler"/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Analytics" ? <><AnalyticsPanel/><CampaignCostPanel/></> : active==="Publishing" ? <><MockDraftPanel/><ScheduleReviewPanel key="calendar" mode="calendar"/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={request}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key="scheduler" mode="scheduler"/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key="schedule-scheduler" mode="scheduler"/><ScheduleReviewPanel key="schedule-calendar" mode="calendar"/></> : active==="Analytics" ? <><AnalyticsPanel/><CampaignCostPanel/></> : active==="Publishing" ? <><MockDraftPanel/><ScheduleReviewPanel key="calendar" mode="calendar"/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={request}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>
