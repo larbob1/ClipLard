@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 38a6e7b0961fde50e18d2930d7ca7e135745b6da
+Prior baseline: b77b5ed16d291becfa5f8a7f32a7919220690a01
 
 ## Implemented
+- Cycle 414: cycle 412 Python CI 47656808822 all four passed; cycle 413 desktop CI 47657034249 and both Linux Python jobs 47657034222 passed, Windows pending. Added read-only managed subtitle file observation CLI: deterministic name from exact reference, bounded 1 MiB digest/size observation, matching/conflicting/absent classification, no database, source or approval revalidation, no content/path disclosure or write attribution. Rejects redirected, nonregular, multiply linked and oversized files; Windows independent second read, best-effort identity checks, not a hostile-filesystem sandbox. Three synthetic regression methods. New CI pending; desktop recovery integration remains outstanding.
 - Cycle 413: cycle 411 Python CI 47656592556 all four passed; cycle 412 desktop CI 47656808718 and both Linux Python jobs 47656808822 passed, Windows pending. Added explicit managed subtitle export UI with deterministic relative destination preview, exact confirmation, fresh editor requirement and app-owned pending/verified/uncertain session guard. Receipt metadata retained without subtitle text; uncertain results block further subtitle operations in this session, no retry. Read-only disk recovery and restart durability remain outstanding. Added isolated guard and static UI assertions. New CI pending; native execution unverified.
 - Cycle 412: cycle 410 desktop CI and three Python jobs passed; cycle 411 Python CI 47656592556 both Linux jobs passed, Windows pending at inspection. Added fixed 2048-byte managed subtitle export IPC, explicit confirmation request and deterministic filename contract, independent pre-invoke canonical revision/payload/plan digest checks and exact receipt validation against prepared size, cues, scope and managed destination. Receipt verification is not independent filesystem observation. No UI file writes exposed yet; new CI pending, native execution unverified.
 - Cycle 411: cycle 410 desktop CI 47656356495 and both Linux Python jobs 47656356460 passed; Windows pending. Added explicitly confirmed managed SRT/VTT export CLI with deterministic plan-derived filename in configured data-root subtitle-exports, exact re-preparation under database lock, bounded receipt before file creation, private staging, repeated provenance check and exclusive hard link without overwrite fallback. Rejects redirected/non-directory destination and accepts no path argument. Three synthetic regression methods. Trusted data root required; hostile concurrent filesystem replacement and native picker/GUI acceptance remain deferred. No DB revision mutation, real owner files, publishing or native IPC exposure. New CI pending.
@@ -29,9 +30,9 @@ Prior baseline: 38a6e7b0961fde50e18d2930d7ca7e135745b6da
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 413 desktop/Python CI and remaining prior jobs; correct failures first.
-2. R011 read-only managed-file recovery backend with bounded size/digest checks, no arbitrary paths or write attribution.
-3. R011 recovery IPC and explicit observation acknowledgement; native destination picker remains separately gated.
+1. Verify cycle 414 Python CI and remaining prior jobs; correct failures first.
+2. R011 fixed recovery IPC, exact frontend classification and explicit observation acknowledgement.
+3. R011 native acceptance checklist and handoff to R012; native destination picker remains separately gated.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

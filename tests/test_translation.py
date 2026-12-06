@@ -686,3 +686,125 @@ class TranslationTests(unittest.TestCase):
             receipt=json.loads(out.getvalue())
         self.assertTrue(receipt["sidecar_written"])
         self.assertTrue((directory/receipt["destination"]["filename"]).is_file())
+
+    def _managed_recovery_reference(self,fmt="srt"):
+        req,plan=self._managed_sidecar_selection(fmt)
+        return {"selection":req,"plan_sha256":plan["plan_sha256"],
+                "payload_sha256":plan["payload_sha256"],"size_bytes":plan["size_bytes"],
+                "cue_count":plan["cue_count"],"prepared_at":20}
+
+    def test_desktop_subtitle_recovery_absent_matching_conflicting_without_database(self):
+        from cliplard.desktop_subtitle_recovery import report
+        from cliplard.desktop_subtitle_export import report as export,DIRECTORY
+        from unittest.mock import patch
+        ref=self._managed_recovery_reference()
+        directory=self.data/DIRECTORY
+        def inspect():
+            return report(self.data,json.dumps(ref),clock=self.clock)
+        self.assertEqual(inspect()["status"],"absent")
+        self.assertFalse(directory.exists())
+        receipt=export(self.data,json.dumps({**ref["selection"],"confirmed":True,
+                       "plan_sha256":ref["plan_sha256"]}),clock=self.clock)
+        path=directory/receipt["destination"]["filename"]
+        original=path.read_bytes()
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        self.output.unlink()
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("sqlite3.connect",side_effect=AssertionError("No database access")),patch("os.link",side_effect=AssertionError("No writes")):
+            observed=inspect()
+            self.assertEqual(observed["status"],"matching")
+            self.assertTrue(observed["file_bytes_checked"])
+            self.assertEqual(observed["file"],{"size_bytes":len(original),"sha256":hashlib.sha256(original).hexdigest()})
+            self.assertFalse(observed["write_attempt_verified"])
+            self.assertFalse(observed["approval_checked"])
+            self.assertFalse(observed["publishing_enabled"])
+            self.assertNotIn(str(self.data),json.dumps(observed))
+            self.assertNotIn("Ejemplo",json.dumps(observed))
+            path.write_bytes(b"x"*len(original))
+            self.assertEqual(inspect()["status"],"conflicting")
+            path.write_bytes(b"")
+            self.assertEqual(inspect()["file"]["size_bytes"],0)
+            self.assertEqual(inspect()["status"],"conflicting")
+            path.unlink()
+            missing=inspect()
+            self.assertEqual(missing["status"],"absent")
+            self.assertFalse(missing["file_bytes_checked"])
+            self.assertFalse(missing["absence_proves_failure"])
+        self.assertEqual(db.read_bytes(),before)
+        self.assertEqual(list(directory.iterdir()),[])
+
+    def test_desktop_subtitle_recovery_rejects_unsafe_files_and_reference(self):
+        from cliplard.desktop_subtitle_recovery import report
+        from cliplard.desktop_subtitle_export import DIRECTORY,filename
+        from cliplard.captions import MAX_BYTES
+        from unittest.mock import patch
+        import os
+        ref=self._managed_recovery_reference("vtt")
+        def inspect(r=ref):
+            return report(self.data,json.dumps(r),clock=self.clock)
+        for bad in ({"payload_sha256":"bad"},{"plan_sha256":"0"},{"size_bytes":True},
+                    {"size_bytes":MAX_BYTES+1},{"cue_count":0},{"prepared_at":21},
+                    {"selection":{**ref["selection"],"format":"../vtt"}},
+                    {"destination":str(self.root/"private.vtt")}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                inspect({**ref,**bad})
+        directory=self.data/DIRECTORY
+        directory.mkdir()
+        path=directory/filename(ref["selection"],ref["plan_sha256"])
+        path.mkdir()
+        with self.assertRaises(ValueError):
+            inspect()
+        path.rmdir()
+        path.write_bytes(b"x"*(MAX_BYTES+1))
+        with patch("os.open",side_effect=AssertionError("Oversized file must not open")):
+            with self.assertRaises(ValueError):
+                inspect()
+        path.unlink()
+        outside=self.root/"outside.txt"
+        outside.write_bytes(b"private")
+        try:
+            path.symlink_to(outside)
+        except (OSError,NotImplementedError):
+            pass
+        else:
+            with self.assertRaises(ValueError):
+                inspect()
+            path.unlink()
+        os.link(outside,path)
+        with self.assertRaises(ValueError):
+            inspect()
+        path.unlink()
+        self.assertEqual(outside.read_bytes(),b"private")
+        directory.rmdir()
+        outside_dir=self.root/"outside-dir"
+        outside_dir.mkdir()
+        try:
+            directory.symlink_to(outside_dir,target_is_directory=True)
+        except (OSError,NotImplementedError):
+            pass
+        else:
+            with self.assertRaises(ValueError):
+                inspect()
+            self.assertEqual(list(outside_dir.iterdir()),[])
+            directory.unlink()
+
+    def test_desktop_subtitle_recovery_cli_and_no_initialization(self):
+        from cliplard.desktop_subtitle_recovery import report
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        ref=self._managed_recovery_reference()
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(ref).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-subtitle-recovery"]),0)
+            result=json.loads(out.getvalue())
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["status"],"absent")
+        missing=self.root/"missing-recovery"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(ref),clock=self.clock)
+        self.assertFalse(missing.exists())
