@@ -1,6 +1,7 @@
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
 import {parseClipReferences,type ClipReferences} from "./clipReferenceContract";
 import {parseDraftInventory,validDraftInventorySelection,type DraftInventory} from "./draftInventoryContract";
+import {parseDraftReferences,parseDraftCompatibility,validDraftReviewIdentity,validDraftReviewOptions,type DraftReviewIdentity,type DraftReferences,type DraftReviewOptions,type DraftCompatibility} from "./draftReviewContract";
 import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
 import {validateAdvisoryCaptionPageSelection,serializeAdvisoryCaptionCorrections,verifyAdvisoryCaptionTextPage,
   type AdvisoryCaptionReplacement,type AdvisoryCaptionTextPage} from "./longHighlightContract";
@@ -638,6 +639,20 @@ export async function changeMockAccount(payload:MockAccountChange){
 export async function readDraftInventory(campaign:string,page:number):Promise<DraftInventory>{
   if(!validDraftInventorySelection(campaign,page))throw Error("Invalid draft inventory selection");
   return parseDraftInventory(await invoke<unknown>("backend_draft_inventory",{payload:{campaign_id:campaign,page}}),campaign,page);
+}
+
+function invokeDraftReview(payload:{mode:"references"|"review";campaign_id:string;draft_id:string;options:DraftReviewOptions|Record<string,never>}){
+  return invoke<unknown>("backend_draft_review",{payload});
+}
+export async function readDraftReferences(draft:DraftReviewIdentity):Promise<DraftReferences>{
+  const d=structuredClone(draft);
+  if(!validDraftReviewIdentity(d))throw Error("Invalid draft identity");
+  return parseDraftReferences(await invokeDraftReview({mode:"references",campaign_id:d.campaign_id,draft_id:d.id,options:{}}),d);
+}
+export async function readDraftCompatibility(draft:DraftReviewIdentity,options:DraftReviewOptions):Promise<DraftCompatibility>{
+  const d=structuredClone(draft),o=structuredClone(options);
+  if(!validDraftReviewOptions(d,o))throw Error("Invalid draft compatibility selection");
+  return parseDraftCompatibility(await invokeDraftReview({mode:"review",campaign_id:d.campaign_id,draft_id:d.id,options:o}),d,o);
 }
 
 export type MockDraftPreview={draft:{id:string;campaign_id:string;clip_id:string;account_id:string;platform:MockPlatform;

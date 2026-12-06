@@ -9,7 +9,7 @@ import unittest
 
 DESKTOP=Path(__file__).resolve().parents[1]/"apps"/"desktop"
 SCRIPTS=("check-source.mjs","test-cost-contract.mjs","test-review-contract.mjs","test-setup-contract.mjs","test-onboarding.mjs","test-campaign-review-selection.mjs",
-         "test-schedule-consistency.mjs","test-clip-consistency.mjs","test-clip-references.mjs","test-draft-inventory.mjs","test-queue-contract.mjs",
+         "test-schedule-consistency.mjs","test-clip-consistency.mjs","test-clip-references.mjs","test-draft-inventory.mjs","test-draft-review.mjs","test-queue-contract.mjs",
          "test-long-run-contract.mjs","test-attempt-evidence-contract.mjs",
          "test-long-highlight-contract.mjs","test-highlight-timeline.mjs")
 

@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5f3d2957e5c143b31875e9fc4aef49af85cba511
+Prior baseline: 5d2b0620d2b26da9decad95ed580b643d0f9667f
 
 ## Implemented
-- Cycle 334: cycle 333 desktop CI 47621853270 passed; cycle 332 Python CI 47621659679 three jobs passed, Windows 3.13 pending at inspection. Staged bounded read-only draft reference and exact compatibility stdin CLI. Recorded metadata and translation heads preserve exact draft/export/candidate/platform scope, approval timestamps and 25-language limit; review delegates to existing provenance and compatibility checks. Two Python fixture tests; new CI pending. Native IPC and UI not yet exposed. No database schema or publication authority changes.
+- Cycle 335: cycle 334 Python CI 47622095251 both Linux jobs passed; Windows pending at inspection. Cycle 332 full Python matrix passed. Added fixed 2048-byte draft compatibility IPC, strict projected reference/result validation bound to draft identity, exact approved selection helper, title/description comparison consistency and subtitle-only translation checks. Added isolated behavior suite and updated static route inventory; new CI pending. UI not exposed yet; no schema or publication authority changes.
 
 ## Next
-1. Verify cycle 334 Python CI; fix regressions first.
-2. Add strict desktop compatibility review reference/response contracts and bounded native bridge.
-3. Connect explicit review selection to existing offline draft preview; native acceptance remains deferred.
+1. Verify cycle 335 desktop/Python CI and fix regressions first.
+2. Add explicit metadata and optional translation compatibility review controls to existing draft previews.
+3. Native desktop/media acceptance, inference and production admission remain deferred.
 
 NOT RELEASE READY.
