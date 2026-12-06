@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,parseLongProposalPreflight,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1012,4 +1012,18 @@ export async function readLongProposalPreflight(review:LongHighlightReview,setti
     campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
     maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256
   }),checked,proposalSha256);
+}
+
+export async function readLongClipLineage(review:LongHighlightReview,settings:LongHighlightSettings,proposalSha256:string,configSha256:string,expectedLineage:string|null=null):Promise<LongClipLineage>{
+  const requested={min_ms:settings.min_ms,target_ms:settings.target_ms,max_ms:settings.max_ms,limit:settings.limit};
+  const snapshot=structuredClone(review);
+  const checked=parseLongHighlightReview(snapshot,snapshot.campaign_id,snapshot.run_id,requested,
+    snapshot.expected_review_matched?snapshot.review_sha256:null);
+  const digest=(v:unknown):v is string=>typeof v==="string"&&v.length===64&&!/[^0-9a-f]/.test(v);
+  if(!digest(configSha256)||(expectedLineage!==null&&!digest(expectedLineage))||
+    !checked.candidates.some(p=>p.proposal_sha256===proposalSha256))throw Error("Invalid clip lineage selection");
+  return parseLongClipLineage(await invoke<unknown>("backend_long_clip_lineage",{
+    campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
+    maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256,expectedLineage
+  }),checked,proposalSha256,configSha256,expectedLineage);
 }

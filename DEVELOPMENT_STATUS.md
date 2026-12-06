@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 8abb5c9f50c6299c17056ec389114f40d3288c1a
+Prior baseline: 5c87c338c6d19ad008e722b193fe66974104b664
 
 ## Implemented
-- Cycle 206: cycle 204 CI passed all four jobs; cycle 205 Linux jobs passed, Windows pending at inspection. Added strict desktop clip lineage response contract: exact scope, review/proposal/journal/attempt identity, recorded configuration comparison, original source range and clip-relative duration, bounded segment/word counts, digest syntax and optional exact lineage recheck, fixed read-only/nonauthorization flags. Added synthetic cases for malformed, mismatched and unexpected fields and production authorization rejection to existing compiler fixture. No IPC or UI wiring yet; source verification only, compiler/native validation not executed. Digest comparison is not independent cryptographic payload verification. No production storage or conversion.
-- Prior cycle: read-only lineage CLI and digest fencing.
+- Cycle 207: cycles 203–205 all four CI jobs passed; cycle 206 workflow not visible in latest retrieved list. Added fixed bounded read-only lineage IPC, exact frontend review/proposal/configuration comparison and optional lineage digest recheck. Explicit inspector is nested under successful proposal preflight, displays source and clip-local intervals, counts and fingerprints, and fences stale responses. Updated static handler inventory and UI guards. Source verification only; full compiler, native and interactive validation remain unverified. No production storage, conversion or publication.
+- Prior cycle: desktop clip lineage response validator.
 
 ## Next
-1. Verify CI and fix regressions; run compiler-backed validation where available.
-2. Add fixed read-only lineage IPC with selected history configuration and explicit inspector/recheck.
-3. Design separate durable production lineage storage and downstream consumers; preserve source-prefix transcript semantics.
+1. Verify current CI and resolve any failures; obtain compiler-backed checks where available.
+2. Audit durable lineage storage and downstream consumers; design isolated source-origin-aware records with no production conversion.
+3. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.

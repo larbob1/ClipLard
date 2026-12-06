@@ -12,7 +12,7 @@ const defaults:Draft={min:"15",target:"30",max:"60",limit:"5"};
 const fields=[["min","Minimum seconds"],["target","Target seconds"],["max","Maximum seconds"],["limit","Proposal limit"]] as const;
 
 /** Explicit local review only; parent remounts when the selected history changes. */
-export function LongHighlightPanel({campaignId,runId,totalMs,simulated}:{campaignId:string;runId:string;totalMs:number;simulated:boolean}){
+export function LongHighlightPanel({campaignId,runId,totalMs,simulated,configSha256}:{campaignId:string;runId:string;totalMs:number;simulated:boolean;configSha256:string}){
   const heading=useId();
   const [draft,setDraft]=useState<Draft>(defaults);
   const [query,setQuery]=useState<Query|null>(null);
@@ -66,7 +66,7 @@ export function LongHighlightPanel({campaignId,runId,totalMs,simulated}:{campaig
           <tbody>{result.candidates.map((item,index)=><tr key={item.proposal_sha256}><td>{index+1}</td><td>{formatTime(item.start_ms)} – {formatTime(item.end_ms)}</td><td>{((item.end_ms-item.start_ms)/1000).toFixed(3)} s</td><td>{item.score}/100</td><td>{(item.speech_coverage*100).toFixed(2)}%</td><td>{item.sentence_ending?"Yes":"No"}</td><td><details><summary>Fingerprint</summary><code>{item.proposal_sha256}</code></details><button type="button" aria-expanded={selected===item.proposal_sha256} onClick={()=>setProposalSelection(selected===item.proposal_sha256?null:{review:result,proposalSha256:item.proposal_sha256})}>{selected===item.proposal_sha256?"Close preflight":"Inspect production eligibility"}</button></td></tr>)}</tbody>
         </table>
       </div>}
-      {selected&&query&&<LongProposalPreflightPanel key={result.review_sha256+":"+selected} review={result} settings={query.settings} proposalSha256={selected}/>}
+      {selected&&query&&<LongProposalPreflightPanel key={result.review_sha256+":"+selected} review={result} settings={query.settings} proposalSha256={selected} configSha256={configSha256}/>}
     </>}
     <p>Review only. Fingerprints identify recorded results, not verified inference provenance or continuing permission. No production candidate creation, rendering, publishing or cache authorization.</p>
   </section>;

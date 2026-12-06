@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose exact advisory clip lineage through bounded desktop IPC and explicit metadata-only inspector/recheck.
 - Add strict desktop advisory clip lineage response validation bound to the exact review, proposal, and recorded run configuration.
 - Expose read-only advisory clip lineage CLI with optional exact lineage fingerprint recheck and database-preservation regression cases.
 - Add internal read-only advisory clip-local lineage projection with source origin, exact review binding and bounded transcript digest; no legacy insertion.

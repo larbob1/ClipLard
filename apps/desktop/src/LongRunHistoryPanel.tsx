@@ -56,7 +56,7 @@ export function LongRunHistoryPanel({refresh}:{refresh:number}){
         </table>
       </div>}
       {selected&&<AttemptEvidencePanel key={result.campaign_id+":"+selected.id} campaignId={result.campaign_id} runId={selected.id} configSha256={selected.config_sha256} simulated={selected.simulated}/>}
-      {highlightRun&&<LongHighlightPanel key={result.campaign_id+":"+highlightRun.id} campaignId={result.campaign_id} runId={highlightRun.id} totalMs={highlightRun.total_ms} simulated={highlightRun.simulated}/>}
+      {highlightRun&&<LongHighlightPanel key={result.campaign_id+":"+highlightRun.id} campaignId={result.campaign_id} runId={highlightRun.id} totalMs={highlightRun.total_ms} simulated={highlightRun.simulated} configSha256={highlightRun.config_sha256}/>}
     </>}
     <p>Stored metadata only: no permission, payload integrity, media duration, runtime or worker liveness verification. No launch, retry, recovery, production conversion or publishing controls.</p>
   </section>;

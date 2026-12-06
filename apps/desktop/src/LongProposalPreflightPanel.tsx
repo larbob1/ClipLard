@@ -1,4 +1,5 @@
 import {useEffect,useId,useState} from "react";
+import {LongClipLineagePanel} from "./LongClipLineagePanel";
 import {readLongProposalPreflight} from "./backend";
 import {formatTimelineTime} from "./highlightTimeline";
 import {type LongHighlightReview,type LongHighlightSettings,type LongProposalPreflight,type ProposalBlocker} from "./longHighlightContract";
@@ -14,9 +15,10 @@ const descriptions:Record<ProposalBlocker,string>={
 type Outcome={review:LongHighlightReview;proposalSha256:string;result:LongProposalPreflight|null};
 
 /** Mounted only after explicit selection in the exact advisory review. */
-export function LongProposalPreflightPanel({review,settings,proposalSha256}:{review:LongHighlightReview;settings:LongHighlightSettings;proposalSha256:string}){
+export function LongProposalPreflightPanel({review,settings,proposalSha256,configSha256}:{review:LongHighlightReview;settings:LongHighlightSettings;proposalSha256:string;configSha256:string}){
   const heading=useId();
   const [outcome,setOutcome]=useState<Outcome|null>(null);
+  const [lineageSelection,setLineageSelection]=useState<LongProposalPreflight|null>(null);
   useEffect(()=>{
     let cancelled=false;
     readLongProposalPreflight(review,settings,proposalSha256).then(
@@ -34,6 +36,8 @@ export function LongProposalPreflightPanel({review,settings,proposalSha256}:{rev
       <p>Exact review matched. Local source eligibility and journal payload checks passed at inspection. Proposal range is compatible.</p>
       <h4>Remaining requirements</h4>
       <ul>{result.blockers.map(blocker=><li key={blocker}>{descriptions[blocker]}</li>)}</ul>
+      <button type="button" aria-expanded={lineageSelection===result} onClick={()=>setLineageSelection(lineageSelection===result?null:result)}>{lineageSelection===result?"Close lineage":"Inspect clip lineage"}</button>
+      {lineageSelection===result&&<LongClipLineagePanel key={result.review_sha256+":"+proposalSha256+":"+configSha256} review={review} settings={settings} proposalSha256={proposalSha256} configSha256={configSha256}/>}
       <details><summary>Checked proposal fingerprints</summary><p>Proposal <code>{result.proposal.proposal_sha256}</code></p><p>Review <code>{result.review_sha256}</code></p><p>Journal <code>{result.journal_sha256}</code></p></details>
     </>}
     <p>Read-only point-in-time review, not continuing permission, verified inference, candidate creation or publication authorization.</p>
