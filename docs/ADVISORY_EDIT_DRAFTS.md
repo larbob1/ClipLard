@@ -1,6 +1,6 @@
 # Advisory edit drafts: storage and retention plan
 
-Status: canonical recipe contract implemented; database migration and write APIs not yet implemented.
+Status: canonical recipe contract and staged schema DDL implemented; schema remains 41. Migration and write APIs not yet implemented.
 
 ## Scope and reopening
 
@@ -21,3 +21,7 @@ No automatic deletion or cascading loss of drafts. Future explicit scoped remova
 ## Next implementation
 
 Stage the isolated schema and integrity tests, then install transactionally and implement writer-locked compatibility reconstruction. Follow with exact read/save APIs and desktop confirmation. Native media/inference validation and production conversion remain gated.
+
+## Staged SQL constraints
+
+`cliplard/advisory_edit_schema.py` defines the composite parent key, content-addressed draft table and campaign/lineage/time/digest history index. The foreign key explicitly restricts parent removal or key changes while a draft exists. SQL checks bound text bytes, reject embedded NULs and constrain digests and timestamps. SQL does not verify canonical JSON, parent payload agreement, current eligibility or the proposed 100-recipe quota; those remain mandatory application-level checks. Disposable tests stage the DDL over populated schema 41 and exercise rollback, scope, duplicate rejection, retention and indexed order. No migration is invoked for this staged DDL in the application.
