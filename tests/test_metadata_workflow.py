@@ -149,3 +149,83 @@ class MetadataWorkflowTests(unittest.TestCase):
         self.assertEqual(call("metadata-apply",*args,"--revision",p["revision"])["matched"],2)
         self.assertEqual(call("metadata-page",self.a)["total"],2)
         self.assertEqual(call("metadata-campaign-retention-preview",self.a,"--before","0")["deleted"],0)
+
+    def test_desktop_metadata_library_scoped_inventory_and_retention(self):
+        from cliplard.desktop_metadata_library import report
+        records=tuple(VideoMetadata("youtube",f"v{i:02}", "creator","Interview "+"x"*400,"private description",5)
+                      for i in range(30))
+        with database(self.data) as conn:
+            import_metadata(conn,self.a,FixtureMetadataProvider(records),MetadataFilter(),now=20)
+            import_metadata(conn,self.b,FixtureMetadataProvider((records[0],)),MetadataFilter(),now=21)
+            import_metadata(conn,self.a,FixtureMetadataProvider((VideoMetadata("twitch","v00","other","Stream"),)),
+                            MetadataFilter(),now=22)
+            set_paused(conn,self.a,True)
+        req={"mode":"inventory","campaign_id":self.a,"provider":"all","page":0,"creator":"","search":""}
+        def read(**changes):
+            return report(self.data,json.dumps({**req,**changes}),clock=lambda:30)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        first=read()
+        data=first["data"]
+        self.assertEqual((data["total"],data["page"],len(data["items"])),(31,0,25))
+        self.assertEqual([(x["provider"],x["source_id"]) for x in data["items"][:3]],
+                         [("twitch","v00"),("youtube","v00"),("youtube","v01")])
+        self.assertTrue(data["items"][1]["title_truncated"])
+        self.assertEqual(len(data["items"][1]["title"]),300)
+        self.assertEqual(read(page=40000)["data"]["page"],1)
+        self.assertEqual(len(read(page=40000)["data"]["items"]),6)
+        self.assertEqual(read(provider="youtube",creator="creator")["data"]["total"],30)
+        self.assertEqual(read(search="INTERVIEW")["data"]["total"],30)
+        self.assertEqual(read(search="v00")["data"]["total"],2)
+        self.assertEqual(read(campaign_id=self.b)["data"]["total"],1)
+        self.assertEqual(read(provider="rss")["data"]["total"],0)
+        self.assertNotIn("private description",json.dumps(first))
+        self.assertFalse(first["permission_granted"])
+        self.assertTrue(first["read_only"])
+        self.assertFalse(first["deletion_performed"])
+        retention={"mode":"retention","campaign_id":self.a,"provider":"all","before":22}
+        result=report(self.data,json.dumps(retention),clock=lambda:30)
+        self.assertEqual(result["data"],{"providers":[{"provider":"youtube","stale_links":30,"shared_records":1}],
+                                         "stale_links":30,"shared_records":1,"deleted":0})
+        self.assertEqual(report(self.data,json.dumps({**retention,"before":21}),clock=lambda:30)["data"]["stale_links"],29)
+        self.assertEqual(report(self.data,json.dumps({**retention,"provider":"twitch"}),clock=lambda:30)["data"]["stale_links"],0)
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_metadata_library_rejects_invalid_and_truncated_identities(self):
+        from cliplard.desktop_metadata_library import report
+        req={"mode":"inventory","campaign_id":self.a,"provider":"all","page":0,"creator":"","search":""}
+        for changes in ({"page":True},{"page":40001},{"creator":"x"*513},{"search":"\x00"},
+                        {"provider":"unsupported"},{"campaign_id":"f"*32},{"confirmed":True}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**req,**changes}),clock=lambda:30)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({"mode":"retention","campaign_id":self.a,"provider":"all","before":31}),clock=lambda:30)
+        missing=self.root/"missing-library"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(req),clock=lambda:30)
+        self.assertFalse(missing.exists())
+        with database(self.data) as conn:
+            import_metadata(conn,self.a,FixtureMetadataProvider((VideoMetadata("youtube","x"*513,"creator","Title"),)),
+                            MetadataFilter(),now=10)
+            conn.commit()
+            self.assertEqual(len(metadata_page(conn,self.a)["items"][0]["source_id"]),512)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(req),clock=lambda:30)
+
+    def test_desktop_metadata_library_cli_and_bounded_projection(self):
+        from cliplard.__main__ import main
+        from cliplard.desktop_metadata_library import report
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        req={"mode":"inventory","campaign_id":self.a,"provider":"all","page":0,"creator":"","search":""}
+        with database(self.data) as conn:
+            import_metadata(conn,self.a,FixtureMetadataProvider((VideoMetadata("youtube","v","creator","Title"),)),
+                            MetadataFilter(),now=10)
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-metadata-library"]),0)
+        self.assertEqual(json.loads(out.getvalue())["data"]["total"],1)
+        with patch("cliplard.desktop_metadata_library.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(req),clock=lambda:30)

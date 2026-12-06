@@ -151,7 +151,7 @@ def apply_import(conn,campaign_id,kind,path,filters,*,revision,now,feed_id=None,
             "rights_status":"unverified","publishing_enabled":False}
 
 
-def metadata_page(conn,campaign_id,*,page=0,provider="all",creator="",search=""):
+def metadata_page(conn,campaign_id,*,page=0,provider="all",creator="",search="",exact_identities=False):
     _id(campaign_id)
     if (conn.in_transaction or type(page) is not int or not 0<=page<=40000 or
             provider not in ("all",*PROVIDERS)):
@@ -168,7 +168,12 @@ def metadata_page(conn,campaign_id,*,page=0,provider="all",creator="",search="")
         get_campaign(conn,campaign_id)
         total=conn.execute("SELECT COUNT(*)"+where,args).fetchone()[0]
         page=min(page,max(0,(total-1)//PAGE_SIZE))
-        rows=conn.execute("""SELECT m.provider,substr(m.source_id,1,512),substr(m.creator_id,1,512),
+        # Desktop callers require exact identities; refuse oversized or
+        # non-text records rather than silently presenting truncated IDs.
+        identity_fields=("CASE WHEN typeof(m.source_id)='text' AND length(CAST(m.source_id AS BLOB))<=2048 THEN m.source_id END,"
+                         "CASE WHEN typeof(m.creator_id)='text' AND length(CAST(m.creator_id AS BLOB))<=2048 THEN m.creator_id END"
+                         if exact_identities else "substr(m.source_id,1,512),substr(m.creator_id,1,512)")
+        rows=conn.execute("SELECT m.provider,"+identity_fields+""",
             substr(m.title,1,300),length(m.title)>300,m.duration_seconds,m.first_seen,m.last_seen"""+where+
             " ORDER BY m.last_seen DESC,m.provider,m.source_id LIMIT ? OFFSET ?",(*args,PAGE_SIZE,page*PAGE_SIZE))
         keys=("provider","source_id","creator_id","title","title_truncated","duration_seconds","first_seen","last_seen")

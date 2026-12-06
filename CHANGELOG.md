@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add existing-schema-only read-only desktop metadata inventory and retention preview, reusing campaign listing and stale/shared counts; exact identity projection, scoped filters, bounded responses and no deletion or acquisition.
 - Connect metadata recovery to fixed native IPC and strict observation contracts, sequential bounded batch inspection, per-batch snapshot tables and explicit acknowledgement after complete inspection. Never retry or attribute a write from observations.
 - Stage bounded read-only metadata import reconciliation for exact retained identity/digest batches; matching, unchanged, conflicting and absent observations without file rereads, write attribution or automatic retry.
 - Add Discovery metadata import form, scoped read-only preview and explicit apply with shared-record disclosure, app-owned pending/verified/uncertain guard and receipt acknowledgement. Uncertain imports stay blocked pending recovery implementation.
