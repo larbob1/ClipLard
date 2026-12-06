@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage bounded local metadata import preview for YouTube, Twitch and video RSS documents, deterministic file/entry/prior-state plan digests and first-occurrence duplicate/filter accounting; no writes or rights grants.
 - Add real recorded-window-to-desktop timing review integration regressions, including inventory distinction, deterministic journal and cue diagnostics, CLI roundtrip, tampered payload, changed source and revoked permission rejection (synthetic provider only).
 - Connect bounded recorded transcript and long-run inventory to Clips timing review through fixed native IPC, strict page validation, explicit current-page selection and manual fallback.
 - Stage metadata-only transcript and recorded-complete long-run inventory pages with deterministic ordering, bounded counts and exact window-index checks, without reading transcript payloads or media.

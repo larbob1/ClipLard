@@ -1,0 +1,139 @@
+"""Bounded local metadata-only import preview; no network or permission grants."""
+from dataclasses import asdict
+import hashlib
+import json
+import os
+import stat
+import time
+
+from . import publication_inspection,publication_drafts as drafts
+from .campaigns import get_campaign
+from .desktop_validation import parse_request,local_path,safe_text
+from .metadata import MetadataFilter,FixtureMetadataProvider,select_metadata
+from .metadata_parsers import MAX_BYTES
+from .provider_contracts import parse_metadata_document,PROVIDERS
+from .scheduler_config import _epoch
+
+MAX_INPUT=16384
+MAX_SELECTION=100
+MAX_RESPONSE=60000
+_FIELDS={"mode","campaign_id","provider","path","feed_id","include","exclude","limit"}
+
+
+def _request(raw):
+    r=parse_request(raw,MAX_INPUT)
+    if not isinstance(r,dict) or set(r)!=_FIELDS or r["mode"]!="preview":
+        raise ValueError("Invalid metadata import request")
+    drafts._id(r["campaign_id"])
+    if r["provider"] not in PROVIDERS or type(r["limit"]) is not int or not 1<=r["limit"]<=MAX_SELECTION:
+        raise ValueError("Invalid metadata import provider or limit")
+    path=local_path(r["path"])
+    if path.suffix.lower()!=(".xml" if r["provider"]=="rss" else ".json") and not (
+            r["provider"]=="rss" and path.suffix.lower()==".rss"):
+        raise ValueError("Select a supported metadata document extension")
+    feed=r["feed_id"]
+    if (r["provider"]=="rss" and (not safe_text(feed,200) or not feed.strip())
+            or r["provider"]!="rss" and feed is not None):
+        raise ValueError("Invalid feed identity")
+    for key in ("include","exclude"):
+        terms=r[key]
+        if not isinstance(terms,list) or len(terms)>20 or any(not safe_text(t,100) or not t.strip() for t in terms):
+            raise ValueError("Invalid metadata keywords")
+    return r,path
+
+
+def _signature(s):
+    return (s.st_dev,s.st_ino,s.st_mode,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+
+
+def _read(path):
+    # Explicit file only, no symlink or reparse-point components. This is
+    # best-effort pathname validation, not an OS-level filesystem sandbox.
+    for component in (path,*path.parents):
+        info=component.lstat()
+        if stat.S_ISLNK(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
+            raise ValueError("Linked metadata path unsupported")
+    if path.resolve(strict=True)!=path:
+        raise ValueError("Noncanonical metadata path")
+    before=path.lstat()
+    if not stat.S_ISREG(before.st_mode) or not 0<before.st_size<=MAX_BYTES:
+        raise ValueError("Invalid metadata file size or type")
+    fd=os.open(path,os.O_RDONLY|getattr(os,"O_BINARY",0)|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0))
+    with os.fdopen(fd,"rb") as stream:
+        opened=os.fstat(stream.fileno())
+        if _signature(opened)!=_signature(before):
+            raise ValueError("Metadata file changed")
+        data=stream.read(MAX_BYTES+1)
+        after=os.fstat(stream.fileno())
+    if len(data)!=before.st_size or len(data)>MAX_BYTES or _signature(before)!=_signature(after) or _signature(before)!=_signature(path.lstat()):
+        raise ValueError("Metadata file changed")
+    return data
+
+
+def _entry(entry):
+    # No URL following, HTML rendering or path disclosure. Descriptions remain
+    # bound to the plan but are not included in desktop preview rows.
+    for value,limit in ((entry.source_id,256),(entry.creator_id,256),(entry.title,500)):
+        if not safe_text(value,limit) or not value.strip():
+            raise ValueError("Invalid metadata display field")
+    if (not isinstance(entry.description,str) or len(entry.description)>20000
+            or any(ord(c)==0 or 0xD800<=ord(c)<=0xDFFF for c in entry.description)
+            or entry.duration_seconds is not None and not 0<=entry.duration_seconds<=90000000000):
+        raise ValueError("Invalid metadata content")
+    return asdict(entry)
+
+
+def _plan(conn,r,payload):
+    campaign=get_campaign(conn,r["campaign_id"])
+    if campaign.paused:
+        raise ValueError("Campaign paused")
+    entries=parse_metadata_document(r["provider"],payload,feed_id=r["feed_id"])
+    examined=entries[:r["limit"]]
+    # Validate every examined item including filtered or duplicate entries.
+    for e in examined:
+        _entry(e)
+    filters=MetadataFilter(include=tuple(r["include"]),exclude=tuple(r["exclude"]))
+    selected=tuple(select_metadata(FixtureMetadataProvider(entries),filters,limit=r["limit"]))
+    duplicates=len(examined)-len({e.identity for e in examined})
+    rows=[]
+    for entry in selected:
+        old=conn.execute("""SELECT creator_id,title,description,duration_seconds,first_seen,last_seen
+            FROM external_metadata WHERE provider=? AND source_id=?""",entry.identity).fetchone()
+        linked=conn.execute("""SELECT 1 FROM campaign_external_candidates
+            WHERE campaign_id=? AND provider=? AND source_id=?""",(campaign.id,*entry.identity)).fetchone() is not None
+        if linked and old is None:
+            raise ValueError("Inconsistent recorded metadata association")
+        if old is not None:
+            if (type(old[4]) is not int or type(old[5]) is not int or not 0<=old[4]<=old[5]<=4102444800):
+                raise ValueError("Invalid recorded metadata timestamps")
+        entry_sha=drafts._digest(drafts._json(_entry(entry)))
+        prior_sha=None if old is None else drafts._digest(drafts._json(list(old)))
+        rows.append({"provider":entry.provider,"source_id":entry.source_id,"creator_id":entry.creator_id,
+                     "title":entry.title,"duration_seconds":entry.duration_seconds,"entry_sha256":entry_sha,
+                     "prior_sha256":prior_sha,"already_linked":linked,"rights_status":"unverified"})
+    plan={"schema_version":1,"campaign_id":campaign.id,"campaign_mode":campaign.automation_mode,
+          "provider":r["provider"],"feed_id":r["feed_id"],"include":r["include"],"exclude":r["exclude"],
+          "limit":r["limit"],"file_sha256":hashlib.sha256(payload).hexdigest(),"file_bytes":len(payload),
+          "parsed_count":len(entries),"examined_count":len(examined),"duplicate_count":duplicates,
+          "filtered_count":len(examined)-duplicates-len(selected),"selected_count":len(selected),
+          "new_metadata_count":sum(row["prior_sha256"] is None for row in rows),
+          "existing_metadata_count":sum(row["prior_sha256"] is not None for row in rows),
+          "new_link_count":sum(not row["already_linked"] for row in rows),"items":rows}
+    return {**plan,"plan_sha256":drafts._digest(drafts._json(plan))}
+
+
+def report(data_dir,raw,*,clock=time.time):
+    r,path=_request(raw)
+    now=_epoch(int(clock()))
+    with publication_inspection.database(data_dir) as conn:
+        with conn:
+            conn.execute("BEGIN")
+            payload=_read(path)
+            plan=_plan(conn,r,payload)
+            result={"schema_version":1,"mode":"preview","campaign_id":r["campaign_id"],
+                    "observed_at":now,"plan":plan,"read_only":True,"metadata_written":False,
+                    "source_registered":False,"media_acquired":False,"network_contacted":False,
+                    "permission_granted":False,"publishing_enabled":False}
+            if len(json.dumps(result).encode("ascii"))+1>MAX_RESPONSE:
+                raise ValueError("Metadata preview too large; reduce selection limit")
+            return result
