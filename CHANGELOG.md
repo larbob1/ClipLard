@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct misplaced configured-worker receipt assertion; stage bounded historical database-only receipt audit without relaxing live eligibility.
 - Persist configured experimental window observations atomically with completion and resource release; preserve stopped-worker recovery on database failure.
 - Correct receipt-reader fixture helper name collision so all six new tests reach the actual reader.
 - Add bounded read-only execution observation reconciliation with exact final attempt and canonical payload checks, and digest-fenced missing-receipt inventory.

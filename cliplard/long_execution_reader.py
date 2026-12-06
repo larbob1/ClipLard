@@ -10,20 +10,17 @@ from .processing_input import _permission
 from .transcript_reader import decode_transcript
 
 
-def _inspect_locked(conn,run,*,clock=time.time):
-    """Validate recorded observations against a single current eligible snapshot.
+def _inspect_stored_locked(conn,run,*,source_sha256=None):
+    """Reconcile recorded identity, without reading media or current permissions.
 
-    Missing receipts remain missing, never inferred from historical metadata.
-    No decoder, inference, filesystem writes or production authority.
+    Historical permission identity is pinned to the run, not to a possibly
+    replaced or revoked current permission row. A supplied source digest is
+    an extra comparison for the current-eligibility reader only.
     """
     if not conn.in_transaction:
         raise ValueError("Observation inspection requires transaction")
     if _run(conn,run["campaign_id"],run["id"])!=run:
         raise ValueError("Observation run changed")
-    _eligible(conn,run,clock)
-    permission=_permission(conn,run["campaign_id"],run["path"])
-    if permission is None:
-        raise ValueError("Observation permission missing")
     windows=_plan(run)
     evidence=inspect_locked(conn,run,windows,include_snapshot=True)
     completed={(item["window_index"],item["attempt"]):item for item in evidence["attempts"]
@@ -54,7 +51,8 @@ def _inspect_locked(conn,run,*,clock=time.time):
         final=completed.get((index,attempt))
         if (state!="completed" or slot is not None or final is None
                 or not _hex(payload_digest,64) or type(payload_size) is not int
-                or not 1<=payload_size<=MAX_PAYLOAD or fields["source_sha256"]!=permission[0]):
+                or not 1<=payload_size<=MAX_PAYLOAD
+                or (source_sha256 is not None and fields["source_sha256"]!=source_sha256)):
             raise ValueError("Stored observation has no matching completed attempt")
         payload=conn.execute("""SELECT payload_json FROM long_transcription_windows
             WHERE run_id=? AND window_index=?""",(run["id"],index)).fetchone()[0]
@@ -80,7 +78,6 @@ def _inspect_locked(conn,run,*,clock=time.time):
         "windows":[[i,state,attempt,payload_digest,seen.get(i)]
                    for i,state,attempt,payload_digest,_,_ in journal]}
     digest=_hash(_encode(identity))
-    _eligible(conn,run,clock)
     count=len(seen)
     total_completed=evidence["completed_windows"]
     return {"schema_version":1,"kind":identity["kind"],"campaign_id":run["campaign_id"],
@@ -88,10 +85,23 @@ def _inspect_locked(conn,run,*,clock=time.time):
         "completed_window_count":total_completed,"recorded_observation_count":count,
         "missing_completed_observation_count":total_completed-count,
         "all_windows_observed":count==len(windows),"read_only":True,
-        "recorded_observation_checks_passed":True,"current_eligibility_checked":True,
+        "recorded_observation_checks_passed":True,"current_eligibility_checked":False,
         "trusted_producer_verified":False,"runtime_verified":False,"native_seek_verified":False,
         "pcm_recomputed":False,"admission_allowed":False,"cache_authorized":False,
         "rendering_enabled":False,"publishing_enabled":False}
+
+
+def _inspect_locked(conn,run,*,clock=time.time):
+    """Current-eligibility wrapper; never relax live processing permission."""
+    if not conn.in_transaction:
+        raise ValueError("Observation inspection requires transaction")
+    _eligible(conn,run,clock)
+    permission=_permission(conn,run["campaign_id"],run["path"])
+    if permission is None or not _hex(permission[0],64):
+        raise ValueError("Observation permission missing")
+    result=_inspect_stored_locked(conn,run,source_sha256=permission[0])
+    _eligible(conn,run,clock)
+    return {**result,"current_eligibility_checked":True}
 
 
 def preview(conn,campaign_id,run_id,*,expected_inventory_sha256=None,clock=time.time):

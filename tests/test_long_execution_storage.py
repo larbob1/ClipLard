@@ -260,3 +260,46 @@ class LongExecutionStorageTests(unittest.TestCase):
         self.conn.commit()
         with self.assertRaises(ValueError):
             self.inspect_receipts()
+
+
+    def test_database_only_audit_preserves_revoked_missing_media_history(self):
+        from cliplard.long_execution_audit import audit_locked
+        from unittest.mock import patch
+        self.complete_observation()
+        revoke_local_permission(self.conn,self.cid,self.path)
+        self.conn.commit()
+        self.path.unlink()
+        before=list(self.conn.iterdump())
+        with self.conn:
+            self.conn.execute("BEGIN")
+            with patch("cliplard.long_execution_reader._eligible",side_effect=AssertionError("no media access")):
+                result=audit_locked(self.conn)
+        self.assertEqual((result["status"],result["checked_runs"],result["checked_observations"]),("complete",1,1))
+        self.assertFalse(result["current_eligibility_checked"])
+        self.assertFalse(result["runtime_verified"])
+        self.assertEqual(list(self.conn.iterdump()),before)
+        with self.assertRaises(ValueError):
+            self.inspect_receipts()
+
+    def test_database_only_audit_rejects_corrupt_receipt(self):
+        from cliplard.long_execution_audit import audit_locked
+        self.complete_observation()
+        self.conn.execute(f"UPDATE {TABLE} SET pcm_sha256=?",("f"*64,))
+        self.conn.commit()
+        with self.conn:
+            self.conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                audit_locked(self.conn)
+
+    def test_database_only_audit_budget_is_incomplete(self):
+        from cliplard.long_execution_audit import audit_locked
+        from unittest.mock import patch
+        self.complete_observation()
+        with self.conn:
+            self.conn.execute("BEGIN")
+            for key in ("MAX_RUNS","MAX_OBSERVATIONS","MAX_PAYLOAD_BYTES"):
+                with self.subTest(key=key),patch("cliplard.long_execution_audit."+key,0):
+                    result=audit_locked(self.conn)
+                    self.assertEqual(result["status"],"budget_exceeded")
+                    self.assertEqual(result["checked_observations"],0)
+            self.assertEqual(audit_locked(self.conn,deadline=0)["status"],"budget_exceeded")

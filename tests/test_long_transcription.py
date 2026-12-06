@@ -687,6 +687,7 @@ class LongTranscriptionTests(unittest.TestCase):
                 (rid,)).fetchone()[0])
             self.assertEqual(conn.execute("SELECT attempt,state,payload_sha256,error_code FROM long_window_attempt_evidence WHERE run_id=? AND window_index=1",
                 (rid,)).fetchone(),(1,"failed",None,"window_failed"))
+            self.assertEqual(conn.execute("SELECT window_index FROM long_window_execution_observations WHERE run_id=?",(rid,)).fetchall(),[(0,)])
 
     def test_long_highlight_preview_preserves_absolute_offsets_and_simulation(self):
         from cliplard.highlights import preview_long_highlights
@@ -2407,7 +2408,7 @@ class LongTranscriptionTests(unittest.TestCase):
                 review(expected_review_sha256=digest)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
-            self.assertEqual(conn.execute("SELECT window_index FROM long_window_execution_observations WHERE run_id=?",(rid,)).fetchall(),[(0,)])
+            self.assertEqual(conn.execute("SELECT window_index FROM long_window_execution_observations WHERE run_id=?",(self.rid,)).fetchall(),[])
 
     def test_configured_observation_mismatch_fails_without_payload(self):
         from cliplard import long_transcription as long
