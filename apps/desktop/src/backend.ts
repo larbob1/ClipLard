@@ -1,4 +1,4 @@
-import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
+import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
 import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
@@ -915,7 +915,7 @@ type SchedulerReview={campaign_id:string;at_utc:number;campaign_paused:boolean;a
   dispatch_policy_matches:boolean;dispatch_blockers:string[];campaign_queue_records:Record<string,number>;
   global_media_reservations:number;global_unlinked_media_reservations:number;global_admission_running_count:number;
   cpu_admission_advisory:AdmissionReview;gpu_admission_advisory:AdmissionReview};
-type CalendarItem={draft_id:null;scheduled_at:null;state:"invalid_record"}|{draft_id:string;scheduled_at:number;local_time:string;timezone:string;platform:string;account_health:string;state:string;attempt_count:number;last_attempt_state:string|null;retry_at:number|null;recorded_blockers:string[];requires_reconciliation:boolean};
+type CalendarItem={draft_id:null;scheduled_at:null;state:"invalid_record"}|{draft_id:string;scheduled_at:number;local_time:string;timezone:string;platform:string;account_health:string;state:string;attempt_count:number;last_attempt_state:string|null;retry_at:number|null;recorded_blockers:string[];requires_reconciliation:boolean;attempt_reference:SlotRecoveryReference};
 type CalendarReview={campaign_id:string;as_of:number;campaign_paused:boolean;daily_post_limit:number;counts:Record<string,number>;
   total:number;page:number;page_size:25;items:CalendarItem[];recorded_days:number;days_exceeding_current_limit:number;
   daily_recorded_counts:{local_date:string;reservations:number;exceeds_current_limit:boolean}[]};
@@ -970,7 +970,7 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
     for(const item of r.items){
       if(!object(item)||typeof item.state!=="string"||!scheduleStates.includes(item.state)||item.published!==false)throw new Error("Invalid calendar row");
       if(item.state==="invalid_record"){
-        if(item.draft_id!==null||item.scheduled_at!==null)throw new Error("Invalid malformed record");
+        if(item.draft_id!==null||item.scheduled_at!==null||Object.hasOwn(item,"attempt_reference"))throw new Error("Invalid malformed record");
         continue;
       }
       if(!validId(item.draft_id)||ids.has(item.draft_id)||!epochValue(item.scheduled_at)||!shortLocal(item.local_time)||
@@ -982,6 +982,7 @@ export async function readScheduleReview(mode:ScheduleReviewMode,campaignId:stri
         (item.attempt_count===0)!==(item.last_attempt_state===null)||!epochOrNull(item.retry_at)||
         !safeCodes(item.recorded_blockers,["campaign_paused","mock_account_not_ready"])||
         item.requires_reconciliation!==strictEnum(item.last_attempt_state,["pending","ambiguous"]))throw new Error("Invalid calendar row");
+      if(!calendarAttemptReference(campaignId,item))throw Error("Invalid calendar attempt reference");
       ids.add(item.draft_id);dates.add(item.local_time.slice(0,10));
     }
     const seen=new Set<string>();

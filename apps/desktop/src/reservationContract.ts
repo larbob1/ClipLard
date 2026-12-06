@@ -185,3 +185,14 @@ export function parseRecordedAttemptDetail(v:unknown,r:SlotRecoveryReference):Re
     slot:{draft_id:r.draft_id,campaign_id:r.campaign_id,account_id:r.account_id,scheduled_at:r.scheduled_at,timezone:r.timezone,spacing_seconds:r.spacing_seconds,local_time:s.local_time,created_at:s.created_at},
     as_of:v.as_of,attempts:items,attempt_count:items.length,state,clock_regressed:regressed,requires_reconciliation:reconcile};
 }
+
+/** Bind a detail request to the exact valid calendar row, not a free-form ID. */
+export function calendarAttemptReference(campaign:string,item:unknown):SlotRecoveryReference|null{
+  if(!object(item)||item.state==="invalid_record"||!validSlotRecoveryReference(item.attempt_reference))return null;
+  const r=item.attempt_reference;
+  if(r.campaign_id!==campaign||r.draft_id!==item.draft_id||r.platform!==item.platform||
+    r.scheduled_at!==item.scheduled_at||r.timezone!==item.timezone||!validReservationLocalTime(r.scheduled_at,r.timezone,item.local_time))return null;
+  return {campaign_id:r.campaign_id,draft_id:r.draft_id,account_id:r.account_id,platform:r.platform,
+    draft_sha256:r.draft_sha256,export_provenance_sha256:r.export_provenance_sha256,
+    scheduled_at:r.scheduled_at,timezone:r.timezone,spacing_seconds:r.spacing_seconds};
+}

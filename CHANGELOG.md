@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose recorded simulated publication attempt history from exact calendar row references, with explicit snapshot loading and selection-scoped unavailable states.
 - Add fixed bounded native attempt-detail route and exact frontend historical attempt projection with independently verified sequence, cooldown and summary flags.
 - Stage exact read-only simulated publication-attempt detail with single-snapshot reservation and history validation, bounded projection and no retry authority.
 - Expose explicit exact reservation recovery with bounded native route, strict historical slot projection and app-session manual acknowledgement; no creation attribution or retry.

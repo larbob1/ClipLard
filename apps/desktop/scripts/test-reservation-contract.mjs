@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseUtcReservationTime:T,validReservationLocalTime:L,validReservationZone:Z,makeReservationSelection:S,parseReservationPlan:P,matchesReservationPlan:M,canonicalReservationPlan:C,parseReservationReceipt:R,reservationConfirmationReady:Q,beginReservationSession:B,settleReservationSession:F,resetReservationSession:X,slotRecoveryReference:Y,validSlotRecoveryReference:V,parseSlotRecovery:PR,beginSlotRecovery:BR,settleSlotRecovery:SR,parseRecordedAttemptDetail:AD}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
+const {parseUtcReservationTime:T,validReservationLocalTime:L,validReservationZone:Z,makeReservationSelection:S,parseReservationPlan:P,matchesReservationPlan:M,canonicalReservationPlan:C,parseReservationReceipt:R,reservationConfirmationReady:Q,beginReservationSession:B,settleReservationSession:F,resetReservationSession:X,slotRecoveryReference:Y,validSlotRecoveryReference:V,parseSlotRecovery:PR,beginSlotRecovery:BR,settleSlotRecovery:SR,parseRecordedAttemptDetail:AD,calendarAttemptReference:AR}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64);
 const d={id:a,campaign_id:b,clip_id:c,account_id:c,platform:"youtube",payload_sha256:h,created_at:20,metadata:{title:"Example",description:""}};
 assert.equal(T("1970-01-01T00:10"),600);
@@ -132,3 +132,12 @@ for(const bad of [
   {...attemptRaw,account_readiness_checked:true},{...attemptRaw,extra:"path"}
 ])assert.throws(()=>AD(bad,rr));
 console.log("Recorded publication attempt detail scope and history assertions passed");
+
+const calendarAttemptRow={state:"cooldown",draft_id:rr.draft_id,platform:rr.platform,scheduled_at:rr.scheduled_at,timezone:rr.timezone,local_time:slot.local_time,attempt_reference:rr};
+assert.deepEqual(AR(rr.campaign_id,calendarAttemptRow),rr);
+assert.notEqual(AR(rr.campaign_id,calendarAttemptRow),rr);
+for(const row of [{...calendarAttemptRow,state:"invalid_record"},{...calendarAttemptRow,draft_id:b},{...calendarAttemptRow,platform:"tiktok"},
+{...calendarAttemptRow,scheduled_at:601},{...calendarAttemptRow,timezone:"America/New_York"},{...calendarAttemptRow,local_time:"1970-01-01T01:10:00+01:00"},
+{...calendarAttemptRow,attempt_reference:{...rr,extra:"path"}},{...calendarAttemptRow,attempt_reference:null}])assert.equal(AR(rr.campaign_id,row),null);
+assert.equal(AR(c,calendarAttemptRow),null);
+console.log("Calendar attempt reference selection assertions passed");

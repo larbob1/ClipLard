@@ -312,6 +312,12 @@ class AttemptTests(unittest.TestCase):
         self.assertEqual(result["report"]["counts"]["reconciliation_required"],1)
         self.assertEqual(result["report"]["daily_summary_scope"],"visible_page_dates")
         self.assertEqual(result["report"]["recorded_days"],1)
+        from cliplard.desktop_attempt_detail import report as attempt_report
+        reference=result["report"]["items"][0]["attempt_reference"]
+        self.assertEqual(reference["draft_id"],did)
+        self.assertEqual(attempt_report(self.data,json.dumps(reference),clock=lambda:600)["state"],"pending")
+        from cliplard.calendar_review import report as legacy_report
+        self.assertNotIn("attempt_reference",legacy_report(self.data,self.cid,at_utc=600)["items"][0])
         self.assertEqual(len(result["report"]["daily_recorded_counts"]),1)
         self.assertFalse(result["report"]["published"])
         self.assertNotIn("idempotency_key",json.dumps(result))

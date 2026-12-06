@@ -14,6 +14,7 @@ from . import publication_drafts as drafts,mock_accounts
 from .mock_publication_attempts import _scope,_history,MAX_ATTEMPTS
 from .mock_publication_schedule import _public
 from .scheduler_config import _epoch
+from .desktop_slot_recovery import _request as attempt_reference
 
 PAGE_SIZE=25
 CAPACITY=1000
@@ -22,7 +23,7 @@ STATES=("future","due_unstarted","reconciliation_required","cooldown",
         "clock_regressed","invalid_record")
 
 
-def preview(conn,campaign_id,*,page=0,at_utc=None,clock=time.time):
+def preview(conn,campaign_id,*,page=0,at_utc=None,clock=time.time,include_attempt_reference=False):
     drafts._id(campaign_id)
     if conn.in_transaction or type(page) is not int or not 0<=page<CAPACITY:
         raise ValueError("Invalid calendar review request")
@@ -63,6 +64,15 @@ def preview(conn,campaign_id,*,page=0,at_utc=None,clock=time.time):
                     state="retry_exhausted"
                 else:
                     state="retry_window_open" if now>=retry else "cooldown"
+                reference=None
+                if include_attempt_reference:
+                    reference=attempt_reference({"campaign_id":campaign_id,"draft_id":did,
+                        "account_id":slot["account_id"],"platform":account["platform"],
+                        "draft_sha256":draft[5],"export_provenance_sha256":draft[6],
+                        "scheduled_at":slot["scheduled_at"],"timezone":slot["timezone"],
+                        "spacing_seconds":slot["spacing_seconds"]})
+                    if _epoch(draft[7])>slot["created_at"]:
+                        raise ValueError("Reservation predates draft")
                 daily[slot["local_time"][:10]]+=1
                 blockers=[]
                 if campaign.paused:
@@ -77,6 +87,8 @@ def preview(conn,campaign_id,*,page=0,at_utc=None,clock=time.time):
                       "retry_at":retry,"recorded_blockers":blockers,
                       "requires_reconciliation":bool(last and last["state"] in ("pending","ambiguous")),
                       "published":False}
+                if include_attempt_reference:
+                    item["attempt_reference"]=reference
             except (ValueError,OSError,TypeError,UnicodeError,RecursionError):
                 state="invalid_record"
                 # Do not expose malformed IDs, paths, raw metadata or error details.

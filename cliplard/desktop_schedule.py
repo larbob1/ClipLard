@@ -21,7 +21,7 @@ def report(data_dir,raw,*,clock=time.time):
     if mode=="scheduler" and page==0:
         result=scheduler_readiness.report(data_dir,cid,clock=clock)
     elif mode=="calendar":
-        result=calendar_review.report(data_dir,cid,page=page,clock=clock)
+        result=calendar_review.report(data_dir,cid,page=page,clock=clock,include_attempt_reference=True)
         daily=result.pop("daily_recorded_counts")
         visible_dates={row["local_time"][:10] for row in result["items"] if row["state"]!="invalid_record"}
         result["daily_recorded_counts"]=[row for row in daily if row["local_date"] in visible_dates]
