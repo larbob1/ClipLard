@@ -1113,6 +1113,12 @@ class LongTranscriptionTests(unittest.TestCase):
                     revision_storage.save(conn,*scope,**save_options,clock=lambda:14)
             self.assertFalse(conn.in_transaction)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],0)
+            from cliplard import advisory_caption_history as revision_history
+            empty_history=revision_history.history(conn,*scope,page=2)
+            self.assertEqual((empty_history["total"],empty_history["page"],empty_history["items"]),(0,0,[]))
+            missing_record=revision_history.lookup(conn,*scope,prepared_revision["record_sha256"])
+            self.assertFalse(missing_record["found"])
+            self.assertIsNone(missing_record["item"])
             saved_revision=revision_storage.save_report(self.data,*scope,**save_options,clock=lambda:14)
             self.assertTrue(saved_revision["created"])
             self.assertTrue(saved_revision["persisted"])
@@ -1123,6 +1129,36 @@ class LongTranscriptionTests(unittest.TestCase):
             row=conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions").fetchone()
             self.assertEqual(decode_revision(*row[:2])["replacements"],correction["replacements"])
             self.assertEqual(row[2],14)
+            history_result=revision_history.history(conn,*scope,page=2)
+            self.assertEqual((history_result["total"],history_result["page"],history_result["page_size"]),(1,0,10))
+            expected_item={k:v for k,v in saved_revision.items() if k not in ("created","current_eligibility_checked")}
+            self.assertEqual(history_result["items"],[expected_item])
+            self.assertTrue(history_result["historical_only"])
+            self.assertFalse(history_result["current_eligibility_checked"])
+            self.assertFalse(history_result["exact_replay_matched"])
+            self.assertNotIn("Corrected",json.dumps(history_result))
+            self.assertNotIn("replacements",json.dumps(history_result))
+            self.assertNotIn("record_json",json.dumps(history_result))
+            before_history=db.read_bytes()
+            self.assertEqual(revision_history.history_report(self.data,*scope,page=2),history_result)
+            looked=revision_history.lookup_report(self.data,*scope,row[1])
+            self.assertTrue(looked["found"])
+            self.assertEqual(looked["item"],expected_item)
+            self.assertEqual(db.read_bytes(),before_history)
+            for invalid in (-1,3,True,0.5):
+                with self.assertRaises(ValueError):
+                    revision_history.history(conn,*scope,page=invalid)
+            with self.assertRaises(ValueError):
+                revision_history.history(conn,self.other,*scope[1:])
+            with self.assertRaises(ValueError):
+                revision_history.history(conn,*scope[:2],"0"*64)
+            with self.assertRaises(ValueError):
+                revision_history.lookup(conn,*scope,"invalid")
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                revision_history.history(conn,*scope)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
             another={**correction,"replacements":[{**correction["replacements"][0],"text":"Another correction."}]}
             other_preview=correction_report(self.data,*scope,json.dumps(another),clock=lambda:15)
             other_options={**revision_options,"replacements":another["replacements"],
@@ -1136,16 +1172,41 @@ class LongTranscriptionTests(unittest.TestCase):
                     self.assertFalse(revision_storage.save(conn,*scope,**save_options,clock=lambda:15)["created"])
             conn.execute("UPDATE advisory_caption_revisions SET record_json='{}'")
             conn.commit()
+            for read in (lambda:revision_history.history(conn,*scope),
+                         lambda:revision_history.lookup(conn,*scope,row[1])):
+                with self.assertRaises(ValueError):
+                    read()
             with self.assertRaisesRegex(ValueError,"Conflicting"):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             conn.execute("UPDATE advisory_caption_revisions SET record_json=?",(row[0],))
             conn.commit()
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],1)
+            with patch.object(revision_history,"MAX_REVISIONS_PER_DRAFT",0):
+                with self.assertRaisesRegex(ValueError,"quota"):
+                    revision_history.history(conn,*scope)
+            # Populate two pages with genuine independently reviewed revisions.
+            for i in range(10):
+                request={**correction,"replacements":[{**correction["replacements"][0],"text":f"Fixture correction {i}."}]}
+                previewed=correction_report(self.data,*scope,json.dumps(request),clock=lambda:15)
+                opts={**revision_options,"replacements":request["replacements"],
+                      "expected_revision_sha256":previewed["revision_sha256"]}
+                prepared=revision_storage.prepare(conn,*scope,**opts,clock=lambda:15)
+                revision_storage.save(conn,*scope,**opts,expected_record_sha256=prepared["record_sha256"],
+                                      confirmed=True,clock=lambda:15)
+            first_page=revision_history.history(conn,*scope)
+            last_page=revision_history.history(conn,*scope,page=2)
+            self.assertEqual((first_page["total"],len(first_page["items"]),last_page["page"],len(last_page["items"])),(11,10,1,1))
+            self.assertEqual(last_page["items"],[expected_item])
+            keys=[(v["recorded_at"],v["record_sha256"]) for v in first_page["items"]]
+            self.assertEqual(keys,sorted(keys,reverse=True))
+            self.assertNotIn("Fixture correction",json.dumps(first_page))
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
             with self.assertRaises(ValueError):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
-            self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions").fetchone(),row)
+            self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions WHERE record_sha256=?",(row[1],)).fetchone(),row)
+            self.assertEqual(revision_history.history(conn,*scope),first_page)
+            self.assertEqual(revision_history.lookup(conn,*scope,row[1]),looked)
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,rid,clock=lambda:12,**options)
             with self.assertRaises(ValueError):
