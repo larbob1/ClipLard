@@ -12,6 +12,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   const [snapshot,setSnapshot]=useState<SubtitleResult|null>(null),[texts,setTexts]=useState<string[]>([]);
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+  const editorHeading=useRef<HTMLHeadingElement>(null);
   const lock=useRef(false);
   const [exportAck,setExportAck]=useState(false);
   const [format,setFormat]=useState<SubtitleSidecarFormat>("srt"),[sidecar,setSidecar]=useState<SubtitleSidecarResult|null>(null),[sidecarNotice,setSidecarNotice]=useState("");
@@ -29,7 +30,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   function edit(next:string[]){if(lock.current||blocked)return;clearSidecar();setTexts(next);setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(s=>s?{...s,mode:"open",plan:null}:null);}
   async function open(){
     if(lock.current||blocked||!scoped)return;
-    lock.current=true;setBusy(true);clear();
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clear();
     try{
       const result=await reviewSubtitleEditor({mode:"open",campaign_id:campaign,clip_id:clip,target_language:language});
       setSnapshot(result);setTexts(result.current&&!result.current.stale?[...result.current.texts]:result.source_cues.map(()=> ""));
@@ -38,7 +39,7 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   }
   async function prepareRevision(){
     if(lock.current||blocked||!selected||!prepare)return;
-    lock.current=true;setBusy(true);clearSidecar();setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(null);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clearSidecar();setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(null);
     try{
       const result=await reviewSubtitleEditor(prepare);
       if(!matchesSubtitleSource(selected,result))throw Error("Subtitle source changed");
@@ -49,13 +50,13 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
     if(lock.current||blocked||!selected||!request)return;
-    lock.current=true;setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }
   async function prepareSidecar(){
     if(lock.current||blocked||!selected||!sidecarRequest)return;
-    lock.current=true;setBusy(true);clearSidecar();
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clearSidecar();
     try{
       const result=await prepareSubtitleSidecar(sidecarRequest);
       if(!matchesSubtitleSidecar(result,selected,format))throw Error("Approved subtitle snapshot changed");
@@ -69,11 +70,11 @@ export function SubtitleEditorPanel({source,controller,exportController,pinned=n
   }
   async function writeSidecar(){
     if(lock.current||blocked||!selected||!preview||!exportRequest)return;
-    lock.current=true;setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await exportController.submit(exportRequest,preview,selected);}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="panel" aria-label="Local subtitle editor"><h2 id="subtitle-editor-heading" tabIndex={-1}>Local subtitle editor</h2>
+  return <section className="panel" aria-label="Local subtitle editor"><h2 id="subtitle-editor-heading" tabIndex={-1} ref={editorHeading}>Local subtitle editor</h2>
     <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference or publication occurs. Approved subtitle sidecar preparation is read-only. Separate explicit confirmation creates a local managed subtitle file without modifying the media.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from finalized export records in Clips.</p><p>Campaign: <code>{campaign}</code> · Export: <code>{clip}</code></p>

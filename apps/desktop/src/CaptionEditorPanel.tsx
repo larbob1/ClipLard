@@ -12,6 +12,7 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
   const [captionMode,setCaptionMode]=useState<CaptionMode>("segments"),[snapshot,setSnapshot]=useState<CaptionResult|null>(null),[cues,setCues]=useState<CaptionCue[]>([]);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[saveAck,setSaveAck]=useState(false),[approvalAck,setApprovalAck]=useState(false);
   const [style,setStyle]=useState<"box"|"outline"|"word-highlight"|"word-pop">("outline");
+  const editorHeading=useRef<HTMLHeadingElement>(null);
   const lock=useRef(false),cueHeading=useRef<HTMLHeadingElement>(null);
   const scoped=pinned?matchesMetadataCandidate(pinned,campaign,candidate):validScopedReviewTarget(source.status,source.loading,campaign,candidate);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.candidate_id===candidate?snapshot:null;
@@ -24,14 +25,14 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
   function edit(next:CaptionCue[]){setCues(next);setSaveAck(false);setApprovalAck(false);setNotice("");setSnapshot(s=>s?{...s,mode:"open",plan:null}:null);}
   async function open(){
     if(lock.current||blocked||!scoped)return;
-    lock.current=true;setBusy(true);clear();
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clear();
     try{const result=await reviewCaptionEdit({mode:"open",campaign_id:campaign,candidate_id:candidate,caption_mode:captionMode});setSnapshot(result);setCaptionMode(result.caption_mode);setCues(structuredClone(result.cues));}
     catch{setNotice("Caption editor unavailable. Check current candidate approval, source permission, integrity and desktop cue limits.");}
     finally{lock.current=false;setBusy(false);}
   }
   async function prepareRevision(){
     if(lock.current||blocked||!selected||!prepare)return;
-    lock.current=true;setBusy(true);setSaveAck(false);setApprovalAck(false);setNotice("");setSnapshot(null);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);setSaveAck(false);setApprovalAck(false);setNotice("");setSnapshot(null);
     try{const result=await reviewCaptionEdit(prepare);if(!sameCaptionSnapshot(selected,result))throw Error("Caption base changed");setSnapshot(result);}
     catch{setNotice("Preparation unavailable or source/revision changed. Reload the editor before editing further.");}
     finally{lock.current=false;setBusy(false);}
@@ -39,12 +40,12 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
   async function write(operation:"save"|"approve"){
     const r=operation==="save"?save:approval;
     if(lock.current||blocked||!selected||!r)return;
-    lock.current=true;setBusy(true);clear();
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clear();
     try{await controller.submit(r,selected);}
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel" aria-label="Local short candidate caption editor">
-    <h2 id="caption-editor-heading" tabIndex={-1}>Caption editor</h2><p>Edit candidate-relative text and timing in a separate local revision. Manual edits are not original transcript evidence. No video rendering or publishing occurs.</p>
+    <h2 id="caption-editor-heading" tabIndex={-1} ref={editorHeading}>Caption editor</h2><p>Edit candidate-relative text and timing in a separate local revision. Manual edits are not original transcript evidence. No video rendering or publishing occurs.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Approved candidate record: <code>{candidate}</code> · Campaign <code>{campaign}</code>.</p>
         <button type="button" disabled={blocked} onClick={onClearPinned}>Clear selected candidate and enter an ID manually</button></>:<>

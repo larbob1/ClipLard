@@ -280,7 +280,27 @@ class DesktopBuildContractTests(unittest.TestCase):
         for panel,heading in (("CaptionEditorPanel","caption"),("TimelineEditorPanel","timeline"),
                 ("MetadataEditorPanel","metadata"),("SubtitleEditorPanel","subtitle")):
             source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
-            self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1}>',source)
+            self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1} ref={editorHeading}>',source)
+
+    def test_async_editor_focus_precedes_busy_and_snapshot_removal(self):
+        operations={
+            "CaptionEditorPanel":("open","prepareRevision","write"),
+            "TimelineEditorPanel":("open","prepareRevision","commit"),
+            "MetadataEditorPanel":("open","prepare","browse","write"),
+            "SubtitleEditorPanel":("open","prepareRevision","write","prepareSidecar","writeSidecar"),
+        }
+        for panel,names in operations.items():
+            source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
+            self.assertIn("const editorHeading=useRef<HTMLHeadingElement>(null);",source)
+            self.assertEqual(source.count("editorHeading.current?.focus()"),len(names))
+            for name in names:
+                with self.subTest(panel=panel,operation=name):
+                    block=source.split("async function "+name+"(",1)[1].split("\n  }",1)[0]
+                    self.assertIn("if(lock.current||blocked",block)
+                    self.assertIn("lock.current=true;editorHeading.current?.focus();setBusy(true);",block)
+                    self.assertLess(block.index("if(lock.current||blocked"),block.index("editorHeading.current?.focus()"))
+                    self.assertLess(block.index("editorHeading.current?.focus()"),block.index("await "))
+                    self.assertIn("lock.current=false;setBusy(false);",block)
 
     def test_editor_row_removal_focus_and_status_are_stable(self):
         caption=(DESKTOP/"src"/"CaptionEditorPanel.tsx").read_text(encoding="utf-8")

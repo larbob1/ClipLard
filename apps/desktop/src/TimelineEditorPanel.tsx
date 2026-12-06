@@ -13,6 +13,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[candidate,setCandidate]=useState(pinned?.targetId??"");
   const [snapshot,setSnapshot]=useState<TimelineResult|null>(null),[decision,setDecision]=useState<TimelineDecision|null>(null);
   const [frameIndex,setFrameIndex]=useState(0),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+  const editorHeading=useRef<HTMLHeadingElement>(null);
   const lock=useRef(false),keyframeHeading=useRef<HTMLHeadingElement>(null);
   const scoped=pinned?matchesMetadataCandidate(pinned,campaign,candidate):validScopedReviewTarget(source.status,source.loading,campaign,candidate);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.candidate_id===candidate?snapshot:null;
@@ -27,7 +28,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
   function edit(d:TimelineDecision){setDecision(d);setAck(false);setNotice("");setSnapshot(s=>s?{...s,mode:"open",plan:null}:null);}
   async function open(){
     if(lock.current||blocked||!scoped)return;
-    lock.current=true;setBusy(true);clear();
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clear();
     try{
       const result=await reviewTimelineEdit({mode:"open",campaign_id:campaign,candidate_id:candidate});
       setSnapshot(result);setDecision(structuredClone(result.decision));
@@ -36,7 +37,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
   }
   async function prepareRevision(){
     if(lock.current||blocked||!selected||!prepare)return;
-    lock.current=true;setBusy(true);setAck(false);setNotice("");setSnapshot(null);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);setAck(false);setNotice("");setSnapshot(null);
     try{
       const result=await reviewTimelineEdit(prepare);
       if(!sameTimelineBase(selected,result))throw Error("Timeline base changed");
@@ -46,7 +47,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
   }
   async function commit(){
     if(lock.current||blocked||!selected||!save)return;
-    lock.current=true;setBusy(true);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);
     try{await controller.submit(save,selected);clear();}
     finally{lock.current=false;setBusy(false);}
   }
@@ -61,7 +62,7 @@ export function TimelineEditorPanel({source,controller,pinned=null,onClearPinned
     edit({...decision,keyframes:decision.keyframes.map((k,j)=>j===i?{...k,[field]:numberValue(value)}:k)});
   }
   return <section className="panel" aria-label="Non-destructive timeline editor">
-    <h2 id="timeline-editor-heading" tabIndex={-1}>Timeline editor</h2>
+    <h2 id="timeline-editor-heading" tabIndex={-1} ref={editorHeading}>Timeline editor</h2>
     <p>Trim an approved candidate and edit crop keyframes against recorded geometry. Edits are separate local revisions, not rendered video. Loading checks current source and permission.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from approved candidate records.</p><p>Campaign: <code>{campaign}</code> · Candidate: <code>{candidate}</code></p>

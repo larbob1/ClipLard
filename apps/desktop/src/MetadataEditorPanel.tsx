@@ -15,6 +15,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
   const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[tags,setTags]=useState("");
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
+  const editorHeading=useRef<HTMLHeadingElement>(null);
   const lock=useRef(false);
   const scoped=pinned?matchesMetadataCandidate(pinned,campaign,candidate):validScopedReviewTarget(source.status,source.loading,campaign,candidate);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.candidate_id===candidate&&snapshot.platform===platform?snapshot:null;
@@ -30,7 +31,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
   function edited(){setSaveAck(false);setApproveAck(false);setNotice("");}
   async function open(){
     if(lock.current||blocked||!scoped)return;
-    lock.current=true;setBusy(true);clear();
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clear();
     try{const value=await reviewMetadataEditor({mode:"open",campaign_id:campaign,candidate_id:candidate,platform});setSnapshot(value);fields(value.current?.metadata??empty());}
     catch{setNotice("Editor unavailable. Check the exact candidate, campaign, permission and approval state.");}
     finally{lock.current=false;setBusy(false);}
@@ -39,7 +40,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
     if(lock.current||blocked||!selected||!validManualMetadata(metadata,platform))return;
     const request=metadataPreparation(selected,metadata);
     if(!request)return;
-    lock.current=true;setBusy(true);edited();clearBrowse();setSnapshot(null);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);edited();clearBrowse();setSnapshot(null);
     try{setSnapshot(await reviewMetadataEditor(request));}
     catch{setNotice("Preparation unavailable or revision changed. Reload the editor before preparing again.");}
     finally{lock.current=false;setBusy(false);}
@@ -48,7 +49,7 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
     if(lock.current||blocked||!selected)return;
     const request=metadataBrowseRequest(selected,mode,page);
     if(!request)return;
-    lock.current=true;setBusy(true);setNotice("");setSaveAck(false);setApproveAck(false);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);setNotice("");setSaveAck(false);setApproveAck(false);
     if(mode==="history")setHistory(null);else setSuggestion(null);
     try{
       const result=await browseMetadataEditor(request);
@@ -66,11 +67,11 @@ export function MetadataEditorPanel({source,controller,pinned=null,onClearPinned
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
     if(lock.current||blocked||!selected||!request)return;
-    lock.current=true;setBusy(true);clearBrowse();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;editorHeading.current?.focus();setBusy(true);clearBrowse();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="panel" aria-label="Local metadata editor"><h2 id="metadata-editor-heading" tabIndex={-1}>Local metadata editor</h2>
+  return <section className="panel" aria-label="Local metadata editor"><h2 id="metadata-editor-heading" tabIndex={-1} ref={editorHeading}>Local metadata editor</h2>
     <p>Author a new immutable metadata revision for an approved clip candidate. Select Edit metadata in the Clips library or enter an exact candidate ID manually. Saving and approving are separate local actions; existing drafts are not changed.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from approved candidate records in Clips.</p>
