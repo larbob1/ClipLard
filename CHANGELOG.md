@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Register fixed bounded native short-candidate caption editor IPC with exact operation fields, revision and approval references, cue timing limits and explicit save/approval confirmation; static bridge regression, no UI or native runtime validation yet.
 - Stage bounded short-candidate desktop caption open/prepare/confirmed save and separate approval, exact revision/approval fences, shared transaction helpers and actual SRT/ASS encoder diagnostics without rendering or saving style settings.
 - Add exact recorded timeline revision recovery independent of source eligibility, fixed native bridge, strict classification and acknowledgement after complete observation; no automatic retry or write attribution.
 - Add candidate-scoped timeline editor, schematic trim/crop visualization, numeric keyframe controls, recorded history and separate confirmed save with app-owned pending/verified/uncertain guard. No playback or rendering claims.
