@@ -330,6 +330,13 @@ class DesktopBuildContractTests(unittest.TestCase):
     def test_confirmed_write_focus_uses_persistent_workspace_before_remount(self):
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
         self.assertEqual(app.count("onWriteStart={restoreWorkspaceFocus}"),7)
+        for panel in ("CaptionEditorPanel","TimelineEditorPanel","MetadataEditorPanel",
+                      "SubtitleEditorPanel","BrandingInventoryPanel","LearningInventoryPanel",
+                      "MetadataImportPanel"):
+            with self.subTest(app_panel=panel):
+                tag=app.split("<"+panel+" ",1)[1].split("/>",1)[0]
+                self.assertIn("onWriteStart={restoreWorkspaceFocus}",tag)
+                self.assertIn(".state.state",tag)
         inventory=(DESKTOP/"src"/"BrandingInventoryPanel.tsx").read_text(encoding="utf-8")
         self.assertIn("onWriteStart={onWriteStart}",inventory)
         operations={
@@ -539,7 +546,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         cli=(ROOT/"cliplard"/"__main__.py").read_text(encoding="utf-8")
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_learning_inventory.MAX_INPUT)",cli)
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
-        self.assertIn('<LearningInventoryPanel key={"learning:"+reviewKey+":"+learningWrite.state.state} source={reviewSource} controller={learningWrite}/>',app)
+        self.assertIn('<LearningInventoryPanel key={"learning:"+reviewKey+":"+learningWrite.state.state} source={reviewSource} controller={learningWrite} onWriteStart={restoreWorkspaceFocus}/>',app)
         panel=(DESKTOP/"src"/"LearningInventoryPanel.tsx").read_text(encoding="utf-8")
         self.assertIn("visibleLearningInventory(inventory,request,available&&!busy)",panel)
         self.assertIn("await readLearningInventory(r)",panel)

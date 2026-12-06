@@ -184,3 +184,5 @@ Cycle 437: persistent heading focus before 15 explicit guarded async editor oper
 Cycle 438: nine app-wide session panels restore persistent workspace focus only after successful guarded dismissal/reset (15 paths). Static regression staged; actual native focus remains unverified. Next review editor remounts at write start and async failure-state recovery.
 
 Cycle 439: eight explicitly guarded write-start paths across seven keyed editor surfaces focus the persistent workspace before session transitions, retaining remount-based stale state invalidation. Ten read-only paths keep local headings. Static regression staged; native focus and new CI pending. Continue remaining error-state/announcement audit.
+
+Cycle 440: cycle 439 desktop contracts passed but both Linux Python jobs failed on one stale learning inventory JSX assertion. Corrected exact expected tag and added individual seven-surface callback/remount checks; source inspection passed. No runtime change; corrective CI pending. Resume remaining failure-state/announcement audit after verification.

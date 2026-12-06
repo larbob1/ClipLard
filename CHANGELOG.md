@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Correct stale learning inventory JSX regression assertion and verify write-start focus wiring independently at all seven app call sites.
 - Focus the persistent workspace before confirmed writes that remount local editors, preserving stale-state invalidation and local read-only focus behavior.
 - Restore focus to the current workspace heading after successful app-wide receipt or recovery-session dismissal without changing navigation or acknowledgement gates.
 - Move focus to persistent editor headings before explicit async operations disable or remove controls; avoid completion-time focus stealing.
