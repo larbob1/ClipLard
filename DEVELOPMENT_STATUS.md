@@ -3,18 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 1d6eab60137d2387e7b6cd4c10bad5765fd2faed
+Prior baseline: 6945b8267e439d53a5cf5cb22dbb49d50d3768ea
 
 ## Implemented
-- Cycle 298: cycle 297 Linux CI 47613263366 passed both jobs (1032 discovered, 1019 passed, 13 skips Linux 3.13); all five owned-window tests passed. Added bounded pure exact-grid supplied-frame timeline review, explicit unsupported outcomes, exact origin/coverage, gap/overlap, missing timestamp and format checks, incremental fingerprint and seven synthetic tests. New CI pending. No native adapter, source continuity attestation, A/V sync proof, worker activation, schema or authority change.
-
-## Cross-platform correction
-
-- Cycle 297 Windows 3.12 and 3.13 failed with the private snapshot canonical-path check (Windows 3.13: 1032 tests, 3 failures, 1 error, 15 skips). Canonicalize the newly created private temporary directory before constructing the exclusive source snapshot, retaining strict original source and copied-byte fingerprint checks. Strengthened two existing snapshot tests. Recovery CI pending; do not claim Windows acceptance.
+- Cycle 299: cycle 298 recovery CI 47613565158 passed both Linux jobs; Windows pending at inspection. Added fixed bounded FFprobe audio frame metadata capture, strict first-stream PCM selection, exact-grid timeline normalization, side-data/format rejection and executable fingerprint check. Six tests including optional native MOV and Matroska profiles. Isolated direct probe experiment confirmed grid distinction, not full harness acceptance. New CI pending. No worker activation, schema or authority change.
 
 ## Next
-1. Verify Python CI; resolve regressions first.
-2. Stage bounded native frame-metadata adapter and synthetic exact-grid positive/negative fixtures; validate stream selection and complete enumeration without accepting coarse grids or unreviewed side data.
-3. Live resources, boundary performance, long-duration native acceptance, loaded runtime, strict compiler/React/Tauri checks, native inference and production admission remain deferred.
+1. Verify recovery Windows and current CI; correct regressions first.
+2. Exercise actual adapter on synthetic native fixtures; design scalable bounded frame enumeration and independently verified A/V origin, without weakening exact-grid or side-data safeguards.
+3. Live resources, long-duration native acceptance, loaded runtime, native desktop/inference and production admission remain deferred.
 
 NOT RELEASE READY.

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage fixed bounded FFprobe audio frame metadata adapter with strict stream/codec/origin/side-data selection and optional native lossless fixtures.
 - Canonicalize newly created private source snapshot directories for Windows temporary-path compatibility without weakening fingerprint checks.
 - Stage bounded exact-sample-grid audio frame metadata continuity review, including gaps, overlaps, origin, coverage, unsupported timing and fingerprint checks.
 - Stage an isolated owned-window sequential decoder context with verified source snapshot and permission/ownership fences; add cancellation and cleanup fixtures.
