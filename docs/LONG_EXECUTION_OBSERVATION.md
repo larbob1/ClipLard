@@ -12,3 +12,7 @@ Cycle 275, schema unchanged (44). The internal long_execution_receipt module is 
 6. No migration, persistence, worker integration, cache reuse, rendering, publishing or native execution is implemented by this cycle. No existing receipt or review formats are changed.
 
 Synthetic tests cover malformed fields, strict integers, bounds, deterministic canonicalization, exact PCM bytes, prior digest drift and disabled authority. Run: python -m unittest discover -s tests -p test_long_execution_receipt.py -v.
+
+## Cycle 276 — shared internal capture primitives
+
+The existing verified-input context now delegates to a common private context that returns the byte count and digest computed during the approved copy. No second source read is introduced. The existing path-only API and cleanup semantics are preserved. A private observed transcription helper uses the same bounded extraction and provider-result validation as the existing API. It hashes the raw buffer actually written into the temporary WAV, once per extraction, and returns only after provider success and temporary directory cleanup. The legacy path does not compute the PCM digest. The observations contain only hashes and counts; they are not persisted or exposed through CLI/IPC. They do not prove the provider actually consumed the WAV or that the snapshot was immune to same-user modification. No configured worker integration or admission is enabled. Synthetic fixtures exercise exact byte identity, different equal-length PCM, expired permission, failure cleanup, and legacy API behavior.

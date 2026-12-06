@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 00c0250838167fb13343848d3608c70040e48e15
+Prior baseline: 4c4867020f50a4f1793aa1bfd9a8a272f1c4d68d
 
 ## Implemented
-- Cycle 275: cycle 274 Python CI 47608134642 passed all four Linux/Windows jobs; Linux 3.13 reported 947 tests, 937 passed, ten skipped. Added pure versioned long-window observation identity and exact raw PCM hash helper, strict closed scalar schema, timing and byte bounds, prior digest comparison and explicit disabled authority flags. Six isolated synthetic tests passed in the sandbox (source/test blobs matched); full new CI pending. Documented future trusted producer/consumer boundaries. No schema change, persistence, worker integration, actual native execution, production admission or user data access.
+- Cycle 276: cycle 275 Python CI 47608456065 passed both Linux jobs (953 tests, 943 passed, ten skipped on Linux 3.13); Windows pending at inspection. Added private shared verified-copy source identity and single-extraction PCM observation primitives, preserving legacy signatures and avoiding extra PCM hashing in legacy processing. Six synthetic regression cases added; full CI pending. No schema change, configured worker integration, persistence, native runtime/seek proof, production admission or user data access.
 
 ## Next
 1. Verify Python CI and resolve regressions.
-2. Introduce internal observation capture from the verified snapshot copy and actual bounded extraction path with synthetic tests, without accepting caller-provided proof, writing receipts or enabling production admission.
+2. Bind captured source, PCM and canonical payload identities into an ephemeral observation within the actual configured worker's owned attempt; preserve legacy worker behavior and all guards. Do not persist or expose observations until the atomic storage contract is ready.
 3. Strict compiler/React/Tauri checks, native inference and media acceptance, trusted loaded runtime/seek evidence, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

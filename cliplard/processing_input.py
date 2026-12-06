@@ -44,6 +44,17 @@ def verified_input(conn, campaign_id, path, *, max_bytes=DEFAULT_MAX_BYTES, cloc
     Requires an idle connection and resumed campaign. Temporary copies are
     removed on normal or exceptional context exit. No publication permission.
     """
+    with _verified_input_observed(conn,campaign_id,path,max_bytes=max_bytes,clock=clock) as (snapshot,_):
+        yield snapshot
+
+
+@contextmanager
+def _verified_input_observed(conn,campaign_id,path,*,max_bytes=DEFAULT_MAX_BYTES,clock=time.time):
+    """Yield the verified copy and its actual copied-byte identity.
+
+    Internal evidence capture only; not attestation of subsequent file reads.
+    No additional source read or caller-supplied fingerprint.
+    """
     if conn.in_transaction:
         raise ValueError("Processing input requires an idle connection")
     if type(max_bytes) is not int or max_bytes < 1:
@@ -82,10 +93,11 @@ def verified_input(conn, campaign_id, path, *, max_bytes=DEFAULT_MAX_BYTES, cloc
                 output.write(chunk)
             if source.read(1):
                 raise ValueError("Media exceeds input size limit")
-        if copied!=expected_size or digest.hexdigest() != permission[0]:
+        copied_sha256=digest.hexdigest()
+        if copied!=expected_size or copied_sha256 != permission[0]:
             raise ValueError("Copied media does not match recorded permission")
         if (get_campaign(conn,campaign_id).paused or
                 local_processing_eligibility(conn,campaign_id,path,now=int(clock())) != "eligible" or
                 _permission(conn,campaign_id,path) != permission):
             raise ValueError("Permission or media changed during preparation")
-        yield snapshot
+        yield snapshot,{"source_sha256":copied_sha256,"source_size_bytes":copied}

@@ -1,11 +1,12 @@
 import tempfile
+import hashlib
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 import wave
 
 from cliplard.segmented_audio import (AudioWindow,plan_windows,extract_window,
-    transcribe_window,merge_windows,MAX_TOTAL_MS)
+    transcribe_window,merge_windows,MAX_TOTAL_MS,_transcribe_window_observed)
 from cliplard.transcription import Transcript,Segment,Word,FixtureTranscriber
 
 
@@ -112,3 +113,64 @@ class SegmentedAudioTests(unittest.TestCase):
         self.assertEqual(result.segments,())
         with self.assertRaises(ValueError):
             Transcript("en",720123,())
+
+    def test_observed_pcm_matches_provider_wav_from_single_extraction(self):
+        window=AudioWindow(1,1234,1236,1234,1236)
+        pcm=b"\x01\x02\x03\x04"*16
+        transcript=Transcript("en",2,())
+        paths=[]
+        class Provider:
+            name="fixture"
+            model="synthetic"
+            simulated=True
+            def transcribe(self,audio):
+                paths.append(audio)
+                with wave.open(str(audio),"rb") as stream:
+                    if (stream.getnchannels(),stream.getsampwidth(),stream.getframerate())!=(1,2,16000):
+                        raise AssertionError("Incorrect WAV format")
+                    if stream.readframes(32)!=pcm:
+                        raise AssertionError("Unexpected PCM")
+                return transcript
+        with patch("cliplard.segmented_audio._run",return_value=pcm) as run:
+            result,identity=_transcribe_window_observed(self.tool,self.media,window,Provider())
+        run.assert_called_once()
+        self.assertEqual(result,transcript)
+        self.assertEqual(identity,{"pcm_sha256":hashlib.sha256(pcm).hexdigest(),"pcm_size_bytes":64})
+        self.assertEqual(len(paths),1)
+        self.assertFalse(paths[0].exists())
+
+    def test_observed_pcm_changes_even_for_same_window_and_length(self):
+        window=AudioWindow(0,0,1,0,1)
+        provider=FixtureTranscriber(Transcript("en",1,()))
+        with patch("cliplard.segmented_audio._run",side_effect=[b"\x00"*32,b"\x01"*32]):
+            first=_transcribe_window_observed(self.tool,self.media,window,provider)[1]
+            second=_transcribe_window_observed(self.tool,self.media,window,provider)[1]
+        self.assertEqual(first["pcm_size_bytes"],second["pcm_size_bytes"])
+        self.assertNotEqual(first["pcm_sha256"],second["pcm_sha256"])
+
+    def test_observed_transcription_failure_cleans_prepared_audio(self):
+        window=AudioWindow(0,0,1,0,1)
+        paths=[]
+        class Provider:
+            name="fixture"
+            model="synthetic"
+            simulated=True
+            def transcribe(self,audio):
+                paths.append(audio)
+                raise RuntimeError("Synthetic provider failure")
+        with patch("cliplard.segmented_audio._run",return_value=b"\x00"*32):
+            with self.assertRaises(RuntimeError):
+                _transcribe_window_observed(self.tool,self.media,window,Provider())
+        self.assertEqual(len(paths),1)
+        self.assertFalse(paths[0].exists())
+        with patch("cliplard.segmented_audio._run",return_value=b"short"):
+            with self.assertRaises(ValueError):
+                _transcribe_window_observed(self.tool,self.media,window,Provider())
+        self.assertEqual(len(paths),1)
+
+    def test_legacy_transcription_does_not_compute_pcm_observation(self):
+        window=AudioWindow(0,0,1,0,1)
+        expected=Transcript("en",1,())
+        with patch("cliplard.segmented_audio._run",return_value=b"\x00"*32), \
+             patch("cliplard.segmented_audio.pcm_identity",side_effect=AssertionError("unexpected hashing")):
+            self.assertEqual(transcribe_window(self.tool,self.media,window,FixtureTranscriber(expected)),expected)

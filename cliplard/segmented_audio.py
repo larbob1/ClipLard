@@ -12,6 +12,7 @@ import wave
 
 from .media_tools import _input,_tool,_run
 from .transcription import Transcript,Segment,Word
+from .long_execution_receipt import pcm_identity
 
 MAX_TOTAL_MS=7200000
 MAX_WINDOW_MS=600000
@@ -66,6 +67,13 @@ def extract_window(ffmpeg,snapshot,window):
     Container seek/timeline accuracy still needs native validation. The shared
     runner bounds captured stdout during execution, not total child memory.
     """
+    with _extract_window(ffmpeg,snapshot,window,observe=False) as (audio,_):
+        yield audio
+
+
+@contextmanager
+def _extract_window(ffmpeg,snapshot,window,*,observe):
+    """Common extraction path; hash only the exact captured PCM when requested."""
     if not isinstance(window,AudioWindow):
         raise ValueError("Expected validated audio window")
     expected=window.duration_ms*32
@@ -76,6 +84,7 @@ def extract_window(ffmpeg,snapshot,window):
     pcm=_run(args,180,expected)
     if len(pcm)!=expected:
         raise ValueError("Incomplete or oversized audio window")
+    observed=pcm_identity(pcm,window.duration_ms) if observe else None
     with tempfile.TemporaryDirectory(prefix="cliplard-window-") as directory:
         audio=Path(directory)/"audio.wav"
         with wave.open(str(audio),"wb") as output:
@@ -83,7 +92,7 @@ def extract_window(ffmpeg,snapshot,window):
             output.setsampwidth(2)
             output.setframerate(16000)
             output.writeframes(pcm)
-        yield audio
+        yield audio,observed
 
 
 def transcribe_window(ffmpeg,snapshot,window,provider):
@@ -92,16 +101,37 @@ def transcribe_window(ffmpeg,snapshot,window,provider):
     This is deliberately not exposed as a direct CLI or desktop command.
     Future orchestration must own the resource slot and permission checks.
     """
+    identity=_provider_identity(provider)
+    with extract_window(ffmpeg,snapshot,window) as audio:
+        return _transcribe_prepared(audio,window,provider,identity)
+
+
+def _provider_identity(provider):
     identity=(provider.name,provider.model,provider.simulated)
     if (any(not isinstance(v,str) or not v.strip() or len(v)>200 for v in identity[:2])
             or type(identity[2]) is not bool):
         raise ValueError("Invalid provider provenance")
-    with extract_window(ffmpeg,snapshot,window) as audio:
-        result=provider.transcribe(audio)
-        if (not isinstance(result,Transcript) or result.audio_ms!=window.duration_ms
-                or identity!=(provider.name,provider.model,provider.simulated)):
-            raise ValueError("Window transcription coverage or provenance mismatch")
-        return result
+    return identity
+
+
+def _transcribe_prepared(audio,window,provider,identity):
+    result=provider.transcribe(audio)
+    if (not isinstance(result,Transcript) or result.audio_ms!=window.duration_ms
+            or identity!=(provider.name,provider.model,provider.simulated)):
+        raise ValueError("Window transcription coverage or provenance mismatch")
+    return result
+
+
+def _transcribe_window_observed(ffmpeg,snapshot,window,provider):
+    """Return a result and raw PCM identity from the same extraction.
+
+    No receipt on extraction/provider failure. This is an internal primitive,
+    not a trusted worker, proof of model reads, or native seek attestation.
+    """
+    identity=_provider_identity(provider)
+    with _extract_window(ffmpeg,snapshot,window,observe=True) as (audio,observed):
+        result=_transcribe_prepared(audio,window,provider,identity)
+    return result,observed
 
 
 @dataclass(frozen=True)

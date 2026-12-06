@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ from unittest.mock import patch
 from cliplard.__main__ import main
 from cliplard.campaigns import create_campaign, set_paused
 from cliplard.eligibility import record_local_permission, revoke_local_permission
-from cliplard.processing_input import verified_input
+from cliplard.processing_input import verified_input, _verified_input_observed
 from cliplard.storage import database, register_candidate
 
 
@@ -132,3 +133,22 @@ class ProcessingInputTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"Media exceeds input size limit"):
                     with verified_input(conn,self.campaign,self.media,clock=lambda:11):
                         self.fail("Growing input")
+
+    def test_observed_snapshot_identity_comes_from_actual_copy(self):
+        self.approve()
+        with database(self.data) as conn:
+            with _verified_input_observed(conn,self.campaign,self.media,clock=lambda:11) as (snapshot,identity):
+                data=snapshot.read_bytes()
+                self.assertEqual(identity,{"source_sha256":hashlib.sha256(data).hexdigest(),
+                                           "source_size_bytes":len(data)})
+                self.assertEqual(data,self.media.read_bytes())
+                self.assertNotEqual(snapshot,self.media)
+            self.assertFalse(snapshot.exists())
+
+    def test_observed_snapshot_rejects_changed_permission_without_yield(self):
+        self.approve(expires_at=20)
+        times=iter((11,20))
+        with database(self.data) as conn:
+            with self.assertRaises(ValueError), _verified_input_observed(
+                    conn,self.campaign,self.media,clock=lambda:next(times)):
+                self.fail("Observation escaped expired permission")
