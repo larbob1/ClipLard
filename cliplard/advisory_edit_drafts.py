@@ -1,6 +1,9 @@
 """Confirmed advisory edit metadata persistence, never production editing."""
 from contextlib import closing
+import re
 import time
+
+from .campaigns import get_campaign
 
 from .advisory_edit_recipe import build,decode,encode,match_report,replay_options
 from .long_caption_compatibility import _compatibility_snapshot
@@ -100,3 +103,130 @@ def save_report(data_dir,campaign_id,recipe,*,expected_draft_sha256,confirmed=Fa
         _check_schema(conn)
         conn.execute("PRAGMA foreign_keys=ON")
         return save(conn,campaign_id,recipe,expected_draft_sha256=expected_draft_sha256,confirmed=True,clock=clock)
+
+
+PAGE_SIZE=25
+_COLUMNS="draft_sha256,campaign_id,lineage_sha256,recipe_json,recorded_at"
+
+
+def _selection(conn,campaign_id,lineage_sha256,draft_sha256=None):
+    identities=[(campaign_id,32),(lineage_sha256,64)]
+    if draft_sha256 is not None:
+        identities.append((draft_sha256,64))
+    if conn.in_transaction or any(not isinstance(v,str) or re.fullmatch(r"[0-9a-f]{%d}"%n,v) is None
+                                  for v,n in identities):
+        raise ValueError("Invalid advisory draft selection")
+
+
+def _draft_item(row,parent):
+    digest,campaign_id,lineage_sha256,raw,recorded_at=row
+    recipe=decode(raw,digest)
+    if (campaign_id!=parent["campaign_id"] or lineage_sha256!=parent["lineage_sha256"]
+            or type(recorded_at) is not int or not parent["recorded_at"]<=recorded_at<=4102444800):
+        raise ValueError("Invalid stored advisory draft metadata")
+    _match_parent(recipe,parent)
+    return {"draft_sha256":digest,"recorded_at":recorded_at,"recipe":recipe}
+
+
+def _lookup_locked(conn,parent,draft_sha256):
+    row=conn.execute("SELECT "+_COLUMNS+" FROM advisory_edit_drafts WHERE campaign_id=? "
+        "AND lineage_sha256=? AND draft_sha256=?",
+        (parent["campaign_id"],parent["lineage_sha256"],draft_sha256)).fetchone()
+    return None if row is None else _draft_item(row,parent)
+
+
+def _history_flags():
+    return {"read_only":True,"historical_only":True,"current_permission_verified":False,
+        "journal_revalidated":False,"runtime_verified":False,"media_duration_verified":False,
+        "editing_authorized":False,"caption_export_authorized":False,
+        "candidate_creation_authorized":False,"rendering_enabled":False,"publishing_enabled":False}
+
+
+def history(conn,campaign_id,lineage_sha256,*,page=0):
+    """Read a bounded page from a single historical database snapshot."""
+    _selection(conn,campaign_id,lineage_sha256)
+    if type(page) is not int or not 0<=page<=3:
+        raise ValueError("Invalid advisory draft page")
+    with conn:
+        conn.execute("BEGIN")
+        campaign=get_campaign(conn,campaign_id)
+        parent=_parent(conn,campaign_id,lineage_sha256)
+        total=conn.execute("SELECT COUNT(*) FROM (SELECT 1 FROM advisory_edit_drafts WHERE "
+            "campaign_id=? AND lineage_sha256=? LIMIT ?)",
+            (campaign_id,lineage_sha256,MAX_DRAFTS_PER_LINEAGE+1)).fetchone()[0]
+        if total>MAX_DRAFTS_PER_LINEAGE:
+            raise ValueError("Stored advisory draft quota exceeded")
+        page=min(page,max(0,(total-1)//PAGE_SIZE))
+        rows=conn.execute("SELECT "+_COLUMNS+" FROM advisory_edit_drafts WHERE campaign_id=? "
+            "AND lineage_sha256=? ORDER BY recorded_at DESC,draft_sha256 DESC LIMIT ? OFFSET ?",
+            (campaign_id,lineage_sha256,PAGE_SIZE,page*PAGE_SIZE)).fetchall()
+        items=[_draft_item(row,parent) for row in rows]
+    return {"schema_version":1,"campaign_id":campaign_id,"lineage_sha256":lineage_sha256,
+        "campaign_paused":campaign.paused,"page":page,"page_size":PAGE_SIZE,"total":total,
+        "parent":parent,"items":items,"parent_manifest_checked":True,"recipe_digests_checked":True,
+        **_history_flags()}
+
+
+def lookup(conn,campaign_id,lineage_sha256,draft_sha256):
+    """Exact historical lookup scoped to an existing parent, not a replay."""
+    _selection(conn,campaign_id,lineage_sha256,draft_sha256)
+    if draft_sha256 is None:
+        raise ValueError("Exact draft fingerprint required")
+    with conn:
+        conn.execute("BEGIN")
+        get_campaign(conn,campaign_id)
+        parent=_parent(conn,campaign_id,lineage_sha256)
+        item=_lookup_locked(conn,parent,draft_sha256)
+    return {"schema_version":1,"campaign_id":campaign_id,"lineage_sha256":lineage_sha256,
+        "draft_sha256":draft_sha256,"found":item is not None,"item":item,"parent":parent,
+        "parent_manifest_checked":True,"recipe_digest_checked":item is not None,**_history_flags()}
+
+
+def replay(conn,campaign_id,lineage_sha256,draft_sha256,*,clock=time.time):
+    """Rebuild saved compatibility in one read transaction, without mutation."""
+    _selection(conn,campaign_id,lineage_sha256,draft_sha256)
+    if draft_sha256 is None:
+        raise ValueError("Exact draft fingerprint required")
+    with conn:
+        conn.execute("BEGIN")
+        parent=_parent(conn,campaign_id,lineage_sha256)
+        item=_lookup_locked(conn,parent,draft_sha256)
+        if item is None:
+            raise ValueError("Advisory draft not found")
+        recipe=item["recipe"]
+        run,snapshot=_merged_run_locked(conn,campaign_id,recipe["run_id"],clock=clock,include_lineage=True)
+        compatibility,lineage=_compatibility_snapshot(snapshot,campaign_id,recipe["run_id"],**replay_options(recipe))
+        if any(lineage.get(k)!=v for k,v in parent.items() if k!="recorded_at"):
+            raise ValueError("Stored parent does not match current projection")
+        if not match_report(recipe,compatibility):
+            raise ValueError("Advisory draft compatibility differs")
+        if build(compatibility,**{k:recipe[k] for k in ("min_ms","target_ms","max_ms","limit")})!=encode(recipe):
+            raise ValueError("Reconstructed advisory draft differs")
+        _eligible(conn,run,clock)
+    _eligible(conn,run,clock)
+    return {"schema_version":1,"campaign_id":campaign_id,"lineage_sha256":lineage_sha256,
+        "draft_sha256":draft_sha256,"item":item,"parent":parent,"compatibility":compatibility,
+        "read_only":True,"advisory_only":True,"parent_manifest_checked":True,
+        "recipe_digest_checked":True,"exact_replay_matched":True,"journal_revalidated":True,
+        "local_source_eligibility_checked":True,"runtime_verified":False,"media_duration_verified":False,
+        "editing_authorized":False,"caption_export_authorized":False,
+        "candidate_creation_authorized":False,"rendering_enabled":False,"publishing_enabled":False}
+
+
+def _read(data_dir,method,*args,**options):
+    with closing(_open(data_dir,"ro")) as conn:
+        _check_schema(conn)
+        conn.execute("PRAGMA query_only=ON")
+        return method(conn,*args,**options)
+
+
+def history_report(data_dir,campaign_id,lineage_sha256,*,page=0):
+    return _read(data_dir,history,campaign_id,lineage_sha256,page=page)
+
+
+def lookup_report(data_dir,campaign_id,lineage_sha256,draft_sha256):
+    return _read(data_dir,lookup,campaign_id,lineage_sha256,draft_sha256)
+
+
+def replay_report(data_dir,campaign_id,lineage_sha256,draft_sha256,*,clock=time.time):
+    return _read(data_dir,replay,campaign_id,lineage_sha256,draft_sha256,clock=clock)

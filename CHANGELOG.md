@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add bounded historical advisory draft list and exact lookup, plus read-only writer-independent replay of saved caption compatibility.
 - Add confirmed writer-locked advisory edit draft persistence with exact recipe and parent replay, idempotency and per-lineage quota.
 - Install schema 42 advisory edit drafts transactionally; update health and snapshot validation and historical migration fixtures.
 - Stage isolated advisory edit draft DDL and disposable integrity/rollback fixtures without advancing installed schema 41.

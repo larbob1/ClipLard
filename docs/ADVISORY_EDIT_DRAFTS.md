@@ -1,6 +1,6 @@
 # Advisory edit drafts: storage and retention plan
 
-Status: canonical recipe contract, schema 42 and internal confirmed draft save API implemented; CLI, desktop and historical retrieval pending.
+Status: canonical recipe contract, schema 42, internal confirmed save, historical list/lookup and exact replay implemented; CLI and desktop routes pending.
 
 ## Scope and reopening
 
@@ -29,3 +29,7 @@ Stage the isolated schema and integrity tests, then install transactionally and 
 ## Confirmed internal save
 
 `advisory_edit_drafts.save` accepts a canonical recipe and its expected draft digest with explicit confirmation. It requires an existing exact saved parent, reconstructs the full projection and caption compatibility from a single writer-locked journal snapshot, checks every parent manifest field and the reconstructed recipe, and revalidates eligibility before storing. Identical saves retain their original timestamp, including when the 100-record cap is reached. A new record at the cap fails without eviction. The existing-database wrapper uses read/write mode without implicit migration. No draft save route is exposed to CLI or desktop yet. SQLite does not lock external source bytes; native runtime and media validation remain separate.
+
+## Historical reads and exact replay
+
+History and exact lookup validate the saved parent manifest and recipe digest within one database read transaction. History is scoped to a single lineage, with 25 items per page and a four-page maximum, sorted by recorded time then digest descending. The final page is clamped and each page is an independent snapshot. A missing parent is an error, while a missing draft under a valid parent is represented explicitly. Historical reads do not recheck source permission. Exact replay reconstructs the saved compatibility from a single current journal snapshot, compares the complete parent and recipe, and rechecks local eligibility before and after releasing the read transaction. Read-only wrappers open an existing exact-schema database, never migrating or creating it. Replayed results still authorize no editing, export, render or publishing. No CLI or desktop routes yet.

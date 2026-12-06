@@ -861,7 +861,9 @@ class LongTranscriptionTests(unittest.TestCase):
             with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
                 self.assertNotEqual(main(args+["--expected-compatibility-sha256","0"*64]),0)
         self.assertEqual(db.read_bytes(),before)
-        from cliplard.advisory_edit_drafts import save as save_draft,save_report as save_draft_report
+        from cliplard.advisory_edit_drafts import (save as save_draft,save_report as save_draft_report,
+            history as draft_history,lookup as draft_lookup,replay as draft_replay,
+            history_report as draft_history_report,lookup_report as draft_lookup_report,replay_report as draft_replay_report)
         from cliplard.long_clip_lineage import save as save_lineage
         draft_options={"expected_draft_sha256":draft_digest,"confirmed":True,"clock":lambda:13}
         with database(self.data) as conn:
@@ -895,6 +897,49 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(save_draft(conn,self.cid,recipe,**{**draft_options,"clock":lambda:14}),
                              {**receipt,"created":False})
             self.assertEqual(conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchall(),[(raw,draft_digest)])
+            lineage_digest=recipe["lineage_sha256"]
+            history=draft_history(conn,self.cid,lineage_digest,page=3)
+            self.assertEqual((history["total"],history["page"],history["page_size"]),(1,0,25))
+            item={"draft_sha256":draft_digest,"recorded_at":13,"recipe":recipe}
+            self.assertEqual(history["items"],[item])
+            self.assertTrue(history["historical_only"])
+            self.assertFalse(history["current_permission_verified"])
+            self.assertEqual(draft_lookup(conn,self.cid,lineage_digest,draft_digest)["item"],item)
+            missing=draft_lookup(conn,self.cid,lineage_digest,"0"*64)
+            self.assertFalse(missing["found"])
+            self.assertIsNone(missing["item"])
+            with self.assertRaises(ValueError):
+                draft_replay(conn,self.cid,lineage_digest,"0"*64,clock=lambda:14)
+            for page in (-1,4,True,0.5):
+                with self.assertRaises(ValueError):
+                    draft_history(conn,self.cid,lineage_digest,page=page)
+            with self.assertRaises(ValueError):
+                draft_lookup(conn,self.other,lineage_digest,draft_digest)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            restored=draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
+            self.assertTrue(restored["exact_replay_matched"])
+            self.assertTrue(restored["local_source_eligibility_checked"])
+            self.assertFalse(restored["editing_authorized"])
+            self.assertEqual(restored["compatibility"],{**result,"expected_compatibility_matched":True})
+            self.assertEqual(restored["item"],item)
+            before=db.read_bytes()
+            self.assertEqual(draft_history_report(self.data,self.cid,lineage_digest,page=3),history)
+            self.assertEqual(draft_lookup_report(self.data,self.cid,lineage_digest,draft_digest)["item"],item)
+            self.assertEqual(draft_replay_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14),restored)
+            self.assertEqual(db.read_bytes(),before)
+            conn.execute("UPDATE advisory_edit_drafts SET recipe_json=?",("{}",))
+            conn.commit()
+            for read in (lambda:draft_history(conn,self.cid,lineage_digest),
+                         lambda:draft_lookup(conn,self.cid,lineage_digest,draft_digest),
+                         lambda:draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)):
+                with self.assertRaises(ValueError):
+                    read()
+            conn.execute("UPDATE advisory_edit_drafts SET recipe_json=?",(raw,))
+            conn.commit()
             empty_raw,empty_digest=build(empty,**settings,limit=5)
             empty_recipe=decode(empty_raw,empty_digest)
             # Exercise quota rejection at a lowered test limit, with a distinct valid recipe.
@@ -906,6 +951,8 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.commit()
             with self.assertRaisesRegex(ValueError,"digest mismatch"):
                 save_draft(conn,self.cid,recipe,**draft_options)
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                draft_history(conn,self.cid,lineage_digest)
             conn.execute("UPDATE advisory_clip_lineage SET clip_transcript_sha256=?",(projection["clip_transcript_sha256"],))
             conn.commit()
             for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
@@ -917,6 +964,10 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_draft(conn,self.cid,recipe,**draft_options)
             self.assertEqual(conn.execute("SELECT recipe_json,draft_sha256 FROM advisory_edit_drafts").fetchall(),[(raw,draft_digest)])
+            self.assertEqual(draft_history(conn,self.cid,lineage_digest)["items"],[item])
+            self.assertTrue(draft_lookup(conn,self.cid,lineage_digest,draft_digest)["found"])
+            with self.assertRaises(ValueError):
+                draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
 
     def test_long_clip_lineage_cli_is_read_only_and_digest_fenced(self):
         from cliplard.long_clip_lineage import preview
