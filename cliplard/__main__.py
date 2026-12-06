@@ -1021,9 +1021,14 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-observations","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review","desktop-draft-inventory","desktop-draft-review","mock-drafts","mock-draft-preview","mock-calendar","mock-attempt-status"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-observations","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review","desktop-draft-inventory","desktop-draft-review","mock-drafts","mock-draft-preview","mock-calendar","mock-attempt-status","mock-export-presets","mock-adapter-capabilities","mock-export-compatibility"),**counts)
     try:
-        if args.command in ("mock-drafts","mock-draft-preview","mock-calendar","mock-attempt-status"):
+        if args.command in ("mock-export-presets","mock-adapter-capabilities"):
+            result=export_presets.inventory() if args.command=="mock-export-presets" else offline_adapters.capabilities()
+            diagnostic("settings.completed")
+            print(json.dumps(result))
+            return 0
+        if args.command in ("mock-drafts","mock-draft-preview","mock-calendar","mock-attempt-status","mock-accounts","mock-export-compatibility"):
             with publication_inspection.database(args.data_dir) as conn:
                 if args.command=="mock-drafts":
                     result=publication_drafts.list_drafts(conn,args.campaign_id)
@@ -1031,8 +1036,13 @@ def main(argv=None) -> int:
                     result=publication_drafts.preview(conn,args.campaign_id,args.draft_id)
                 elif args.command=="mock-calendar":
                     result=mock_publication_schedule.calendar(conn,args.campaign_id,after=args.after)
-                else:
+                elif args.command=="mock-attempt-status":
                     result=mock_publication_attempts.status(conn,args.campaign_id,args.draft_id)
+                elif args.command=="mock-accounts":
+                    result=mock_accounts.snapshot(conn)
+                else:
+                    result=export_presets.report(conn,args.campaign_id,args.draft_id,preset_json=args.preset_json,
+                        cover_path=args.cover,cover_confirmed=args.cover_confirmed)
             diagnostic("settings.completed")
             print(json.dumps(result))
             return 0
@@ -1400,13 +1410,6 @@ def main(argv=None) -> int:
             elif args.command == "metadata-approve":
                 result=metadata_editor.approve(conn,args.campaign_id,args.candidate_id,args.platform,
                     args.revision,args.sha256,confirmed=args.confirm)
-            elif args.command == "mock-export-presets":
-                result=export_presets.inventory()
-            elif args.command == "mock-export-compatibility":
-                result=export_presets.report(conn,args.campaign_id,args.draft_id,preset_json=args.preset_json,
-                    cover_path=args.cover,cover_confirmed=args.cover_confirmed)
-            elif args.command == "mock-adapter-capabilities":
-                result=offline_adapters.capabilities()
             elif args.command == "mock-adapter-reconcile":
                 raw=sys.stdin.buffer.read(offline_adapters.MAX_INPUT+1)
                 if len(raw)>offline_adapters.MAX_INPUT:
@@ -1433,8 +1436,6 @@ def main(argv=None) -> int:
                 if len(raw)>publication_drafts.MAX_INPUT:
                     raise ValueError("Oversized draft input")
                 result=publication_drafts.create(conn,raw.decode("utf-8"))
-            elif args.command == "mock-accounts":
-                result=mock_accounts.snapshot(conn)
             elif args.command == "mock-account-change":
                 raw=sys.stdin.buffer.read(mock_accounts.MAX_INPUT+1)
                 if len(raw)>mock_accounts.MAX_INPUT:

@@ -157,6 +157,32 @@ class ExportPresetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.check(conn,draft,preset_json=json.dumps(asdict(default("tiktok"))))
 
+    def test_cli_compatibility_is_noncreating_and_read_only(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from cliplard.__main__ import main
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        missing=self.root/"missing"
+        args=["mock-export-compatibility",self.cid,draft["id"],"--preset-json",self.config(aspect="16:9")]
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no writable opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics"))):
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                self.assertEqual(main(["--data-dir",str(self.data),*args]),0)
+            result=json.loads(out.getvalue())
+            self.assertTrue(result["compatible_with_fixture"])
+            self.assertFalse(result["publishing_enabled"])
+            with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                self.assertEqual(main(["--data-dir",str(missing),*args]),1)
+            self.output.write_bytes(b"changed")
+            with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                self.assertEqual(main(["--data-dir",str(self.data),*args]),1)
+        self.assertFalse(missing.exists())
+        self.assertEqual(db.read_bytes(),before)
+
     def test_read_only_report_does_not_enqueue_or_mutate(self):
         with database(self.data) as conn:
             draft=self.draft(conn)

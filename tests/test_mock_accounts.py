@@ -100,6 +100,30 @@ class MockAccountsTests(unittest.TestCase):
             self.assertEqual(main(prefix+["mock-accounts"]),0)
             self.assertEqual(json.loads(out.getvalue())["accounts"],[account])
 
+    def test_cli_inventory_and_static_capabilities_no_database_writes(self):
+        from cliplard.export_presets import inventory
+        from cliplard.offline_adapters import capabilities as adapter_capabilities
+        missing=self.data/"missing"
+        with database(self.data) as conn:
+            account=self.create(conn)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        def call(directory,command):
+            with contextlib.redirect_stdout(io.StringIO()) as out,contextlib.redirect_stderr(io.StringIO()):
+                code=main(["--data-dir",str(directory),command])
+            return code,json.loads(out.getvalue()) if code==0 else None
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no writable opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics"))):
+            code,result=call(self.data,"mock-accounts")
+            self.assertEqual(code,0)
+            self.assertEqual(result["accounts"],[account])
+            self.assertEqual(call(missing,"mock-accounts"),(1,None))
+            for directory in (missing,self.data):
+                self.assertEqual(call(directory,"mock-export-presets"),(0,inventory()))
+                self.assertEqual(call(directory,"mock-adapter-capabilities"),(0,adapter_capabilities()))
+        self.assertFalse(missing.exists())
+        self.assertEqual(path.read_bytes(),before)
+
     def test_schema30_upgrade(self):
         with database(self.data) as conn:
             conn.execute("DROP TABLE long_window_execution_observations")
