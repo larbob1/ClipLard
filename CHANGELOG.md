@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage metadata-only transcript and recorded-complete long-run inventory pages with deterministic ordering, bounded counts and exact window-index checks, without reading transcript payloads or media.
 - Add read-only Clips transcript quality dashboard with recorded coverage breakdown, word timing and language metadata, long-run merge counters, filterable bounded timestamp indicators and explicit non-accuracy explanations.
 - Bridge read-only transcript timing diagnostics to fixed bounded desktop IPC with strict report scope, threshold, count, timing and non-accuracy validation.
 - Correct subtitle CLI stdin limit mismatch with a full valid open/prepare/save/approve regression; stage scoped read-only desktop transcript and long-run timing diagnostics without speech accuracy claims.

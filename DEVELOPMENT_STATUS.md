@@ -2,14 +2,15 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3ae5b3e71d8fae7c2b77a4c1544bfc44c48cd994
+Prior baseline: c90d1903016f44b68927efb745a16b80b6c5542c
 
 ## Implemented
-- Cycle 374: cycle 373 desktop CI 47631431212 passed; both Linux jobs in Python CI 47631431304 passed; Windows pending at inspection. R005 interactive read-only timing-quality panel in Clips with scoped manual record selection, coverage breakdown, recorded language confidence, long-run merge diagnostics, all indicator totals, filtered bounded indicator locations and explicit omitted counts. Added pure selection/display assertions. CI pending; full React and native acceptance unverified. No schema, text rewrite, inference or publication changes.
+- Cycle 375: cycle 374 desktop CI 47631637790 passed; cycle 373 Python CI three jobs passed, remaining Windows job pending at inspection. R005 staged metadata-only transcript and recorded-complete long-run inventory CLI, 25-row pages, 10000-record cap, stable ordering, exact scoped IDs, expected window index checks and no payload/media inspection. Added real synthetic database and CLI pagination tests and recorded window completeness tests. New Python CI pending. No native inventory bridge, eligibility grant, schema or publication changes.
 
 ## Next
-1. Verify cycle 374 desktop CI and correct regressions first.
-2. R005: add bounded recorded transcript/run inventory selection; verify complete long-run integration and proceed to R006.
-3. Native acceptance and restart durability remain deferred.
+1. Verify cycle 375 Python CI and correct regressions first.
+2. R005: connect bounded inventory to desktop bridge, strict frontend contract and explicit current-page selection, retaining manual fallback.
+3. R005 complete long-run integration regression; then R006 metadata-only discovery import.
+4. Native acceptance and restart durability remain deferred.
 
 NOT RELEASE READY.

@@ -418,3 +418,71 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(OSError):
             report(missing,json.dumps(request),clock=self.clock)
         self.assertFalse(missing.exists())
+
+    def test_desktop_transcript_inventory_metadata_only_pagination(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        from cliplard.__main__ import main
+        from cliplard.desktop_transcript_inventory import report
+        with database(self.data) as conn:
+            # Existing fixture setup uses a legacy short ID; replace the
+            # inventory-visible records with valid UUID-shaped identities.
+            conn.execute("UPDATE transcripts SET simulated=1 WHERE id='t'")
+            for i in range(27):
+                conn.execute("""INSERT INTO transcripts SELECT ?,campaign_id,path,source_sha256,provider,model,
+                    0,audio_ms,created_at,? FROM transcripts WHERE id='t'""",
+                    (f"{i+1:032x}","PRIVATE-UNPARSED-PAYLOAD"))
+            conn.commit()
+        req={"mode":"transcript","campaign_id":self.cid,"page":0}
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        first=report(self.data,json.dumps(req),clock=self.clock)
+        self.assertEqual(first["total"],27)
+        self.assertEqual(len(first["items"]),25)
+        self.assertEqual(first["items"][0]["id"],f"{1:032x}")
+        self.assertFalse(first["record_eligibility_checked"])
+        self.assertFalse(first["payload_integrity_checked"])
+        self.assertNotIn("PRIVATE-UNPARSED-PAYLOAD",json.dumps(first))
+        self.assertNotIn(str(self.source),json.dumps(first))
+        last=report(self.data,json.dumps({**req,"page":399}),clock=self.clock)
+        self.assertEqual(last["page"],1)
+        self.assertEqual(len(last["items"]),2)
+        self.assertEqual(last["items"][1]["id"],f"{27:032x}")
+        for changes in ({"page":400},{"page":True},{"mode":"other"},{"campaign_id":"b"*32},{"extra":1}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**req,**changes}),clock=self.clock)
+        with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+            stdin.buffer=io.BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-transcript-inventory"]),0)
+        self.assertEqual(json.loads(out.getvalue())["total"],27)
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+        missing=self.root/"missing-inventory"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(req),clock=self.clock)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_long_inventory_recorded_window_completeness(self):
+        from cliplard.desktop_transcript_inventory import report
+        complete="a"*32
+        incomplete="b"*32
+        with database(self.data) as conn:
+            for identifier in (complete,incomplete):
+                conn.execute("""INSERT INTO long_transcription_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (identifier,self.cid,str(self.source),"c"*64,"fixture","synthetic","d"*64,1,"cpu",6000,3000,0,15))
+            for identifier,index,state in ((complete,0,"completed"),(complete,1,"completed"),
+                                            (incomplete,0,"completed"),(incomplete,1,"queued")):
+                conn.execute("""INSERT INTO long_transcription_windows(run_id,window_index,state,attempts,payload_json,payload_sha256)
+                    VALUES (?,?,?,?,?,?)""",(identifier,index,state,1,"not parsed" if state=="completed" else None,
+                                               "e"*64 if state=="completed" else None))
+            conn.commit()
+        req={"mode":"long_run","campaign_id":self.cid,"page":0}
+        result=report(self.data,json.dumps(req),clock=self.clock)
+        self.assertEqual(result["total"],1)
+        self.assertEqual(result["items"],[{"id":complete,"duration_ms":6000,"created_at":15,
+                                         "simulated":True,"recorded_completed_windows":2}])
+        self.assertFalse(result["media_integrity_checked"])
+        with database(self.data) as conn:
+            conn.execute("DELETE FROM long_transcription_windows WHERE run_id=? AND window_index=1",(complete,))
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(req),clock=self.clock)
