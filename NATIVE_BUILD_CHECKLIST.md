@@ -166,3 +166,5 @@ Cycle 308 stages explicit native track-ID reconciliation and pure bounded stts p
 Cycle 309 stages optional source sample-table timing review (stts and stsz declared count/extent, ctts rejected). Sample size values, chunk mapping, data references and payload coverage remain unverified. Actual native fixture and combined source-bound integration pending.
 
 Cycle 310 requires direct sample timing reconciliation in the unified metadata diagnostic. Verify native actual fixture execution, sample description/data-reference constraints and sample/chunk byte ranges before any admission review. No acceptance checkbox completed.
+
+Cycle 311 stages pure supplied sample/chunk layout review only. Source-bound table location, local data references, cross-track range overlap and native execution remain pending. No acceptance checkbox completed.
