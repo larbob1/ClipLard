@@ -605,6 +605,7 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual([w["attempts"] for w in run_status(conn,self.cid,rid)["windows"]],[0,0,0])
 
     def test_experimental_configured_worker_fences_and_no_cache(self):
+        from cliplard import long_transcription as long
         from cliplard.long_configured_worker import work_configured
         from cliplard.long_transcription import create_configured_run
         from cliplard.local_models import register_model,set_preference
@@ -638,7 +639,20 @@ class LongTranscriptionTests(unittest.TestCase):
                 with self.assertRaises(ResourceDeferred):
                     work(0,ram_bytes=16*GIB)
                 infer.assert_not_called()
-                first=work(0)
+                with patch.object(long,"_check_observation_locked",wraps=long._check_observation_locked) as check:
+                    first=work(0)
+                check.assert_called_once()
+                args=check.call_args.args
+                fields,observed_digest=args[-2:]
+                self.assertEqual(fields["source_sha256"],hashlib.sha256(self.path.read_bytes()).hexdigest())
+                self.assertEqual(fields["source_size_bytes"],len(self.path.read_bytes()))
+                self.assertEqual(fields["pcm_sha256"],hashlib.sha256(bytes(32000)).hexdigest())
+                self.assertEqual(fields["pcm_size_bytes"],32000)
+                self.assertEqual(fields["payload_sha256"],long._hash(args[-3]))
+                self.assertEqual((fields["run_id"],fields["window_index"],fields["attempt"]),(rid,0,1))
+                self.assertEqual(observed_digest,long.observation_sha256(fields))
+                self.assertNotIn("observation_sha256",first)
+                self.assertNotIn("pcm_sha256",first)
                 self.assertEqual(first["windows"][0]["state"],"completed")
                 self.assertTrue(first["experimental"])
                 self.assertFalse(first["runtime_verified"])
@@ -2384,6 +2398,46 @@ class LongTranscriptionTests(unittest.TestCase):
                 review(expected_review_sha256=digest)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+
+    def test_configured_observation_mismatch_fails_without_payload(self):
+        from cliplard import long_transcription as long
+        from cliplard.long_configured_worker import work_configured
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from cliplard.media_tools import MediaInfo
+        directory=self.path.parent/"observation-model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"observation-test",confirmed=True)
+            digest=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]["config_sha256"]
+            rid=long.create_configured_run(conn,self.cid,self.sid,total_ms=2000,core_ms=1000,
+                context_ms=0,expected_config_sha256=digest,confirmed=True,clock=lambda:10)["id"]
+            capture=long._capture_configured_payload
+            for index,field in enumerate(("source_sha256","payload_sha256")):
+                def tamper(*args,**kwargs):
+                    payload,fields,_=capture(*args,**kwargs)
+                    fields[field]="c"*64
+                    # Even a freshly recomputed, internally consistent digest cannot
+                    # override the independent permission or payload context.
+                    return payload,fields,long.observation_sha256(fields)
+                with patch("cliplard.long_configured_worker.review_runtime",return_value={"package_metadata_complete":True}), \
+                     patch("cliplard.long_configured_worker.probe_snapshot",return_value=MediaInfo(2.0,1920,1080,30.0,True)), \
+                     patch("cliplard.segmented_audio._run",return_value=bytes(32000)), \
+                     patch("cliplard.whisper_adapter.LocalWhisper.transcribe",return_value=self.provider.transcript), \
+                     patch.object(long,"_capture_configured_payload",side_effect=tamper):
+                    result=work_configured(conn,self.cid,rid,index,self.tool,self.tool,self.sample,
+                        expected_attempts=0,expected_config_sha256=digest,expected_review_sha256="b"*64,
+                        ram_bytes=GIB,vram_bytes=0,confirmed=True,clock=lambda:11)
+                self.assertEqual(result["windows"][index]["state"],"failed")
+            self.assertEqual(conn.execute("SELECT state,payload_json,payload_sha256 FROM long_transcription_windows WHERE run_id=? ORDER BY window_index",
+                (rid,)).fetchall(),[("failed",None,None)]*2)
+            self.assertEqual(conn.execute("SELECT state,payload_sha256,error_code FROM long_window_attempt_evidence WHERE run_id=? ORDER BY window_index",
+                (rid,)).fetchall(),[("failed",None,"window_failed")]*2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
 
     def test_experimental_attempt_evidence_recovery_and_legacy_absence(self):
         from cliplard.long_configured_worker import work_configured

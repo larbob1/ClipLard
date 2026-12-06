@@ -14,12 +14,13 @@ from uuid import uuid4
 from .campaigns import get_campaign
 from .desktop_permissions import _resolve
 from .eligibility import local_processing_eligibility
-from .processing_input import _permission,verified_input
+from .processing_input import _permission,verified_input,_verified_input_observed
 from .media_slots import running_count,ResourceDeferred
 from .resources import admission
 from .settings import read_settings
 from .media_tools import _tool
-from .segmented_audio import plan_windows,transcribe_window,merge_windows
+from .segmented_audio import plan_windows,transcribe_window,merge_windows,_transcribe_window_observed
+from .long_execution_receipt import KIND,canonical_identity,observation_sha256
 from .transcript_reader import decode_transcript
 from .transcription_cache import cache_key,lookup as cache_lookup,record as cache_record
 
@@ -179,6 +180,58 @@ def _check_window_claim(conn,campaign_id,run_id,index,expected_attempts=None):
         raise ValueError("Window not claimable")
 
 
+def _observation_context(run,window,attempt,review,payload):
+    return {"schema_version":1,"kind":KIND,"campaign_id":run["campaign_id"],"run_id":run["id"],
+            "window_index":window.index,"attempt":attempt,"source_audio_ms":run["total_ms"],
+            "start_ms":window.start_ms,"end_ms":window.end_ms,
+            "core_start_ms":window.core_start_ms,"core_end_ms":window.core_end_ms,
+            "permission_sha256":run["permission_sha256"],"config_sha256":run["config_sha256"],
+            "runtime_review_sha256":review,"device":run["device"],"payload_sha256":_hash(payload)}
+
+
+def _capture_configured_payload(conn,run,window,attempt,ffmpeg,provider,guard,clock):
+    """Internal attempt-local capture; never accept an observation from the caller."""
+    if run["simulated"]!=0 or run["provider"]!="faster-whisper":
+        raise ValueError("Configured observation requires experimental provider")
+    with _verified_input_observed(conn,run["campaign_id"],Path(run["path"]),clock=clock) as (snapshot,source):
+        _eligible(conn,run,clock)
+        guard.check_snapshot(snapshot)
+        result,pcm=_transcribe_window_observed(ffmpeg,snapshot,window,provider)
+        payload=_encode(result.to_dict())
+        if len(payload.encode("utf-8"))>MAX_PAYLOAD:
+            raise ValueError("Window transcript exceeds limit")
+        fields=canonical_identity({**source,**pcm,**_observation_context(run,window,attempt,guard.digest,payload)})
+        digest=observation_sha256(fields)
+    return payload,fields,digest
+
+
+def _check_observation_locked(conn,run,window,attempt,slot,review,payload,fields,digest):
+    """Reconcile ephemeral observation with current owned attempt before finish.
+
+    No persistence or runtime/seek attestation; a future receipt insertion must
+    share this writer transaction and the existing atomic payload completion.
+    """
+    if not conn.in_transaction:
+        raise ValueError("Observation reconciliation requires transaction")
+    current=_run(conn,run["campaign_id"],run["id"])
+    row=conn.execute("""SELECT w.state,w.attempts,w.slot_id,s.kind,
+        e.state,e.config_sha256,e.review_sha256,e.started_at,s.started_at,e.payload_sha256,e.error_code
+        FROM long_transcription_windows w
+        LEFT JOIN media_slots s ON s.id=w.slot_id
+        LEFT JOIN long_window_attempt_evidence e ON e.run_id=w.run_id
+            AND e.window_index=w.window_index AND e.attempt=w.attempts
+        WHERE w.run_id=? AND w.window_index=?""",(run["id"],window.index)).fetchone()
+    permission=_permission(conn,run["campaign_id"],run["path"])
+    if (current!=run or current["simulated"]!=0 or current["provider"]!="faster-whisper"
+            or row is None or row[:7]!=("running",attempt,slot,"transcribe","running",run["config_sha256"],review)
+            or row[7]!=row[8] or row[9:]!=(None,None)
+            or permission is None or permission[3] or _hash(_encode(permission))!=run["permission_sha256"]
+            or fields is None or observation_sha256(fields)!=digest
+            or fields["source_sha256"]!=permission[0]
+            or any(fields[k]!=v for k,v in _observation_context(run,window,attempt,review,payload).items())):
+        raise ValueError("Execution observation or attempt ownership changed")
+
+
 def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sha256,device,
                 confirmed=False,clock=time.time,runtime_sha256=None,expected_attempts=None,
                 memory_estimate=None,execution_guard=None):
@@ -227,16 +280,19 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
                 VALUES (?,?,?,?,?,?,'running')""",
                 (run_id,index,expected_attempts+1,config_sha256,execution_guard.digest,now))
     payload=None
+    observation=observation_digest=None
     error=None
     try:
-        with verified_input(conn,campaign_id,Path(run["path"]),clock=clock) as snapshot:
-            _eligible(conn,run,clock)
-            if execution_guard is not None:
-                execution_guard.check_snapshot(snapshot)
-            result=transcribe_window(ffmpeg,snapshot,windows[index],provider)
-            payload=_encode(result.to_dict())
-            if len(payload.encode("utf-8"))>MAX_PAYLOAD:
-                raise ValueError("Window transcript exceeds limit")
+        if execution_guard is not None:
+            payload,observation,observation_digest=_capture_configured_payload(
+                conn,run,windows[index],expected_attempts+1,ffmpeg,provider,execution_guard,clock)
+        else:
+            with verified_input(conn,campaign_id,Path(run["path"]),clock=clock) as snapshot:
+                _eligible(conn,run,clock)
+                result=transcribe_window(ffmpeg,snapshot,windows[index],provider)
+                payload=_encode(result.to_dict())
+                if len(payload.encode("utf-8"))>MAX_PAYLOAD:
+                    raise ValueError("Window transcript exceeds limit")
     except (ValueError,OSError,RuntimeError):
         error="window_failed"
     # Unexpected termination leaves the reservation for confirmed recovery.
@@ -249,6 +305,8 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         if execution_guard is not None and error is None:
             try:
                 execution_guard.check_locked(_run(conn,campaign_id,run_id))
+                _check_observation_locked(conn,run,windows[index],expected_attempts+1,slot,
+                    execution_guard.digest,payload,observation,observation_digest)
             except (ValueError,OSError):
                 error="window_failed"
         size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
