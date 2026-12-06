@@ -11,7 +11,7 @@ from cliplard.audio_timeline_stream import review_stream
 from cliplard.video_timeline_stream import review_stream as review_video
 from cliplard.source_timeline_review import review_source_timeline
 from cliplard.transcription_runtime_review import _fingerprint
-from cliplard.mov_edit_review import inspect_mov_edits
+from cliplard.mov_edit_review import inspect_mov_edits,preflight_mov
 from cliplard.media_tools import _run
 from test_mov_edit_review import edit,box
 from test_mov_sample_tables import EXPECTATIONS
@@ -74,7 +74,9 @@ class SourceTimelineReviewTests(unittest.TestCase):
             self.assertTrue(result["source_boundaries_matched"])
             self.assertTrue(result["audio_metadata_continuity_checked"])
             self.assertTrue(result["video_metadata_continuity_checked"])
-            self.assertEqual(result["schema_version"],5)
+            self.assertEqual(result["schema_version"],6)
+            self.assertTrue(result["container_preflight_checked"])
+            self.assertTrue(result["preflight_reconciled"])
             self.assertTrue(result["direct_local_references_checked"])
             self.assertTrue(result["chunk_layout_checked"])
             self.assertTrue(result["cross_track_layout_checked"])
@@ -211,7 +213,7 @@ class SourceTimelineReviewTests(unittest.TestCase):
         self.set_fixture(fixture(audio_edit=edit([(200,-1,1,0),(800,0,1,0)])))
         with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=AssertionError("no header")):
             report=self.review(video_effect=AssertionError("no video"))
-        self.assertEqual(report["reason"],"mov_edits_multiple_or_empty_edits")
+        self.assertEqual(report["reason"],"mov_preflight_multiple_or_empty_edits")
         self.assertIsNone(report["review_sha256"])
         self.assertFalse(report["direct_edits_checked"])
 
@@ -227,7 +229,7 @@ class SourceTimelineReviewTests(unittest.TestCase):
         with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
                 "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
             baseline=self.review()
-            first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+            first=preflight_mov(self.media,duration_ms=1000,confirmed=True)
             changed={**first,"status":"mismatch","reason":"edit_fingerprint_changed"}
             with patch("cliplard.source_timeline_review.inspect_mov_edits",side_effect=(first,changed)) as inspect:
                 result=self.review()
@@ -261,8 +263,9 @@ class SourceTimelineReviewTests(unittest.TestCase):
                 self.assertTrue(report["chunk_layout_checked"])
                 self.assertTrue(report["direct_local_references_checked"])
                 self.assertTrue(report["cross_track_layout_checked"])
+                self.assertTrue(report["preflight_reconciled"])
             else:
-                self.assertEqual(report["reason"],"mov_edits_multiple_or_empty_edits")
+                self.assertEqual(report["reason"],"mov_preflight_multiple_or_empty_edits")
                 self.assertIsNone(report["review_sha256"])
             self.assertFalse(report["av_sync_verified"])
             self.assertFalse(report["admission_allowed"])
@@ -288,23 +291,28 @@ class SourceTimelineReviewTests(unittest.TestCase):
             self.assertIs(inspect.call_args.kwargs["check_local_references"],True)
             self.assertIs(inspect.call_args.kwargs["check_chunk_layout"],True)
             self.assertEqual(inspect.call_count,2)
+            self.assertIs(inspect.call_args_list[0].kwargs["derive_sample_expectations"],True)
+            self.assertEqual(inspect.call_args.kwargs["expected_sample_sha256"],report["sample_timing_sha256"])
+            self.assertEqual(inspect.call_args.kwargs["expected_layout_sha256"],report["chunk_layout_sha256"])
 
     def test_sample_table_mismatch_or_offsets_prevent_combined_match(self):
         for data,reason in ((fixture(video_count=24),"stsz_sample_count_differs"),
                 (fixture(video_runs=((24,512),)),"stts_incomplete_sample_coverage"),
                 (fixture(extra=box(b"ctts",payload((25,0)))),"composition_offsets_unsupported")):
             self.set_fixture(data)
-            with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
-                    "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
-                result=self.review()
-            self.assertEqual(result["reason"],"mov_sample_"+reason)
+            with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=AssertionError("no native header")),patch(
+                    "cliplard.source_timeline_review.probe_stream",side_effect=AssertionError("no native audio")):
+                result=self.review(video_effect=AssertionError("no native video"))
+            self.assertEqual(result["reason"],"mov_preflight_"+reason)
             self.assertIsNone(result["review_sha256"])
             self.assertFalse(result["sample_timing_checked"])
 
     def test_sample_evidence_missing_or_changed_fails_closed(self):
-        first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+        first=preflight_mov(self.media,duration_ms=1000,confirmed=True)
         complete=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True,
             expected_edit_sha256=first["edit_sha256"],sample_expectations=EXPECTATIONS,
+                expected_sample_sha256=first["sample_timing_sha256"],
+                expected_layout_sha256=first["chunk_layout_sha256"],
                 check_local_references=True,check_chunk_layout=True)
         wrong={**complete,"sample_tracks":[{**complete["sample_tracks"][0],"track_id":2},
                                         complete["sample_tracks"][1]]}
@@ -317,19 +325,22 @@ class SourceTimelineReviewTests(unittest.TestCase):
             self.assertEqual(report["reason"],reason)
             self.assertIsNone(report["review_sha256"])
 
-    def test_combined_digest_binds_sample_timing(self):
+    def test_preflight_pins_reject_changed_sample_timing(self):
         with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
                 "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
             baseline=self.review()
-            first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+            first=preflight_mov(self.media,duration_ms=1000,confirmed=True)
             complete=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True,
                 expected_edit_sha256=first["edit_sha256"],sample_expectations=EXPECTATIONS,
+                expected_sample_sha256=first["sample_timing_sha256"],
+                expected_layout_sha256=first["chunk_layout_sha256"],
                 check_local_references=True,check_chunk_layout=True)
             with patch("cliplard.source_timeline_review.inspect_mov_edits",side_effect=(
                     first,{**complete,"sample_timing_sha256":"f"*64})):
                 changed=self.review(expected_review_sha256=baseline["review_sha256"])
-            self.assertEqual(changed["reason"],"review_fingerprint_changed")
-            self.assertNotEqual(changed["review_sha256"],baseline["review_sha256"])
+            self.assertEqual(changed["reason"],"preflight_fingerprint_changed")
+            self.assertIsNone(changed["review_sha256"])
+            self.assertFalse(changed["preflight_reconciled"])
 
 
     def test_actual_reference_and_chunk_failures_prevent_match(self):
@@ -337,17 +348,19 @@ class SourceTimelineReviewTests(unittest.TestCase):
             (fixture(audio_offset=57),"chunk_layout_cross_track_chunk_overlap"),
             (fixture(audio_offset=59),"chunk_layout_audio_chunk_outside_media_data")):
             self.set_fixture(data)
-            with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
-                    "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
-                report=self.review()
-            self.assertEqual(report["reason"],"mov_sample_"+reason)
+            with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=AssertionError("no native header")),patch(
+                    "cliplard.source_timeline_review.probe_stream",side_effect=AssertionError("no native audio")):
+                report=self.review(video_effect=AssertionError("no native video"))
+            self.assertEqual(report["reason"],"mov_preflight_"+reason)
             self.assertIsNone(report["review_sha256"])
             self.assertFalse(report["chunk_layout_checked"])
 
     def test_missing_or_inconsistent_layout_evidence(self):
-        first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+        first=preflight_mov(self.media,duration_ms=1000,confirmed=True)
         complete=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True,
             expected_edit_sha256=first["edit_sha256"],sample_expectations=EXPECTATIONS,
+                expected_sample_sha256=first["sample_timing_sha256"],
+                expected_layout_sha256=first["chunk_layout_sha256"],
             check_local_references=True,check_chunk_layout=True)
         video,audio=complete["layout_tracks"]
         cases=(
@@ -364,16 +377,64 @@ class SourceTimelineReviewTests(unittest.TestCase):
             self.assertEqual(result["reason"],reason)
             self.assertIsNone(result["review_sha256"])
 
-    def test_combined_digest_binds_layout(self):
+    def test_preflight_pins_reject_changed_layout(self):
         with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
                 "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
             baseline=self.review()
-            first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+            first=preflight_mov(self.media,duration_ms=1000,confirmed=True)
             complete=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True,
                 expected_edit_sha256=first["edit_sha256"],sample_expectations=EXPECTATIONS,
+                expected_sample_sha256=first["sample_timing_sha256"],
+                expected_layout_sha256=first["chunk_layout_sha256"],
                 check_local_references=True,check_chunk_layout=True)
             with patch("cliplard.source_timeline_review.inspect_mov_edits",side_effect=(
                     first,{**complete,"chunk_layout_sha256":"f"*64})):
                 changed=self.review(expected_review_sha256=baseline["review_sha256"])
-            self.assertEqual(changed["reason"],"review_fingerprint_changed")
-            self.assertNotEqual(changed["review_sha256"],baseline["review_sha256"])
+            self.assertEqual(changed["reason"],"preflight_fingerprint_changed")
+            self.assertIsNone(changed["review_sha256"])
+            self.assertFalse(changed["preflight_reconciled"])
+
+
+    def test_preflight_precedes_every_native_call(self):
+        events=[]
+        def inspect(*args,**kwargs):
+            events.append("preflight" if kwargs.get("derive_sample_expectations") else "final")
+            return inspect_mov_edits(*args,**kwargs)
+        def header(*args,**kwargs):
+            events.append("header")
+            return self.header(*args,**kwargs)
+        def audio(*args,**kwargs):
+            events.append("audio")
+            return self.frames(*args,**kwargs)
+        def video(*args,**kwargs):
+            events.append("video")
+            return self.video(*args,**kwargs)
+        with patch("cliplard.source_timeline_review.inspect_mov_edits",side_effect=inspect),patch(
+                "cliplard.source_timeline_review.probe_av_headers",side_effect=header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=audio):
+            report=self.review(video_effect=video)
+        self.assertEqual(report["status"],"matched",report["reason"])
+        self.assertEqual(events,["preflight","header","audio","video","header","final"])
+
+    def test_independent_video_count_disagreement_blocks_final_review(self):
+        def alternate(*args,**kwargs):
+            result=self.video(*args,**kwargs)
+            result["timeline"].update(checked_frames=50,expected_frames=50,frame_period_ticks=256)
+            return result
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=self.frames),patch(
+                "cliplard.source_timeline_review.inspect_mov_edits",wraps=inspect_mov_edits) as inspect:
+            report=self.review(video_effect=alternate)
+        self.assertEqual(report["reason"],"preflight_native_coverage_changed")
+        self.assertEqual(inspect.call_count,1)
+        self.assertTrue(report["container_preflight_checked"])
+        self.assertFalse(report["preflight_reconciled"])
+        self.assertIsNone(report["review_sha256"])
+
+    def test_incomplete_preflight_evidence_never_launches_native_probe(self):
+        first=preflight_mov(self.media,duration_ms=1000,confirmed=True)
+        with patch("cliplard.source_timeline_review.inspect_mov_edits",return_value={
+                **first,"cross_track_layout_checked":False}),patch(
+                "cliplard.source_timeline_review.probe_av_headers",side_effect=AssertionError("no native probe")):
+            with self.assertRaisesRegex(ValueError,"Invalid matched container preflight"):
+                self.review()

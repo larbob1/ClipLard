@@ -62,11 +62,12 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         if report.get("probe_executable")!=before:
             raise ValueError("Timeline probe executable differs")
 
-    result={"schema_version":5,"kind":"source-bound-timeline-review-v5",
+    result={"schema_version":6,"kind":"source-bound-timeline-review-v6",
         "status":"incomplete","reason":None,"duration_ms":duration_ms,
         **identity,"probe_executable":before,"header_sha256":None,"audio_timeline_sha256":None,
         "video_timeline_sha256":None,"edit_sha256":None,
         "sample_timing_sha256":None,"sample_timing_checked":False,
+        "container_preflight_checked":False,"preflight_reconciled":False,
         "direct_local_references_checked":False,"data_references_verified":False,
         "chunk_layout_checked":False,"cross_track_layout_checked":False,
         "chunk_layout_sha256":None,"media_bytes_verified":False,
@@ -86,12 +87,29 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
     boundary()
     if snapshot.suffix.lower() not in (".mov",".mp4",".m4v"):
         return finish("unsupported","container_unsupported")
-    edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True)
+    edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True,
+        derive_sample_expectations=True,check_local_references=True,check_chunk_layout=True)
     if edits["status"]!="matched":
-        return finish(edits["status"],"mov_edits_"+str(edits["reason"]))
-    if (edits.get("direct_edits_checked") is not True
-            or not _hex(edits.get("edit_sha256"),64)):
-        raise ValueError("Invalid matched direct edit review")
+        return finish(edits["status"],"mov_preflight_"+str(edits["reason"]))
+    if (any(edits.get(flag) is not True for flag in ("container_preflight_checked",
+                "direct_edits_checked","sample_timing_checked","direct_local_references_checked",
+                "chunk_layout_checked","cross_track_layout_checked"))
+            or any(not _hex(edits.get(key),64) for key in
+                ("edit_sha256","sample_timing_sha256","chunk_layout_sha256"))):
+        raise ValueError("Invalid matched container preflight")
+    candidate=edits.get("derived_sample_expectations")
+    if (type(candidate) is not dict or set(candidate)!={"soun","vide"}
+            or any(type(row) is not dict
+                   or set(row)!={"expected_samples","expected_ticks","expected_delta"}
+                   or not _integer(row["expected_samples"],1,MAX_SAMPLES)
+                   or not _integer(row["expected_ticks"],1,MAX_TICKS)
+                   or not _integer(row["expected_delta"],1,2**32-1)
+                   or row["expected_samples"]*row["expected_delta"]!=row["expected_ticks"]
+                   for row in candidate.values())):
+        raise ValueError("Invalid derived sample expectations")
+    # Detach pins from the mutable diagnostic object before any native call.
+    candidate={handler:row.copy() for handler,row in candidate.items()}
+    pins={key:edits[key] for key in ("edit_sha256","sample_timing_sha256","chunk_layout_sha256")}
     tracks=edits.get("tracks")
     if (type(tracks) is not list or len(tracks)!=2
             or any(type(row) is not dict or row.get("handler") not in ("soun","vide")
@@ -106,6 +124,10 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             Fraction(row["media_duration"],row["media_timescale"])!=Fraction(duration_ms,1000)
             for row in tracks):
         raise ValueError("Invalid matched direct edit timing")
+    if any(candidate[handler]["expected_ticks"]!=row["media_duration"]
+           for handler,row in by_handler.items()):
+        raise ValueError("Invalid derived media timing")
+    result["container_preflight_checked"]=True
     boundary()
     header=probe_av_headers(tool,snapshot,duration_ms=duration_ms,confirmed=True,cancelled=cancelled)
     check_tool(header)
@@ -126,6 +148,9 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             Fraction(1,by_handler["soun"]["media_timescale"])
             or header.get("video_time_base")!=[1,by_handler["vide"]["media_timescale"]]):
         return finish("mismatch","mov_header_media_grid_changed")
+    if (selection["sample_rate"]!=by_handler["soun"]["media_timescale"]
+            or candidate["soun"]["expected_delta"]!=1):
+        return finish("mismatch","preflight_audio_grid_changed")
     result.update(header_sha256=header["header_sha256"],declared_intervals_match=True)
     boundary()
     audio=probe_stream(tool,snapshot,stream_index=selection["stream_index"],
@@ -193,9 +218,13 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
            or row["expected_samples"]*row["expected_delta"]!=row["expected_ticks"]
            for handler,row in expectations.items()):
         return finish("mismatch","sample_native_coverage_changed")
+    if expectations!=candidate:
+        return finish("mismatch","preflight_native_coverage_changed")
     boundary()
     final_edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True,
-        expected_edit_sha256=edits["edit_sha256"],sample_expectations=expectations,
+        expected_edit_sha256=pins["edit_sha256"],sample_expectations=expectations,
+        expected_sample_sha256=pins["sample_timing_sha256"],
+        expected_layout_sha256=pins["chunk_layout_sha256"],
         check_local_references=True,check_chunk_layout=True)
     if final_edits["status"]!="matched":
         if final_edits.get("reason")=="edit_fingerprint_changed":
@@ -251,7 +280,12 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
     if (layout_by_handler["soun"]["covered_bytes"]!=2*expectations["soun"]["expected_samples"]
             or sum(row["covered_bytes"] for row in layout_tracks)>identity["source_size_bytes"]):
         return finish("mismatch","chunk_layout_byte_coverage_changed")
-    result.update(edit_sha256=edits["edit_sha256"],direct_edits_checked=True,
+    if (final_edits.get("expected_sample_matched") is not True
+            or final_edits.get("expected_layout_matched") is not True
+            or any(final_edits.get(key)!=value for key,value in pins.items())):
+        return finish("mismatch","preflight_fingerprint_changed")
+    result.update(edit_sha256=pins["edit_sha256"],direct_edits_checked=True,
+                  preflight_reconciled=True,
                   direct_local_references_checked=True,chunk_layout_checked=True,
                   cross_track_layout_checked=True,chunk_layout_sha256=final_edits["chunk_layout_sha256"],
                   sample_timing_sha256=final_edits["sample_timing_sha256"],
@@ -260,10 +294,10 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
                   audio_metadata_continuity_checked=True,
                   video_timeline_sha256=visual["timeline_sha256"],
                   video_metadata_continuity_checked=True)
-    bound={"schema_version":5,"kind":result["kind"],**identity,
+    bound={"schema_version":6,"kind":result["kind"],**identity,
         "chunk_layout_sha256":final_edits["chunk_layout_sha256"],
         "sample_timing_sha256":final_edits["sample_timing_sha256"],
-        "edit_sha256":edits["edit_sha256"],
+        "edit_sha256":pins["edit_sha256"],
         "duration_ms":duration_ms,"probe_executable":before,
         "header_sha256":header["header_sha256"],"audio_timeline_sha256":timeline["timeline_sha256"],
         "video_timeline_sha256":visual["timeline_sha256"]}

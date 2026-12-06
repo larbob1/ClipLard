@@ -176,3 +176,5 @@ Cycle 313 stages opt-in actual chunk table traversal and paired layout compariso
 Cycle 314 integrates mandatory direct reference and chunk-layout checks into the combined diagnostic (schema 5). Early independent container preflight and actual native fixture acceptance still required; codec payload semantics, actual bytes and runtime remain unverified. No acceptance checkbox completed.
 
 Cycle 315 stages standalone container-only preflight (derived candidate expectations plus required reference/layout checks). Unified early invocation and final independent native reconciliation remain pending, as does actual native fixture acceptance. No acceptance checkbox completed.
+
+Cycle 316 requires early complete container preflight and final independent native reconciliation with three digest pins. Actual native fixture execution and production admission remain pending. No acceptance checkbox completed.
