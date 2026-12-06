@@ -790,3 +790,106 @@ export async function verifyAdvisoryCaptionRevisionRecovery(v:unknown,replay:Adv
   }
   return response as unknown as AdvisoryCaptionRevisionRecovery;
 }
+
+
+// Removal reports contain only metadata. A reviewed fingerprint is not authorization.
+const removalPreviewLimits=["preview_does_not_perform_removal","generation_is_not_authorization",
+  "manual_database_copies_outside_generation_guarantee","local_plaintext_may_remain_in_backups_wal_snapshots_or_freed_pages",
+  "no_media_or_parent_removal","no_reclaimable_bytes_estimate","missing_row_does_not_prove_erasure",
+  "pending_saves_may_change_storage"] as const;
+const removalReceiptLimits=["latest_marker_only","marker_is_not_current_absence_or_erasure",
+  "missing_match_does_not_prove_failure","restores_clear_marker","manual_database_copies_outside_generation_guarantee"] as const;
+const removalSelectionKeys=["schema_version","kind","database_schema","generation","campaign_id","lineage_sha256",
+  "draft_sha256","record_sha256","parent_recorded_at","draft_recorded_at","item"] as const;
+const removalScopeKeys=["campaign_id","lineage_sha256","draft_sha256","record_sha256"] as const;
+const removalPreviewFalse=["current_permission_verified","journal_revalidated","deletion_performed","deletion_authorized",
+  "secure_erasure_verified","backup_contents_checked","automatic_eviction_enabled","publishing_enabled"] as const;
+type RemovalScope={campaign_id:string;lineage_sha256:string;draft_sha256:string;record_sha256:string};
+type RemovalPreviewBase=RemovalScope&Record<typeof removalPreviewFalse[number],false>&{
+  schema_version:1;kind:"advisory-caption-removal-selection-v2";database_schema:44;generation:string;
+  parent_recorded_at:number;draft_recorded_at:number;read_only:true;historical_only:true;
+  limitations:typeof removalPreviewLimits;
+};
+export type AdvisoryCaptionRemovalSelected=RemovalPreviewBase&{
+  found:true;selected_row_count:1;record_digest_checked:true;item:AdvisoryCaptionRevisionItem;selection_sha256:string;
+};
+export type AdvisoryCaptionRemovalPreview=AdvisoryCaptionRemovalSelected|(RemovalPreviewBase&{
+  found:false;selected_row_count:0;record_digest_checked:false;item:null;selection_sha256:null;
+});
+function exactStrings(v:unknown,expected:readonly string[]):boolean{
+  return Array.isArray(v)&&v.length===expected.length&&expected.every((s,i)=>v[i]===s);
+}
+function removalScopeMatches(v:Record<string,unknown>,expected:RemovalScope):boolean{
+  return removalScopeKeys.every(k=>v[k]===expected[k]);
+}
+export function validateAdvisoryCaptionRemovalIdentity(generation:string,digest:string):void{
+  if(!hex(generation,64)||!hex(digest,64))throw Error("Invalid caption removal identity");
+}
+/** Snapshot input before the asynchronous digest check. Missing records never
+ * produce a usable selection digest; changed metadata must be reviewed anew. */
+export async function verifyAdvisoryCaptionRemovalPreview(v:unknown,parent:AdvisoryLineageItem,
+  draft:AdvisoryDraftItem,selected:AdvisoryCaptionRevisionItem):Promise<AdvisoryCaptionRemovalPreview>{
+  const response=structuredClone(v),p=structuredClone(parent),d=structuredClone(draft);
+  draftParent(p,p.campaign_id,p.lineage_sha256);
+  draftItem(d,p);
+  const item=revisionItem(structuredClone(selected),d);
+  if(!object(response)||!exact(response,[...removalSelectionKeys,"selection_sha256","found","selected_row_count",
+    "read_only","historical_only","record_digest_checked",...removalPreviewFalse,"limitations"])||
+    response.schema_version!==1||response.kind!=="advisory-caption-removal-selection-v2"||
+    response.database_schema!==44||!hex(response.generation,64)||
+    !removalScopeMatches(response,item)||response.parent_recorded_at!==p.recorded_at||
+    response.draft_recorded_at!==d.recorded_at||response.read_only!==true||response.historical_only!==true||
+    typeof response.found!=="boolean"||response.record_digest_checked!==response.found||
+    response.selected_row_count!==(response.found?1:0)||!removalPreviewFalse.every(k=>response[k]===false)||
+    !exactStrings(response.limitations,removalPreviewLimits))throw Error("Invalid caption removal preview");
+  if(!response.found){
+    if(response.item!==null||response.selection_sha256!==null)throw Error("Invalid missing caption removal selection");
+  }else{
+    const actual=revisionItem(response.item,d);
+    if(!sameRevision(actual,item)||actual.recorded_at!==item.recorded_at||!hex(response.selection_sha256,64))
+      throw Error("Invalid caption removal selection metadata");
+    const selection=Object.fromEntries(removalSelectionKeys.map(k=>[k,response[k]]));
+    if(await captionHash(selection)!==response.selection_sha256)throw Error("Invalid caption removal selection fingerprint");
+  }
+  return response as unknown as AdvisoryCaptionRemovalPreview;
+}
+export interface AdvisoryCaptionRemovalResult extends RemovalScope{
+  schema_version:1;kind:"advisory-caption-removal-receipt-v1";expected_generation:string;selection_sha256:string;
+  removed_row_count:1;deletion_performed:true;generation_rotated:true;parent_preserved:true;logical_removal_only:true;
+  secure_erasure_verified:false;backup_contents_checked:false;publishing_enabled:false;
+}
+/** Caller must reverify the reviewed selection before invoking the confirmed
+ * operation. This parser binds the returned commit receipt to that selection. */
+export function parseAdvisoryCaptionRemovalResult(v:unknown,selected:AdvisoryCaptionRemovalSelected):AdvisoryCaptionRemovalResult{
+  validateAdvisoryCaptionRemovalIdentity(selected.generation,selected.selection_sha256);
+  if(selected.found!==true||!object(v)||!exact(v,["schema_version","kind",...removalScopeKeys,
+    "expected_generation","selection_sha256","removed_row_count","deletion_performed","generation_rotated",
+    "parent_preserved","logical_removal_only","secure_erasure_verified","backup_contents_checked","publishing_enabled"])||
+    v.schema_version!==1||v.kind!=="advisory-caption-removal-receipt-v1"||!removalScopeMatches(v,selected)||
+    v.expected_generation!==selected.generation||v.selection_sha256!==selected.selection_sha256||
+    v.removed_row_count!==1||v.deletion_performed!==true||v.generation_rotated!==true||v.parent_preserved!==true||
+    v.logical_removal_only!==true||v.secure_erasure_verified!==false||v.backup_contents_checked!==false||
+    v.publishing_enabled!==false)throw Error("Invalid caption removal result");
+  return v as unknown as AdvisoryCaptionRemovalResult;
+}
+export interface AdvisoryCaptionRemovalReceipt{
+  schema_version:1;kind:"advisory-caption-removal-receipt-lookup-v1";database_schema:44;expected_generation:string;
+  selection_sha256:string;latest_marker_matches:boolean;status:"latest_marker_matched"|"unknown";
+  generation_changed:boolean;read_only:true;historical_only:true;deletion_performed:false;
+  current_absence_verified:false;secure_erasure_verified:false;backup_contents_checked:false;publishing_enabled:false;
+  limitations:typeof removalReceiptLimits;
+}
+export function parseAdvisoryCaptionRemovalReceipt(v:unknown,generation:string,digest:string):AdvisoryCaptionRemovalReceipt{
+  validateAdvisoryCaptionRemovalIdentity(generation,digest);
+  if(!object(v)||!exact(v,["schema_version","kind","database_schema","expected_generation","selection_sha256",
+    "latest_marker_matches","status","generation_changed","read_only","historical_only","deletion_performed",
+    "current_absence_verified","secure_erasure_verified","backup_contents_checked","publishing_enabled","limitations"])||
+    v.schema_version!==1||v.kind!=="advisory-caption-removal-receipt-lookup-v1"||v.database_schema!==44||
+    v.expected_generation!==generation||v.selection_sha256!==digest||typeof v.latest_marker_matches!=="boolean"||
+    v.status!==(v.latest_marker_matches?"latest_marker_matched":"unknown")||typeof v.generation_changed!=="boolean"||
+    (v.latest_marker_matches&&v.generation_changed!==true)||v.read_only!==true||v.historical_only!==true||
+    v.deletion_performed!==false||v.current_absence_verified!==false||v.secure_erasure_verified!==false||
+    v.backup_contents_checked!==false||v.publishing_enabled!==false||!exactStrings(v.limitations,removalReceiptLimits))
+    throw Error("Invalid caption removal receipt lookup");
+  return v as unknown as AdvisoryCaptionRemovalReceipt;
+}

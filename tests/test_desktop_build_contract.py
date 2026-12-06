@@ -683,6 +683,20 @@ class DesktopBuildContractTests(unittest.TestCase):
         for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console.","textarea"):
             self.assertNotIn(forbidden,panel)
 
+    def test_caption_removal_contract_binds_selection_without_exposing_desktop_writer(self):
+        contract=(DESKTOP/"src"/"longHighlightContract.ts").read_text(encoding="utf-8")
+        frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
+        self.assertIn("verifyAdvisoryCaptionRemovalPreview",contract)
+        self.assertIn("await captionHash(selection)!==response.selection_sha256",contract)
+        self.assertIn("!sameRevision(actual,item)||actual.recorded_at!==item.recorded_at",contract)
+        self.assertIn("response.item!==null||response.selection_sha256!==null",contract)
+        self.assertIn("v.expected_generation!==selected.generation||v.selection_sha256!==selected.selection_sha256",contract)
+        self.assertIn('v.status!==(v.latest_marker_matches?"latest_marker_matched":"unknown")',contract)
+        self.assertIn("v.current_absence_verified!==false",contract)
+        self.assertNotIn("backend_advisory_caption_removal",frontend)
+        self.assertNotIn("backend_advisory_caption_removal",rust)
+
     def test_caption_revision_save_panel_is_explicit_and_preview_scoped(self):
         editor=(DESKTOP/"src"/"AdvisoryCaptionTextPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionSavePanel.tsx").read_text(encoding="utf-8")

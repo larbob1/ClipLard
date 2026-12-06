@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f0961d19e1a857691fd0df6464f35a2f62759380
+Prior baseline: 0ffbf1724eabbb0d98ba6c65819612219398610f
 
 ## Implemented
-- Cycle 258: cycle 257 CI 47604182474 both Linux jobs passed (Linux 3.13: 938 tests, 928 passed, ten skipped; full-capacity competing writer/removal/rollback fixture passed), Windows pending at inspection. Added existing-current-database confirmed removal wrapper and three fixed CLI preview/confirmed/receipt routes, mandatory exact identities and logical-removal confirmation, privacy disclosure, suppressed diagnostic persistence. Expanded disposable integration tests and added missing/incompatible database regression. New CI pending. No native/desktop removal routes, actual user data deletion, schema change or native execution.
-- Prior cycle: internal confirmed single-row removal transaction.
+- Cycle 259: cycle 258 CI 47604384378 both Linux jobs passed (Linux 3.13: 939 tests, 929 passed, ten skipped; CLI removal and existing-database safeguard passed), Windows pending at inspection. Added three strict TypeScript removal response contracts, independent canonical preview fingerprint, exact selected metadata and generation binding, missing-selection and historical receipt guards. Added positive/negative JS assertions and static Python guard. New CI pending; strict TypeScript execution unverified. No native/desktop removal route, actual user data deletion, schema change or native execution.
+- Prior cycle: confirmed single-record removal CLI and existing-database wrapper.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Implement strict TypeScript removal preview, confirmed receipt and reconciliation contracts, with native transport only after verification.
-3. Add explicit desktop removal review/confirmation, stale-selection protection and reconciliation controls; update native acceptance. Actual user deletion and production conversion remain gated.
+1. Verify CI and resolve regressions.
+2. Connect three fixed native commands and validated frontend wrappers; reverify the exact reviewed selection and require explicit confirmation before any removal invoke.
+3. Add desktop review/confirmation and uncertain-result reconciliation controls, update native acceptance. Actual user deletion and production conversion remain gated.
 
 NOT RELEASE READY.

@@ -5,7 +5,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR,verifyAdvisoryCaptionRemovalPreview:MP,parseAdvisoryCaptionRemovalResult:MR,parseAdvisoryCaptionRemovalReceipt:ML}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -323,3 +323,59 @@ for(const change of [{record:{...revItem,recorded_at:22}},{exact_replay_matched:
   {caption_page:{...editedPage,cues:[{...editedPage.cues[0],text:"<tag>"}]}}])
   await assert.rejects(()=>RR({...revRecovery,...change},draftReplay,revItem,0),/Invalid/);
 console.log("Persistent advisory caption revision contracts passed");
+
+
+const removalSelection={schema_version:1,kind:"advisory-caption-removal-selection-v2",database_schema:44,generation,
+  campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,record_sha256:revItem.record_sha256,
+  parent_recorded_at:saved.recorded_at,draft_recorded_at:draftItem.recorded_at,item:revItem};
+const removalPreview={...removalSelection,selection_sha256:hash(removalSelection),found:true,selected_row_count:1,
+  read_only:true,historical_only:true,record_digest_checked:true,current_permission_verified:false,journal_revalidated:false,
+  deletion_performed:false,deletion_authorized:false,secure_erasure_verified:false,backup_contents_checked:false,
+  automatic_eviction_enabled:false,publishing_enabled:false,limitations:["preview_does_not_perform_removal",
+    "generation_is_not_authorization","manual_database_copies_outside_generation_guarantee",
+    "local_plaintext_may_remain_in_backups_wal_snapshots_or_freed_pages","no_media_or_parent_removal",
+    "no_reclaimable_bytes_estimate","missing_row_does_not_prove_erasure","pending_saves_may_change_storage"]};
+assert.deepEqual(await MP(removalPreview,saved,draftItem,revItem),removalPreview);
+const missingRemoval={...removalPreview,item:null,found:false,selected_row_count:0,record_digest_checked:false,selection_sha256:null};
+assert.deepEqual(await MP(missingRemoval,saved,draftItem,revItem),missingRemoval);
+const nextRemovalSelection={...removalSelection,generation:"b".repeat(64)};
+const nextRemoval={...removalPreview,...nextRemovalSelection,selection_sha256:hash(nextRemovalSelection)};
+assert.deepEqual(await MP(nextRemoval,saved,draftItem,revItem),nextRemoval);
+assert.notEqual(nextRemoval.selection_sha256,removalPreview.selection_sha256);
+for(const change of [{generation:"bad"},{generation:"b".repeat(64)},{database_schema:43},{selected_row_count:2},
+  {found:false},{record_digest_checked:false},{parent_recorded_at:saved.recorded_at+1},{draft_recorded_at:draftItem.recorded_at+1},
+  {record_sha256:"0".repeat(64)},{item:{...revItem,recorded_at:22}},{item:{...revItem,replacements:corrections}},
+  {deletion_authorized:true},{secure_erasure_verified:true},{limitations:[]},{selection_sha256:"0".repeat(64)}])
+  await assert.rejects(()=>MP({...removalPreview,...change},saved,draftItem,revItem),/Invalid/);
+await assert.rejects(()=>MP({...missingRemoval,selection_sha256:removalPreview.selection_sha256},saved,draftItem,revItem),/Invalid/);
+// Even a correctly rehashed response may not silently substitute newer metadata.
+const changedSelection={...removalSelection,item:{...revItem,recorded_at:22}};
+await assert.rejects(()=>MP({...removalPreview,...changedSelection,selection_sha256:hash(changedSelection)},saved,draftItem,revItem),/Invalid/);
+const removalResult={schema_version:1,kind:"advisory-caption-removal-receipt-v1",
+  campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,record_sha256:revItem.record_sha256,
+  expected_generation:generation,selection_sha256:removalPreview.selection_sha256,removed_row_count:1,deletion_performed:true,
+  generation_rotated:true,parent_preserved:true,logical_removal_only:true,secure_erasure_verified:false,
+  backup_contents_checked:false,publishing_enabled:false};
+assert.deepEqual(MR(removalResult,removalPreview),removalResult);
+for(const change of [{removed_row_count:0},{removed_row_count:2},{deletion_performed:false},{generation_rotated:false},
+  {parent_preserved:false},{logical_removal_only:false},{secure_erasure_verified:true},{backup_contents_checked:true},
+  {expected_generation:"b".repeat(64)},{selection_sha256:nextRemoval.selection_sha256},{record_json:"private"}])
+  assert.throws(()=>MR({...removalResult,...change},removalPreview),/Invalid/);
+assert.throws(()=>MR(removalResult,missingRemoval),/Invalid/);
+const removalReceipt={schema_version:1,kind:"advisory-caption-removal-receipt-lookup-v1",database_schema:44,
+  expected_generation:generation,selection_sha256:removalPreview.selection_sha256,latest_marker_matches:true,
+  status:"latest_marker_matched",generation_changed:true,read_only:true,historical_only:true,deletion_performed:false,
+  current_absence_verified:false,secure_erasure_verified:false,backup_contents_checked:false,publishing_enabled:false,
+  limitations:["latest_marker_only","marker_is_not_current_absence_or_erasure","missing_match_does_not_prove_failure",
+    "restores_clear_marker","manual_database_copies_outside_generation_guarantee"]};
+const readReceipt=v=>ML(v,generation,removalPreview.selection_sha256);
+assert.deepEqual(readReceipt(removalReceipt),removalReceipt);
+for(const changed of [true,false]){
+  const unknown={...removalReceipt,latest_marker_matches:false,status:"unknown",generation_changed:changed};
+  assert.deepEqual(readReceipt(unknown),unknown);
+}
+for(const change of [{generation_changed:false},{status:"unknown"},{latest_marker_matches:false},{current_absence_verified:true},
+  {deletion_performed:true},{secure_erasure_verified:true},{current_generation:"b".repeat(64)},
+  {expected_generation:"b".repeat(64)},{selection_sha256:nextRemoval.selection_sha256},{limitations:[]}])
+  assert.throws(()=>readReceipt({...removalReceipt,...change}),/Invalid/);
+console.log("Advisory caption removal contracts passed");
