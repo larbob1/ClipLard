@@ -775,6 +775,55 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,rid,clock=lambda:12,**options)
 
+    def test_long_clip_lineage_cli_is_read_only_and_digest_fenced(self):
+        from cliplard.long_clip_lineage import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        with database(self.data) as conn:
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Synthetic."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,self.rid,clock=lambda:12,**settings)
+            options={"expected_review_sha256":review["review_sha256"],
+                     "proposal_sha256":review["candidates"][0]["proposal_sha256"],**settings}
+            result=preview(conn,self.cid,self.rid,clock=lambda:12,**options)
+            digest=result["lineage_sha256"]
+            self.assertFalse(result["expected_lineage_matched"])
+            self.assertEqual(preview(conn,self.cid,self.rid,clock=lambda:12,expected_lineage_sha256=digest,**options),
+                {**result,"expected_lineage_matched":True})
+            for invalid in ("bad","a"*64,"a"*63+"\\n"):
+                with self.assertRaises(ValueError):
+                    preview(conn,self.cid,self.rid,clock=lambda:12,expected_lineage_sha256=invalid,**options)
+        args=["--data-dir",str(self.data),"long-transcription-clip-lineage",self.cid,self.rid,
+              "--expected-review-sha256",options["expected_review_sha256"],"--proposal-sha256",options["proposal_sha256"],
+              "--min-ms","1000","--target-ms","1000","--max-ms","2000"]
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            self.assertEqual(main(args+["--expected-lineage-sha256",digest]),0)
+        self.assertEqual(json.loads(out.getvalue()),{**result,"expected_lineage_matched":True})
+        self.assertEqual(db.read_bytes(),before)
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            self.assertNotEqual(main(args+["--expected-lineage-sha256","a"*64]),0)
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            changed=_encode(Transcript("en",1000,(Segment(0,1000,"Changed."),)).to_dict())
+            conn.execute("UPDATE long_transcription_windows SET payload_json=?,payload_sha256=? WHERE run_id=?",
+                (changed,_hash(changed),self.rid))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Long highlight review changed"):
+                preview(conn,self.cid,self.rid,clock=lambda:12,expected_lineage_sha256=digest,**options)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash

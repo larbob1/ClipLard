@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose read-only advisory clip lineage CLI with optional exact lineage fingerprint recheck and database-preservation regression cases.
 - Add internal read-only advisory clip-local lineage projection with source origin, exact review binding and bounded transcript digest; no legacy insertion.
 - Expose exact read-only proposal preflight through fixed desktop IPC and explicit per-proposal blocker inspection.
 - Correct proposal preflight regression fixture name shadowing; add complete non-simulated long-journal fixture and exact desktop preflight response validator.

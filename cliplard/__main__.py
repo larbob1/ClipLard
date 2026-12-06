@@ -455,6 +455,17 @@ def main(argv=None) -> int:
     promotion.add_argument("--max-ms",type=int,default=60000)
     promotion.add_argument("--keyword",action="append",default=[])
     promotion.add_argument("--limit",type=int,default=5)
+    lineage=commands.add_parser("long-transcription-clip-lineage",help="Read-only exact advisory clip projection lineage")
+    lineage.add_argument("campaign_id")
+    lineage.add_argument("run_id")
+    lineage.add_argument("--expected-review-sha256",required=True)
+    lineage.add_argument("--proposal-sha256",required=True)
+    lineage.add_argument("--expected-lineage-sha256")
+    lineage.add_argument("--min-ms",type=int,default=15000)
+    lineage.add_argument("--target-ms",type=int,default=30000)
+    lineage.add_argument("--max-ms",type=int,default=60000)
+    lineage.add_argument("--keyword",action="append",default=[])
+    lineage.add_argument("--limit",type=int,default=5)
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -881,7 +892,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -936,6 +947,14 @@ def main(argv=None) -> int:
         if args.command == "long-transcription-evidence":
             from .long_attempt_evidence import report
             print(json.dumps(report(args.data_dir,args.campaign_id,args.run_id)))
+            return 0
+        if args.command == "long-transcription-clip-lineage":
+            from .long_clip_lineage import report
+            print(json.dumps(report(args.data_dir,args.campaign_id,args.run_id,
+                expected_review_sha256=args.expected_review_sha256,proposal_sha256=args.proposal_sha256,
+                expected_lineage_sha256=args.expected_lineage_sha256,
+                min_ms=args.min_ms,target_ms=args.target_ms,max_ms=args.max_ms,
+                keywords=tuple(args.keyword),limit=args.limit)))
             return 0
         if args.command == "long-transcription-proposal-preflight":
             from .long_proposal_preflight import report

@@ -30,10 +30,14 @@ def _project(merged,start,end):
 
 
 def preview(conn,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
-            min_ms=15000,target_ms=30000,max_ms=60000,keywords=(),limit=5,clock=time.time):
+            min_ms=15000,target_ms=30000,max_ms=60000,keywords=(),limit=5,
+            expected_lineage_sha256=None,clock=time.time):
     for value,size in ((campaign_id,32),(run_id,32),(expected_review_sha256,64),(proposal_sha256,64)):
         if not isinstance(value,str) or re.fullmatch(r"[0-9a-f]{%d}"%size,value) is None:
             raise ValueError("Invalid lineage selection")
+    if expected_lineage_sha256 is not None and (not isinstance(expected_lineage_sha256,str)
+            or re.fullmatch(r"[0-9a-f]{64}",expected_lineage_sha256) is None):
+        raise ValueError("Invalid lineage digest")
     snapshot=merged_run(conn,campaign_id,run_id,clock=clock,include_lineage=True)
     review=_review_merged(snapshot,campaign_id,run_id,min_ms=min_ms,max_ms=max_ms,
         target_ms=target_ms,keywords=keywords,limit=limit,expected_review_sha256=expected_review_sha256)
@@ -54,7 +58,11 @@ def preview(conn,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
         "segment_count":len(clip.segments),"word_count":sum(len(s.words) for s in clip.segments)}
     # Clip-relative payload is intentionally not returned or stored. Legacy
     # transcript rows describe a source prefix, not a clipped time origin.
-    return {**manifest,"lineage_sha256":_hash(_encode(manifest)),
+    lineage_sha256=_hash(_encode(manifest))
+    if expected_lineage_sha256 is not None and expected_lineage_sha256!=lineage_sha256:
+        raise ValueError("Clip lineage changed")
+    return {**manifest,"lineage_sha256":lineage_sha256,
+        "expected_lineage_matched":expected_lineage_sha256 is not None,
         "read_only":True,"runtime_verified":False,"media_duration_verified":False,
         "production_lineage_verified":False,"legacy_insert_authorized":False,
         "candidate_creation_authorized":False,"publishing_enabled":False}
