@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: e911de0de7175e10d968eeed1122699b86ac12e2
+Prior baseline: 9a3b8f1b666aefc76615ba41b72a70037a9e6285
 
 ## Implemented
-- Cycle 293: cycle 292 Linux CI 47612166124 passed both jobs (1006 tests, 993 passed, 13 skips Linux 3.13; native timing skipped). Added private context-owned disk-backed PCM storage with explicit budget, exact EOF coverage, bounded chunks/window reads and cleanup. Six synthetic regression cases including a 20-minute reference. New CI pending. No decoder streaming, worker activation, schema change, native attestation or production authority.
+- Cycle 294: cycle 293 Linux CI 47612378779 passed both jobs (1012 tests, 999 passed, 13 skips Linux 3.13). Staged bounded lazy subprocess streaming into private sequential PCM reference, fixed decoder arguments, backpressure, overflow, timeout, cancellation and child reaping. Seven regression cases include real synthetic Python subprocesses. New CI pending. Existing in-memory runner unchanged. No production worker activation, schema change, native attestation or user data access.
 
 ## Next
-1. Verify Python CI and resolve regressions.
-2. Stage bounded streaming subprocess capture into the private spool with timeout, cancellation, overflow, child reaping and exact EOF tests; preserve existing in-memory runner contract.
+1. Verify Python CI; resolve regressions first.
+2. Exercise the streaming spool with the fixed native timing fixture, compare exact sequential reference and window identities, and add failure/cleanup regression coverage.
 3. Source timeline continuity, resource/permission ownership, loaded-runtime capture, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.
