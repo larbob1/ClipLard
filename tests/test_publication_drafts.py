@@ -273,7 +273,8 @@ class DraftTests(unittest.TestCase):
         with database(self.data) as conn:
             account=self.account(conn)
         request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
-                 "account_id":account["id"],"metadata":{"title":"Reviewed title","description":"Local fixture"}}
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],"metadata":{"title":"Reviewed title","description":"Local fixture"}}
         path=self.data/"cliplard.sqlite3"
         before=path.read_bytes()
         with (patch("cliplard.publication_inspection.confirmed_write_database",side_effect=AssertionError("no writable connection")),
@@ -283,6 +284,11 @@ class DraftTests(unittest.TestCase):
         self.assertTrue(prepared["read_only"])
         self.assertFalse(prepared["draft_written"])
         self.assertEqual(prepared["account_revision"],account["revision"])
+        self.assertEqual(prepared["output_sha256"],request["output_sha256"])
+        for invalid in ({**request,"output_sha256":"0"*64},{**request,"account_revision":1},
+                        {**request,"platform":"tiktok"},{**request,"account_revision":True}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(invalid),clock=self.clock)
         self.assertEqual(path.read_bytes(),before)
         confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":prepared["plan_sha256"]}
         for invalid in ({**confirmed,"confirmed":False},{**confirmed,"plan_sha256":"0"*64},
@@ -311,7 +317,8 @@ class DraftTests(unittest.TestCase):
         with database(self.data) as conn:
             account=self.account(conn)
         request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
-                 "account_id":account["id"],"metadata":{"title":"Reviewed","description":""}}
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],"metadata":{"title":"Reviewed","description":""}}
         prepared=report(self.data,json.dumps(request),clock=self.clock)
         confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":prepared["plan_sha256"]}
         with database(self.data) as conn:
@@ -319,6 +326,10 @@ class DraftTests(unittest.TestCase):
                         "confirmed":True}),clock=self.clock)
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(confirmed),clock=self.clock)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=self.clock)
+        request["account_revision"]+=1
+        confirmed["account_revision"]=request["account_revision"]
         newer=report(self.data,json.dumps(request),clock=self.clock)
         self.assertNotEqual(newer["plan_sha256"],prepared["plan_sha256"])
         confirmed["plan_sha256"]=newer["plan_sha256"]
@@ -342,7 +353,8 @@ class DraftTests(unittest.TestCase):
         with database(self.data) as conn:
             account=self.account(conn)
         request={"mode":"prepare","campaign_id":self.cid,"clip_id":self.clip,
-                 "account_id":account["id"],"metadata":{"title":"Fixture","description":""}}
+                 "account_id":account["id"],"output_sha256":hashlib.sha256(b"export bytes").hexdigest(),
+                 "account_revision":account["revision"],"platform":account["platform"],"metadata":{"title":"Fixture","description":""}}
         prepared=report(self.data,json.dumps(request),clock=self.clock)
         confirmed={**request,"mode":"create","confirmed":True,"plan_sha256":prepared["plan_sha256"]}
         missing=self.root/"missing"

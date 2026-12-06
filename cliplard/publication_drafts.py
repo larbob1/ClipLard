@@ -69,13 +69,17 @@ def _decode(row,account):
             "payload_sha256":digest,"created_at":created,"simulated":True,"publishing_enabled":False}
 
 
-def _checked_plan(conn,cid,clip,aid,metadata,clock):
+def _checked_plan(conn,cid,clip,aid,metadata,clock,expected_selection=None):
     """Validate the complete offline draft selection inside the caller transaction."""
     if not conn.in_transaction:
         raise ValueError("Draft preparation requires active transaction")
     account=mock_accounts.detail(conn,aid,clock=clock)
     if account["health"]!="mock_ready":
         raise ValueError("Mock account not ready")
+    output=clip_library._row(conn,cid,clip)["output_sha256"]
+    if expected_selection is not None and expected_selection!={"output_sha256":output,
+            "account_revision":account["revision"],"platform":account["platform"]}:
+        raise ValueError("Recorded draft selection changed; refresh inventory")
     raw=_json(_metadata(account["platform"],metadata))
     if len(raw.encode("utf-8"))>MAX_INPUT:
         raise ValueError("Oversized draft metadata")
@@ -85,25 +89,25 @@ def _checked_plan(conn,cid,clip,aid,metadata,clock):
     if conn.execute("SELECT 1 FROM publication_drafts WHERE clip_id=? AND account_id=?",(clip,aid)).fetchone():
         raise ValueError("Draft already exists")
     plan={"campaign_id":cid,"clip_id":clip,"account_id":aid,"platform":account["platform"],
-          "account_revision":account["revision"],"metadata_sha256":_digest(raw),
+          "account_revision":account["revision"],"output_sha256":output,"metadata_sha256":_digest(raw),
           "export_provenance_sha256":provenance}
     return account,raw,plan,_digest(_json(plan))
 
 
-def prepare(conn,campaign_id,clip_id,account_id,metadata,*,clock=time.time):
+def prepare(conn,campaign_id,clip_id,account_id,metadata,*,clock=time.time,expected_selection=None):
     """Advisory plan digest, not an approval or publication permission."""
     if conn.in_transaction:
         raise ValueError("Draft preparation requires idle connection")
     cid,clip,aid=(_id(value) for value in (campaign_id,clip_id,account_id))
     with conn:
         conn.execute("BEGIN")
-        _,_,plan,digest=_checked_plan(conn,cid,clip,aid,metadata,clock)
+        _,_,plan,digest=_checked_plan(conn,cid,clip,aid,metadata,clock,expected_selection)
         return {"schema_version":1,**plan,"plan_sha256":digest,
                 "read_only":True,"simulated":True,"draft_written":False,
                 "publication_permission_verified":False,"publishing_enabled":False}
 
 
-def create(conn,payload,*,clock=time.time,expected_plan_sha256=None):
+def create(conn,payload,*,clock=time.time,expected_plan_sha256=None,expected_selection=None):
     if conn.in_transaction or not isinstance(payload,str) or len(payload.encode("utf-8"))>MAX_INPUT:
         raise ValueError("Invalid draft request")
     try:
@@ -119,7 +123,7 @@ def create(conn,payload,*,clock=time.time,expected_plan_sha256=None):
         raise ValueError("Invalid expected draft plan")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        account,raw,plan,digest=_checked_plan(conn,cid,clip,aid,data["metadata"],clock)
+        account,raw,plan,digest=_checked_plan(conn,cid,clip,aid,data["metadata"],clock,expected_selection)
         if expected_plan_sha256 is not None and digest!=expected_plan_sha256:
             raise ValueError("Draft preparation changed; prepare again")
         now=int(clock())

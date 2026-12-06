@@ -1,3 +1,4 @@
+import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
 import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
@@ -611,6 +612,33 @@ export async function changeMockAccount(payload:MockAccountChange){
   if(!validAccountChange(payload))throw Error("Invalid fixture selection");
   const request=structuredClone(payload);
   return parseAccountChange(await invoke<unknown>("backend_mock_account_change",{payload:request}),request);
+}
+
+export async function readExportInventory(campaign:string,page:number):Promise<ExportInventory>{
+  if(!validExportInventorySelection(campaign,page))throw Error("Invalid export inventory selection");
+  return parseExportInventory(await invoke<unknown>("backend_export_inventory",{payload:{campaign_id:campaign,page}}),campaign,page);
+}
+async function draftMetadataDigest(s:DraftSelection):Promise<string>{
+  const bytes=new TextEncoder().encode(canonicalMetadata(s.metadata));
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
+function invokeDraftCreation(payload:DraftSelection&({mode:"prepare"}|{mode:"create";confirmed:true;plan_sha256:string})){
+  if(new TextEncoder().encode(JSON.stringify(payload)).length>16384)throw Error("Oversized draft request");
+  return invoke<unknown>("backend_draft_create",{payload});
+}
+export async function prepareMockDraft(selection:DraftSelection):Promise<DraftPlan>{
+  const s=structuredClone(selection);
+  if(!validDraftSelection(s))throw Error("Invalid draft selection");
+  const digest=await draftMetadataDigest(s);
+  return parseDraftPlan(await invokeDraftCreation({...s,mode:"prepare"}),s,digest);
+}
+export async function createMockDraft(selection:DraftSelection,plan:DraftPlan,confirmed:boolean):Promise<DraftCreated>{
+  const s=structuredClone(selection),p=structuredClone(plan);
+  if(confirmed!==true||!validDraftSelection(s))throw Error("Explicit confirmation required");
+  const digest=await draftMetadataDigest(s);
+  if(!matchesDraftPlan(s,p,digest))throw Error("Draft selection changed");
+  return parseCreatedDraft(await invokeDraftCreation({...s,mode:"create",confirmed:true,plan_sha256:p.plan_sha256}),s,p,digest);
 }
 
 export async function readDraftInventory(campaign:string,page:number):Promise<DraftInventory>{

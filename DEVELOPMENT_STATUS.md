@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 5f0534598a7e5dabba39affe4e5e077827158afa
+Prior baseline: 2e8720c5f95eba9509286c774fa004ee8028b93e
 
 ## Implemented
-- Cycle 346: cycle 345 Python CI 47624640764 both Linux jobs passed (1160 discovered, 1138 passed, 22 skipped on Linux 3.13); Windows pending at inspection. R001 adds bounded read-only campaign-scoped exported clip inventory, 25 per page, deterministic ordering and explicit 10000-record browsing cap/truncation. Recorded identity, output digest, size, duration and geometry/profile only; no file paths or media checks. Three fixture tests and bounded CLI guard; new CI pending. No new schema or publication authority.
+- Cycle 347: cycle 345 full Python matrix passed; cycle 346 Python CI 47624895340 both Linux jobs passed, Windows pending at inspection. R001 adds recorded export digest/account revision/platform fencing to desktop prepare/create, two fixed bounded native routes and strict frontend inventory/plan/receipt validation with independently computed canonical metadata SHA-256. Isolated tests and extended Python fixtures; new CI pending. UI not exposed, native/Web Crypto runtime unverified. No schema or publication authority changes.
 
 ## Next
-1. Verify cycle 346 Python CI and correct regressions first.
-2. R001: bind selected recorded export digest and fixture account revision to preparation, add strict desktop inventory/preparation/creation contracts and bounded native bridge.
-3. R001: explicit desktop confirmation UI. Native acceptance remains deferred.
+1. Verify cycle 347 Python and desktop CI, correct regressions first.
+2. R001: explicit desktop creation interface, with campaign-scoped export pages, mock account selection, metadata entry, preparation and separate confirmation; clear stale plans and handle uncertain receipt by refreshing inventory, never automatically retry.
+3. Native acceptance remains deferred; continue R002–R006 independently.
 
 NOT RELEASE READY.

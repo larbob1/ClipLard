@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed desktop draft creation and export inventory bridges; bind preparation to recorded export digest and fixture account revision/platform and validate exact frontend plans and receipts.
 - Add bounded campaign-scoped recorded export selection inventory for offline draft creation, without reading media or exposing file paths.
 - Stage explicit hash-bound mock draft preparation and confirmed local creation with existing-schema database access; correct duplicate traceability checkpoint row labels.
 - Expose configurable offline export fixture compatibility within draft previews, with strict numeric input and selection-bound comparison results.
