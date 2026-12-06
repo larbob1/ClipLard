@@ -3,14 +3,14 @@
 Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b78b9715386428e40cffb89e6f37804dac58d9dc
+Prior baseline: 752ac898a82cd69a72f8c98ee0a16653a267b0e1
 
 ## Implemented
-- Cycle 306: cycle 305 Linux CI 47615198251 passed both jobs (1080 discovered, 1063 passed, 17 skips Linux 3.13). Staged bounded direct MOV edit-list inspection, exact declared durations, absent/identity edit acceptance, malformed/unsupported structure checks and six regression tests. Isolated FFmpeg 7.1.5 generated aligned identity and delayed multi-edit examples confirmed by independent box dump; no full repository-native inspector run. New CI pending. No worker activation, schema migration or authority change.
+- Cycle 307: cycle 306 Linux CI 47615477601 passed both jobs (1086 discovered, 1068 passed, 18 skips Linux 3.13). Composed direct MOV edits into source-bound metadata schema 3 with early rejection, exact media-grid reconciliation, final pinned edit check and combined digest. Updated synthetic box fixtures; four new tests including optional full native aligned/delayed composition. New CI pending. No full native harness execution, worker activation, database schema migration or authority change.
 
 ## Next
 1. Verify Python CI; correct regressions first.
-2. Compose bounded MOV edit review with source-bound header/audio/video review, digest versioning and permission boundaries; exercise actual native fixtures if available.
-3. Opaque sample-table timing, long-duration native acceptance, broader formats, live resources, loaded runtime, native desktop/inference and production admission remain deferred.
+2. Execute native fixture harness when available; stage explicit native track-ID binding and bounded sample-table timing review, keeping unsupported cases separate.
+3. Long-duration native acceptance, broader formats, live resources, loaded runtime, native desktop/inference and production admission remain deferred.
 
 NOT RELEASE READY.

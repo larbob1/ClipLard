@@ -158,3 +158,5 @@ Cycle 304 stages bounded native progressive MPEG-4 video frame metadata streamin
 Cycle 305 composes both metadata streams and corrects an observed FFprobe 7.1.5 omitted field_order header compatibility issue while requiring explicit progressive per-frame flags. Combined schema 2 is not native continuity or admission authority. Run complete native fixture harness, including container edit-list semantics, before production review. No acceptance checkbox completed.
 
 Cycle 306 stages narrow MOV direct edit-list review. Only absent or exact identity edits with matched declared durations are candidates; unknown inspected hierarchy/fragmentation and ambiguous tracks are rejected. Sample tables and opaque metadata are not inspected. Native end-to-end tests and source-bound integration remain pending. No acceptance checkbox completed.
+
+Cycle 307 composes direct MOV edit checks with both frame metadata scans under source identity boundaries. Optional full native aligned/delayed test added; actual execution still required. Handler/grid mapping is not a native track-ID or sample-table audit. No acceptance checkbox completed.

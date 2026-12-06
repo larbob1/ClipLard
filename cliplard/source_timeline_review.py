@@ -2,8 +2,9 @@
 
 Caller owns the verified private snapshot, permission and reservation.
 No worker hook, decoder execution, source acquisition or authority upgrade.
-Equal declared intervals and enumerated audio/video-frame timing do not
-establish native enumeration, pixel fidelity, edit-list semantics or A/V content sync.
+Direct identity edits, equal declared intervals and enumerated audio/video
+frame timing do not establish sample-table semantics, native enumeration,
+pixel fidelity or audiovisual content sync.
 """
 import hashlib
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 from .av_timeline import probe_av_headers
 from .audio_timeline_stream import probe_stream
 from .video_timeline_stream import probe_video_stream
+from .mov_edit_review import inspect_mov_edits
 from fractions import Fraction
 from .eligibility import _fingerprint as _source_fingerprint
 from .transcription_runtime_review import _fingerprint as _tool_fingerprint
@@ -58,10 +60,12 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         if report.get("probe_executable")!=before:
             raise ValueError("Timeline probe executable differs")
 
-    result={"schema_version":2,"kind":"source-bound-timeline-review-v2",
+    result={"schema_version":3,"kind":"source-bound-timeline-review-v3",
         "status":"incomplete","reason":None,"duration_ms":duration_ms,
         **identity,"probe_executable":before,"header_sha256":None,"audio_timeline_sha256":None,
-        "video_timeline_sha256":None,"review_sha256":None,"expected_review_matched":False,
+        "video_timeline_sha256":None,"edit_sha256":None,
+        "review_sha256":None,"expected_review_matched":False,
+        "direct_edits_checked":False,"container_timing_verified":False,
         "declared_intervals_match":False,"audio_metadata_continuity_checked":False,
         "video_metadata_continuity_checked":False,
         "source_boundaries_matched":False,"native_continuity_verified":False,
@@ -74,6 +78,28 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         return {**result,"status":status,"reason":reason,"source_boundaries_matched":True}
 
     boundary()
+    if snapshot.suffix.lower() not in (".mov",".mp4",".m4v"):
+        return finish("unsupported","container_unsupported")
+    edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True)
+    if edits["status"]!="matched":
+        return finish(edits["status"],"mov_edits_"+str(edits["reason"]))
+    if (edits.get("direct_edits_checked") is not True
+            or not _hex(edits.get("edit_sha256"),64)):
+        raise ValueError("Invalid matched direct edit review")
+    tracks=edits.get("tracks")
+    if (type(tracks) is not list or len(tracks)!=2
+            or any(type(row) is not dict or row.get("handler") not in ("soun","vide")
+                   or row.get("edit") not in ("absent","identity")
+                   or not _integer(row.get("media_timescale"),1,10**9)
+                   or not _integer(row.get("media_duration"),1,2**53-1)
+                   for row in tracks)):
+        raise ValueError("Invalid matched direct edit tracks")
+    by_handler={row["handler"]:row for row in tracks}
+    if set(by_handler)!={"soun","vide"} or any(
+            Fraction(row["media_duration"],row["media_timescale"])!=Fraction(duration_ms,1000)
+            for row in tracks):
+        raise ValueError("Invalid matched direct edit timing")
+    boundary()
     header=probe_av_headers(tool,snapshot,duration_ms=duration_ms,confirmed=True,cancelled=cancelled)
     check_tool(header)
     if header["status"]!="matched":
@@ -85,6 +111,11 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or header["declared_intervals_match"] is not True
             or not _hex(header["header_sha256"],64)):
         raise ValueError("Invalid matched A/V header review")
+    # Unique handler and media-grid reconciliation, not native track-ID proof.
+    if (Fraction(selection["time_base_num"],selection["time_base_den"])!=
+            Fraction(1,by_handler["soun"]["media_timescale"])
+            or header.get("video_time_base")!=[1,by_handler["vide"]["media_timescale"]]):
+        return finish("mismatch","mov_header_media_grid_changed")
     result.update(header_sha256=header["header_sha256"],declared_intervals_match=True)
     boundary()
     audio=probe_stream(tool,snapshot,stream_index=selection["stream_index"],
@@ -130,11 +161,21 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or final.get("video_index")!=header["video_index"]
             or final.get("video_time_base")!=header["video_time_base"]):
         return finish("mismatch","av_header_changed")
-    result.update(audio_timeline_sha256=timeline["timeline_sha256"],
+    boundary()
+    final_edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True,
+                                  expected_edit_sha256=edits["edit_sha256"])
+    if (final_edits["status"]!="matched" or final_edits.get("expected_edit_matched") is not True
+            or final_edits.get("direct_edits_checked") is not True
+            or final_edits.get("edit_sha256")!=edits["edit_sha256"]
+            or final_edits.get("tracks")!=tracks):
+        return finish("mismatch","mov_edits_changed")
+    result.update(edit_sha256=edits["edit_sha256"],direct_edits_checked=True,
+                  audio_timeline_sha256=timeline["timeline_sha256"],
                   audio_metadata_continuity_checked=True,
                   video_timeline_sha256=visual["timeline_sha256"],
                   video_metadata_continuity_checked=True)
-    bound={"schema_version":2,"kind":result["kind"],**identity,
+    bound={"schema_version":3,"kind":result["kind"],**identity,
+        "edit_sha256":edits["edit_sha256"],
         "duration_ms":duration_ms,"probe_executable":before,
         "header_sha256":header["header_sha256"],"audio_timeline_sha256":timeline["timeline_sha256"],
         "video_timeline_sha256":visual["timeline_sha256"]}

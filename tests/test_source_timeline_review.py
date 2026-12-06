@@ -2,6 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,9 @@ from cliplard.audio_timeline_stream import review_stream
 from cliplard.video_timeline_stream import review_stream as review_video
 from cliplard.source_timeline_review import review_source_timeline
 from cliplard.transcription_runtime_review import _fingerprint
+from cliplard.mov_edit_review import inspect_mov_edits
+from cliplard.media_tools import _run
+from test_mov_edit_review import fixture,edit
 
 
 class SourceTimelineReviewTests(unittest.TestCase):
@@ -18,7 +22,8 @@ class SourceTimelineReviewTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root=Path(tmp.name).resolve()
         self.media=root/"fixture.mov"
-        self.media.write_bytes(b"synthetic fixture")
+        self.original=fixture(audio_edit=edit([(1000,0,1,0)]))
+        self.media.write_bytes(self.original)
         self.tool=root/"ffprobe.exe"
         self.tool.write_bytes(b"synthetic tool")
         self.identity={"source_sha256":hashlib.sha256(self.media.read_bytes()).hexdigest(),
@@ -65,7 +70,11 @@ class SourceTimelineReviewTests(unittest.TestCase):
             self.assertTrue(result["source_boundaries_matched"])
             self.assertTrue(result["audio_metadata_continuity_checked"])
             self.assertTrue(result["video_metadata_continuity_checked"])
-            self.assertEqual(result["schema_version"],2)
+            self.assertEqual(result["schema_version"],3)
+            self.assertTrue(result["direct_edits_checked"])
+            self.assertFalse(result["container_timing_verified"])
+            self.assertEqual(result["edit_sha256"],inspect_mov_edits(
+                self.media,duration_ms=1000,confirmed=True)["edit_sha256"])
             self.assertIsNotNone(result["video_timeline_sha256"])
             self.assertTrue(self.review(expected_review_sha256=result["review_sha256"])["expected_review_matched"])
             self.assertEqual(self.review(expected_review_sha256="f"*64)["reason"],"review_fingerprint_changed")
@@ -107,7 +116,7 @@ class SourceTimelineReviewTests(unittest.TestCase):
                 def changed(*args,**kwargs):
                     report=self.frames(*args,**kwargs)
                     if drift=="source":
-                        self.media.write_bytes(b"Synthetic fixture")
+                        self.media.write_bytes(self.original[:-1]+bytes([self.original[-1]^1]))
                     else:
                         self.tool.write_bytes(b"Synthetic tool")
                     return report
@@ -115,7 +124,7 @@ class SourceTimelineReviewTests(unittest.TestCase):
                         "cliplard.source_timeline_review.probe_stream",side_effect=changed):
                     with self.assertRaisesRegex(ValueError,"changed"):
                         self.review()
-                self.media.write_bytes(b"synthetic fixture")
+                self.media.write_bytes(self.original)
                 self.tool.write_bytes(b"synthetic tool")
 
     def test_cancellation_and_invalid_identity_prevent_match(self):
@@ -174,3 +183,64 @@ class SourceTimelineReviewTests(unittest.TestCase):
             report=self.review(video_effect=changed,expected_review_sha256=baseline["review_sha256"])
             self.assertEqual(report["reason"],"review_fingerprint_changed")
             self.assertNotEqual(report["review_sha256"],baseline["review_sha256"])
+
+
+    def set_fixture(self,data):
+        self.media.write_bytes(data)
+        self.identity={"source_sha256":hashlib.sha256(data).hexdigest(),"source_size_bytes":len(data)}
+
+    def test_unsupported_edits_stop_before_native_probes(self):
+        self.set_fixture(fixture(audio_edit=edit([(200,-1,1,0),(800,0,1,0)])))
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=AssertionError("no header")):
+            report=self.review(video_effect=AssertionError("no video"))
+        self.assertEqual(report["reason"],"mov_edits_multiple_or_empty_edits")
+        self.assertIsNone(report["review_sha256"])
+        self.assertFalse(report["direct_edits_checked"])
+
+    def test_direct_media_grid_mismatch_stops_before_frame_scan(self):
+        self.headers["streams"][0].update(time_base="1/25600",duration_ts=25600)
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=AssertionError("no frame scan")):
+            report=self.review()
+        self.assertEqual(report["reason"],"mov_header_media_grid_changed")
+        self.assertIsNone(report["review_sha256"])
+
+    def test_edit_recheck_and_combined_digest(self):
+        with patch("cliplard.source_timeline_review.probe_av_headers",side_effect=self.header),patch(
+                "cliplard.source_timeline_review.probe_stream",side_effect=self.frames):
+            baseline=self.review()
+            first=inspect_mov_edits(self.media,duration_ms=1000,confirmed=True)
+            changed={**first,"status":"mismatch","reason":"edit_fingerprint_changed"}
+            with patch("cliplard.source_timeline_review.inspect_mov_edits",side_effect=(first,changed)) as inspect:
+                result=self.review()
+                self.assertEqual(inspect.call_args.kwargs["expected_edit_sha256"],first["edit_sha256"])
+            self.assertEqual(result["reason"],"mov_edits_changed")
+            self.assertIsNone(result["review_sha256"])
+            self.set_fixture(fixture())
+            updated=self.review(expected_review_sha256=baseline["review_sha256"])
+            self.assertEqual(updated["reason"],"review_fingerprint_changed")
+            self.assertNotEqual(updated["edit_sha256"],baseline["edit_sha256"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"Native media tools unavailable")
+    def test_native_composed_aligned_and_delayed_mov(self):
+        ffmpeg=str(Path(shutil.which("ffmpeg")).absolute())
+        ffprobe=Path(shutil.which("ffprobe")).absolute()
+        for name,offset,duration in (("aligned","0","1"),("delayed","0.2","0.8")):
+            media=self.media.parent/(name+".mov")
+            _run([ffmpeg,"-v","error","-nostdin","-f","lavfi","-i","color=c=black:s=32x32:r=25:d=1",
+                "-itsoffset",offset,"-f","lavfi","-i","anullsrc=r=16000:cl=mono:d="+duration,
+                "-map","0:v:0","-map","1:a:0","-c:v","mpeg4","-bf","0","-c:a","pcm_s16le",
+                "-f","mov","-n",str(media)],30,0)
+            data=media.read_bytes()
+            identity={"source_sha256":hashlib.sha256(data).hexdigest(),"source_size_bytes":len(data)}
+            report=review_source_timeline(ffprobe,media,source_identity=identity,duration_ms=1000,confirmed=True)
+            if name=="aligned":
+                self.assertEqual(report["status"],"matched",report["reason"])
+                self.assertTrue(report["direct_edits_checked"])
+                self.assertTrue(report["audio_metadata_continuity_checked"])
+                self.assertTrue(report["video_metadata_continuity_checked"])
+            else:
+                self.assertEqual(report["reason"],"mov_edits_multiple_or_empty_edits")
+                self.assertIsNone(report["review_sha256"])
+            self.assertFalse(report["av_sync_verified"])
+            self.assertFalse(report["admission_allowed"])
