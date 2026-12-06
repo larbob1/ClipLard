@@ -172,3 +172,5 @@ Cycle 311 stages pure supplied sample/chunk layout review only. Source-bound tab
 Cycle 312 stages optional direct local reference inspection and pure paired chunk-overlap checking. Source-bound actual layout traversal, codec payload semantics, native fixture execution and production admission remain pending. No acceptance checkbox completed.
 
 Cycle 313 stages opt-in actual chunk table traversal and paired layout comparison under existing direct MOV inspector. Combined source-bound mandatory reference/layout check and native acceptance remain pending. No acceptance checkbox completed.
+
+Cycle 314 integrates mandatory direct reference and chunk-layout checks into the combined diagnostic (schema 5). Early independent container preflight and actual native fixture acceptance still required; codec payload semantics, actual bytes and runtime remain unverified. No acceptance checkbox completed.

@@ -15,15 +15,18 @@ from test_mov_chunk_layout import sizes,mapping,offsets
 
 
 def fixture(*,video_offset=8,audio_offset=58,audio_width=4,dref=LOCAL,
-            video_count=25,video_mapping=None,media_size=32050,video_runs=((25,512),)):
+            video_count=25,video_mapping=None,media_size=32050,video_runs=((25,512),),
+            audio_edit=None,extra=b""):
     def track(tid,handler,scale,count,delta,offset,width):
         stsc=mapping((1,count,1)) if handler!="vide" or video_mapping is None else video_mapping
         runs=video_runs if handler=="vide" else ((count,delta),)
         table=(box(b"stsd",description(handler))+box(b"stts",payload(*runs))
                +box(b"stsc",stsc)+box(b"stsz",sizes(video_count if handler=="vide" else count))
-               +box(b"stco" if width==4 else b"co64",offsets(offset,width=width)))
+               +box(b"stco" if width==4 else b"co64",offsets(offset,width=width))
+               +(extra if handler=="vide" else b""))
         minf=box(b"vmhd" if handler=="vide" else b"smhd")+box(b"dinf",box(b"dref",dref))+box(b"stbl",table)
-        return box(b"trak",timing(b"tkhd",tid,1000,track=True)+box(b"mdia",
+        return box(b"trak",timing(b"tkhd",tid,1000,track=True)
+            +((audio_edit or b"") if handler=="soun" else b"")+box(b"mdia",
             timing(b"mdhd",scale,scale)+box(b"hdlr",bytes(8)+handler.encode("ascii"))+box(b"minf",minf)))
     return box(b"mdat",bytes(media_size))+box(b"moov",timing(b"mvhd",1000,1000)
         +track(1,"vide",12800,25,512,video_offset,4)

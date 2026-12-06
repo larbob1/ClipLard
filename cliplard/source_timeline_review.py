@@ -1,10 +1,10 @@
 """Experimental source-bound composition of narrow native metadata reviews.
 
 Caller owns the verified private snapshot, permission and reservation.
-No worker hook, decoder execution, source acquisition or authority upgrade.
-Direct identity edits, declared intervals, frame timing and sample timing
-reconciliation do not establish sample byte locations, native enumeration,
-pixel fidelity or audiovisual content sync.
+No worker hook, production decode, source acquisition or authority upgrade.
+Native frame probes may decode internally. Direct edit, reference, timing and
+chunk-layout metadata reconciliation does not establish actual sample bytes,
+codec payload semantics, trusted native enumeration or audiovisual content sync.
 """
 import hashlib
 import json
@@ -15,6 +15,7 @@ from .audio_timeline_stream import probe_stream
 from .video_timeline_stream import probe_video_stream
 from .mov_edit_review import inspect_mov_edits
 from .mov_sample_timing import MAX_SAMPLES,MAX_TICKS
+from .mov_chunk_layout import MAX_CHUNKS
 from fractions import Fraction
 from .eligibility import _fingerprint as _source_fingerprint
 from .transcription_runtime_review import _fingerprint as _tool_fingerprint
@@ -61,11 +62,14 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         if report.get("probe_executable")!=before:
             raise ValueError("Timeline probe executable differs")
 
-    result={"schema_version":4,"kind":"source-bound-timeline-review-v4",
+    result={"schema_version":5,"kind":"source-bound-timeline-review-v5",
         "status":"incomplete","reason":None,"duration_ms":duration_ms,
         **identity,"probe_executable":before,"header_sha256":None,"audio_timeline_sha256":None,
         "video_timeline_sha256":None,"edit_sha256":None,
         "sample_timing_sha256":None,"sample_timing_checked":False,
+        "direct_local_references_checked":False,"data_references_verified":False,
+        "chunk_layout_checked":False,"cross_track_layout_checked":False,
+        "chunk_layout_sha256":None,"media_bytes_verified":False,
         "review_sha256":None,"expected_review_matched":False,
         "direct_edits_checked":False,"container_timing_verified":False,
         "declared_intervals_match":False,"audio_metadata_continuity_checked":False,
@@ -191,7 +195,8 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
         return finish("mismatch","sample_native_coverage_changed")
     boundary()
     final_edits=inspect_mov_edits(snapshot,duration_ms=duration_ms,confirmed=True,
-        expected_edit_sha256=edits["edit_sha256"],sample_expectations=expectations)
+        expected_edit_sha256=edits["edit_sha256"],sample_expectations=expectations,
+        check_local_references=True,check_chunk_layout=True)
     if final_edits["status"]!="matched":
         if final_edits.get("reason")=="edit_fingerprint_changed":
             return finish("mismatch","mov_edits_changed")
@@ -218,14 +223,45 @@ def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
             or not _hex(row.get("stts_sha256"),64)
             for handler,row in sample_by_handler.items()):
         return finish("mismatch","sample_timing_evidence_changed")
+    if (final_edits.get("direct_local_references_checked") is not True
+            or any(row.get("direct_local_reference_checked") is not True
+                   or not _hex(row.get("reference_sha256"),64)
+                   for row in sample_by_handler.values())):
+        return finish("mismatch","local_reference_evidence_missing")
+    layout_tracks=final_edits.get("layout_tracks")
+    if (final_edits.get("chunk_layout_checked") is not True
+            or final_edits.get("cross_track_layout_checked") is not True
+            or not _hex(final_edits.get("chunk_layout_sha256"),64)
+            or type(layout_tracks) is not list or len(layout_tracks)!=2
+            or any(type(row) is not dict or row.get("handler") not in expectations
+                   for row in layout_tracks)):
+        return finish("mismatch","chunk_layout_evidence_missing")
+    layout_by_handler={row["handler"]:row for row in layout_tracks}
+    if (set(layout_by_handler)!=set(expectations) or any(
+            not _integer(row.get("track_id"),1,10**9)
+            or row["track_id"]!=by_handler[handler]["track_id"]
+            or not _integer(row.get("sample_count"),1,MAX_SAMPLES)
+            or row["sample_count"]!=expectations[handler]["expected_samples"]
+            or not _integer(row.get("checked_chunks"),1,MAX_CHUNKS)
+            or row["checked_chunks"]>row["sample_count"]
+            or not _integer(row.get("covered_bytes"),row["sample_count"],identity["source_size_bytes"])
+            or not _hex(row.get("layout_sha256"),64)
+            for handler,row in layout_by_handler.items())):
+        return finish("mismatch","chunk_layout_evidence_changed")
+    if (layout_by_handler["soun"]["covered_bytes"]!=2*expectations["soun"]["expected_samples"]
+            or sum(row["covered_bytes"] for row in layout_tracks)>identity["source_size_bytes"]):
+        return finish("mismatch","chunk_layout_byte_coverage_changed")
     result.update(edit_sha256=edits["edit_sha256"],direct_edits_checked=True,
+                  direct_local_references_checked=True,chunk_layout_checked=True,
+                  cross_track_layout_checked=True,chunk_layout_sha256=final_edits["chunk_layout_sha256"],
                   sample_timing_sha256=final_edits["sample_timing_sha256"],
                   sample_timing_checked=True,
                   audio_timeline_sha256=timeline["timeline_sha256"],
                   audio_metadata_continuity_checked=True,
                   video_timeline_sha256=visual["timeline_sha256"],
                   video_metadata_continuity_checked=True)
-    bound={"schema_version":4,"kind":result["kind"],**identity,
+    bound={"schema_version":5,"kind":result["kind"],**identity,
+        "chunk_layout_sha256":final_edits["chunk_layout_sha256"],
         "sample_timing_sha256":final_edits["sample_timing_sha256"],
         "edit_sha256":edits["edit_sha256"],
         "duration_ms":duration_ms,"probe_executable":before,
