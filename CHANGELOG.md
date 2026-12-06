@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add an explicitly source-only strict backend TypeScript diagnostic with a virtual IPC declaration.
 - Fix reported resource response type narrowing and duplicate declaration; add compiler declaration-conflict checks and record local validation evidence.
 - Consolidate transcription-window claim checks and require current crop candidate approval at selection.
 - Reuse validated task rows and harden bounded automatic crop selection.

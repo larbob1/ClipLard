@@ -12,7 +12,8 @@
     "test:review-contract": "node scripts/test-review-contract.mjs",
     "test:schedule-consistency": "node scripts/test-schedule-consistency.mjs",
     "test:clip-consistency": "node scripts/test-clip-consistency.mjs",
-    "test:queue-contract": "node scripts/test-queue-contract.mjs"
+    "test:queue-contract": "node scripts/test-queue-contract.mjs",
+    "check:backend-types": "node scripts/check-backend-types.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

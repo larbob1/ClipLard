@@ -89,3 +89,43 @@ class DesktopCompilerChecks(unittest.TestCase):
             self.assertTrue(any("declaration TS2451" in e for e in check(1)["errors"]))
             nested.write_text("export const nested=1;\nconst resourceReasons=[];\n",encoding="utf-8")
             self.assertEqual(check(0)["errors"],[])
+
+    def test_backend_typecheck_fixture_detects_narrowing_and_unresolved_imports(self):
+        node=shutil.which("node")
+        compiler=installed_compiler()
+        if not node or compiler is None:
+            self.skipTest("Node or installed TypeScript compiler unavailable; no installation attempted")
+        env=os.environ.copy()
+        env["CLIPLARD_TYPESCRIPT_MODULE"]=str(compiler)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"scripts").mkdir()
+            (root/"src").mkdir()
+            for name in ("check-backend-types.mjs","typescript-loader.mjs"):
+                shutil.copyfile(DESKTOP/"scripts"/name,root/"scripts"/name)
+            entry=root/"src"/"backend.ts"
+            good=('import {invoke} from "@tauri-apps/api/core";\n'
+                  'import {valid} from "./contract";\n'
+                  'export async function read():Promise<number>{'
+                  'const r=await invoke<unknown>("read",{page:0});'
+                  'if(!valid(r))throw Error("invalid");return r.schema_version;}\n')
+            (root/"src"/"contract.ts").write_text(
+                'export function valid(v:unknown):v is {schema_version:number}{'
+                'return typeof v==="object"&&v!==null&&"schema_version" in v'
+                '&&typeof v.schema_version==="number";}',encoding="utf-8")
+            def check(source,expected):
+                entry.write_text(source,encoding="utf-8")
+                result=subprocess.run([node,str(root/"scripts"/"check-backend-types.mjs")],
+                    cwd=root,env=env,capture_output=True,text=True,encoding="utf-8",timeout=30)
+                self.assertEqual(result.returncode,expected,result.stdout+result.stderr)
+                report=json.loads(result.stdout)
+                self.assertTrue(report["strict_backend_typecheck_performed"])
+                self.assertTrue(report["virtual_ipc_declaration"])
+                self.assertFalse(report["real_tauri_types_checked"])
+                self.assertFalse(report["react_typecheck_performed"])
+                self.assertFalse(report["native_build_performed"])
+                self.assertEqual(report["source_files"],["backend.ts","contract.ts"])
+                return report["errors"]
+            self.assertEqual(check(good,0),[])
+            self.assertIn(2339,[e["code"] for e in check(good.replace("r.schema_version","r.missing"),1)])
+            self.assertIn(2307,[e["code"] for e in check(good+'\nimport {bad} from "missing-package";\n',1)])

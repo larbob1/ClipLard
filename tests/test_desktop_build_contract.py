@@ -144,6 +144,15 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("ts.createSourceFile",script)
         self.assertIn("source.parseDiagnostics",script)
 
+    def test_backend_typecheck_is_explicitly_source_only(self):
+        frontend=read_json(DESKTOP/"package.json")
+        self.assertEqual(frontend["scripts"]["check:backend-types"],"node scripts/check-backend-types.mjs")
+        script=(DESKTOP/"scripts"/"check-backend-types.mjs").read_text(encoding="utf-8")
+        self.assertIn("ts.getPreEmitDiagnostics",script)
+        self.assertIn("virtual_ipc_declaration:true",script)
+        self.assertIn("real_tauri_types_checked:false",script)
+        self.assertIn("native_build_performed:false",script)
+
     def test_cost_contract_source_wired(self):
         frontend=read_json(DESKTOP/"package.json")
         self.assertEqual(frontend["scripts"]["test:cost-contract"],"node scripts/test-cost-contract.mjs")
