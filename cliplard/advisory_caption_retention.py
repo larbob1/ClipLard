@@ -1,6 +1,6 @@
 """Generation-bound, metadata-only caption revision removal review.
 
-No disposal command exists here. A selection is not authorization, and a
+No disposal command is exposed here. A selection is not authorization, and a
 historical receipt is not proof of present absence or secure erasure.
 """
 from .advisory_caption_generation import read_locked

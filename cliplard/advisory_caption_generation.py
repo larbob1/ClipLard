@@ -1,8 +1,8 @@
 """Constant-size revision generation fence, installed by migration 44.
 
-A future removal transaction must rotate the generation atomically with the
+The internal removal transaction must rotate the generation atomically with the
 exact row removal. All save and removal confirmation paths must require the
-same generation. Save confirmations now bind this generation; no removal is enabled.
+same generation. Save confirmations bind this generation; no public removal route is enabled.
 """
 import secrets
 

@@ -1742,6 +1742,9 @@ class LongTranscriptionTests(unittest.TestCase):
         from concurrent.futures import ThreadPoolExecutor
         from contextlib import closing
         from threading import Barrier
+        from unittest.mock import patch
+        from cliplard import advisory_caption_removal as removal,advisory_caption_retention as retention
+        from cliplard import advisory_caption_generation as fence
         from cliplard.advisory_edit_drafts import save as save_draft
         from cliplard.advisory_edit_recipe import build,decode
         from cliplard.long_clip_lineage import preview as lineage_preview,save as save_lineage
@@ -1877,13 +1880,127 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
             for table in ("transcripts","clip_candidates","caption_revisions","timeline_revisions"):
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+            digest=opts["expected_record_sha256"]
+            selected=retention.preview(conn,*scope,digest)
+            remove_opts={"expected_generation":selected["generation"],
+                         "expected_selection_sha256":selected["selection_sha256"],"confirmed":True}
+            def remove_selected(connection,**overrides):
+                return removal.remove(connection,*scope,digest,**{**remove_opts,**overrides})
+            def rows(connection):
+                return connection.execute("SELECT * FROM advisory_caption_revisions ORDER BY record_sha256").fetchall()
+            before=rows(conn)
+            prior=fence.read_state(conn)
+            parent_rows=conn.execute("SELECT * FROM advisory_edit_drafts ORDER BY draft_sha256").fetchall()
+            for change in ({"confirmed":False},{"confirmed":1},{"expected_generation":"0"*64},
+                           {"expected_generation":None},{"expected_selection_sha256":"0"*64},
+                           {"expected_selection_sha256":None}):
+                with self.subTest(change=change),self.assertRaises(ValueError):
+                    remove_selected(conn,**change)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                remove_selected(conn)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            with self.assertRaises(ValueError):
+                removal.remove(conn,self.other,*scope[1:],digest,**remove_opts)
+            with self.assertRaises(ValueError):
+                removal.remove(conn,*scope,"0"*64,**remove_opts)
+            conn.execute("PRAGMA foreign_keys=OFF")
+            with self.assertRaises(ValueError):
+                remove_selected(conn)
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("CREATE TEMP TABLE fixture_shadow(value TEXT)")
+            with self.assertRaisesRegex(ValueError,"Unexpected"):
+                remove_selected(conn)
+            conn.execute("DROP TABLE fixture_shadow")
+            conn.execute("CREATE TRIGGER fixture_trigger AFTER DELETE ON advisory_caption_revisions BEGIN SELECT 1; END")
+            with self.assertRaisesRegex(ValueError,"Unexpected"):
+                remove_selected(conn)
+            conn.execute("DROP TRIGGER fixture_trigger")
+            with patch.object(removal,"advance_locked",side_effect=ValueError("synthetic rotation failure")):
+                with self.assertRaisesRegex(ValueError,"synthetic rotation failure"):
+                    remove_selected(conn)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(rows(conn),before)
+            self.assertEqual(fence.read_state(conn),prior)
+            self.assertEqual(retention.receipt(conn,selected["generation"],selected["selection_sha256"])["status"],"unknown")
+            # Fail after a real rotation; both the delete and marker must roll back.
+            original_advance=removal.advance_locked
+            def fail_after_rotation(*args,**kwargs):
+                original_advance(*args,**kwargs)
+                raise ValueError("synthetic post-rotation failure")
+            with patch.object(removal,"advance_locked",side_effect=fail_after_rotation):
+                with self.assertRaisesRegex(ValueError,"post-rotation"):
+                    remove_selected(conn)
+            self.assertEqual(rows(conn),before)
+            self.assertEqual(fence.read_state(conn),prior)
+            self.assertFalse(conn.in_transaction)
+
+        # Race a duplicate save against removal on separate writer connections.
+        # Either ordering is legal, but the old request cannot resurrect the row.
+        barrier=Barrier(2)
+        def competing_writer(operation):
+            with closing(sqlite3.connect(self.data/"cliplard.sqlite3",timeout=10)) as connection:
+                connection.execute("PRAGMA foreign_keys=ON")
+                connection.execute("PRAGMA trusted_schema=OFF")
+                barrier.wait(timeout=10)
+                if operation=="remove":
+                    return remove_selected(connection)
+                try:
+                    return persist(connection,first,now=14)
+                except ValueError as exc:
+                    if str(exc)!="Caption generation changed":
+                        raise
+                    self.assertFalse(connection.in_transaction)
+                    return None
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            futures=[workers.submit(competing_writer,operation) for operation in ("remove","save")]
+            removed,competing_save=[future.result(timeout=25) for future in futures]
+        self.assertTrue(removed["deletion_performed"])
+        self.assertEqual(removed["removed_row_count"],1)
+        self.assertFalse(removed["secure_erasure_verified"])
+        if competing_save is not None:
+            self.assertFalse(competing_save["created"])
+        self.assertNotIn("Fixture 0-0",json.dumps(removed))
+        with database(self.data) as conn:
+            self.assertEqual(rows(conn),[row for row in before if row[0]!=digest])
+            self.assertEqual(conn.execute("SELECT * FROM advisory_edit_drafts ORDER BY draft_sha256").fetchall(),parent_rows)
+            self.assertFalse(history.lookup(conn,*scope,digest)["found"])
+            self.assertEqual(history.history(conn,*scope)["total"],24)
+            self.assertEqual(retention.receipt(conn,selected["generation"],selected["selection_sha256"])["status"],"latest_marker_matched")
+            with self.assertRaisesRegex(ValueError,"generation changed"):
+                persist(conn,first,now=14)
+            with self.assertRaisesRegex(ValueError,"generation changed"):
+                remove_selected(conn)
+            # Newly prepared identical content can intentionally reuse the same
+            # recording timestamp; stale selection must still fail (ABA).
+            fresh_first=options(conn,0,0)
+            recreated=persist(conn,fresh_first,now=14)
+            self.assertTrue(recreated["created"])
+            self.assertEqual(recreated["recorded_at"],14)
+            self.assertEqual(recreated["record_sha256"],digest)
+            self.assertEqual(rows(conn),before)
+            self.assertNotEqual(recreated["generation"],selected["generation"])
+            with self.assertRaisesRegex(ValueError,"generation changed"):
+                remove_selected(conn)
+            new_selection=retention.preview(conn,*scope,digest)
+            self.assertNotEqual(new_selection["selection_sha256"],selected["selection_sha256"])
+            self.assertEqual(new_selection["item"],selected["item"])
+            # Revocation blocks replay and save, not logical removal of stored text.
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
             self.assertEqual(history.history(conn,*scope)["total"],25)
             with self.assertRaises(ValueError):
-                replay_page(conn,*scope,opts["expected_record_sha256"],
-                    expected_base_sha256=opts["expected_base_sha256"],
+                replay_page(conn,*scope,digest,expected_base_sha256=opts["expected_base_sha256"],
                     expected_revision_sha256=opts["expected_revision_sha256"],clock=lambda:15)
+            second=removal.remove(conn,*scope,digest,expected_generation=new_selection["generation"],
+                expected_selection_sha256=new_selection["selection_sha256"],confirmed=True)
+            self.assertTrue(second["deletion_performed"])
+            self.assertEqual(rows(conn),[row for row in before if row[0]!=digest])
+            self.assertEqual(retention.receipt(conn,selected["generation"],selected["selection_sha256"])["status"],"unknown")
+            self.assertEqual(retention.receipt(conn,new_selection["generation"],new_selection["selection_sha256"])["status"],"latest_marker_matched")
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+            self.assertEqual(conn.execute("SELECT * FROM advisory_edit_drafts ORDER BY draft_sha256").fetchall(),parent_rows)
 
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
