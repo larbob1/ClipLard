@@ -1,8 +1,7 @@
-"""Exercise proposed lineage SQL in disposable memory only, not a live migration."""
+"""Exercise installed schema-41 lineage constraints in disposable memory."""
 import sqlite3
 import unittest
 
-from cliplard.long_lineage_schema import DDL
 from cliplard.migrations import migrate, SCHEMA_VERSION
 
 
@@ -13,9 +12,10 @@ class LongLineageSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         migrate(self.conn)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
-        self.assertIsNone(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_clip_lineage'").fetchone())
-        for statement in DDL:
-            self.conn.execute(statement)
+        self.assertEqual(SCHEMA_VERSION,41)
+        self.assertEqual(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_clip_lineage'").fetchone(),
+                         ("advisory_clip_lineage",))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)
         self.cid="a"*32
         self.other="b"*32
         self.rid="c"*32
@@ -56,7 +56,8 @@ class LongLineageSchemaTests(unittest.TestCase):
 
     def test_invalid_fields_rejected(self):
         for overrides in ({"lineage_sha256":None},{"journal_sha256":"z"*64},{"review_sha256":"A"*64},
-                          {"permission_sha256":"1"*63},{"source_audio_ms":7200001},{"source_start_ms":-1},
+                          {"permission_sha256":"1"*63},{"permission_sha256":"1"*64+"\\x00suffix"},{"permission_sha256":b"1"*64},
+                          {"source_audio_ms":7200001},{"source_start_ms":-1},
                           {"source_end_ms":601001},{"clip_audio_ms":1001},{"source_start_ms":600000.5},
                           {"segment_count":0},{"segment_count":65},{"word_count":2001},{"word_count":-1},
                           {"simulated":2},{"complete_evidence":1},{"recorded_at":-1}):

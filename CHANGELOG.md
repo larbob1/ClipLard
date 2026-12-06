@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Install isolated advisory lineage schema 41 with strict digest storage, updated backup/health inventory and migration rollback fixtures.
 - Stage isolated advisory clip lineage storage DDL and disposable constraint fixtures; live schema remains unchanged.
 - Expose exact advisory clip lineage through bounded desktop IPC and explicit metadata-only inspector/recheck.
 - Add strict desktop advisory clip lineage response validation bound to the exact review, proposal, and recorded run configuration.

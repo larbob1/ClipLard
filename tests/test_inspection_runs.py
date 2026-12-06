@@ -97,6 +97,8 @@ class InspectionTests(unittest.TestCase):
         with database(self.data) as conn:
             with self.assertRaises(ValueError):
                 inspection_history(conn,self.other,self.sid)
+            conn.execute("DROP TABLE advisory_clip_lineage")
+            conn.execute("DROP INDEX long_run_campaign_identity")
             conn.execute("DROP TABLE long_window_attempt_evidence")
             conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")

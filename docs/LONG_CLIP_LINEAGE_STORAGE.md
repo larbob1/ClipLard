@@ -1,9 +1,8 @@
-# Advisory clip lineage storage design (staged)
+# Advisory clip lineage storage design (schema 41)
 
-The schema-40 production database is unchanged. The proposed DDL lives in
+Schema 41 installs the isolated metadata-only table transactionally. The DDL lives in
 `cliplard/long_lineage_schema.py` and is exercised in disposable SQLite fixtures.
-Do not call it from normal application startup until migration and backup
-integration are complete.
+No application persistence API is enabled. Existing production tables remain unchanged.
 
 ## Record semantics
 
@@ -28,8 +27,8 @@ be interpreted as current permission or production eligibility.
 
 ## Integration checklist
 
-- Add transactional schema migration, reviewed health inventory and backup
-  validation; update historical downgrade fixtures and migration matrix.
+- Transactional migration, health inventory, backup column validation and
+  historical downgrade fixtures integrated; regression execution pending.
 - Define bounded history/read and explicit save APIs; verify current source
   eligibility and exact canonical digest before any write.
 - Keep legacy source-prefix transcripts and existing production foreign keys
@@ -38,4 +37,4 @@ be interpreted as current permission or production eligibility.
 - Require native inference and media-duration evidence and a separate production
   authorization design before any promotion.
 
-This is a staged storage contract, not an installed schema or production adapter.
+This is an installed storage foundation, not a production adapter or write API.
