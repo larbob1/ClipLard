@@ -15,3 +15,7 @@ Before exposing text, reconstruct a saved draft and its original cues under one 
 Start with transient text edits only. Persisting manual caption revisions needs a separate privacy/retention design, explicit local save, an isolated schema and fresh reconstruction, immutable parent and base binding, revision quota and stale-head protection. Backups will retain saved text if persistence is enabled; do not silently expose or delete it. Manual timing changes require a separate explicit coordinate contract, visible distinction from recorded evidence and independent validation. Native media playback, real duration validation, render approval and production conversion remain separate gates.
 
 No new CLI, UI, schema migration, persistence or export is included in this cycle.
+
+## Internal caption page reader
+
+The metadata compatibility path and explicit caption reader now share one internal cue derivation. Saved draft replay and text reads share the exact saved parent, recipe and journal reconstruction. Text pages require current eligibility checks inside and after a read transaction; history and ordinary replay remain text-free. Eight cues per page, at most 250 pages, with an exact base fingerprint required beyond the first page. The default ASCII JSON wire representation including newline is checked against the 65,536-byte native output ceiling; non-BMP text expansion is covered by a synthetic fixture. The internal reader is not yet exposed via CLI/IPC/UI. No corrections are persisted or exported.

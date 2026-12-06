@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Reconstruct original advisory caption cues from saved drafts and expose bounded eligibility-checked internal text pages.
 - Define bounded in-memory advisory caption text corrections with exact original cue identity and immutable source timing.
 - Add lineage-scoped desktop saved draft browsing, exact fingerprint recovery and explicitly requested compatibility replay.
 - Add explicit desktop draft preparation, confirmed saving, receipts and uncertain-save reconciliation scoped to a current caption compatibility preview.

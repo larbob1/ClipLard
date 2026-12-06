@@ -33,10 +33,16 @@ def preview(conn,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
     return result
 
 
-def _compatibility_snapshot(snapshot,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
+def _compatibility_snapshot(snapshot,campaign_id,run_id,**options):
+    """Metadata-only compatibility; never expose cues through existing callers."""
+    result,lineage,_=_compatibility_cues_snapshot(snapshot,campaign_id,run_id,**options)
+    return result,lineage
+
+
+def _compatibility_cues_snapshot(snapshot,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
                             expected_lineage_sha256,trim_start_ms,trim_end_ms,mode,
                             min_ms,target_ms,max_ms,keywords,limit,expected_compatibility_sha256):
-    """Internal reconstruction from one validated snapshot; caller validates selection."""
+    """Internal shared reconstruction of exact compatibility and original cues."""
     lineage,clip=_projection_snapshot(snapshot,campaign_id,run_id,
         expected_review_sha256=expected_review_sha256,proposal_sha256=proposal_sha256,
         expected_lineage_sha256=expected_lineage_sha256,min_ms=min_ms,target_ms=target_ms,
@@ -81,7 +87,7 @@ def _compatibility_snapshot(snapshot,campaign_id,run_id,*,expected_review_sha256
         "read_only":True,"advisory_only":True,"caption_timing_checked":True,"srt_compatible":bool(cues),
         "runtime_verified":False,"media_duration_verified":False,"editing_authorized":False,
         "caption_export_authorized":False,"candidate_creation_authorized":False,
-        "rendering_enabled":False,"publishing_enabled":False},lineage
+        "rendering_enabled":False,"publishing_enabled":False},lineage,cues
 
 
 def report(data_dir,campaign_id,run_id,**options):

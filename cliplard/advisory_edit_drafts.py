@@ -6,7 +6,7 @@ import time
 from .campaigns import get_campaign
 
 from .advisory_edit_recipe import build,decode,encode,match_report,replay_options
-from .long_caption_compatibility import _compatibility_snapshot
+from .long_caption_compatibility import _compatibility_snapshot,_compatibility_cues_snapshot
 from .long_clip_lineage import _STORAGE_FIELDS
 from .long_lineage_history import _item,_open,_check_schema
 from .long_transcription import _merged_run_locked,_eligible
@@ -182,6 +182,26 @@ def lookup(conn,campaign_id,lineage_sha256,draft_sha256):
         "parent_manifest_checked":True,"recipe_digest_checked":item is not None,**_history_flags()}
 
 
+def _reconstruct_saved_locked(conn,campaign_id,lineage_sha256,draft_sha256,*,clock):
+    """Shared saved draft evidence reconstruction inside a caller-owned transaction."""
+    if not conn.in_transaction:
+        raise ValueError("Saved draft reconstruction requires a transaction")
+    parent=_parent(conn,campaign_id,lineage_sha256)
+    item=_lookup_locked(conn,parent,draft_sha256)
+    if item is None:
+        raise ValueError("Advisory draft not found")
+    recipe=item["recipe"]
+    run,snapshot=_merged_run_locked(conn,campaign_id,recipe["run_id"],clock=clock,include_lineage=True)
+    compatibility,lineage,cues=_compatibility_cues_snapshot(snapshot,campaign_id,recipe["run_id"],**replay_options(recipe))
+    if any(lineage.get(k)!=v for k,v in parent.items() if k!="recorded_at"):
+        raise ValueError("Stored parent does not match current projection")
+    if not match_report(recipe,compatibility):
+        raise ValueError("Advisory draft compatibility differs")
+    if build(compatibility,**{k:recipe[k] for k in ("min_ms","target_ms","max_ms","limit")})!=encode(recipe):
+        raise ValueError("Reconstructed advisory draft differs")
+    return run,parent,item,compatibility,cues
+
+
 def replay(conn,campaign_id,lineage_sha256,draft_sha256,*,clock=time.time):
     """Rebuild saved compatibility in one read transaction, without mutation."""
     _selection(conn,campaign_id,lineage_sha256,draft_sha256)
@@ -189,19 +209,7 @@ def replay(conn,campaign_id,lineage_sha256,draft_sha256,*,clock=time.time):
         raise ValueError("Exact draft fingerprint required")
     with conn:
         conn.execute("BEGIN")
-        parent=_parent(conn,campaign_id,lineage_sha256)
-        item=_lookup_locked(conn,parent,draft_sha256)
-        if item is None:
-            raise ValueError("Advisory draft not found")
-        recipe=item["recipe"]
-        run,snapshot=_merged_run_locked(conn,campaign_id,recipe["run_id"],clock=clock,include_lineage=True)
-        compatibility,lineage=_compatibility_snapshot(snapshot,campaign_id,recipe["run_id"],**replay_options(recipe))
-        if any(lineage.get(k)!=v for k,v in parent.items() if k!="recorded_at"):
-            raise ValueError("Stored parent does not match current projection")
-        if not match_report(recipe,compatibility):
-            raise ValueError("Advisory draft compatibility differs")
-        if build(compatibility,**{k:recipe[k] for k in ("min_ms","target_ms","max_ms","limit")})!=encode(recipe):
-            raise ValueError("Reconstructed advisory draft differs")
+        run,parent,item,compatibility,_=_reconstruct_saved_locked(conn,campaign_id,lineage_sha256,draft_sha256,clock=clock)
         _eligible(conn,run,clock)
     _eligible(conn,run,clock)
     return {"schema_version":1,"campaign_id":campaign_id,"lineage_sha256":lineage_sha256,

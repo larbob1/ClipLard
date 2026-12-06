@@ -957,7 +957,27 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertFalse(restored["editing_authorized"])
             self.assertEqual(restored["compatibility"],{**result,"expected_compatibility_matched":True})
             self.assertEqual(restored["item"],item)
+            from cliplard.advisory_caption_pages import read_page,page_report
+            text_page=read_page(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
+            self.assertEqual((text_page["page"],text_page["page_size"],text_page["total"]),(0,8,1))
+            self.assertTrue(text_page["current_eligibility_checked"])
+            self.assertFalse(text_page["persisted"])
+            self.assertEqual(text_page["cues"][0]["text"],"Private second.")
+            self.assertEqual((text_page["cues"][0]["start_ms"],text_page["cues"][0]["end_ms"]),(600,1900))
+            self.assertEqual((text_page["cues"][0]["source_start_ms"],text_page["cues"][0]["source_end_ms"]),(601600,602900))
+            self.assertNotIn("Private first.",json.dumps(text_page))
+            self.assertNotIn("Private",json.dumps(restored))
+            self.assertNotIn("Private",json.dumps(history))
+            for overrides in ({"page":1},{"page":250},{"page":True},{"expected_base_sha256":"0"*64}):
+                with self.assertRaises(ValueError):
+                    read_page(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14,**overrides)
+            self.assertEqual(read_page(conn,self.cid,lineage_digest,draft_digest,page=249,
+                expected_base_sha256=text_page["base_sha256"],clock=lambda:14),text_page)
+            with self.assertRaises(ValueError):
+                read_page(conn,self.other,lineage_digest,draft_digest,clock=lambda:14)
             before=db.read_bytes()
+            self.assertEqual(page_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14),text_page)
+            self.assertEqual(db.read_bytes(),before)
             self.assertEqual(draft_history_report(self.data,self.cid,lineage_digest,page=3),history)
             self.assertEqual(draft_lookup_report(self.data,self.cid,lineage_digest,draft_digest)["item"],item)
             self.assertEqual(draft_replay_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14),restored)
@@ -976,7 +996,8 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.commit()
             for read in (lambda:draft_history(conn,self.cid,lineage_digest),
                          lambda:draft_lookup(conn,self.cid,lineage_digest,draft_digest),
-                         lambda:draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)):
+                         lambda:draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14),
+                         lambda:read_page(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)):
                 with self.assertRaises(ValueError):
                     read()
             conn.execute("UPDATE advisory_edit_drafts SET recipe_json=?",(raw,))
@@ -1009,6 +1030,10 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertTrue(draft_lookup(conn,self.cid,lineage_digest,draft_digest)["found"])
             with self.assertRaises(ValueError):
                 draft_replay(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
+            with self.assertRaises(ValueError):
+                read_page(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
+            with self.assertRaises(ValueError):
+                page_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14)
 
     def test_long_clip_lineage_cli_is_read_only_and_digest_fenced(self):
         from cliplard.long_clip_lineage import preview

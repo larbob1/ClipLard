@@ -83,3 +83,19 @@ class AdvisoryCaptionTextTests(unittest.TestCase):
         recipe,digest,report=self.fixture(long_cues)
         with self.assertRaises(ValueError):
             preview(recipe,digest,report,long_cues)
+
+
+    def test_page_wire_bound_and_disjoint_cue_indices(self):
+        import json
+        from cliplard.advisory_caption_pages import _page,MAX_RESPONSE_BYTES
+        # Non-BMP characters become 12 ASCII bytes each under default JSON.
+        cues=tuple(Cue(i*50,i*50+40,"😀"*500) for i in range(17))
+        recipe,digest,compatibility=self.fixture(cues)
+        report=preview(recipe,digest,compatibility,cues)
+        pages=[_page(report,recipe["campaign_id"],recipe["lineage_sha256"],
+            recipe["compatibility_sha256"],i) for i in range(3)]
+        self.assertEqual([len(page["cues"]) for page in pages],[8,8,1])
+        self.assertEqual([cue["index"] for page in pages for cue in page["cues"]],list(range(17)))
+        for page in pages:
+            self.assertLessEqual(len((json.dumps(page)+"\n").encode("utf-8")),MAX_RESPONSE_BYTES)
+            self.assertEqual(page["base_sha256"],report["base_sha256"])
