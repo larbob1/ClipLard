@@ -607,6 +607,8 @@ class LongTranscriptionTests(unittest.TestCase):
 
     def test_experimental_configured_worker_fences_and_no_cache(self):
         from cliplard import long_transcription as long
+        from cliplard import long_execution_storage as storage
+        from cliplard.long_execution_reader import preview as inspect_observations
         from cliplard.long_configured_worker import work_configured
         from cliplard.long_transcription import create_configured_run
         from cliplard.local_models import register_model,set_preference
@@ -640,7 +642,7 @@ class LongTranscriptionTests(unittest.TestCase):
                 with self.assertRaises(ResourceDeferred):
                     work(0,ram_bytes=16*GIB)
                 infer.assert_not_called()
-                with patch.object(long,"_check_observation_locked",wraps=long._check_observation_locked) as check:
+                with patch.object(storage,"_check_observation_locked",wraps=long._check_observation_locked) as check:
                     first=work(0)
                 check.assert_called_once()
                 args=check.call_args.args
@@ -665,6 +667,12 @@ class LongTranscriptionTests(unittest.TestCase):
                 self.assertEqual(evidence[4],conn.execute("SELECT payload_sha256 FROM long_transcription_windows WHERE run_id=? AND window_index=0",
                     (rid,)).fetchone()[0])
                 self.assertIsNone(evidence[5])
+                receipt=conn.execute("""SELECT observation_sha256,attempt,payload_sha256
+                    FROM long_window_execution_observations WHERE run_id=? AND window_index=0""",(rid,)).fetchone()
+                self.assertEqual(receipt,(observed_digest,1,evidence[4]))
+                inventory=inspect_observations(conn,self.cid,rid,clock=lambda:11)
+                self.assertEqual(inventory["recorded_observation_count"],1)
+                self.assertFalse(inventory["admission_allowed"])
                 def changed(audio):
                     (directory/"model.bin").write_bytes(b"changed")
                     return self.provider.transcript
@@ -2399,6 +2407,7 @@ class LongTranscriptionTests(unittest.TestCase):
                 review(expected_review_sha256=digest)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT window_index FROM long_window_execution_observations WHERE run_id=?",(rid,)).fetchall(),[(0,)])
 
     def test_configured_observation_mismatch_fails_without_payload(self):
         from cliplard import long_transcription as long
@@ -2438,6 +2447,54 @@ class LongTranscriptionTests(unittest.TestCase):
                 (rid,)).fetchall(),[("failed",None,None)]*2)
             self.assertEqual(conn.execute("SELECT state,payload_sha256,error_code FROM long_window_attempt_evidence WHERE run_id=? ORDER BY window_index",
                 (rid,)).fetchall(),[("failed",None,"window_failed")]*2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_execution_observations").fetchone()[0],0)
+
+    def test_configured_receipt_insert_failure_retains_recoverable_attempt(self):
+        import sqlite3
+        from cliplard.long_configured_worker import work_configured
+        from cliplard.long_transcription import create_configured_run,control_window
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from cliplard.media_tools import MediaInfo
+        directory=self.path.parent/"receipt-failure-model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"receipt-failure-test",confirmed=True)
+            digest=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]["config_sha256"]
+            rid=create_configured_run(conn,self.cid,self.sid,total_ms=1000,core_ms=1000,
+                context_ms=0,expected_config_sha256=digest,confirmed=True,clock=lambda:10)["id"]
+            conn.execute("""CREATE TRIGGER synthetic_receipt_failure BEFORE INSERT ON long_window_execution_observations
+                BEGIN SELECT RAISE(ABORT,'synthetic insert failure'); END""")
+            conn.commit()
+            def work(attempt):
+                return work_configured(conn,self.cid,rid,0,self.tool,self.tool,self.sample,
+                    expected_attempts=attempt,expected_config_sha256=digest,expected_review_sha256="b"*64,
+                    ram_bytes=GIB,vram_bytes=0,confirmed=True,clock=lambda:11)
+            with patch("cliplard.long_configured_worker.review_runtime",return_value={"package_metadata_complete":True}), \
+                 patch("cliplard.long_configured_worker.probe_snapshot",return_value=MediaInfo(1.0,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",return_value=bytes(32000)), \
+                 patch("cliplard.whisper_adapter.LocalWhisper.transcribe",return_value=self.provider.transcript):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    work(0)
+                self.assertFalse(conn.in_transaction)
+                row=conn.execute("SELECT state,attempts,slot_id,payload_json,payload_sha256 FROM long_transcription_windows WHERE run_id=?",(rid,)).fetchone()
+                self.assertEqual(row[:2],("running",1))
+                self.assertIsNotNone(row[2])
+                self.assertEqual(row[3:],(None,None))
+                self.assertEqual(conn.execute("SELECT state,payload_sha256 FROM long_window_attempt_evidence WHERE run_id=?",(rid,)).fetchone(),("running",None))
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots WHERE id=?",(row[2],)).fetchone()[0],1)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_execution_observations").fetchone()[0],0)
+                conn.execute("DROP TRIGGER synthetic_receipt_failure")
+                conn.commit()
+                control_window(conn,self.cid,rid,0,"recover_stopped",expected_attempts=1,confirmed=True,clock=lambda:12)
+                control_window(conn,self.cid,rid,0,"retry",expected_attempts=1,confirmed=True,clock=lambda:12)
+                self.assertEqual(work(1)["windows"][0]["state"],"completed")
+            self.assertEqual(conn.execute("SELECT attempt FROM long_window_execution_observations WHERE run_id=?",(rid,)).fetchall(),[(2,)])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
 
     def test_experimental_attempt_evidence_recovery_and_legacy_absence(self):
@@ -2480,6 +2537,7 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT attempt,state FROM long_window_attempt_evidence WHERE run_id=? ORDER BY attempt",(rid,)).fetchall(),
                              [(1,"interrupted"),(2,"completed")])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_attempt_evidence WHERE run_id=?",(self.rid,)).fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT run_id,attempt FROM long_window_execution_observations").fetchall(),[(rid,2)])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
 
     def test_schema_39_upgrade_preserves_windows_without_inventing_evidence(self):

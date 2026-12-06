@@ -40,3 +40,7 @@ The new reader checks one eligible run in a single read transaction, reuses the 
 ## Cycle 282 — receipt-reader fixture correction
 
 The cycle 281 reader tests did not reach the reader because a method named review was shadowed by the existing runtime review digest string on the fixture instance. The corrective change renames the helper and all call sites, preserving the digest attribute and all assertions. No production behavior changed. Configured worker durable persistence remains disabled until the reader tests actually execute and pass.
+
+## Cycle 283 — configured durable completion
+
+Successful explicitly confirmed configured attempts now use the existing atomic storage helper after final registration and permission checks. The helper reconciles the exact attempt, validates canonical payload and identity, and commits the observation, completed window and attempt, and resource release together. Validation failures use the existing failed-attempt path; SQLite insertion failures propagate and roll back the final transaction, retaining the original running reservation for confirmed recovery. Legacy/cache paths remain unchanged; no receipts for failed/interrupted attempts or historical backfill. Existing worker result shape and disabled authority flags are unchanged. Synthetic integration checks inspect the durable result via the reader and force a real SQLite insertion failure, then recover and retry. No loaded runtime or seek attestation is implied.

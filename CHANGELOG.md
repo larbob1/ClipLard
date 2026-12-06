@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Persist configured experimental window observations atomically with completion and resource release; preserve stopped-worker recovery on database failure.
 - Correct receipt-reader fixture helper name collision so all six new tests reach the actual reader.
 - Add bounded read-only execution observation reconciliation with exact final attempt and canonical payload checks, and digest-fenced missing-receipt inventory.
 - Correct 28 historical migration fixtures to remove the schema-45 observation table before replaying earlier prefixes; keep production migration strict.

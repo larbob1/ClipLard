@@ -1,7 +1,7 @@
 """Durable execution observation schema installed by migration 45.
 
-Structural constraints and inventory are not runtime attestation. The worker
-does not write observations yet; existing attempts are never backfilled.
+Structural constraints and inventory are not runtime attestation. Only the
+configured worker's successful completion writes observations; no backfill.
 """
 
 TABLE="long_window_execution_observations"

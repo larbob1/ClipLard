@@ -208,8 +208,8 @@ def _capture_configured_payload(conn,run,window,attempt,ffmpeg,provider,guard,cl
 def _check_observation_locked(conn,run,window,attempt,slot,review,payload,fields,digest):
     """Reconcile ephemeral observation with current owned attempt before finish.
 
-    No persistence or runtime/seek attestation; a future receipt insertion must
-    share this writer transaction and the existing atomic payload completion.
+    No runtime/seek attestation. Receipt insertion shares the writer
+    transaction and existing atomic payload completion.
     """
     if not conn.in_transaction:
         raise ValueError("Observation reconciliation requires transaction")
@@ -305,15 +305,25 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         if execution_guard is not None and error is None:
             try:
                 execution_guard.check_locked(_run(conn,campaign_id,run_id))
-                _check_observation_locked(conn,run,windows[index],expected_attempts+1,slot,
-                    execution_guard.digest,payload,observation,observation_digest)
+                # The storage helper reconciles observation and attempt inside
+                # its savepoint, after the configured registration fence.
             except (ValueError,OSError):
                 error="window_failed"
         size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
         if payload is not None and size+len(payload.encode("utf-8"))>MAX_RUN_PAYLOAD:
             error="window_failed"
-        _finish(conn,run_id,index,slot,payload=payload if error is None else None,error=error,
-                require_evidence=execution_guard is not None)
+        if execution_guard is not None and error is None:
+            # Local import avoids a circular dependency. Database failures
+            # roll back completion, leaving the running slot for recovery.
+            from .long_execution_storage import _finish_observed_locked
+            try:
+                _finish_observed_locked(conn,run,windows[index],expected_attempts+1,slot,
+                    execution_guard.digest,payload,observation,observation_digest,clock=clock)
+            except (ValueError,OSError):
+                error="window_failed"
+        if execution_guard is None or error is not None:
+            _finish(conn,run_id,index,slot,payload=payload if error is None else None,error=error,
+                    require_evidence=execution_guard is not None)
         if error is None and key is not None:
             cache_record(conn,campaign_id,key,run_id,index,max(now,int(clock())))
     return run_status(conn,campaign_id,run_id)

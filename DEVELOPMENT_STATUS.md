@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 1b4fd18e9a955d8a22d131bf6a6040aa413059c1
+Prior baseline: f714e3209bef8ff7083e74bec33536fe4c13f395
 
 ## Implemented
-- Cycle 282: cycle 281 Python CI 47609779457 failed both Linux jobs (975 tests discovered, nine errors including subtests, ten skips on Linux 3.13). Root cause: six new receipt-reader tests invoked a helper shadowed by the existing review digest string attribute. Renamed the fixture helper and every call; preserved all assertions and production code. Corrective CI pending. Schema 45 unchanged; worker durable persistence remains disabled.
+- Cycle 283: corrective Python CI 47609909566 passed both Linux jobs (975 tests, 965 passed, ten skips Linux 3.13); Windows pending at inspection. Activated atomic durable observation completion for configured experimental successful attempts only; validation failures follow existing failure path, SQLite failures roll back and retain recoverable running reservation. Expanded success/failure/retry assertions and added real SQL insert-failure regression case. New CI pending. Schema 45 unchanged; no backfill, native runtime/seek proof, production admission, CLI/IPC receipt ingestion or actual user data access.
 
 ## Next
-1. Verify corrective Python CI; resolve regressions before activation.
-2. Integrate durable completion into configured worker only, with guarded attempt, receipt insertion and rollback tests; retain historical absence and no production admission. Review health/backup bounded stored-row consistency separately.
-3. Strict compiler/React/Tauri checks, native inference and media acceptance, trusted loaded runtime/seek evidence, production admission and rendering remain deferred.
+1. Verify Python CI and resolve regressions.
+2. Add bounded database-only stored receipt consistency validation for backup/restore and health without requiring current source files or permission eligibility; preserve revoked historical evidence and distinguish budget exhaustion.
+3. Native runtime/seek verification, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

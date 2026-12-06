@@ -1,4 +1,4 @@
-"""Staged atomic completion helper; no production worker or migration calls it."""
+"""Atomic completion for the explicitly confirmed experimental configured worker."""
 import time
 
 from .long_execution_schema import TABLE,FIELDS
@@ -12,7 +12,7 @@ def _finish_observed_locked(conn,run,window,attempt,slot,review,payload,fields,d
     """Complete one owned attempt and insert its observation in the same savepoint.
 
     Caller must hold the existing writer transaction and perform configured
-    worker guard checks. This staged helper is not an ingestion endpoint.
+    worker guard checks. This internal helper is not an ingestion endpoint.
     """
     if not conn.in_transaction or conn.execute("PRAGMA foreign_keys").fetchone()!=(1,):
         raise ValueError("Observed completion requires a foreign-key-enabled transaction")
