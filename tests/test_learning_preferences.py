@@ -179,3 +179,88 @@ class LearningPreferencesTests(unittest.TestCase):
         self.assertTrue(result["read_only"])
         self.assertEqual(result["semantic"],40)
         self.assertFalse(result["proposal_executed"])
+
+    def test_desktop_learning_proposal_fixed_cases_and_exact_losses(self):
+        from cliplard.desktop_learning_proposal import report,fixture_payload,FIXTURES
+        from cliplard.publication_drafts import _digest,_json
+        db=self.root/"cliplard.sqlite3"
+        before=db.read_bytes()
+        expected={
+            "semantic_gain_v1":("review_proposal",45,230400000,193600000,230400000,193600000),
+            "heuristic_gain_v1":("review_proposal",35,102400000,78400000,102400000,78400000),
+            "flat_scores_v1":("no_training_gain",35,160000000,160000000,None,None),
+            "holdout_conflict_v1":("holdout_rejected",45,230400000,193600000,102400000,129600000),
+            "insufficient_samples_v1":("insufficient_samples",None,None,None,None,None)}
+        for fid in FIXTURES:
+            with self.subTest(fixture=fid):
+                req={"campaign_id":self.cid,"expected_revision":0,"expected_semantic":40,"fixture_id":fid}
+                observed=report(self.root,json.dumps(req),clock=lambda:20)
+                p=observed["evidence"]["report"]
+                kind,candidate,train_before,train_after,test_before,test_after=expected[fid]
+                self.assertEqual((p["status"],p["evaluated_semantic"]),(kind,candidate))
+                self.assertEqual(p["training_loss"],None if train_before is None else {"baseline_sum":train_before,"candidate_sum":train_after})
+                self.assertEqual(p["holdout_loss"],None if test_before is None else {"baseline_sum":test_before,"candidate_sum":test_after})
+                self.assertEqual(p["proposed_semantic"],candidate if kind=="review_proposal" else None)
+                self.assertEqual(observed["can_review_apply"],kind=="review_proposal")
+                self.assertEqual(observed["evidence_sha256"],_digest(_json(observed["evidence"])))
+                self.assertEqual(observed["proposal_sha256"],_digest(_json({"campaign_id":self.cid,"revision":0,"evidence":observed["evidence"]})))
+                with database(self.root) as conn:
+                    legacy=preview(conn,self.cid,fixture_payload(fid))
+                self.assertEqual(observed["proposal_sha256"],legacy["proposal_sha256"])
+                self.assertEqual(observed["evidence"],legacy["evidence"])
+                self.assertFalse(observed["production_enabled"])
+                self.assertFalse(observed["live_metrics_used"])
+                self.assertFalse(observed["fixture_rows_disclosed"])
+                self.assertFalse(observed["revision_written"])
+                self.assertNotIn("source_group",json.dumps(observed))
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_learning_proposal_revision_campaign_and_input_fences(self):
+        from cliplard.desktop_learning_proposal import report
+        from unittest.mock import patch
+        req={"campaign_id":self.cid,"expected_revision":0,"expected_semantic":40,"fixture_id":"semantic_gain_v1"}
+        def inspect(r=req,now=20):
+            return report(self.root,json.dumps(r),clock=lambda:now)
+        first=inspect()
+        other=inspect({**req,"campaign_id":self.other})
+        self.assertNotEqual(first["proposal_sha256"],other["proposal_sha256"])
+        self.assertEqual(first["evidence_sha256"],other["evidence_sha256"])
+        for bad in ({"expected_revision":True},{"expected_revision":1001},{"expected_semantic":41},
+                    {"expected_semantic":45},{"fixture_id":"arbitrary"},{"fixture_id":[]},
+                    {"campaign_id":"f"*32},{"training":[]},{"confirmed":True},{"path":"fixture.json"}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                inspect({**req,**bad})
+        with patch("cliplard.desktop_learning_proposal.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                inspect()
+        with database(self.root) as conn:
+            self.accept(conn)
+        with self.assertRaises(ValueError):
+            inspect()
+        updated={**req,"expected_revision":1,"expected_semantic":45}
+        with self.assertRaises(ValueError):
+            inspect(updated,now=9)
+        new=inspect(updated)
+        self.assertEqual(new["evidence"]["report"]["proposed_semantic"],50)
+        self.assertNotEqual(new["proposal_sha256"],first["proposal_sha256"])
+        with database(self.root) as conn:
+            self.assertEqual(status(conn,self.cid)["revision"],1)
+            self.assertEqual(status(conn,self.other)["revision"],0)
+
+    def test_desktop_learning_proposal_cli_and_missing_db(self):
+        from cliplard.desktop_learning_proposal import report
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        req={"campaign_id":self.cid,"expected_revision":0,"expected_semantic":40,"fixture_id":"holdout_conflict_v1"}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.root),"desktop-learning-proposal"]),0)
+            result=json.loads(out.getvalue())
+        self.assertEqual(result["evidence"]["report"]["status"],"holdout_rejected")
+        self.assertFalse(result["can_review_apply"])
+        missing=self.root/"missing-proposal"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(req),clock=lambda:20)
+        self.assertFalse(missing.exists())

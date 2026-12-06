@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage read-only fixed synthetic learning proposals with exact campaign/revision/baseline binding, versioned toy fixtures and evidence/proposal fingerprints; no live metrics or production weight changes.
 - Add fixed read-only learning inventory IPC and campaign-scoped Local AI history browser with strict recorded weights, revision ordering and synthetic-only validation.
 - Record R011 native acceptance boundaries and stage read-only campaign-scoped synthetic learning preference inventory with bounded pages and recorded evidence digests; no production ranking or live analytics.
 - Connect read-only managed subtitle recovery to desktop IPC with independent observation classification and explicit uncertain-export acknowledgement; no retry or write attribution.

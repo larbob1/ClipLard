@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a36747232266af9ef077487bd8f13b922a17b11b
+Prior baseline: 0da3a55b50671004c99f9bc77e70ddde934654e2
 
 ## Implemented
+- Cycle 418: cycle 416 Python CI 47657728443 all four passed; cycle 417 desktop CI 47657999386 and both Linux Python jobs 47657999417 passed, Windows pending at inspection. Added fixed synthetic learning proposal CLI with five named v1 toy fixtures, exact campaign/revision/baseline fences, separate train/holdout evaluation via existing bounded learner, canonical fixture/evidence/proposal digests and explicit nonapply statuses. Bounded read-only existing database; no caller rows, paths, live metrics, model training or production ranking changes. Three synthetic regression methods include independently calculated golden integer losses and legacy proposal parity. New CI pending; desktop bridge and review UI outstanding.
 - Cycle 417: cycle 415 Python CI 47657516693 all four passed; cycle 416 Python CI 47657728443 both Linux jobs passed, Windows pending at inspection. Connected fixed 512-byte learning inventory IPC, strict independent frontend validation of campaign/page, weights, counts, ordered revisions, adjacent steps, reset evidence digest and synthetic-only flags. Added read-only Local AI campaign history browser with scoped refresh, pagination and no raw evidence or writes. Isolated runtime and static UI/routing assertions added; new CI pending, native execution unverified.
 - Cycle 416: cycle 414 Python CI 47657257973 all four passed; cycle 415 desktop CI 47657516712 and both Linux Python jobs 47657516693 passed, Windows pending. Recorded R011 native acceptance and managed-file limitations. Audited R012 existing learning_preferences/bounded_learning: synthetic campaign-scoped 40/60 default weights, bounded five-point train-selected proposals with independent holdout rejection, separate revision-confirmed apply/reset and no production consumers. Added existing-schema-only read-only 25-row paginated recorded history CLI, full existing history integrity check, evidence digest metadata only; no fixture rows, live metrics, production ranking or writes. Three synthetic regression methods. New CI pending.
 - Cycle 415: cycle 413 desktop CI and three Python jobs passed; cycle 414 Python CI 47657257973 both Linux jobs passed, Windows pending at inspection. Connected bounded read-only managed subtitle recovery IPC with exact nested reference validation, independent size/digest classification and app-owned inspection state. Explicit acknowledgement requires an observed result and never converts uncertain export into verified receipt. No file retry, current approval claim or path/content disclosure. Added malformed-observation, stale-owner and acknowledgement assertions. New CI pending; native execution unverified.
@@ -33,8 +34,8 @@ Prior baseline: a36747232266af9ef077487bd8f13b922a17b11b
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 417 desktop/Python CI and remaining prior jobs; correct failures first.
-2. R012 bounded built-in synthetic fixture proposal review backend with exact revision/evidence binding and independent loss validation.
+1. Verify cycle 418 Python CI and remaining prior jobs; correct failures first.
+2. R012 native proposal IPC and independent TypeScript fixture generation, loss and digest verification.
 3. R012 desktop proposal review, separately confirmed revision-bound apply/reset and recovery; no production ranking integration.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
