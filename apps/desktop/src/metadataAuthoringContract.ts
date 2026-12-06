@@ -91,3 +91,61 @@ export function canonicalMetadataPlan(p:MetadataPlan):string{
   const {plan_sha256,...rest}=p;
   return canonicalMetadataValue(rest);
 }
+
+export type MetadataWriteRequest=Extract<MetadataRequest,{mode:"save"|"approve"}>;
+export type MetadataWriteReference=MetadataScope&{mode:"save"|"approve";base_sha256:string;revision:number;sha256:string};
+export type MetadataWriteSession={state:"idle"}|{state:"pending"|"uncertain"|"verified";reference:MetadataWriteReference};
+export type MetadataRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:MetadataWriteSession}|{state:"observed";owner:MetadataWriteSession;revision:number|null;sha256:string|null;approved:boolean;matches:boolean};
+const sameScope=(a:MetadataScope,b:MetadataScope)=>a.campaign_id===b.campaign_id&&a.candidate_id===b.candidate_id&&a.platform===b.platform;
+export function metadataPreparation(snapshot:MetadataEditorResult,metadata:ManualMetadata):Extract<MetadataRequest,{mode:"prepare"}>|null{
+  const r={mode:"prepare" as const,campaign_id:snapshot.campaign_id,candidate_id:snapshot.candidate_id,platform:snapshot.platform,
+    expected_revision:snapshot.current?.revision??0,expected_base_sha256:snapshot.base_sha256,expected_head_sha256:snapshot.current?.sha256??null,metadata:metadataCopy(metadata)};
+  return validMetadataRequest(r)?r:null;
+}
+export function metadataSaveRequest(snapshot:MetadataEditorResult,metadata:ManualMetadata,confirmed:boolean):MetadataWriteRequest|null{
+  if(confirmed!==true||snapshot.mode!=="prepare"||!snapshot.plan)return null;
+  const r=metadataPreparation(snapshot,metadata),p=snapshot.plan;
+  if(!r||!sameScope(r,p)||r.expected_revision!==p.expected_revision||r.expected_base_sha256!==p.base_sha256||
+    r.expected_head_sha256!==p.expected_head_sha256||(snapshot.current?.approved_at??null)!==p.expected_head_approved_at||
+    canonicalMetadataValue(metadata)!==canonicalMetadataValue(p.metadata))return null;
+  const save={...r,mode:"save" as const,confirmed:true as const,plan_sha256:p.plan_sha256};
+  return validMetadataRequest(save)?save:null;
+}
+export function metadataApprovalRequest(snapshot:MetadataEditorResult,confirmed:boolean):MetadataWriteRequest|null{
+  const h=snapshot.current;
+  if(confirmed!==true||!h||h.stale||h.approved||h.approved_at!==null||h.base_sha256!==snapshot.base_sha256||
+    (h.origin==="extractive_fixture_v1"&&!h.extractive_match))return null;
+  const r={mode:"approve" as const,campaign_id:snapshot.campaign_id,candidate_id:snapshot.candidate_id,platform:snapshot.platform,
+    expected_revision:h.revision,expected_head_sha256:h.sha256,expected_base_sha256:snapshot.base_sha256,confirmed:true as const};
+  return validMetadataRequest(r)?r:null;
+}
+export function beginMetadataWrite(state:MetadataWriteSession,r:MetadataWriteRequest,snapshot:MetadataEditorResult):MetadataWriteSession|null{
+  if(state.state!=="idle"||!validMetadataRequest(r)||!sameScope(r,snapshot))return null;
+  const expected=r.mode==="save"?metadataSaveRequest(snapshot,r.metadata,true):metadataApprovalRequest(snapshot,true);
+  if(!expected||canonicalMetadataValue(expected)!==canonicalMetadataValue(r))return null;
+  const revision=r.mode==="save"?snapshot.plan!.next_revision:r.expected_revision;
+  const digest=r.mode==="save"?snapshot.plan!.payload_sha256:r.expected_head_sha256;
+  if(!hex(digest,64)||!int(revision,1,1000))return null;
+  return {state:"pending",reference:{mode:r.mode,campaign_id:r.campaign_id,candidate_id:r.candidate_id,platform:r.platform,base_sha256:r.expected_base_sha256,revision,sha256:digest}};
+}
+function matchesMetadataOutcome(r:MetadataWriteReference,result:MetadataEditorResult):boolean{
+  const h=result.current;
+  return sameScope(r,result)&&result.base_sha256===r.base_sha256&&!!h&&h.base_sha256===r.base_sha256&&!h.stale&&h.revision===r.revision&&h.sha256===r.sha256&&
+    (r.mode==="approve"?h.approved&&h.approved_at!==null:!h.approved&&h.approved_at===null);
+}
+export function settleMetadataWrite(state:MetadataWriteSession,owner:MetadataWriteSession,result:MetadataEditorResult|null):MetadataWriteSession{
+  if(state!==owner||state.state!=="pending")return state;
+  return {state:result&&result.mode===state.reference.mode&&matchesMetadataOutcome(state.reference,result)?"verified":"uncertain",reference:state.reference};
+}
+export function beginMetadataRecovery(state:MetadataWriteSession,check:MetadataRecovery):MetadataRecovery|null{
+  return state.state==="uncertain"&&check.state!=="checking"?{state:"checking",owner:state}:null;
+}
+export function settleMetadataRecovery(state:MetadataWriteSession,check:MetadataRecovery,owner:MetadataRecovery,result:MetadataEditorResult|null):MetadataRecovery{
+  if(check!==owner||check.state!=="checking"||state!==check.owner||state.state!=="uncertain")return check;
+  if(!result||result.mode!=="open"||!sameScope(state.reference,result))return {state:"unavailable",owner:state};
+  return {state:"observed",owner:state,revision:result.current?.revision??null,sha256:result.current?.sha256??null,approved:result.current?.approved??false,matches:matchesMetadataOutcome(state.reference,result)};
+}
+export function resetMetadataWrite(state:MetadataWriteSession,check:MetadataRecovery,reviewed:boolean):MetadataWriteSession{
+  if(state.state==="pending"||check.state==="checking"||(state.state==="uncertain"&&(!reviewed||check.state==="idle")))return state;
+  return {state:"idle"};
+}

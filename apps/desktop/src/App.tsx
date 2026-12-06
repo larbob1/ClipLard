@@ -18,6 +18,8 @@ import { DraftCreatePanel } from "./DraftCreatePanel";
 import {useDraftCreationSession} from "./useDraftCreationSession";
 import {useReservationSession} from "./useReservationSession";
 import {ReservationSessionPanel} from "./ReservationPanel";
+import {MetadataEditorPanel,MetadataWriteSessionPanel} from "./MetadataEditorPanel";
+import {useMetadataWriteSession} from "./useMetadataWriteSession";
 import { ScheduleReviewPanel } from "./ScheduleReviewPanel";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { CampaignCostPanel } from "./CampaignCostPanel";
@@ -55,6 +57,7 @@ export function App() {
   const [active, setActive] = useState<Section>("Dashboard");
   const draftCreation=useDraftCreationSession();
   const reservation=useReservationSession();
+  const metadataWrite=useMetadataWriteSession();
   const navigationScope=useRef(0);
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const previousSection = useRef<Section>(active);
@@ -178,6 +181,7 @@ export function App() {
           </div>
           {active!=="Publishing"&&draftCreation.state.state!=="idle"&&<section className="panel" aria-label="Local draft creation session"><p role="status">{draftCreation.state.state==="pending"?"Confirmed local draft creation is awaiting a result.":draftCreation.state.state==="uncertain"?"Local draft creation result unverified; inspect recorded drafts before retrying.":"A local simulated draft was saved in this session."}</p><button type="button" onClick={()=>navigate("Publishing")}>Review draft creation in Publishing</button></section>}
           <ReservationSessionPanel key={reservation.state.state==="idle"?"idle":reservation.state.reference.plan_sha256} controller={reservation} onCalendar={()=>navigate("Schedule")}/>
+          <MetadataWriteSessionPanel key={metadataWrite.state.state==="idle"?"idle":metadataWrite.state.reference.mode+":"+metadataWrite.state.reference.sha256} controller={metadataWrite} onPublishing={()=>navigate("Publishing")}/>
           {active === "Dashboard" ? <>
             <section className="panel"><h2>Getting started</h2>
               <p>This development workspace uses local media, explicit permissions and simulated publishing only. These suggestions use global record counts, not workflow readiness.</p>
@@ -250,7 +254,7 @@ export function App() {
             <h2>Media processing queue</h2>
             {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
             <p>Running records can include interrupted workers awaiting recovery.</p>
-          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key={"scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key={"schedule-scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/><ScheduleReviewPanel key={"schedule-calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Analytics" ? <><AnalyticsPanel key={request}/><CampaignCostPanel key={reviewKey} source={reviewSource}/></> : active==="Publishing" ? <><DraftCreatePanel key={"create:"+reviewKey} source={reviewSource} creation={draftCreation}/><MockDraftPanel key={"draft:"+reviewKey} source={reviewSource} reservation={reservation}/><ScheduleReviewPanel key={"calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={"clip:"+reviewKey} source={reviewSource}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key={"scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key={"schedule-scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/><ScheduleReviewPanel key={"schedule-calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Analytics" ? <><AnalyticsPanel key={request}/><CampaignCostPanel key={reviewKey} source={reviewSource}/></> : active==="Publishing" ? <><MetadataEditorPanel key={"metadata:"+reviewKey+":"+metadataWrite.state.state} source={reviewSource} controller={metadataWrite}/><DraftCreatePanel key={"create:"+reviewKey} source={reviewSource} creation={draftCreation}/><MockDraftPanel key={"draft:"+reviewKey} source={reviewSource} reservation={reservation}/><ScheduleReviewPanel key={"calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={"clip:"+reviewKey} source={reviewSource}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>
