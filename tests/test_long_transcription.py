@@ -2688,3 +2688,102 @@ class LongTranscriptionTests(unittest.TestCase):
                 preview(conn,self.cid,rid)
             with self.assertRaisesRegex(ValueError,"Attempt evidence conflicts"):
                 preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+
+    def test_desktop_long_quality_actual_recorded_merge_roundtrip(self):
+        import contextlib
+        import io
+        import json
+        from cliplard.__main__ import main
+        from cliplard.desktop_transcript_quality import report
+        from cliplard.desktop_transcript_inventory import report as inventory
+        from cliplard.transcription import Word
+        request={"mode":"long_run","campaign_id":self.cid,"record_id":self.rid}
+        listing={"mode":"long_run","campaign_id":self.cid,"page":0}
+        def quality():
+            return report(self.data,json.dumps(request),clock=lambda:12)
+        def records():
+            return inventory(self.data,json.dumps(listing),clock=lambda:12)
+        self.assertEqual(records()["total"],0)
+        with self.assertRaises(ValueError):
+            quality()
+        # Only the audio provider is simulated. Window recording, merge,
+        # evidence hashing, permission checks and desktop projection are real.
+        fixture=Transcript("en",1000,(Segment(100,900,"Private synthetic sentence.",
+            (Word(100,130,"Private"),Word(200,800,"synthetic"))),))
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=fixture):
+                self.assertFalse(self.work(conn,1)["complete"])
+        self.assertEqual(records()["total"],0)
+        with self.assertRaises(ValueError):
+            quality()
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=fixture):
+                self.assertTrue(self.work(conn,0)["complete"])
+            merged=merged_run(conn,self.cid,self.rid,clock=lambda:12)
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        page=records()
+        self.assertEqual(page["items"],[{"id":self.rid,"duration_ms":2000,"created_at":10,
+                                         "simulated":True,"recorded_completed_windows":2}])
+        result=quality()
+        self.assertEqual(result["journal_sha256"],merged["journal_sha256"])
+        self.assertEqual(result["quality"]["audio_ms"],2000)
+        self.assertEqual(result["quality"]["segment_coverage_ms"],1600)
+        self.assertEqual(result["quality"]["segment_coverage_ratio"],0.8)
+        self.assertEqual(result["quality"]["word_coverage_ms"],1260)
+        self.assertEqual(result["quality"]["largest_untranscribed_gap_ms"],200)
+        self.assertEqual(result["quality"]["segments"],2)
+        self.assertEqual(result["quality"]["segments_with_word_timing"],2)
+        self.assertEqual(result["quality"]["words"],4)
+        self.assertEqual(result["quality"]["review_counts"]["short_word"],2)
+        self.assertEqual(result["quality"]["review_indicators"],[
+            {"code":"short_word","start_ms":100,"end_ms":130},
+            {"code":"short_word","start_ms":1100,"end_ms":1130}])
+        self.assertTrue(result["simulated"])
+        self.assertFalse(result["speech_accuracy_verified"])
+        self.assertFalse(result["model_inference_performed"])
+        self.assertNotIn("Private synthetic sentence.",json.dumps(result))
+        self.assertNotIn(str(self.path),json.dumps(result))
+        self.assertEqual(quality(),result)
+        with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+            stdin.buffer=io.BytesIO(json.dumps(request).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-transcript-quality"]),0)
+        cli=json.loads(out.getvalue())
+        self.assertEqual(cli["quality"],result["quality"])
+        self.assertEqual(cli["journal_sha256"],result["journal_sha256"])
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**request,"campaign_id":self.other}),clock=lambda:12)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+        # Metadata can remain discoverable; the full review must fail.
+        self.assertEqual(records()["total"],1)
+        with self.assertRaises(ValueError):
+            quality()
+
+    def test_desktop_long_quality_refuses_tampered_payload_and_source(self):
+        import json
+        from cliplard.desktop_transcript_quality import report
+        from cliplard.desktop_transcript_inventory import report as inventory
+        request={"mode":"long_run","campaign_id":self.cid,"record_id":self.rid}
+        listing={"mode":"long_run","campaign_id":self.cid,"page":0}
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0)
+                self.work(conn,1)
+            conn.execute("UPDATE long_transcription_windows SET payload_json='{}' WHERE run_id=? AND window_index=0",(self.rid,))
+            conn.commit()
+        self.assertEqual(inventory(self.data,json.dumps(listing),clock=lambda:12)["total"],1)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=lambda:12)
+        # Use a separate valid run to isolate source-byte changes from payload tampering.
+        with database(self.data) as conn:
+            self.rid=self.new_run(conn)
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                self.work(conn,0)
+                self.work(conn,1)
+        request["record_id"]=self.rid
+        self.assertTrue(report(self.data,json.dumps(request),clock=lambda:12)["simulated"])
+        self.path.write_bytes(b"changed fixture bytes")
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=lambda:12)
