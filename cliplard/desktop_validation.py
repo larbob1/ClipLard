@@ -87,7 +87,8 @@ def local_path(value):
 
 def read_bounded_json(stream,limit):
     """Read one bounded UTF-8 request; callers still validate exact fields."""
-    if type(limit) is not int or not 1<=limit<=16384:
+    # Individual commands retain their own limits; subtitles require 32 KiB.
+    if type(limit) is not int or not 1<=limit<=32768:
         raise ValueError("Invalid desktop request limit")
     raw=stream.read(limit+1)
     if not isinstance(raw,bytes) or len(raw)>limit:

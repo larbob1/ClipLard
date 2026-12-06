@@ -133,3 +133,16 @@ class DesktopValidationTests(unittest.TestCase):
                 self.assertFalse(result["maintenance_performed"])
             self.assertFalse(missing.exists())
             self.assertEqual(path.read_bytes(),before)
+
+    def test_subtitle_stream_limit_is_bounded_and_supported(self):
+        from cliplard.desktop_validation import read_bounded_json
+        stream=io.BytesIO(b"x"*32768)
+        self.assertEqual(len(read_bounded_json(stream,32768)),32768)
+        stream=io.BytesIO(b"x"*40000)
+        with self.assertRaises(ValueError):
+            read_bounded_json(stream,32768)
+        self.assertEqual(stream.tell(),32769)
+        stream=io.BytesIO(b"{}")
+        with self.assertRaises(ValueError):
+            read_bounded_json(stream,32769)
+        self.assertEqual(stream.tell(),0)

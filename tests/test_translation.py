@@ -353,3 +353,68 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(OSError):
             report(missing,json.dumps(request),clock=lambda:22)
         self.assertFalse(missing.exists())
+
+    def test_desktop_subtitle_cli_valid_roundtrip(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        from cliplard.__main__ import main
+        selection={"mode":"open","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        def call(request):
+            with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+                stdin.buffer=io.BytesIO(json.dumps(request).encode())
+                self.assertEqual(main(["--data-dir",str(self.data),"desktop-subtitle-editor"]),0)
+            return json.loads(out.getvalue())
+        opened=call(selection)
+        prepared={**selection,"mode":"prepare","expected_revision":0,
+                  "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,"texts":["Ejemplo."]}
+        plan=call(prepared)["plan"]
+        saved=call({**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]})
+        self.assertTrue(saved["revision_written"])
+        approved=call({**selection,"mode":"approve","expected_revision":1,"confirmed":True,
+                       "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":saved["current"]["sha256"]})
+        self.assertTrue(approved["approval_written"])
+        self.assertTrue(approved["current"]["approved"])
+        self.assertFalse(approved["sidecar_written"])
+
+    def test_desktop_transcript_quality_scoped_read_only(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        from cliplard.__main__ import main
+        from cliplard.desktop_transcript_quality import report
+        identifier="a"*32
+        with database(self.data) as conn:
+            conn.execute("""INSERT INTO transcripts SELECT ?,campaign_id,path,source_sha256,provider,model,
+                simulated,audio_ms,created_at,payload_json FROM transcripts WHERE id='t'""",(identifier,))
+            conn.commit()
+        request={"mode":"transcript","campaign_id":self.cid,"record_id":identifier}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        result=report(self.data,json.dumps(request),clock=self.clock)
+        self.assertEqual(result["quality"]["audio_ms"],6000)
+        self.assertEqual(result["quality"]["segment_coverage_ms"],4000)
+        self.assertEqual(result["quality"]["largest_untranscribed_gap_ms"],1000)
+        self.assertEqual(result["quality"]["review_counts"]["missing_word_timing"],1)
+        self.assertFalse(result["speech_accuracy_verified"])
+        self.assertFalse(result["silence_verified"])
+        self.assertIsNone(result["journal_sha256"])
+        self.assertNotIn("Example.",json.dumps(result))
+        self.assertNotIn(str(self.source),json.dumps(result))
+        with patch("cliplard.__main__.sys.stdin") as stdin,contextlib.redirect_stdout(io.StringIO()) as out:
+            stdin.buffer=io.BytesIO(json.dumps(request).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-transcript-quality"]),0)
+        self.assertEqual(json.loads(out.getvalue())["record_id"],identifier)
+        self.assertEqual(path.read_bytes(),before)
+        for changed in ({"campaign_id":"b"*32},{"record_id":"bad"},{"mode":"unknown"},{"confirmed":True}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**request,**changed}),clock=self.clock)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=self.clock)
+        missing=self.root/"missing-quality"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request),clock=self.clock)
+        self.assertFalse(missing.exists())

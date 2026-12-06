@@ -65,3 +65,25 @@ class TranscriptQualityTests(unittest.TestCase):
         self.assertEqual(result["context_segments_discarded"],2)
         self.assertEqual(result["review_counts"]["merge_conflict"],1)
         self.assertIsNone(result["language_confidence"])
+
+    def test_desktop_long_quality_projection_no_text_or_inference(self):
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        from cliplard.storage import database
+        from cliplard.desktop_transcript_quality import report
+        merged=MergedAudio("en",700000,(Segment(1000,2000,"Private synthetic text."),),2,3)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with database(root):
+                pass
+            request={"mode":"long_run","campaign_id":"a"*32,"record_id":"b"*32}
+            with patch("cliplard.desktop_transcript_quality._merged_run_locked",return_value=({},{"merged":merged,"simulated":True,"journal_sha256":"c"*64})) as loader:
+                result=report(root,json.dumps(request),clock=lambda:20)
+                self.assertEqual(loader.call_count,1)
+                self.assertEqual(loader.call_args.args[1:],("a"*32,"b"*32))
+            self.assertEqual(result["journal_sha256"],"c"*64)
+            self.assertTrue(result["simulated"])
+            self.assertEqual(result["quality"]["merge_conflicts"],3)
+            self.assertFalse(result["model_inference_performed"])
+            self.assertNotIn("Private synthetic text.",json.dumps(result))
