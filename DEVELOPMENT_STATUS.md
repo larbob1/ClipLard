@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a73b2218e86ea15086ae8f4f14b14945aa25e32e
+Prior baseline: 3923737a9f0c5030c0aca2f406f7f4d840e645e1
 
 ## Implemented
-- Cycle 367: cycle 366 desktop CI 47629887137 passed. R004 bounded read-only subtitle editor CLI, exact clip/language scope, verified source/export provenance, immutable source cue timings, validated current revision and deterministic manual preparation including canonical revision, SRT and plan digests. Added two synthetic regression methods. Desktop response capped at 60000 bytes (oversized snapshots use existing CLI); no write, approval, sidecar, inference, native bridge or schema change. New CI pending; R003 native acceptance remains deferred.
+- Cycle 368: cycle 367 Python CI 47630094113 both Linux jobs passed; Windows pending at inspection. R004 explicitly confirmed save and separate exact approval, existing-schema immediate transactions, source/export/base/head/approval revalidation and bounded full-receipt rollback, including stale plan and repeated operation rejection. Two synthetic regression methods added. CI pending. No schema, native route, sidecar generation or publication authority change.
 
 ## Next
-1. Verify cycle 367 Python CI and correct regressions first.
-2. R004: confirmed save and separate exact approval with transaction fences and bounded receipts; then fixed native bridge and frontend editor.
+1. Verify cycle 368 Python CI and correct regressions first.
+2. R004: fixed native bridge and strict frontend request/response contract, canonical revision/plan and timing verification, then editor UI and uncertain-write handling.
 3. Native acceptance and restart durability remain deferred; continue R005–R006 independently.
 
 NOT RELEASE READY.

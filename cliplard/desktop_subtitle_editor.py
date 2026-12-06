@@ -1,4 +1,4 @@
-"""Bounded read-only desktop translation authoring; source cue timings are immutable."""
+"""Bounded desktop translation authoring; source cue timings are immutable."""
 from dataclasses import asdict
 import hashlib
 import time
@@ -15,6 +15,7 @@ MAX_INPUT=32768
 MAX_RESPONSE=60000
 _SELECTION={"mode","campaign_id","clip_id","target_language"}
 _PREPARE={"expected_revision","expected_base_sha256","expected_head_sha256","texts"}
+_APPROVE={"expected_revision","expected_base_sha256","expected_head_sha256","confirmed"}
 
 
 def _texts(value):
@@ -30,18 +31,27 @@ def _request(raw):
     if not isinstance(request,dict):
         raise ValueError("Invalid subtitle editor request")
     mode=request.get("mode")
-    if mode not in ("open","prepare") or set(request)!=(_SELECTION if mode=="open" else _SELECTION|_PREPARE):
+    fields={"open":_SELECTION,"prepare":_SELECTION|_PREPARE,
+            "save":_SELECTION|_PREPARE|{"confirmed","plan_sha256"},
+            "approve":_SELECTION|_APPROVE}
+    if not isinstance(mode,str) or mode not in fields or set(request)!=fields[mode]:
         raise ValueError("Invalid subtitle editor fields")
     drafts._id(request["campaign_id"]);drafts._id(request["clip_id"])
     editor.language(request["target_language"])
-    if mode=="prepare":
+    if mode!="open":
         rev=request["expected_revision"]
         digest=request["expected_head_sha256"]
-        if (type(rev) is not int or not 0<=rev<editor.MAX_REVISIONS
+        low,high=(1,editor.MAX_REVISIONS) if mode=="approve" else (0,editor.MAX_REVISIONS-1)
+        if (type(rev) is not int or not low<=rev<=high
                 or not _hex(request["expected_base_sha256"])
                 or (digest is not None if rev==0 else not _hex(digest))):
             raise ValueError("Invalid subtitle revision reference")
-        _texts(request["texts"])
+        if mode in ("prepare","save"):
+            _texts(request["texts"])
+        if mode in ("save","approve") and request["confirmed"] is not True:
+            raise ValueError("Explicit subtitle confirmation required")
+        if mode=="save" and not _hex(request["plan_sha256"]):
+            raise ValueError("Invalid subtitle preparation digest")
     return request
 
 
@@ -112,22 +122,68 @@ def _bounded(result):
     return result
 
 
+def _save(conn,request,source,cues,duration,base,current,now):
+    plan=_plan(request,source,cues,duration,base,current)
+    if plan["plan_sha256"]!=request["plan_sha256"]:
+        raise ValueError("Subtitle preparation changed; prepare again")
+    raw=drafts._json({"schema_version":1,"base_sha256":base,"source_language":source,
+                      "origin":"manual","texts":plan["texts"]})
+    conn.execute("INSERT INTO translation_revisions VALUES (?,?,?,?,?,?,NULL)",
+                 (request["clip_id"],request["target_language"],plan["next_revision"],
+                  raw,plan["payload_sha256"],now))
+    return {"revision":plan["next_revision"],"sha256":plan["payload_sha256"],
+            "base_sha256":base,"source_language":source,"origin":"manual",
+            "texts":plan["texts"],"created_at":now,"approved_at":None,
+            "stale":False,"approved":False},plan
+
+
+def _approve(conn,request,source,cues,duration,base,current,now):
+    if (current is None or current["revision"]!=request["expected_revision"]
+            or current["sha256"]!=request["expected_head_sha256"]
+            or base!=request["expected_base_sha256"] or current["stale"]
+            or current["approved_at"] is not None):
+        raise ValueError("Exact unapproved subtitle revision required")
+    if current["origin"]=="fixture_v1" and tuple(current["texts"])!=editor.FixtureTranslator().translate(
+            source,request["target_language"],tuple(c.text for c in cues)):
+        raise ValueError("Stored fixture translation changed")
+    # The same snapshot already checked the saved payload against immutable cues.
+    encode_srt(editor._translated(cues,current["texts"]),duration_ms=duration)
+    changed=conn.execute("""UPDATE translation_revisions SET approved_at=?
+        WHERE clip_id=? AND target_language=? AND revision=? AND payload_sha256=?
+        AND approved_at IS NULL""",(now,request["clip_id"],request["target_language"],
+        current["revision"],current["sha256"])).rowcount
+    if changed!=1:
+        raise ValueError("Subtitle approval changed")
+    return {**current,"approved":True,"approved_at":now}
+
+
 def report(data_dir,raw,*,clock=time.time):
     request=_request(raw)
     cid,clip,target=(request[k] for k in ("campaign_id","clip_id","target_language"))
+    mode=request["mode"]
+    write=mode in ("save","approve")
     now=_epoch(int(clock()))
-    with publication_inspection.database(data_dir) as conn:
+    opener=publication_inspection.confirmed_write_database if write else publication_inspection.database
+    with opener(data_dir) as conn:
         with conn:
-            conn.execute("BEGIN")
+            conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             source,cues,duration,base,current,fixture=_snapshot(conn,cid,clip,target,now)
-            plan=_plan(request,source,cues,duration,base,current) if request["mode"]=="prepare" else None
-            return _bounded({"schema_version":1,"mode":request["mode"],"campaign_id":cid,
+            plan=None
+            if mode=="prepare":
+                plan=_plan(request,source,cues,duration,base,current)
+            elif mode=="save":
+                current,plan=_save(conn,request,source,cues,duration,base,current,now)
+            elif mode=="approve":
+                current=_approve(conn,request,source,cues,duration,base,current,now)
+            # Validate the complete receipt before leaving the transaction.
+            # A response-size failure rolls back the write.
+            return _bounded({"schema_version":1,"mode":mode,"campaign_id":cid,
                     "clip_id":clip,"source_language":source,"target_language":target,
                     "observed_at":now,"duration_ms":duration,"base_sha256":base,
                     "source_cues":[asdict(c) for c in cues],"current":current,
-                    "fixture_texts":fixture,"plan":plan,"read_only":True,
+                    "fixture_texts":fixture,"plan":plan,"read_only":not write,
                     "source_and_export_checked":True,"timing_preserved":True,
-                    "revision_written":False,"approval_written":False,"sidecar_written":False,
+                    "revision_written":mode=="save","approval_written":mode=="approve","sidecar_written":False,
                     "translation_accuracy_verified":False,"model_inference_performed":False,
                     "platform_contacted":False,"publication_permission_verified":False,
                     "published":False,"publishing_enabled":False})

@@ -261,3 +261,95 @@ class TranslationTests(unittest.TestCase):
         self.output.write_bytes(b"changed")
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(selection),clock=self.clock)
+
+    def test_desktop_subtitle_confirmed_save_and_approval(self):
+        from cliplard.desktop_subtitle_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        prep={**selection,"mode":"prepare","expected_revision":0,
+              "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,
+              "texts":["Un ejemplo."]}
+        plan=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        request={**prep,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        for changes in ({"confirmed":False},{"confirmed":1},{"plan_sha256":"0"*64},
+                        {"texts":["Changed"]},{"expected_revision":1},{"expected_base_sha256":"0"*64}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**request,**changes}),clock=self.clock)
+        self.assertEqual(path.read_bytes(),before)
+        saved=report(self.data,json.dumps(request),clock=lambda:21)
+        self.assertTrue(saved["revision_written"])
+        self.assertFalse(saved["approval_written"])
+        self.assertFalse(saved["current"]["approved"])
+        self.assertEqual(saved["current"]["sha256"],plan["payload_sha256"])
+        self.assertEqual(saved["plan"],plan)
+        self.assertEqual(saved["source_cues"],opened["source_cues"])
+        self.assertEqual(saved["current"]["created_at"],21)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=lambda:22)
+        approval={**selection,"mode":"approve","confirmed":True,
+                  "expected_revision":1,"expected_base_sha256":saved["base_sha256"],
+                  "expected_head_sha256":saved["current"]["sha256"]}
+        for changes in ({"confirmed":False},{"expected_revision":0},{"expected_head_sha256":"0"*64},
+                        {"expected_base_sha256":"0"*64},{"target_language":"fr"}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**approval,**changes}),clock=lambda:22)
+        approved=report(self.data,json.dumps(approval),clock=lambda:22)
+        self.assertTrue(approved["approval_written"])
+        self.assertFalse(approved["revision_written"])
+        self.assertEqual(approved["current"]["approved_at"],22)
+        self.assertTrue(approved["current"]["approved"])
+        self.assertEqual(approved["current"]["sha256"],saved["current"]["sha256"])
+        self.assertEqual(approved["source_cues"],opened["source_cues"])
+        self.assertFalse(approved["sidecar_written"])
+        self.assertFalse(approved["publishing_enabled"])
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(approval),clock=lambda:23)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM translation_revisions").fetchone()[0],1)
+            self.assertEqual(self.read(conn)["current"]["cues"],[{**opened["source_cues"][0],"text":"Un ejemplo."}])
+
+    def test_desktop_subtitle_write_receipt_rollback_and_stale_plan(self):
+        from unittest.mock import patch
+        from cliplard.desktop_subtitle_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        with database(self.data) as conn:
+            first=self.edit(conn)
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        prep={**selection,"mode":"prepare","expected_revision":1,
+              "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":first["sha256"],
+              "texts":["Next revision."]}
+        plan=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        request={**prep,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        with database(self.data) as conn:
+            self.review(conn,first)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=lambda:21)
+        request["plan_sha256"]=report(self.data,json.dumps(prep),clock=lambda:21)["plan"]["plan_sha256"]
+        with patch("cliplard.desktop_subtitle_editor.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(request),clock=lambda:21)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM translation_revisions").fetchone()[0],1)
+        saved=report(self.data,json.dumps(request),clock=lambda:21)
+        approval={**selection,"mode":"approve","confirmed":True,"expected_revision":2,
+                  "expected_base_sha256":saved["base_sha256"],"expected_head_sha256":saved["current"]["sha256"]}
+        with patch("cliplard.desktop_subtitle_editor.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(approval),clock=lambda:22)
+        with database(self.data) as conn:
+            self.assertIsNone(conn.execute("SELECT approved_at FROM translation_revisions WHERE revision=2").fetchone()[0])
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(approval),clock=lambda:22)
+        self.output.write_bytes(b"export bytes")
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(approval),clock=lambda:22)
+        missing=self.root/"missing-confirmed-subtitles"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request),clock=lambda:22)
+        self.assertFalse(missing.exists())
