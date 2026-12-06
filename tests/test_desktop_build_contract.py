@@ -385,6 +385,21 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertNotIn("invoke<",panel)
         self.assertNotIn("controlTask(",panel)
 
+    def test_highlight_timeline_is_proportional_and_read_only(self):
+        panel=(DESKTOP/"src"/"LongHighlightPanel.tsx").read_text(encoding="utf-8")
+        timeline=(DESKTOP/"src"/"HighlightTimeline.tsx").read_text(encoding="utf-8")
+        geometry=(DESKTOP/"src"/"highlightTimeline.ts").read_text(encoding="utf-8")
+        self.assertIn("<HighlightTimeline totalMs={result.audio_ms} candidates={result.candidates}/>",panel)
+        self.assertIn("highlightTimeline(totalMs,candidates)",timeline)
+        self.assertIn("x={p.x}",timeline)
+        self.assertIn("width={p.width}",timeline)
+        self.assertIn("width:end-x",geometry)
+        self.assertIn("spans.some",geometry)
+        self.assertNotIn("invoke<",timeline)
+        self.assertNotIn("onClick",timeline)
+        self.assertEqual(read_json(DESKTOP/"package.json")["scripts"]["test:highlight-timeline"],
+                         "node scripts/test-highlight-timeline.mjs")
+
     def test_dependency_inventory_does_not_execute_packages(self):
         node=shutil.which("node")
         if node is None:

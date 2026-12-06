@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add proportional advisory highlight overview with exact timeline geometry, ranked table details and independently tested timestamp formatting.
 - Add explicit desktop long-highlight review panel with adjustable duration and proposal settings, ranked timestamped results and exact fingerprint recheck.
 - Connect bounded keyword-free long-highlight review to a fixed typed desktop IPC route with exact review recheck; no production candidate creation.
 - Prepare strict bounded desktop long-highlight review contract and synthetic regression cases; no IPC or execution controls yet.
