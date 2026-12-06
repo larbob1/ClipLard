@@ -1,4 +1,4 @@
-"""Disposable structural generation tests; no production migration or deletion."""
+"""Disposable installed generation tests; no user migration or deletion."""
 from contextlib import closing
 import sqlite3
 import tempfile
@@ -21,11 +21,10 @@ class CaptionGenerationTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         migrate(self.conn)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(SCHEMA_VERSION,))
-        self.assertIsNone(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_caption_generation'").fetchone())
-        self.conn.execute(fence.DDL)
+        self.assertEqual(SCHEMA_VERSION,44)
         self.original="a"*64
         self.selection="b"*64
-        self.conn.execute("INSERT INTO advisory_caption_generation VALUES (1,?,NULL,NULL)",(self.original,))
+        self.conn.execute("UPDATE advisory_caption_generation SET generation=? WHERE id=1",(self.original,))
         self.conn.commit()
 
     def test_staged_state_is_bounded_and_validated(self):
@@ -110,3 +109,19 @@ class CaptionGenerationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fence.advance_locked(self.conn,self.original,removed_selection_sha256="bad")
             self.assertEqual(fence.read_locked(self.conn),(self.original,None,None))
+
+    def test_v43_upgrade_initializes_once_and_preserves_records(self):
+        self.conn.execute("DROP TABLE advisory_caption_generation")
+        self.conn.execute("PRAGMA user_version=43")
+        self.conn.execute("INSERT INTO source_videos VALUES ('fixture.mp4',1,2,'unverified')")
+        self.conn.commit()
+        migrate(self.conn)
+        with self.conn:
+            self.conn.execute("BEGIN")
+            current,previous,selection=fence.read_locked(self.conn)
+            self.assertIsNone(previous)
+            self.assertIsNone(selection)
+        migrate(self.conn)
+        self.assertEqual(fence.read_state(self.conn),(current,None,None))
+        self.assertEqual(self.conn.execute("SELECT * FROM source_videos").fetchall(),
+                         [("fixture.mp4",1,2,"unverified")])

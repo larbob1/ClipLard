@@ -74,11 +74,13 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
         FROM advisory_clip_lineage LIMIT 0""")
     conn.execute("SELECT draft_sha256,campaign_id,lineage_sha256,recipe_json,recorded_at FROM advisory_edit_drafts LIMIT 0")
     conn.execute("SELECT record_sha256,campaign_id,lineage_sha256,draft_sha256,revision_sha256,record_json,recorded_at FROM advisory_caption_revisions LIMIT 0")
+    from .advisory_caption_generation import read_state
+    read_state(conn)
     if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database references failed validation")
 
 
-def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None) -> None:
+def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False) -> None:
     # Never create a missing source database and never replace a destination.
     source = source.expanduser().resolve(strict=True)
     destination = destination.expanduser().absolute()
@@ -95,9 +97,16 @@ def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None) -> No
             with closing(sqlite3.connect(destination)) as dst:
                 src.backup(dst)
                 dst.execute("PRAGMA journal_mode=DELETE")
-                _validate_snapshot(dst)
-                if validate_copy is not None:
-                    validate_copy(dst)
+                with dst:
+                    dst.execute("BEGIN IMMEDIATE" if rotate_generation else "BEGIN")
+                    _validate_snapshot(dst)
+                    if validate_copy is not None:
+                        validate_copy(dst)
+                    if rotate_generation:
+                        from .advisory_caption_generation import read_locked,advance_locked
+                        current,_,_=read_locked(dst)
+                        advance_locked(dst,current)
+                        _validate_snapshot(dst)
     except BaseException:
         # Only clean up the new destination that this call reserved.
         destination.unlink(missing_ok=True)
@@ -113,7 +122,7 @@ def restore_database(backup_file: Path, new_data_dir: Path, *, validate_copy=Non
     new_data_dir = new_data_dir.expanduser()
     new_data_dir.mkdir(mode=0o700)
     try:
-        _copy_snapshot(backup_file, new_data_dir / DB_NAME, validate_copy=validate_copy)
+        _copy_snapshot(backup_file, new_data_dir / DB_NAME, validate_copy=validate_copy, rotate_generation=True)
     except BaseException:
         # Do not recursively delete any contents.
         try:

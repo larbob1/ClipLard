@@ -139,6 +139,7 @@ class CaptionEditorTests(unittest.TestCase):
 
     def test_schema24_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
             conn.execute("DROP INDEX advisory_draft_campaign_identity")
             conn.execute("DROP TABLE advisory_edit_drafts")
@@ -246,6 +247,7 @@ class CaptionEditorTests(unittest.TestCase):
 
     def test_schema25_upgrade(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
             conn.execute("DROP INDEX advisory_draft_campaign_identity")
             conn.execute("DROP TABLE advisory_edit_drafts")

@@ -199,6 +199,18 @@ class MigrationMatrixTests(unittest.TestCase):
             self.assertFalse(conn.in_transaction)
             self.assertEqual(_snapshot(conn),before)
 
+    def test_schema_44_conflict_rolls_back_and_preserves_prefix(self):
+        with closing(_open(":memory:")) as conn:
+            self.fixture(conn,43)
+            conn.execute("CREATE TABLE advisory_caption_generation (fixture TEXT)")
+            conn.execute("INSERT INTO advisory_caption_generation VALUES ('keep')")
+            conn.commit()
+            before=_snapshot(conn)
+            with self.assertRaises(sqlite3.OperationalError):
+                migrate(conn)
+            self.assertFalse(conn.in_transaction)
+            self.assertEqual(_snapshot(conn),before)
+
     def test_future_version_and_caller_transaction_not_mutated(self):
         with closing(_open(":memory:")) as conn:
             self.fixture(conn,SCHEMA_VERSION)

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Install schema 44 caption generation state and validate/rotate it in supported snapshot operations; removal remains disabled.
 - Stage a bounded caption revision generation fence and retirement receipt design with disposable transaction tests.
 - Add read-only exact caption revision removal selection and document safe retention design; no deletion operation.
 - Preserve the last verified transient correction request for explicit fresh recovery after a failed preview.

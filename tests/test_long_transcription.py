@@ -153,6 +153,7 @@ class LongTranscriptionTests(unittest.TestCase):
 
     def test_schema18_upgrade_preserves_existing_records(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
             conn.execute("DROP INDEX advisory_draft_campaign_identity")
             conn.execute("DROP TABLE advisory_edit_drafts")
@@ -1903,6 +1904,7 @@ class LongTranscriptionTests(unittest.TestCase):
         with database(self.data) as conn:
             self.work(conn,0)
             before=conn.execute("SELECT * FROM long_transcription_windows WHERE run_id=? ORDER BY window_index",(self.rid,)).fetchall()
+            conn.execute("DROP TABLE advisory_caption_generation")
             conn.execute("DROP TABLE advisory_caption_revisions")
             conn.execute("DROP INDEX advisory_draft_campaign_identity")
             conn.execute("DROP TABLE advisory_edit_drafts")

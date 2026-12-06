@@ -7,7 +7,8 @@ import tempfile
 import unittest
 
 from cliplard.__main__ import main
-from cliplard.backup import backup_database, restore_database
+from cliplard.backup import backup_database, restore_database, DB_NAME
+from cliplard import advisory_caption_generation as fence
 from cliplard.settings import read_settings, write_setting
 from cliplard.storage import database
 
@@ -51,6 +52,42 @@ class BackupTests(unittest.TestCase):
         with self.assertRaises((sqlite3.Error,ValueError)):
             backup_database(self.data,self.snapshot)
         self.assertFalse(self.snapshot.exists())
+
+    def test_generation_rotation_only_in_restored_copy(self):
+        with database(self.data) as conn:
+            current,_,_=fence.read_state(conn)
+            conn.execute("BEGIN IMMEDIATE")
+            current=fence.advance_locked(conn,current,removed_selection_sha256="a"*64)
+        backup_database(self.data,self.snapshot)
+        before=self.snapshot.read_bytes()
+        with contextlib.closing(sqlite3.connect(self.snapshot)) as conn:
+            saved=fence.read_state(conn)
+        target=self.root/"restored"
+        restore_database(self.snapshot,target)
+        with contextlib.closing(sqlite3.connect(target/DB_NAME)) as conn:
+            rotated=fence.read_state(conn)
+            self.assertNotEqual(rotated[0],current)
+            self.assertEqual(rotated[1:],(None,None))
+        with database(self.data) as conn:
+            self.assertEqual(fence.read_state(conn),saved)
+        self.assertEqual(self.snapshot.read_bytes(),before)
+
+    def test_missing_generation_row_rejects_backup(self):
+        with database(self.data) as conn:
+            conn.execute("DELETE FROM advisory_caption_generation")
+        with self.assertRaises(ValueError):
+            backup_database(self.data,self.snapshot)
+        self.assertFalse(self.snapshot.exists())
+
+    def test_generation_rotation_failure_cleans_only_new_destination(self):
+        from unittest.mock import patch
+        backup_database(self.data,self.snapshot)
+        before=self.snapshot.read_bytes()
+        target=self.root/"restored"
+        with patch.object(fence,"new_generation",return_value="invalid"),self.assertRaises(ValueError):
+            restore_database(self.snapshot,target)
+        self.assertFalse(target.exists())
+        self.assertEqual(self.snapshot.read_bytes(),before)
 
     def test_backup_never_overwrites(self):
         self.snapshot.write_bytes(b"keep me")

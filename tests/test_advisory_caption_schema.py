@@ -18,7 +18,8 @@ class AdvisoryCaptionSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA trusted_schema=OFF")
         migrate(self.conn)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],43)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],44)
+        self.conn.execute("DROP TABLE advisory_caption_generation")
         self.conn.execute("DROP TABLE advisory_caption_revisions")
         self.conn.execute("DROP INDEX advisory_draft_campaign_identity")
         self.conn.execute("PRAGMA user_version=42")
@@ -76,7 +77,7 @@ class AdvisoryCaptionSchemaTests(unittest.TestCase):
     def test_installed_schema43_upgrade_and_idempotence(self):
         before=self.conn.execute("SELECT * FROM advisory_edit_drafts ORDER BY draft_sha256").fetchall()
         migrate(self.conn)
-        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],43)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],44)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_caption_revisions").fetchone()[0],0)
         self.insert()
         self.conn.commit()

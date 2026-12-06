@@ -70,6 +70,19 @@ class DatabaseHealthTests(unittest.TestCase):
         self.assertIn("advisory_draft_campaign_identity",result["missing_expected_indexes"])
         self.assertFalse(result["repair_performed"])
 
+    def test_missing_generation_state_detected_without_disclosure(self):
+        from cliplard.advisory_caption_generation import read_state
+        with database(self.data) as conn:
+            current,_,_=read_state(conn)
+            conn.execute("DELETE FROM advisory_caption_generation")
+        before=self.path.read_bytes()
+        result=report(self.data)
+        self.assertEqual(result["status"],"issues_detected")
+        self.assertEqual(result["checks"]["schema_inventory"],"fail")
+        self.assertEqual(result["missing_expected_tables"],[])
+        self.assertNotIn(current,json.dumps(result))
+        self.assertEqual(self.path.read_bytes(),before)
+
     def test_foreign_key_violation_aggregate_only(self):
         with database(self.data):
             pass

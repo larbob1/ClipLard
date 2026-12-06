@@ -1,8 +1,8 @@
-"""Staged constant-size revision generation fence; NOT installed or wired.
+"""Constant-size revision generation fence, installed by migration 44.
 
 A future removal transaction must rotate the generation atomically with the
 exact row removal. All save and removal confirmation paths must require the
-same generation. These primitives alone cannot protect the current writer.
+same generation. The current save writer is not yet generation-bound; no removal is enabled.
 """
 import secrets
 
@@ -37,6 +37,11 @@ def _transaction(conn):
 def read_locked(conn):
     """Validate singleton shape within the caller's snapshot."""
     _transaction(conn)
+    return read_state(conn)
+
+
+def read_state(conn):
+    """One bounded read for snapshot validation; no token is logged."""
     rows=conn.execute("SELECT id,generation,previous_generation,removed_selection_sha256 "
                       "FROM advisory_caption_generation LIMIT 2").fetchall()
     if len(rows)!=1 or rows[0][0]!=1:
