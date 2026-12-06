@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage optional bounded MOV sample-table timing traversal with exact expected stts runs, stsz sample count reconciliation and composition-offset rejection.
 - Reconcile native MOV track IDs against direct track headers; stage bounded constant-duration stts payload review and reset drift fixture between cases.
 - Correct MOV inspector Windows path/descriptor stat compatibility while retaining full within-API stability checks.
 - Bind direct MOV edit-list review and media grids to unified source/header/audio/video metadata review (combined schema 3); reject unsupported edits before native scans.

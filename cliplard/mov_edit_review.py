@@ -1,7 +1,8 @@
 """Narrow bounded MOV edit-list inspection, not a general ISO BMFF validator.
 
 Only inspect selected top/movie/track/media/edit box headers and small timing
-payloads. Never read mdat or sample tables. Caller owns verified source bytes,
+payloads, optionally including bounded stts tables. Never read mdat payloads.
+Caller owns verified source bytes,
 permission and runtime checks. No native playback or production authority.
 """
 from fractions import Fraction
@@ -15,6 +16,7 @@ import sys
 
 from .long_execution_receipt import MAX_AUDIO_MS,MAX_SOURCE_BYTES,_integer,_hex
 from .transcription_runtime_review import _same_opened_file
+from .mov_sample_timing import review_stts,MAX_ENTRIES,MAX_SAMPLES,MAX_TICKS
 
 MAX_BOXES=4096
 MAX_TRACKS=2
@@ -23,6 +25,8 @@ TOP={b"ftyp",b"wide",b"free",b"skip",b"mdat",b"moov"}
 MOVIE={b"mvhd",b"trak",b"udta",b"meta",b"free"}
 TRACK={b"tkhd",b"edts",b"mdia",b"udta",b"meta",b"free"}
 MEDIA={b"mdhd",b"hdlr",b"minf",b"free"}
+MINF={b"vmhd",b"smhd",b"hdlr",b"dinf",b"stbl",b"free"}
+STBL={b"stsd",b"stts",b"stss",b"stsc",b"stsz",b"stco",b"co64",b"ctts",b"free"}
 
 
 class _Reject(ValueError):
@@ -131,20 +135,74 @@ class _Reader:
         return "identity"
 
 
+    def sample_timing(self,box,handler,expected,media_duration):
+        rows=self.boxes(*box,MINF)
+        self.one(rows,b"vmhd" if handler=="vide" else b"smhd")
+        if any(kind==(b"smhd" if handler=="vide" else b"vmhd") for kind,_,_ in rows):
+            raise _Reject("unsupported","ambiguous_media_header")
+        self.one(rows,b"dinf")
+        table=self.boxes(*self.one(rows,b"stbl"),STBL)
+        if self.one(table,b"ctts",required=False) is not None:
+            raise _Reject("unsupported","composition_offsets_unsupported")
+        for kind in (b"stsd",b"stsc",b"stsz"):
+            self.one(table,kind)
+        if sum(self.one(table,kind,required=False) is not None for kind in (b"stco",b"co64"))!=1:
+            raise _Reject("invalid","chunk_offset_table_ambiguous")
+        self.one(table,b"stss",required=False)
+        start,end=self.one(table,b"stts")
+        if end-start>8+8*MAX_ENTRIES:
+            raise _Reject("incomplete","stts_entry_budget_exceeded")
+        if expected["expected_ticks"]!=media_duration:
+            raise _Reject("mismatch","sample_media_duration_differs")
+        review=review_stts(self.read(start,end-start),**expected)
+        if review["status"]!="matched":
+            raise _Reject(review["status"],"stts_"+str(review["reason"]))
+        # stsz sample count is an independent declared count, not a byte-range
+        # validation. Check its exact extent without reading individual sizes.
+        start,end=self.one(table,b"stsz")
+        if end-start<12:
+            raise _Reject("invalid","stsz_extent_invalid")
+        flags,fixed,count=struct.unpack(">III",self.read(start,12))
+        if flags:
+            raise _Reject("unsupported","stsz_version_or_flags")
+        if end-start!=12+(0 if fixed else 4*count):
+            raise _Reject("invalid","stsz_extent_invalid")
+        if count!=review["sample_count"]:
+            raise _Reject("mismatch","stsz_sample_count_differs")
+        return {"sample_count":review["sample_count"],"duration_ticks":review["duration_ticks"],
+                "sample_delta":expected["expected_delta"],"stts_sha256":review["stts_sha256"],
+                "stsz_fixed_size":fixed,"composition_offsets_absent":True}
+
+
 def _signature(info):
     return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
 
 
-def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha256=None):
+def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha256=None,
+                      sample_expectations=None,expected_sample_sha256=None):
     """Review only direct standard edit lists and declared track durations.
 
-    Opaque media/sample-table and other metadata payloads are not interpreted.
-    A matched result means this limited structure has absent/identity edits;
+    Optional sample expectations require constant stts timing and matching
+    stsz counts by handler. Chunk mappings, sample bytes and other opaque
+    metadata remain unreviewed. A match means only the selected checks passed;
     it does not certify all container timing semantics or decoded contents.
     """
     if (confirmed is not True or not _integer(duration_ms,1,MAX_AUDIO_MS)
             or (expected_edit_sha256 is not None and not _hex(expected_edit_sha256,64))):
         raise ValueError("Explicit MOV edit review required")
+    if sample_expectations is not None:
+        if type(sample_expectations) is not dict or set(sample_expectations)!={"vide","soun"}:
+            raise ValueError("Invalid sample timing expectations")
+        sample_expectations={k:v.copy() if type(v) is dict else v for k,v in sample_expectations.items()}
+        for v in sample_expectations.values():
+            if (type(v) is not dict or set(v)!={"expected_samples","expected_ticks","expected_delta"}
+                    or not _integer(v["expected_samples"],1,MAX_SAMPLES)
+                    or not _integer(v["expected_ticks"],1,MAX_TICKS)
+                    or not _integer(v["expected_delta"],1,2**32-1)
+                    or v["expected_samples"]*v["expected_delta"]!=v["expected_ticks"]):
+                raise ValueError("Invalid sample timing expectations")
+    if expected_sample_sha256 is not None and (sample_expectations is None or not _hex(expected_sample_sha256,64)):
+        raise ValueError("Invalid sample timing fingerprint")
     path=Path(snapshot)
     if path.suffix.lower() not in (".mov",".mp4",".m4v"):
         raise ValueError("Expected MOV-family snapshot")
@@ -155,6 +213,8 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
         raise ValueError("Invalid snapshot size or type")
     result={"schema_version":1,"kind":"mov-direct-edit-review-v1","status":"invalid",
         "reason":None,"duration_ms":duration_ms,"checked_boxes":0,"tracks":[],
+        "sample_timing_checked":False,"sample_timing_sha256":None,
+        "expected_sample_matched":False,"sample_tracks":[],
         "edit_sha256":None,"expected_edit_matched":False,"direct_edits_checked":False,
         "container_timing_verified":False,"native_continuity_verified":False,
         "av_sync_verified":False,"runtime_verified":False,"trusted_producer_verified":False,
@@ -194,13 +254,16 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                 if handler in seen_handlers:
                     raise _Reject("unsupported","ambiguous_track_handler")
                 seen_handlers.add(handler)
-                reader.one(media,b"minf")
+                minf=reader.one(media,b"minf")
                 media_scale,media_duration=reader.timing(reader.one(media,b"mdhd"))
                 edit=reader.edits(reader.one(rows,b"edts",required=False),movie_scale,duration_ms)
                 if Fraction(media_duration,media_scale)!=wanted:
                     raise _Reject("mismatch","media_duration_differs")
                 result["tracks"].append({"track_id":tid,"handler":handler,"edit":edit,
                     "media_timescale":media_scale,"media_duration":media_duration})
+                if sample_expectations is not None:
+                    sample=reader.sample_timing(minf,handler,sample_expectations[handler],media_duration)
+                    result["sample_tracks"].append({"track_id":tid,"handler":handler,**sample})
             identity={"kind":result["kind"],"duration_ms":duration_ms,
                 "movie_timescale":movie_scale,"movie_duration":movie_duration,
                 "tracks":sorted(result["tracks"],key=lambda row:row["track_id"])}
@@ -211,6 +274,16 @@ def inspect_mov_edits(snapshot,*,duration_ms,confirmed=False,expected_edit_sha25
                 if digest!=expected_edit_sha256:
                     raise _Reject("mismatch","edit_fingerprint_changed")
                 result["expected_edit_matched"]=True
+            if sample_expectations is not None:
+                sample_identity={"kind":"mov-direct-sample-timing-v1","edit_sha256":digest,
+                    "tracks":sorted(result["sample_tracks"],key=lambda row:row["track_id"])}
+                sample_digest=hashlib.sha256(json.dumps(sample_identity,sort_keys=True,separators=(",",":"),
+                    ensure_ascii=True,allow_nan=False).encode("ascii")).hexdigest()
+                result.update(sample_timing_checked=True,sample_timing_sha256=sample_digest)
+                if expected_sample_sha256 is not None:
+                    if sample_digest!=expected_sample_sha256:
+                        raise _Reject("mismatch","sample_timing_fingerprint_changed")
+                    result["expected_sample_matched"]=True
         except _Reject as exc:
             result.update(status=exc.status,reason=exc.reason)
         result["checked_boxes"]=reader.count

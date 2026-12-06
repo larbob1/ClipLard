@@ -162,3 +162,5 @@ Cycle 306 stages narrow MOV direct edit-list review. Only absent or exact identi
 Cycle 307 composes direct MOV edit checks with both frame metadata scans under source identity boundaries. Optional full native aligned/delayed test added; actual execution still required. Handler/grid mapping is not a native track-ID or sample-table audit. No acceptance checkbox completed.
 
 Cycle 308 stages explicit native track-ID reconciliation and pure bounded stts payload validation. Source-bound sample-table traversal, composition offsets, sample/chunk coverage and actual native acceptance remain pending. No acceptance checkbox completed.
+
+Cycle 309 stages optional source sample-table timing review (stts and stsz declared count/extent, ctts rejected). Sample size values, chunk mapping, data references and payload coverage remain unverified. Actual native fixture and combined source-bound integration pending.
