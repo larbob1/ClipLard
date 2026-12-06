@@ -83,3 +83,20 @@ export function parseMetadataLibrary(v:unknown,r:MetadataLibraryRequest):Metadat
   if(total!==d.stale_links||shared!==d.shared_records)throw Error("Inconsistent retention totals");
   return {selection:{...r},observed_at:v.observed_at,providers,stale_links:total,shared_records:shared,deleted:0};
 }
+
+export function metadataCutoffUtc(value:string):number|null{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const ms=Date.parse(value+"T00:00:00.000Z");
+  if(!Number.isFinite(ms)||ms<0||ms>epoch*1000||new Date(ms).toISOString().slice(0,10)!==value)return null;
+  return ms/1000;
+}
+export function visibleMetadataInventory(result:MetadataInventory|null,request:MetadataInventoryRequest,available:boolean):MetadataInventory|null{
+  return available&&result&&validMetadataLibraryRequest(request)&&sameMetadataLibraryRequest(result.selection,request)?result:null;
+}
+export function visibleMetadataRetention(result:MetadataRetention|null,request:MetadataRetentionRequest,available:boolean):MetadataRetention|null{
+  return available&&result&&validMetadataLibraryRequest(request)&&sameMetadataLibraryRequest(result.selection,request)?result:null;
+}
+export function metadataPageNavigation(result:MetadataInventory|null){
+  return {previous:result!==null&&result.page>0,next:result!==null&&result.page<result.page_limit&&
+    (result.page+1)*result.page_size<result.total};
+}
