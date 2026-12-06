@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add a fail-closed proposed local captioned render intent contract with exact review binding and explicit admission prerequisites.
 - Bind exact coordinate preparation into advisory conversion review v2 and independently verify its manifest digest in the desktop.
 - Add pure advisory coordinate preparation with distinct absolute seek and trim-relative caption clocks, exact caption selection and immutable in-memory projection.
 - Add explicit desktop conversion prerequisite review for original or saved corrected captions with exact prior comparison.

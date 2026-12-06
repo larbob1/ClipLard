@@ -1230,6 +1230,49 @@ class LongTranscriptionTests(unittest.TestCase):
                 self.assertNotEqual(reviewed["review_sha256"],old_digest)
             with self.assertRaises(ValueError):
                 conversion.review(conn,*scope,**conversion_options,expected_review_sha256=old_digest,clock=lambda:14)
+            from cliplard import production_admission as admission
+            from cliplard.render_profiles import VERTICAL_CROP_CAPTIONS,VERTICAL_PAD_CAPTIONS
+            for reviewed in (original_review,conversion_review):
+                intent=admission.prepare(reviewed,expected_review_sha256=reviewed["review_sha256"],
+                                         profile=VERTICAL_CROP_CAPTIONS)
+                self.assertTrue(intent["review_digest_matched"])
+                self.assertEqual(intent["coordinate_manifest_sha256"],reviewed["coordinate_manifest_sha256"])
+                self.assertEqual(intent["review_sha256"],reviewed["review_sha256"])
+                self.assertEqual(intent["record_sha256"],reviewed["record_sha256"])
+                self.assertEqual(intent["generation"],reviewed["generation"])
+                self.assertIn("simulated_run",intent["blockers"])
+                self.assertIn("trusted_native_inference_provenance_bound_to_run_and_source",intent["requirements"])
+                for flag in ("admission_allowed","fresh_eligibility_verified","trusted_runtime_verified",
+                             "native_seek_verified","explicit_authorization_verified","worker_started",
+                             "rendering_enabled","publishing_enabled","allow_cpu_fallback"):
+                    self.assertIs(intent[flag],False)
+                self.assertNotIn("Corrected",json.dumps(intent))
+                self.assertEqual(intent,admission.prepare(reviewed,expected_review_sha256=reviewed["review_sha256"],
+                                                          profile=VERTICAL_CROP_CAPTIONS))
+                alternate=admission.prepare(reviewed,expected_review_sha256=reviewed["review_sha256"],
+                                            profile=VERTICAL_PAD_CAPTIONS)
+                self.assertNotEqual(alternate["intent_sha256"],intent["intent_sha256"])
+                for change in ({"conversion_ready":True},{"runtime_verified":True},{"rendering_enabled":True},
+                               {"blockers":[]},{"generation":"0"*64},{"caption_time_basis":"absolute_ms"},
+                               {"source_start_ms":0},{"cue_count":True},{"record_sha256":"bad"},
+                               {"explicit_authorization_verified":True}):
+                    with self.subTest(change=change),self.assertRaises(ValueError):
+                        admission.prepare({**reviewed,**change},expected_review_sha256=reviewed["review_sha256"],
+                                          profile=VERTICAL_CROP_CAPTIONS)
+                for profile in ("source-h264-aac-v1","arbitrary-filter","vertical-crop-outline-nvenc-aac-v1",None):
+                    with self.assertRaises(ValueError):
+                        admission.prepare(reviewed,expected_review_sha256=reviewed["review_sha256"],profile=profile)
+                with self.assertRaises(ValueError):
+                    admission.prepare(reviewed,expected_review_sha256="0"*64,profile=VERTICAL_CROP_CAPTIONS)
+                # A correctly rehashed metadata report still cannot attest inference.
+                fabricated={**reviewed,"simulated":False,"all_completed_windows_have_evidence":True,
+                    "blockers":list(admission._BASE_BLOCKERS)}
+                fabricated["review_sha256"]=_hash(_encode({k:fabricated[k] for k in admission._IDENTITY}))
+                denied=admission.prepare(fabricated,expected_review_sha256=fabricated["review_sha256"],
+                                         profile=VERTICAL_CROP_CAPTIONS)
+                self.assertFalse(denied["admission_allowed"])
+                self.assertFalse(denied["trusted_runtime_verified"])
+            self.assertEqual(db.read_bytes(),before_conversion)
             self.assertIn("simulated_run",conversion_review["blockers"])
             self.assertIn("incomplete_recorded_attempt_evidence",conversion_review["blockers"])
             self.assertIn("native_runtime_provenance_unverified",conversion_review["blockers"])
