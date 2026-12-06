@@ -98,10 +98,25 @@ export function CaptionEditorPanel({source,controller,pinned=null,onClearPinned}
 export function CaptionWriteSessionPanel({controller,onClips}:{controller:CaptionWriteController;onClips:()=>void}){
   const [ack,setAck]=useState(false),s=controller.state;
   if(s.state==="idle")return null;
+  const check=controller.recovery,checking=check.state==="checking";
   return <section className="panel" aria-label="Caption write session"><h2>Caption {s.reference.operation} — {s.state}</h2>
     <p>Campaign <code>{s.reference.campaign_id}</code> · Candidate <code>{s.reference.candidate_id}</code> · Revision {s.reference.revision}.</p><p>Expected SHA-256: <code>{s.reference.sha256}</code></p>
-    <p role="status">{s.state==="pending"?"Waiting for exact local receipt.":s.state==="verified"?"Exact receipt verified. Reload before further editing.":"The operation may have written locally. Do not retry. Caption writes are blocked for this app session until historical recovery is implemented."}</p>
+    <p role="status">{s.state==="pending"?"Waiting for exact local receipt.":s.state==="verified"?"Exact receipt verified. Reload before further editing.":"The operation may have written locally. Do not retry. Inspect the exact historical record before further caption writes."}</p>
     {s.state==="verified"&&<><label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the verified receipt.</label><button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh editor load</button></>}
+    {s.state==="uncertain"&&<>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting historical caption references…":"Inspect exact revision and approval (read only)"}</button>
+      <p role="status">{checking?"Checking recorded payload integrity.":check.state==="unavailable"?"Inspection unavailable; no outcome inferred. Retry only the read-only inspection.":check.state==="observed"?"Recorded observation available; the originating write remains uncertain.":""}</p>
+      {check.state==="observed"&&<>
+        <p>Observed {new Date(check.result.observed_at*1000).toISOString()} · candidate recorded state: {check.result.candidate_state}.</p>
+        <p>Exact revision observation: {check.result.status} · approval observation: {check.result.approval_status}.</p>
+        <p>Target revision: {check.result.target?.revision??"Absent"} · <code>{check.result.target?.sha256??"No digest"}</code></p>
+        <p>Target recorded approval: {check.result.target?.approved_at==null?"Not recorded":new Date(check.result.target.approved_at*1000).toISOString()}.</p>
+        <p>Latest recorded head: {check.result.head?.revision??"None"} · <code>{check.result.head?.sha256??"No digest"}</code></p>
+        <p>Stored payload integrity was checked, not source bytes or current eligibility. Matching records or approvals may result from another operation. Absence does not prove failure.</p>
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed this recorded observation and understand the original operation remains uncertain.</label>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observation and require fresh editor load</button>
+      </>}
+    </>}
     <button type="button" onClick={onClips}>Open Clips</button><p>App-session protection only; not restart durable. No automatic retry, rendering or publishing.</p>
   </section>;
 }

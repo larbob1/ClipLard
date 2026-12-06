@@ -1,4 +1,4 @@
-import {validCaptionRequest,verifyCaptionResult,type CaptionRequest,type CaptionResult} from "./captionEditorContract";
+import {validCaptionRequest,verifyCaptionResult,validCaptionRecoveryReference,parseCaptionRecovery,type CaptionRequest,type CaptionResult,type CaptionWriteReference,type CaptionRecoveryResult} from "./captionEditorContract";
 import {validTimelineRequest,parseTimelineResult,canonicalTimelineRevision,canonicalTimelinePlan,validTimelineRecoveryReference,parseTimelineRecovery,type TimelineRequest,type TimelineResult,type TimelineWriteReference,type TimelineRecoveryResult} from "./timelineEditorContract";
 import {validMetadataLibraryRequest,parseMetadataLibrary,type MetadataLibraryRequest,type MetadataLibraryResult} from "./metadataLibraryContract";
 import {validImportRequest,parseImportResult,canonicalImportPlan,validImportRecoveryRequest,parseImportRecovery,type ImportRequest,type ImportResult,type ImportRecoveryRequest,type ImportRecoveryResult} from "./metadataImportContract";
@@ -745,6 +745,11 @@ export async function readMetadataLibrary(request:MetadataLibraryRequest):Promis
   const r=structuredClone(request);
   if(!validMetadataLibraryRequest(r))throw Error("Invalid metadata library selection");
   return parseMetadataLibrary(await invoke<unknown>("backend_metadata_library",{payload:r}),r);
+}
+export async function readCaptionRecovery(reference:CaptionWriteReference):Promise<CaptionRecoveryResult>{
+  const r=structuredClone(reference);
+  if(!validCaptionRecoveryReference(r))throw Error("Invalid caption recovery reference");
+  return parseCaptionRecovery(await invoke<unknown>("backend_caption_recovery",{payload:r}),r);
 }
 export async function reviewCaptionEdit(request:CaptionRequest):Promise<CaptionResult>{
   const r=structuredClone(request);

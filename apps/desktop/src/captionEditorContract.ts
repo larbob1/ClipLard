@@ -185,3 +185,43 @@ export function settleCaptionWrite(current:CaptionWriteSession,pending:CaptionWr
 export function dismissCaptionWrite(state:CaptionWriteSession,ack:boolean):CaptionWriteSession{
   return state.state==="verified"&&ack===true?{state:"idle"}:state;
 }
+
+export type CaptionRecoveryResult={reference:CaptionWriteReference;observed_at:number;candidate_state:"pending"|"approved"|"rejected";target:CaptionHead|null;head:CaptionHead|null;status:"matching"|"conflicting"|"absent";approval_status:"recorded_approved"|"recorded_unapproved"|"unknown"};
+export type CaptionRecoverySession={state:"idle"}|{state:"checking"|"unavailable";owner:CaptionWriteSession}|{state:"observed";owner:CaptionWriteSession;result:CaptionRecoveryResult};
+export function validCaptionRecoveryReference(v:unknown):v is CaptionWriteReference{
+  return obj(v)&&exact(v,["campaign_id","candidate_id","operation","revision","sha256","base_sha256","plan_sha256"])&&
+    hex(v.campaign_id,32)&&hex(v.candidate_id,32)&&int(v.revision,1,10000)&&hex(v.sha256)&&hex(v.base_sha256)&&
+    (v.operation==="save"?hex(v.plan_sha256):v.operation==="approve"&&v.plan_sha256===null);
+}
+export function parseCaptionRecovery(v:unknown,r:CaptionWriteReference):CaptionRecoveryResult{
+  const flags=["source_bytes_checked","current_eligibility_checked","write_attempt_verified","absence_proves_failure","revision_written","approval_written","rendering_enabled","launch_authorized","publishing_enabled"];
+  if(!validCaptionRecoveryReference(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","candidate_state","target","head","status","approval_status","read_only","recorded_only","recorded_payloads_checked",...flags])||
+    v.schema_version!==1||!validCaptionRecoveryReference(v.reference)||canonicalCaptionValue(v.reference)!==canonicalCaptionValue(r)||
+    !int(v.observed_at,0,epoch)||v.read_only!==true||v.recorded_only!==true||v.recorded_payloads_checked!==true||
+    !flags.every(k=>v[k]===false)||(v.candidate_state!=="pending"&&v.candidate_state!=="approved"&&v.candidate_state!=="rejected"))throw Error("Invalid caption recovery response");
+  const now=v.observed_at;
+  function reference(x:unknown):CaptionHead|null{
+    if(x===null)return null;
+    if(!obj(x)||!hex(x.base_sha256))throw Error("Invalid caption recovery head");
+    return {...historyRow(x,now,true),base_sha256:x.base_sha256};
+  }
+  const target=reference(v.target),head=reference(v.head);
+  if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||head.created_at<target.created_at||
+    head.revision===target.revision&&canonicalCaptionValue(head)!==canonicalCaptionValue(target))||
+    !target&&head?.revision===r.revision)throw Error("Inconsistent recorded caption references");
+  const status=target===null?"absent":target.sha256===r.sha256&&target.base_sha256===r.base_sha256?"matching":"conflicting";
+  const approval_status=status!=="matching"?"unknown":target?.approved_at===null?"recorded_unapproved":"recorded_approved";
+  if(v.status!==status||v.approval_status!==approval_status)throw Error("Caption recovery classification mismatch");
+  return {reference:{...r},observed_at:now,candidate_state:v.candidate_state,target,head,status,approval_status};
+}
+export function beginCaptionRecovery(owner:CaptionWriteSession,previous:CaptionRecoverySession):CaptionRecoverySession|null{
+  return owner.state==="uncertain"&&previous.state!=="checking"&&validCaptionRecoveryReference(owner.reference)?{state:"checking",owner}:null;
+}
+export function settleCaptionRecovery(owner:CaptionWriteSession,current:CaptionRecoverySession,checking:CaptionRecoverySession,result:CaptionRecoveryResult|null):CaptionRecoverySession{
+  if(current!==checking||checking.state!=="checking"||checking.owner!==owner||owner.state!=="uncertain")return current;
+  return result&&canonicalCaptionValue(result.reference)===canonicalCaptionValue(owner.reference)?{state:"observed",owner,result}:{state:"unavailable",owner};
+}
+export function dismissCaptionSession(owner:CaptionWriteSession,recovery:CaptionRecoverySession,ack:boolean):CaptionWriteSession{
+  if(owner.state==="verified")return dismissCaptionWrite(owner,ack);
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+}

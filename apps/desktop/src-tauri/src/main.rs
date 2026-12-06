@@ -1180,6 +1180,26 @@ async fn backend_caption_editor(payload:serde_json::Value)->Result<serde_json::V
 }
 
 #[tauri::command]
+async fn backend_caption_recovery(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid caption recovery reference.")?;
+    if obj.len()!=7||!["campaign_id","candidate_id","operation","revision","sha256","base_sha256","plan_sha256"].iter().all(|k|obj.contains_key(*k))||
+       !["campaign_id","candidate_id"].iter().all(|k|obj[*k].as_str().is_some_and(|s|hex_id(s,32)))||
+       !["sha256","base_sha256"].iter().all(|k|obj[*k].as_str().is_some_and(|s|hex_id(s,64)))||
+       !obj["revision"].as_u64().is_some_and(|v|(1..=10000).contains(&v)){
+        return Err("Invalid caption recovery reference.".into());
+    }
+    match obj["operation"].as_str(){
+        Some("save") if obj["plan_sha256"].as_str().is_some_and(|s|hex_id(s,64))=>{},
+        Some("approve") if obj["plan_sha256"].is_null()=>{},
+        _=>return Err("Invalid caption recovery operation.".into()),
+    }
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid caption recovery reference.")?;
+    if bytes.len()>1024{return Err("Caption recovery request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-caption-recovery"],Some(bytes)))
+        .await.map_err(|_|"Caption recovery unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_timeline_recovery(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid timeline recovery reference.")?;
     if obj.len()!=6||!["campaign_id","candidate_id"].iter().all(|k|obj.get(*k).and_then(|v|v.as_str()).is_some_and(|s|hex_id(s,32)))||
@@ -1361,7 +1381,7 @@ async fn backend_setup_diagnostics()->Result<serde_json::Value,String>{
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_timeline_editor, backend_timeline_recovery, backend_caption_editor, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_timeline_editor, backend_timeline_recovery, backend_caption_editor, backend_caption_recovery, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }
