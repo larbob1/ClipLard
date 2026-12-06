@@ -294,3 +294,84 @@ class BrandingTests(unittest.TestCase):
         report(self.data,json.dumps({**rival,"mode":"save","confirmed":True,"plan_sha256":rival_plan["plan_sha256"]}),clock=lambda:20)
         with self.assertRaises(ValueError):
             report(self.data,json.dumps({**req,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}),clock=lambda:20)
+
+    def test_desktop_branding_recovery_exact_historical_revision_without_assets(self):
+        import json
+        from unittest.mock import patch
+        from cliplard.desktop_branding_editor import report as edit
+        from cliplard.desktop_branding_recovery import report
+        req={"mode":"prepare","campaign_id":self.cid,"template_id":"c"*32,
+             "expected_revision":0,"expected_head_sha256":None,"name":"PRIVATE_BRAND",
+             "font":"mono","color":"#ABCDEF","caption_style":"box"}
+        plan=edit(self.data,json.dumps(req),clock=lambda:20)["plan"]
+        ref={"campaign_id":self.cid,"template_id":req["template_id"],"revision":1,
+             "sha256":plan["payload_sha256"],"plan_sha256":plan["plan_sha256"]}
+        def observe(changes=None):
+            return report(self.data,json.dumps({**ref,**(changes or {})}),clock=lambda:22)
+        self.assertEqual(observe()["status"],"absent")
+        self.assertFalse(observe()["absence_proves_failure"])
+        edit(self.data,json.dumps({**req,"mode":"save","confirmed":True,
+             "plan_sha256":plan["plan_sha256"]}),clock=lambda:20)
+        self.assertEqual(observe()["status"],"matching")
+        with database(self.data) as conn:
+            later=self.save(conn,template_id=req["template_id"],expected_revision=1,
+                            logo_path=self.logo,logo_confirmed=True,clock=lambda:21)
+        self.logo.unlink()
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with patch("cliplard.branding.read_logo",side_effect=AssertionError("No asset reads")):
+            result=observe()
+            self.assertEqual(result["status"],"matching")
+            self.assertEqual(result["target"]["revision"],1)
+            self.assertFalse(result["target"]["logo_present"])
+            self.assertEqual(result["head"]["sha256"],later["sha256"])
+            self.assertTrue(result["head"]["logo_present"])
+            self.assertFalse(result["write_attempt_verified"])
+            self.assertNotIn("PRIVATE_BRAND",json.dumps(result))
+            self.assertNotIn(str(self.logo),json.dumps(result))
+            self.assertEqual(observe({"sha256":"0"*64})["status"],"conflicting")
+            self.assertEqual(observe({"revision":2,"sha256":later["sha256"]})["status"],"conflicting")
+            self.assertEqual(observe({"revision":3})["status"],"absent")
+            self.assertEqual(observe({"campaign_id":self.other})["status"],"absent")
+            self.assertEqual(observe({"plan_sha256":"f"*64})["status"],"matching")
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_branding_recovery_rejects_bad_scope_reference_and_corruption(self):
+        import json
+        from cliplard.desktop_branding_recovery import report
+        with database(self.data) as conn:
+            first=self.save(conn)
+            self.save(conn,template_id=first["template_id"],expected_revision=1)
+        ref={"campaign_id":self.cid,"template_id":first["template_id"],"revision":1,
+             "sha256":first["sha256"],"plan_sha256":"a"*64}
+        for changes in ({"campaign_id":"0"*32},{"template_id":"bad"},{"revision":True},
+                        {"revision":0},{"revision":10001},{"sha256":"bad"},{"plan_sha256":None},{"extra":True}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                report(self.data,json.dumps({**ref,**changes}),clock=lambda:20)
+        with database(self.data) as conn:
+            conn.execute("UPDATE branding_templates SET payload_json='{}' WHERE revision=2")
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref),clock=lambda:20)
+        missing=self.root/"missing-brand-recovery"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(ref),clock=lambda:20)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_branding_recovery_cli(self):
+        import json
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        from cliplard.__main__ import main
+        with database(self.data) as conn:
+            saved=self.save(conn)
+        ref={"campaign_id":self.cid,"template_id":saved["template_id"],"revision":1,
+             "sha256":saved["sha256"],"plan_sha256":"a"*64}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(ref).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-branding-recovery"]),0)
+            result=json.loads(out.getvalue())
+        self.assertEqual(result["status"],"matching")
+        self.assertTrue(result["read_only"])
+        self.assertFalse(result["revision_written"])
