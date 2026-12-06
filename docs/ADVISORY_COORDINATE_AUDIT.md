@@ -31,3 +31,7 @@ Next: an exact advisory-only caption/trim compatibility report with counts and f
 `long_caption_compatibility.preview` reuses a single reconstructed projection and requires exact review, proposal and lineage fingerprints. It accepts integer clip-local trim bounds and segment, word-group or emphasis mode. Complete cues are mapped to source coordinates; only counts, coverage and canonical interval/SRT fingerprints are returned. Empty cue sets are represented explicitly. Oversized or invalid caption output is rejected. SRT bytes are validated in memory, not exported. The report digest binds the trim, mode and selected lineage; it is not a render token.
 
 The `long-transcription-caption-compatibility` CLI accepts campaign/run IDs, exact review/proposal/lineage fingerprints, required local trim bounds, caption mode, review settings and an optional exact compatibility fingerprint. It opens the existing database read-only without migration or activity persistence. The desktop contract checks the selected projection, exact trim arithmetic, mode, cue/byte bounds and authorization flags; it does not independently recompute subtitle or interval hashes.
+
+## Persistent advisory edit recipes
+
+See [the advisory edit draft design](ADVISORY_EDIT_DRAFTS.md) for the canonical keyword-free recipe contract, exact replay and proposed retention boundaries. Storage is not enabled yet.

@@ -1,0 +1,23 @@
+# Advisory edit drafts: storage and retention plan
+
+Status: canonical recipe contract implemented; database migration and write APIs not yet implemented.
+
+## Scope and reopening
+
+Use an immutable, content-addressed recipe, separate from production caption/timeline revisions. Store a canonical recipe and SHA-256 fingerprint, with campaign/run/lineage identity and recorded time. Recipe v1 records review length settings and limit, exact review/proposal/lineage/compatibility hashes, original recorded source coverage, proposal source interval, local trim bounds and caption mode. No transcript/caption text, source paths, media, user-supplied keywords or arbitrary filters. Keyword-free reviews only; existing CLI keyword support remains unchanged. A historical schema-41 lineage record without settings cannot by itself reconstruct a review; require the original settings or a fresh review rather than guessing.
+
+## Proposed storage boundary
+
+- Introduce an isolated table with draft digest primary key, campaign ID, lineage digest, bounded canonical recipe payload and timestamp. Add a composite parent key on advisory lineage for campaign isolation. No production IDs or promotion flag. Keep the existing schema-41 records intact; do not rewrite older digests.
+- Require an existing exact saved parent lineage, matching campaign/run and proposal. Parent is metadata only and is not eligibility evidence.
+- Validate recipe shape, canonical bytes, digest, and coordinate bounds on every read. Compare parent identity and all relevant origin fields. Bound payload to 4 KiB and paginate reads (25 per page). Suggested initial per-lineage cap: 100 distinct recipes; reject beyond cap, never automatically evict.
+- Explicit save under BEGIN IMMEDIATE: reconstruct current journal and exact caption compatibility with supplied settings in the same transaction; require exact expected fingerprints; compare saved parent and generated recipe; recheck current eligibility immediately before inserting. Idempotent identical save preserves first recorded time. Reject conflicts; no overwrite or auto-save. Do not trust client-provided compatibility metadata as evidence.
+- Reopen historical metadata read-only even if source permission was revoked; label it historical. Reconstruct active preview only with fresh eligibility checks and exact digest matches. Stale or incompatible recipes remain historical, never silently change origin or review settings.
+
+## Retention and recovery
+
+No automatic deletion or cascading loss of drafts. Future explicit scoped removal must show exact affected draft/parent identities, require confirmation and transactionally check dependencies; parent deletion fails while drafts reference it. A separate confirmed dependent-removal workflow may be designed later. Revocation blocks active reconstruction but does not silently delete metadata. Backups retain historical metadata until separately removed; clarify that database deletion cannot erase prior backups. Include migration rollback, populated upgrade, health inventory, backup validation, and downgrade fixture tests before enabling persistence. No deletion API, migrations or production writes are introduced in this cycle.
+
+## Next implementation
+
+Stage the isolated schema and integrity tests, then install transactionally and implement writer-locked compatibility reconstruction. Follow with exact read/save APIs and desktop confirmation. Native media/inference validation and production conversion remain gated.

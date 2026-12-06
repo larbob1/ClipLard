@@ -809,6 +809,15 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(result["cue_intervals_sha256"],_hash(_encode([[601600,602900]])))
             self.assertTrue(result["srt_compatible"])
             self.assertNotIn("Private",_encode(result))
+            from cliplard.advisory_edit_recipe import build,decode,replay_options,match_report
+            raw,draft_digest=build(result,**settings,limit=5)
+            recipe=decode(raw,draft_digest)
+            replay=preview(conn,self.cid,rid,clock=lambda:12,**replay_options(recipe))
+            self.assertTrue(match_report(recipe,replay))
+            self.assertEqual(replay,{**result,"expected_compatibility_matched":True})
+            wrong_raw,wrong_digest=build(result,**settings,limit=6)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,clock=lambda:12,**replay_options(decode(wrong_raw,wrong_digest)))
             self.assertEqual(preview(conn,self.cid,rid,clock=lambda:12,**options,
                 expected_compatibility_sha256=result["compatibility_sha256"]),{**result,"expected_compatibility_matched":True})
             empty=preview(conn,self.cid,rid,clock=lambda:12,**{**options,"trim_start_ms":500,"trim_end_ms":1500})
