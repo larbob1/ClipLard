@@ -708,3 +708,56 @@ class CaptionEditorTests(unittest.TestCase):
                 self.assertTrue(conn.in_transaction)
                 conn.rollback()
             self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock),expected)
+
+    def test_staged_six_kind_caption_review_and_ordinary_writer_exclusion(self):
+        from cliplard import local_write_recovery as journal
+        from unittest.mock import patch
+        from contextlib import nullcontext
+        from cliplard.desktop_caption_editor import report
+        with database(self.data) as conn:
+            first=self.save(conn,self.open(conn))
+            reference={"campaign_id":self.cid,"candidate_id":self.candidate,"operation":"approve",
+                       "revision":first["revision"],"sha256":first["sha256"],
+                       "base_sha256":first["base_sha256"],"plan_sha256":None}
+            confirmed={"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,
+                       "expected_revision":first["revision"],"expected_head_sha256":first["sha256"],
+                       "expected_base_sha256":first["base_sha256"],"expected_approved_at":None,
+                       "confirmed":True}
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_49_locked(conn)
+                conn.execute("PRAGMA user_version = 49")
+            def admit():
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    return journal._admit_locked(conn,"caption",reference,
+                        expected_generation=journal.read_locked(conn,six_kind=True)["caption"]["generation"],
+                        admitted_at=20,six_kind=True)
+            def ack(review,now=20):
+                return journal.acknowledge_intent(conn,"caption",generation=review["generation"],
+                    reviewed_at=review["observation"]["observed_at"],review_sha256=review["review_sha256"],
+                    confirmed=True,now=now,six_kind=True)
+            admit()
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                self.approve(conn,first)
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                self.save(conn,self.open(conn))
+            with patch("cliplard.publication_inspection.confirmed_write_database",return_value=nullcontext(conn)):
+                with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                    report(self.data,json.dumps(confirmed),clock=self.clock)
+            unapproved=journal.review_intent(conn,"caption",now=20,six_kind=True)
+            self.assertEqual(unapproved["observation"]["approval_status"],"recorded_unapproved")
+            self.assertFalse(unapproved["observation"]["write_attempt_verified"])
+            self.assertFalse(ack(unapproved)["retry_authorized"])
+            self.approve(conn,first)
+            admit()
+            approved=journal.review_intent(conn,"caption",now=20,six_kind=True)
+            self.assertEqual(approved["observation"]["approval_status"],"recorded_approved")
+            with conn:
+                conn.execute("UPDATE caption_revisions SET approved_at=21 WHERE candidate_id=? AND revision=1",(self.candidate,))
+            with self.assertRaisesRegex(ValueError,"observation changed"):
+                ack(approved,21)
+            fresh=journal.review_intent(conn,"caption",now=21,six_kind=True)
+            self.assertTrue(ack(fresh,21)["acknowledged"])
+            self.assertEqual(journal.inspect(conn,six_kind=True)["caption"]["phase"],"idle")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM caption_revisions").fetchone()[0],1)

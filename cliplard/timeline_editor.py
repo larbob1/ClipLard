@@ -124,6 +124,8 @@ def save_edit(conn,campaign_id,candidate_id,decision,*,expected_revision,
         raise ValueError("Invalid timeline save precondition")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_authoring_writer_locked
+        require_authoring_writer_locked(conn,"timeline")
         return _save_locked(conn,campaign_id,candidate_id,decision,expected_revision=expected_revision,
                             expected_base_sha256=expected_base_sha256,clock=clock)
 

@@ -411,3 +411,36 @@ class LocalWriteRecoveryTests(unittest.TestCase):
             self.conn.execute("DELETE FROM local_write_recovery WHERE kind='timeline'")
         with self.assertRaisesRegex(ValueError,"Incomplete local recovery inventory"):
             journal._read_state(self.conn,legacy=False,expanded=True,six_kind=True)
+
+    def test_staged_six_kind_restore_preserves_new_and_existing_intents(self):
+        timeline={"campaign_id":"a"*32,"candidate_id":"b"*32,"revision":1,
+                  "sha256":"c"*64,"base_sha256":"d"*64,"plan_sha256":"e"*64}
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+            journal.upgrade_49_locked(self.conn)
+            journal._admit_locked(self.conn,"timeline",timeline,
+                expected_generation=journal.read_locked(self.conn,six_kind=True)["timeline"]["generation"],
+                admitted_at=20,six_kind=True)
+        before=journal.inspect(self.conn,six_kind=True)
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.rotate_restored_locked(self.conn,six_kind=True)
+        after=journal.inspect(self.conn,six_kind=True)
+        old={r["generation"] for r in before.values()}
+        self.assertEqual(len({r["generation"] for r in after.values()}),6)
+        for kind in journal.KINDS_49:
+            self.assertNotIn(after[kind]["generation"],old)
+            self.assertEqual(after[kind],{**before[kind],"generation":after[kind]["generation"],
+                            "phase":"spent" if before[kind]["reference"] else "idle"})
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("PRAGMA user_version = 49")
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                journal.require_authoring_writer_locked(self.conn,"timeline")
+            journal.require_authoring_writer_locked(self.conn,"caption")
+            self.conn.execute("DELETE FROM local_write_recovery WHERE kind='metadata'")
+            with self.assertRaises(ValueError):
+                journal.require_authoring_writer_locked(self.conn,"caption")
+            self.conn.rollback()
+        self.assertEqual(journal.inspect(self.conn,six_kind=True),after)

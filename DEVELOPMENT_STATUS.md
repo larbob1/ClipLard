@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: c41ff5c6228fee0975b0dc304820d5a722e2cf5a
+Prior baseline: 2c4beac8ced831620ba59eda57413b352ae62dc6
 
 ## Implemented
+- Cycle 485: cycle 484 both Linux Python jobs 47674835354 passed; Windows pending, cycle 483 three jobs passed at inspection. Staged explicit six-kind internal review/acknowledgement, fixture admission and restore rotation; added schema-aware timeline/caption ordinary writer guards within existing immediate transactions. Schema 48 validates four existing slots; staged schema 49 validates all six and rejects unresolved own slots. Three synthetic regressions cover restore generations, missing inventory, legacy/desktop writer exclusion, timeline historical drift and caption approval drift. Live schema 48, CLI allowlist and four durable writer kinds unchanged; new CI pending.
 - Cycle 484: cycle 483 both Linux Python jobs 47674636980 passed; Windows pending. Staged schema 49 exact six-kind DDL, canonical timeline/caption recovery references and explicit expanded inventory validation. Shared migration expansion preserves existing evidence and rotates every generation; unresolved records become spent, new slots idle. Three synthetic tests cover four-kind evidence preservation, stale-generation refusal, collision/corrupt inventory and transaction rollback, exact save/approval references. Live schema 48 and four writer kinds unchanged. New CI pending; six-kind review/restore/desktop contracts and writer safeguards remain outstanding.
 - Cycle 483: cycle 482 both Linux Python jobs 47674421883 passed; Windows pending. Extracted caller-transaction-owned historical timeline and caption observations with existing bounded reference/payload validation and unchanged standalone response shapes. Strengthened target/head chronology and caption approval chronology; sampled standalone observation clock within read transaction. Two synthetic tests cover transaction ownership, absent/matching/conflicting results, revoked eligibility and missing source, future timestamps, uncommitted chronology/approval drift and rollback. Schema 48 and four live journal kinds unchanged; next six-kind expansion requires coordinated storage, backend and desktop contracts. New CI pending.
 - Cycle 482: cycle 481 desktop CI 47674227058 and Linux Python 3.13 job in 47674226937 passed at inspection; other jobs pending. Cycle 480 three Python jobs passed. Hardened exact journal inventory to reject duplicate generations across slots and reject admission/acknowledgement generation collisions before mutation. Added three synthetic regression methods covering corrupt cross-slot generation, admission collision, two-connection lock ownership, duplicate admission and acknowledgement winning before original pair body entry. No schema/authority expansion; current four-kind coverage unchanged. New CI pending.
@@ -99,8 +100,8 @@ Prior baseline: c41ff5c6228fee0975b0dc304820d5a722e2cf5a
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 484 CI and remaining cycle 483 jobs; correct failures first.
-2. R016 stage six-kind historical review/acknowledgement and restore contracts, frontend evidence validation and timeline/caption writer exclusion before activating schema 49.
+1. Verify cycle 485 CI and remaining cycle 484 jobs; correct failures first.
+2. R016 stage six-kind desktop inventory, timeline/caption historical review digest and evidence projections with offline contract tests before coordinated schema 49 activation.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

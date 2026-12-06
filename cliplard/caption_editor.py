@@ -113,6 +113,8 @@ def save(conn,campaign_id,candidate_id,cues,*,mode,expected_revision,expected_ba
         raise ValueError("Invalid caption save precondition")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_authoring_writer_locked
+        require_authoring_writer_locked(conn,"caption")
         return _save_locked(conn,campaign_id,candidate_id,cues,mode=mode,expected_revision=expected_revision,expected_base_sha256=expected_base_sha256,clock=clock)
 
 
@@ -144,6 +146,8 @@ def approve(conn,campaign_id,candidate_id,revision,digest,*,confirmed=False,cloc
         raise ValueError("Explicit caption approval required")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        from .local_write_recovery import require_authoring_writer_locked
+        require_authoring_writer_locked(conn,"caption")
         return _approve_locked(conn,campaign_id,candidate_id,revision,digest,clock=clock)
 
 

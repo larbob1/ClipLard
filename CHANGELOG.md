@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage six-kind backend review, acknowledgement and restore rotation, and schema-aware timeline/caption ordinary writer exclusion.
 - Stage six-kind schema 49 recovery migration and canonical timeline/caption reference validation; active schema remains 48.
 - Stage transaction-owned historical timeline/caption observations and chronology validation for future journal integration.
 - Reject cross-slot journal generation collisions and add multi-connection mock pair admission/acknowledgement race tests.

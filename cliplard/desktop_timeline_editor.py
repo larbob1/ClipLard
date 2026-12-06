@@ -173,6 +173,9 @@ def report(data_dir,raw,*,clock=time.time):
     with opener(data_dir) as conn:
         with conn:
             conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if write:
+                from .local_write_recovery import require_authoring_writer_locked
+                require_authoring_writer_locked(conn,"timeline")
             row,base,head,status,current,history,truncated,geometry,invalid,crop_truncated,active=_snapshot(conn,cid,candidate,now)
             plan=None
             if mode!="open":

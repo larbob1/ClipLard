@@ -581,3 +581,56 @@ class TimelineTests(unittest.TestCase):
                 self.assertTrue(conn.in_transaction)
                 conn.rollback()
             self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock),expected)
+
+    def test_staged_six_kind_timeline_review_and_ordinary_writer_exclusion(self):
+        from cliplard import local_write_recovery as journal
+        from cliplard.desktop_timeline_editor import report
+        from unittest.mock import patch
+        from contextlib import nullcontext
+        request={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate}
+        opened=report(self.data,json.dumps(request),clock=self.clock)
+        prepared={**request,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                  "expected_base_sha256":opened["base_sha256"],"decision":opened["decision"]}
+        plan=report(self.data,json.dumps(prepared),clock=self.clock)["plan"]
+        confirmed={**prepared,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        reference={"campaign_id":self.cid,"candidate_id":self.candidate,"revision":1,
+                   "sha256":plan["payload_sha256"],"base_sha256":plan["base_sha256"],
+                   "plan_sha256":plan["plan_sha256"]}
+        with database(self.data) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_49_locked(conn)
+                conn.execute("PRAGMA user_version = 49")
+            def admit():
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    return journal._admit_locked(conn,"timeline",reference,
+                        expected_generation=journal.read_locked(conn,six_kind=True)["timeline"]["generation"],
+                        admitted_at=20,six_kind=True)
+            def ack(review,now=20):
+                return journal.acknowledge_intent(conn,"timeline",generation=review["generation"],
+                    reviewed_at=review["observation"]["observed_at"],review_sha256=review["review_sha256"],
+                    confirmed=True,now=now,six_kind=True)
+            admit()
+            with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                self.save(conn,self.open(conn),opened["decision"])
+            with patch("cliplard.publication_inspection.confirmed_write_database",return_value=nullcontext(conn)):
+                with self.assertRaisesRegex(ValueError,"slot unavailable"):
+                    report(self.data,json.dumps(confirmed),clock=self.clock)
+            self.assertFalse(conn.in_transaction)
+            absent=journal.review_intent(conn,"timeline",now=20,six_kind=True)
+            self.assertEqual(absent["observation"]["status"],"absent")
+            self.assertFalse(ack(absent)["retry_authorized"])
+            self.save(conn,self.open(conn),opened["decision"])
+            admit()
+            matching=journal.review_intent(conn,"timeline",now=20,six_kind=True)
+            self.assertEqual(matching["observation"]["status"],"matching")
+            self.assertFalse(matching["observation"]["save_attempt_verified"])
+            with conn:
+                conn.execute("UPDATE timeline_revisions SET created_at=21 WHERE candidate_id=? AND revision=1",(self.candidate,))
+            with self.assertRaisesRegex(ValueError,"observation changed"):
+                ack(matching,21)
+            fresh=journal.review_intent(conn,"timeline",now=21,six_kind=True)
+            self.assertTrue(ack(fresh,21)["acknowledged"])
+            self.assertEqual(journal.inspect(conn,six_kind=True)["timeline"]["phase"],"idle")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM timeline_revisions").fetchone()[0],1)

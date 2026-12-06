@@ -153,6 +153,9 @@ def report(data_dir,raw,*,clock=time.time):
     with opener(data_dir) as conn:
         with conn:
             conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if write:
+                from .local_write_recovery import require_authoring_writer_locked
+                require_authoring_writer_locked(conn,"caption")
             # Scope before any candidate-specific payload inspection.
             editor._base(conn,cid,candidate,lambda:now)
             session,head,history,truncated=_snapshot(conn,cid,candidate,r.get("caption_mode","segments"),now)
