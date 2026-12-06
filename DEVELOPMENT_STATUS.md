@@ -1,16 +1,16 @@
 # Development status
 
-Date: 2026-12-05
+Date: 2026-12-06
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0f4edadf407e703b79e1a90471a5323b42aad738
+Prior baseline: 271867e7e71742bdebc8956219106670f4092d0b
 
 ## Implemented
-- Cycle 287: cycle 286 Python CI 47610758842 passed both Linux jobs (984 tests, 974 passed, ten skips Linux 3.13); Windows pending at inspection. Added fixed read-only Tauri observation inventory command, strict aggregate frontend contract, opt-in selected-run coverage panel and exact digest recheck, registered offline contract assertions. New CI pending. Schema 45 unchanged; no new write bridge, production admission, runtime/seek proof or user data access.
+- Cycle 288: cycle 287 desktop offline CI 47610964019 passed all ten suites including 51 observation contract assertions. Cycle 286 four Python environments passed; cycle 287 did not trigger Python CI. Corrected static fixed IPC inventories for the reviewed read-only receipt route. Added bounded pure PCM absolute reference comparison and four synthetic tests for equality, shift, corruption, bounds and non-authority. New Python CI pending. Schema 45 unchanged; no native runtime/seek proof or production admission.
 
 ## Next
-1. Verify Python and desktop CI; resolve regressions.
-2. Audit loaded-runtime identity and independent seek-validation prerequisites; prepare a bounded synthetic/offline validation contract and document remaining native-only acceptance requirements without fabricating evidence.
-3. Strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
+1. Verify Python CI; resolve regressions.
+2. Build a disposable synthetic seek fixture generator and native-test harness with explicit skip/unsupported outcomes, no downloads or user media. Retain exact reference and observed identity and no attestation.
+3. Platform-specific loaded runtime capture design, strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

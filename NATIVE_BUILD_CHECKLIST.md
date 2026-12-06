@@ -116,3 +116,7 @@ Cycle 268: current fixed route inventory is 63, adding the read-only advisory co
 - [ ] Confirm no candidate, transcript, media output, render or publication is created. Actual React/native IPC execution unverified.
 
 Cycle 271: conversion review acceptance now checks v2 enclosing digest and independent v1 coordinate manifest digest, explicit trim-relative caption basis, old-review digest rejection and generation rotation. Arithmetic checked does not establish measured duration, actual decoder seek or production authority. Native acceptance remains unchecked.
+
+## Receipt inventory and native seek acceptance — cycle 288
+
+The new read-only observation IPC route is included in the fixed routing inventories; no permission expansion. Verify its native launch, malformed scope/digest rejection, current eligibility, missing historical coverage, exact recheck and stale-response cancellation in a disposable database. The offline PCM reference comparator is a fixture diagnostic only. Native acceptance must retain independently generated nonperiodic reference samples, actual trusted decoder executable and loaded dependency identities, sequential reference decode and absolute seek output comparison, boundary/overlap cases, codec/resampling/timestamp limitations, and exact commit/platform/tool evidence. Loaded Faster-Whisper/CTranslate2/PyAV and CPU/CUDA dependency identity and model asset reads are still unverified. No new acceptance item is marked passed.
