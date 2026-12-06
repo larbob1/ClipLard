@@ -1,5 +1,5 @@
 import {useRef,useState} from "react";
-import {reviewSubtitleEditor} from "./backend";
+import {reviewSubtitleEditor,readTranslationRecovery} from "./backend";
 import {beginSubtitleWrite,settleSubtitleWrite,beginSubtitleRecovery,settleSubtitleRecovery,resetSubtitleWrite,type SubtitleWriteSession,type SubtitleRecovery,type SubtitleWriteRequest,type SubtitleResult} from "./subtitleAuthoringContract";
 
 // App lifetime only; retain exact digests, never persist the submitted text or retry.
@@ -22,8 +22,7 @@ export function useSubtitleWriteSession(){
     const owner=current.current,check=beginSubtitleRecovery(owner,currentRecovery.current);
     if(!check||owner.state!=="uncertain")return;
     updateRecovery(check);
-    const {campaign_id,clip_id,target_language}=owner.reference;
-    try{updateRecovery(settleSubtitleRecovery(current.current,currentRecovery.current,check,await reviewSubtitleEditor({mode:"open",campaign_id,clip_id,target_language})));}
+    try{updateRecovery(settleSubtitleRecovery(current.current,currentRecovery.current,check,await readTranslationRecovery(owner.reference)));}
     catch{updateRecovery(settleSubtitleRecovery(current.current,currentRecovery.current,check,null));}
   }
   function reset(reviewed:boolean){

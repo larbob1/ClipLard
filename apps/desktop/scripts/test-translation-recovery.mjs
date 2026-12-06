@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {validTranslationRecoveryReference:valid,parseTranslationRecovery:parse}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
+const {validTranslationRecoveryReference:valid,parseTranslationRecovery:parse,beginSubtitleRecovery:begin,settleSubtitleRecovery:settle,resetSubtitleWrite:reset}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
 const ref={campaign_id:"a".repeat(32),clip_id:"b".repeat(32),target_language:"es",mode:"approve",revision:2,sha256:"c".repeat(64),base_sha256:"d".repeat(64)};
 const target={revision:2,sha256:ref.sha256,base_sha256:ref.base_sha256,created_at:10,approved_at:12};
 const head={...target,revision:3,sha256:"e".repeat(64),created_at:15,approved_at:null};
@@ -19,3 +19,30 @@ console.log("Historical translation request, integrity classification and negati
 assert.equal(valid({...ref,target_language:"pt-BR"}),true);
 assert.equal(parse({...obs,export_state:"prepared"},ref).export_state,"prepared");
 assert.equal(parse({...obs,export_state:"exported"},ref).export_state,"exported");
+
+const owner={state:"uncertain",reference:ref},idle={state:"idle"};
+const check=begin(owner,idle);
+assert.equal(check.state,"checking");
+assert.equal(begin(owner,check),null);
+const observed=settle(owner,check,check,parse(obs,ref));
+assert.equal(observed.result.target.revision,2);
+assert.equal(observed.result.head.revision,3);
+assert.equal(reset(owner,observed,false),owner);
+assert.deepEqual(reset(owner,observed,true),idle);
+const failed=settle(owner,check,check,null);
+assert.equal(reset(owner,failed,true),owner);
+assert.equal(reset(owner,check,true),owner);
+assert.equal(reset(owner,idle,true),owner);
+assert.equal(reset({...owner},observed,true).state,"uncertain");
+assert.equal(settle(owner,{...check},check,parse(obs,ref)).state,"checking");
+const mismatch=settle(owner,check,check,{...parse(obs,ref),reference:{...ref,revision:1}});
+assert.equal(mismatch.state,"unavailable");
+assert.equal(reset(owner,mismatch,true),owner);
+for(const input of [{...obs,target:null,status:"absent",approval_status:"unknown"},{...obs,target:{...target,sha256:head.sha256},status:"conflicting",approval_status:"unknown"}]){
+  const result=settle(owner,check,check,parse(input,ref));
+  assert.equal(result.state,"observed");
+  assert.equal(reset(owner,result,false),owner);
+  assert.deepEqual(reset(owner,result,true),idle);
+}
+assert.equal(owner.state,"uncertain");
+console.log("Historical translation session ownership, unavailable inspection block and acknowledgement assertions passed");

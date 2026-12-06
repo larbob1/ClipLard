@@ -200,3 +200,5 @@ Cycle 445: integrated historical metadata observation into controller and explic
 Cycle 446: historical translation revision CLI staged separately from managed file recovery. Exact scope/target/head, canonical integrity, text shape and chronology checks; no source/export reads, cue alignment claim, write attribution or authorization. Two fixture tests pending; cycle 445 desktop/Linux passed. Next IPC and frontend contract.
 
 Cycle 447: translation historical recovery IPC/contract staged; 97 fixed handlers (46 stdin, 51 argument), exact reference, language, chronology, classification and negative authority checks. Cycle 445 matrix and cycle 446 Linux passed. New CI/native compile pending, UI unchanged. Next app-owned integration.
+
+Cycle 448: translation historical observation controller/UI integrated; unavailable or stale inspection cannot clear uncertainty, exact owned observation and acknowledgement required. Managed subtitle file recovery unchanged. All six planned R014 source components implemented; parity review and new CI pending, native acceptance remains separate.

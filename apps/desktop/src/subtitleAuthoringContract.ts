@@ -119,7 +119,7 @@ export function canonicalSubtitleSrt(source:SubtitleCue[],texts:string[],duratio
 export type SubtitleWriteRequest=Extract<SubtitleRequest,{mode:"save"|"approve"}>;
 export type SubtitleWriteReference=SubtitleScope&{mode:"save"|"approve";base_sha256:string;revision:number;sha256:string};
 export type SubtitleWriteSession={state:"idle"}|{state:"pending"|"uncertain"|"verified";reference:SubtitleWriteReference};
-export type SubtitleRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:SubtitleWriteSession}|{state:"observed";owner:SubtitleWriteSession;revision:number|null;sha256:string|null;approved:boolean;matches:boolean};
+export type SubtitleRecovery={state:"idle"}|{state:"checking"|"unavailable";owner:SubtitleWriteSession}|{state:"observed";owner:SubtitleWriteSession;result:TranslationRecoveryResult};
 const sameScope=(a:SubtitleScope,b:SubtitleScope)=>a.campaign_id===b.campaign_id&&a.clip_id===b.clip_id&&a.target_language===b.target_language;
 export function matchesSubtitleSource(a:SubtitleResult,b:SubtitleResult):boolean{
   return sameScope(a,b)&&a.base_sha256===b.base_sha256&&a.source_language===b.source_language&&a.duration_ms===b.duration_ms&&
@@ -170,16 +170,16 @@ export function settleSubtitleWrite(state:SubtitleWriteSession,owner:SubtitleWri
   return {state:result&&result.mode===state.reference.mode&&matchesSubtitleSource(snapshot,result)&&matchesSubtitleOutcome(state.reference,result)?"verified":"uncertain",reference:state.reference};
 }
 export function beginSubtitleRecovery(state:SubtitleWriteSession,check:SubtitleRecovery):SubtitleRecovery|null{
-  return state.state==="uncertain"&&check.state!=="checking"?{state:"checking",owner:state}:null;
+  return state.state==="uncertain"&&check.state!=="checking"&&validTranslationRecoveryReference(state.reference)?{state:"checking",owner:state}:null;
 }
-export function settleSubtitleRecovery(state:SubtitleWriteSession,check:SubtitleRecovery,owner:SubtitleRecovery,result:SubtitleResult|null):SubtitleRecovery{
+export function settleSubtitleRecovery(state:SubtitleWriteSession,check:SubtitleRecovery,owner:SubtitleRecovery,result:TranslationRecoveryResult|null):SubtitleRecovery{
   if(check!==owner||check.state!=="checking"||state!==check.owner||state.state!=="uncertain")return check;
-  if(!result||result.mode!=="open"||!sameScope(state.reference,result))return {state:"unavailable",owner:state};
-  return {state:"observed",owner:state,revision:result.current?.revision??null,sha256:result.current?.sha256??null,approved:result.current?.approved??false,matches:matchesSubtitleOutcome(state.reference,result)};
+  if(!result||canonicalSubtitleValue(result.reference)!==canonicalSubtitleValue(state.reference))return {state:"unavailable",owner:state};
+  return {state:"observed",owner:state,result};
 }
 export function resetSubtitleWrite(state:SubtitleWriteSession,check:SubtitleRecovery,reviewed:boolean):SubtitleWriteSession{
-  if(state.state==="pending"||check.state==="checking"||(state.state==="uncertain"&&(!reviewed||check.state==="idle")))return state;
-  return {state:"idle"};
+  if(state.state==="verified"&&check.state!=="checking")return {state:"idle"};
+  return state.state==="uncertain"&&reviewed===true&&check.state==="observed"&&check.owner===state&&canonicalSubtitleValue(check.result.reference)===canonicalSubtitleValue(state.reference)?{state:"idle"}:state;
 }
 
 export type SubtitleSidecarFormat="srt"|"vtt";

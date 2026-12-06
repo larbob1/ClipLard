@@ -156,20 +156,28 @@ export function SubtitleWriteSessionPanel({controller,onPublishing,onDismissed}:
   const [ack,setAck]=useState(false);
   const state=controller.state,check=controller.recovery;
   if(state.state==="idle")return null;
-  const r=state.reference,checking=check.state==="checking";
+  const r=state.reference;
+  const checking=check.state==="checking";
   return <section className="panel" aria-label="Local subtitle write session">
     <h2>Subtitle {r.mode==="save"?"save":"approval"} — {state.state==="verified"?"verified":state.state==="pending"?"pending":"unverified"}</h2>
     <p>Campaign: <code>{r.campaign_id}</code> · Export: <code>{r.clip_id}</code> · {r.target_language} · revision {r.revision}</p>
     <p>Expected SHA-256: <code>{r.sha256}</code></p>
-    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"Exact local receipt verified. Reload the editor.":"The operation may have written locally. Inspect the recorded head before another write."}</p>
+    <p role="status">{state.state==="pending"?"Waiting for exact local receipt.":state.state==="verified"?"Exact local receipt verified. Reload the editor for further work.":"The operation may have written locally. Do not retry. Inspect the exact historical revision before another write."}</p>
     {state.state==="uncertain"&&<>
-      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Reading recorded head…":"Inspect exact recorded head"}</button>
-      <p role="status">{checking?"Reading local snapshot…":check.state==="unavailable"?"Recorded head unavailable. No outcome inferred.":check.state==="observed"?check.matches?"Current head matches the expected outcome; it does not establish which operation wrote it.":"Current head does not match; this is not proof of failure.":""}</p>
-      {check.state==="observed"&&<p>Current revision: {check.revision??"None"} · {check.approved?"Approved":"Not approved"} · <code>{check.sha256??"No digest"}</code></p>}
-      <label><input type="checkbox" checked={ack} disabled={checking||check.state==="idle"} onChange={e=>setAck(e.target.checked)}/>I reviewed the inspection result and understand the original write remains uncertain.</label>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting historical translation references…":"Inspect exact revision and approval (read only)"}</button>
+      <p role="status">{checking?"Checking recorded payload integrity.":check.state==="unavailable"?"Inspection unavailable; no outcome inferred. Retry only the read-only inspection.":check.state==="observed"?"Recorded observation available; the originating write remains uncertain.":""}</p>
+      {check.state==="observed"&&check.owner===state&&<>
+        <p>Observed {new Date(check.result.observed_at*1000).toISOString()} · export recorded state: {check.result.export_state}.</p>
+        <p>Exact revision observation: {check.result.status} · approval observation: {check.result.approval_status}.</p>
+        <p>Target revision: {check.result.target?.revision??"Absent"} · <code>{check.result.target?.sha256??"No digest"}</code></p>
+        <p>Target recorded approval: {check.result.target?.approved_at==null?"Not recorded":new Date(check.result.target.approved_at*1000).toISOString()}.</p>
+        <p>Latest recorded head: {check.result.head?.revision??"None"} · <code>{check.result.head?.sha256??"No digest"}</code></p>
+        <p>Stored payload integrity was checked, not source/export bytes, cue alignment or current eligibility. Matching records or approvals may result from another operation. Absence does not prove failure.</p>
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the recorded observation and understand the original write outcome remains uncertain.</label>
+      </>}
     </>}
-    {state.state!=="pending"&&<><button type="button" onClick={onPublishing}>Open Publishing</button><button type="button" disabled={checking||state.state==="uncertain"&&(!ack||check.state==="idle")} onClick={()=>{if(controller.reset(ack)){setAck(false);onDismissed();}}}>Dismiss session and require fresh editor load</button></>}
-    <p>App-session protection only, not restart durable. No automatic retry.</p>
+    {state.state!=="pending"&&<><button type="button" onClick={onPublishing}>Open Publishing</button><button type="button" disabled={checking||state.state==="uncertain"&&(!ack||check.state!=="observed"||check.owner!==state)} onClick={()=>{if(controller.reset(ack)){setAck(false);onDismissed();}}}>Dismiss session and require fresh editor load</button></>}
+    <p>App-session guard only; not restart durable. No automatic retry.</p>
   </section>;
 }
 

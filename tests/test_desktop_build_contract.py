@@ -469,6 +469,17 @@ class DesktopBuildContractTests(unittest.TestCase):
         for marker in ('check.state==="observed"&&check.owner===state','check.state!=="observed"||check.owner!==state','check.result.target','check.result.head','check.result.approval_status'):
             self.assertIn(marker,session)
 
+    def test_historical_translation_recovery_requires_owned_observation(self):
+        hook=(DESKTOP/"src"/"useSubtitleWriteSession.ts").read_text(encoding="utf-8")
+        self.assertIn("await readTranslationRecovery(owner.reference)",hook)
+        self.assertNotIn('reviewSubtitleEditor({mode:"open"',hook)
+        contract=(DESKTOP/"src"/"subtitleAuthoringContract.ts").read_text(encoding="utf-8")
+        self.assertIn('reviewed===true&&check.state==="observed"&&check.owner===state',contract)
+        panel=(DESKTOP/"src"/"SubtitleEditorPanel.tsx").read_text(encoding="utf-8")
+        session=panel.split("export function SubtitleWriteSessionPanel",1)[1].split("export function SubtitleExportSessionPanel",1)[0]
+        for marker in ('check.state==="observed"&&check.owner===state','check.state!=="observed"||check.owner!==state','check.result.target','check.result.head','check.result.approval_status','check.result.export_state'):
+            self.assertIn(marker,session)
+
     def test_historical_translation_recovery_bridge_is_fixed_and_read_only(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_translation_recovery(",1)[1].split("#[tauri::command]",1)[0]
