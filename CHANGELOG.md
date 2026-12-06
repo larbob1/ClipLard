@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add explicit desktop caption revision preparation, plaintext storage confirmation and uncertain-save reconciliation.
 - Add desktop historical caption revision browsing and explicit read-only recovery with stale-response guards.
 - Connect five fixed native bridge routes and validated frontend wrappers for persistent advisory caption revisions.
 - Add strict desktop persistent caption revision response contracts and record fingerprint verification.

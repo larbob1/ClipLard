@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 936a7cc0167f12d83f925502d82c2869f248a772
+Prior baseline: 91cefc716d54060ccfe94041518e1e8ebbe4028f
 
 ## Implemented
-- Cycle 249: cycle 248 CI 47602053913 both Linux jobs passed, Windows pending at initial inspection. Added independently selected historical revision desktop panel with pagination, exact lookup, separate fresh draft replay for each requested saved text page, selection/request fences, failure hiding and plaintext/backup disclosure. Added static UI regression guard. New CI pending; real React typecheck/render and native IPC unverified. No save controls, actual user data, schema change, deletion or production authorization.
-- Prior cycle: five fixed native bridge routes and validated frontend wrappers.
+- Cycle 250: cycle 249 CI 47602264770 both Linux jobs passed, Windows pending at inspection. Added preview-scoped persistent desktop save controls, explicit preparation and local plaintext/backup confirmation, synchronous submission lock, immutable record receipt, uncertain-save exact lookup and separately confirmed duplicate-safe retry. Corrected editor/parent copy, added static UI regression guard. New CI pending; actual React interaction, strict typechecking and native IPC unverified. No actual user data, schema changes, deletion or production authorization.
+- Prior cycle: historical desktop caption revision browsing and read-only recovery.
 
 ## Next
 1. Verify CI and fix regressions.
-2. Implement explicit persistent save confirmation for transient corrected previews, including immutable selection binding and ambiguous-save lookup reconciliation.
-3. Last-good transient recovery, scoped retention/removal, native acceptance and production conversion remain pending.
+2. Implement last-good transient correction recovery without exposing failed or stale text; audit UI state fencing.
+3. Design explicit scoped revision retention/removal and update native acceptance checklist. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.

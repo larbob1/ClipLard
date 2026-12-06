@@ -660,6 +660,26 @@ class DesktopBuildContractTests(unittest.TestCase):
         for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console.","textarea"):
             self.assertNotIn(forbidden,panel)
 
+    def test_caption_revision_save_panel_is_explicit_and_preview_scoped(self):
+        editor=(DESKTOP/"src"/"AdvisoryCaptionTextPanel.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionSavePanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("query&&edit===null&&page.changed_count>0",editor)
+        self.assertIn('key={page.revision_sha256+":"+page.page}',editor)
+        self.assertIn("preview={page} replacements={query.patches}",editor)
+        self.assertIn("const lock=useRef(false)",panel)
+        self.assertIn("prepareAdvisoryCaptionRevision(replay,preview,replacements)",panel)
+        self.assertIn('if(lock.current||!confirmed||(state.kind!=="ready"&&state.kind!=="uncertain"))return;',panel)
+        self.assertIn("saveAdvisoryCaptionRevision(replay,preview,replacements,prepared,true)",panel)
+        self.assertIn("readAdvisoryCaptionRevisionLookup(replay.parent,replay.item,prepared.record_sha256)",panel)
+        self.assertIn("item.record_sha256!==prepared.record_sha256",panel)
+        self.assertIn("item.revision_sha256!==prepared.revision_sha256",panel)
+        self.assertIn("setConfirmed(false)",panel)
+        self.assertIn("unencrypted in the local database and its backups",panel)
+        self.assertIn("does not prove the earlier save failed",panel)
+        self.assertIn("does not cancel an already requested save",panel)
+        for forbidden in ("useEffect","invoke<","localStorage","sessionStorage","console.","dangerouslySetInnerHTML"):
+            self.assertNotIn(forbidden,panel)
+
     def test_advisory_draft_save_panel_is_explicit_and_preview_scoped(self):
         parent=(DESKTOP/"src"/"AdvisoryCaptionCompatibilityPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryDraftSavePanel.tsx").read_text(encoding="utf-8")

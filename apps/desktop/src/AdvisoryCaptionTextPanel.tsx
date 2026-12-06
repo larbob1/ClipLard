@@ -1,4 +1,5 @@
 import {useEffect,useId,useState} from "react";
+import {AdvisoryCaptionRevisionSavePanel} from "./AdvisoryCaptionRevisionSavePanel";
 import {readAdvisoryCaptionPage,previewAdvisoryCaptionCorrections} from "./backend";
 import {formatTimelineTime as formatTime} from "./highlightTimeline";
 import {updateAdvisoryCaptionPatch,validAdvisoryCaptionReplacementText,advisoryCaptionPageSize,
@@ -48,7 +49,7 @@ export function AdvisoryCaptionTextPanel({replay}:{replay:AdvisoryDraftReplay}){
   const reset=()=>request({page:0,base:page?.base_sha256??query?.base??null,revision:null,patches:[]});
   return <section className="panel" aria-labelledby={heading}>
     <h5 id={heading}>Transient caption corrections</h5>
-    <p id={guidance}>Private advisory text only. Preview corrections without changing timing or the saved draft. Closing this editor or leaving the replay discards all corrections. Nothing is saved or exported.</p>
+    <p id={guidance}>Private advisory text only. Preview corrections without changing timing or the saved draft. Closing this editor discards unsaved corrections. Saving requires a separate explicit confirmation. Leaving does not cancel a requested save or delete saved revisions. No export.</p>
     {query===null?<button type="button" onClick={()=>request({page:0,base:null,revision:null,patches:[]})}>Load caption text</button>:<>
       <div className="toolbar">
         <button type="button" onClick={()=>request(null)}>Close and discard caption text</button>
@@ -86,6 +87,7 @@ export function AdvisoryCaptionTextPanel({replay}:{replay:AdvisoryDraftReplay}){
           </div>)}
         </div>}
         {error&&<p role="alert">Correction not submitted. The text or total request exceeds the supported limits, or the selected cue no longer matches.</p>}
+        {query&&edit===null&&page.changed_count>0&&<AdvisoryCaptionRevisionSavePanel key={page.revision_sha256+":"+page.page} replay={replay} preview={page} replacements={query.patches}/>}
         <details><summary>Verified preview fingerprints</summary><dl>
           <dt>Original base</dt><dd><code>{page.base_sha256}</code></dd>
           <dt>Transient revision</dt><dd><code>{page.revision_sha256}</code></dd>

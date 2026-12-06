@@ -126,6 +126,6 @@ export function AdvisoryDraftHistoryPanel({parent}:{parent:AdvisoryLineageItem})
         </>}
       </div>}
     </>}
-    <p>Read-only reconstruction, not a production editing session. Caption text requires an explicit preview or recovery after fresh exact replay. Historical revision browsing does not require current source permission. No media playback, saving of corrections, export, rendering or publishing controls.</p>
+    <p>Advisory reconstruction, not a production editing session. Caption text requires an explicit preview or recovery after fresh exact replay. Historical revision browsing does not require current source permission. Saving corrections requires separate explicit confirmation. No media playback, export, rendering or publishing controls.</p>
   </section>;
 }
