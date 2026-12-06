@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage isolated two-kind durable intent storage and committed generation-checked admission primitive; not installed or used by production writers.
 - Document restart-durable recovery protocol and stage isolated fail-closed startup journal inventory contract (not production integrated).
 - Revalidate exact recovery observation identity at all remaining uncertain-session dismissal boundaries; reject incomplete or sparse import recovery batches.
 - Retain exact draft and slot recovery request identity through observation settlement and acknowledgement.
