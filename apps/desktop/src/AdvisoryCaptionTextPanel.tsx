@@ -8,6 +8,8 @@ import {updateAdvisoryCaptionPatch,validAdvisoryCaptionReplacementText,advisoryC
 type Query={page:number;base:string|null;revision:string|null;patches:AdvisoryCaptionReplacement[]};
 type Outcome={replay:AdvisoryDraftReplay;query:Query;page:AdvisoryCaptionTextPage|null};
 type Edit={index:number;text:string};
+// No original or corrected cue page is cached here, only the verified request.
+type Checkpoint={replay:AdvisoryDraftReplay;query:Query};
 
 /** Mounted only after exact replay. Text is requested explicitly and lives
  * only in component memory. The request object fences asynchronous responses. */
@@ -17,6 +19,13 @@ export function AdvisoryCaptionTextPanel({replay}:{replay:AdvisoryDraftReplay}){
   const [outcome,setOutcome]=useState<Outcome|null>(null);
   const [edit,setEdit]=useState<Edit|null>(null);
   const [error,setError]=useState(false);
+  const [scope,setScope]=useState(replay);
+  const [lastGood,setLastGood]=useState<Checkpoint|null>(null);
+  // Reset before committing a render with a different replay object. A prior
+  // draft's unsaved patches must never be submitted against a new selection.
+  if(scope!==replay){
+    setScope(replay);setQuery(null);setOutcome(null);setEdit(null);setError(false);setLastGood(null);
+  }
   useEffect(()=>{
     if(!query)return;
     let cancelled=false;
@@ -32,18 +41,32 @@ export function AdvisoryCaptionTextPanel({replay}:{replay:AdvisoryDraftReplay}){
   },[replay,query]);
   const visible=outcome?.query===query&&outcome?.replay===replay?outcome:null;
   const page=visible?.page??null;
-  function request(next:Query|null){
+  const checkpoint=lastGood?.replay===replay?lastGood:null;
+  function request(next:Query|null,preserve=false){
+    if(!preserve||next===null)setLastGood(null);
+    else if(page&&query){
+      // Capture only a currently verified request when leaving its page.
+      // Never advance the checkpoint from an in-flight or failed response.
+      setLastGood({replay,query:{page:page.page,base:page.base_sha256,
+        revision:page.revision_sha256,patches:structuredClone(query.patches)}});
+    }
     setEdit(null);setError(false);setOutcome(null);setQuery(next);
+  }
+  function restoreLastGood(){
+    if(!visible||page||!checkpoint)return;
+    // Request fresh exact eligibility and revision verification. Never show
+    // cached text, silently undo a failed correction, or automatically save.
+    request(structuredClone(checkpoint.query),true);
   }
   function navigate(target:number){
     if(!page||!query||edit)return;
-    request({page:target,base:page.base_sha256,revision:page.revision_sha256,patches:query.patches});
+    request({page:target,base:page.base_sha256,revision:page.revision_sha256,patches:query.patches},true);
   }
   function change(index:number,text:string|null){
     if(!page||!query)return;
     try{
       const patches=updateAdvisoryCaptionPatch(page,query.patches,index,text);
-      request({page:page.page,base:page.base_sha256,revision:null,patches});
+      request({page:page.page,base:page.base_sha256,revision:null,patches},true);
     }catch{setError(true);}
   }
   const reset=()=>request({page:0,base:page?.base_sha256??query?.base??null,revision:null,patches:[]});
@@ -55,8 +78,14 @@ export function AdvisoryCaptionTextPanel({replay}:{replay:AdvisoryDraftReplay}){
         <button type="button" onClick={()=>request(null)}>Close and discard caption text</button>
         <button type="button" disabled={!visible} onClick={reset}>Discard all corrections and reload first page</button>
       </div>
-      {!visible?<p role="status">Checking current eligibility and caption fingerprints…</p>:!page?
-        <p role="alert">Caption preview unavailable. Text is hidden. The source, caption evidence or replacement may no longer be valid. Discard and reload the original, or close the editor.</p>:<>
+      {!visible?<p role="status">Checking current eligibility and caption fingerprints…</p>:!page?<div>
+        <p role="alert">Caption preview unavailable. Text is hidden. The source, caption evidence or replacement may no longer be valid.</p>
+        {checkpoint&&<div>
+          <p>The last verified correction request ({checkpoint.query.patches.length} corrections) is retained only in memory. Restore requests a fresh verification; it does not display cached text or save anything. The failed correction will not be included.</p>
+          <button type="button" onClick={restoreLastGood}>Recheck last successful corrections</button>
+        </div>}
+        <p>Alternatively, discard and reload the original, or close the editor.</p>
+      </div>:<>
         <p role="status">{page.total} cues · {page.changed_count} previewed corrections · Page {page.page+1} of {Math.max(1,Math.ceil(page.total/advisoryCaptionPageSize))}. Current eligibility checked at preview time.</p>
         <div className="toolbar">
           <button type="button" disabled={page.page===0||edit!==null} onClick={()=>navigate(page.page-1)}>Previous caption page</button>

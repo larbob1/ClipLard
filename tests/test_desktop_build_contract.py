@@ -636,6 +636,26 @@ class DesktopBuildContractTests(unittest.TestCase):
         for forbidden in ("invoke<","localStorage","sessionStorage","dangerouslySetInnerHTML","saveAdvisory","console."):
             self.assertNotIn(forbidden,panel)
 
+    def test_caption_editor_last_good_checkpoint_requires_fresh_verification(self):
+        panel=(DESKTOP/"src"/"AdvisoryCaptionTextPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("type Checkpoint={replay:AdvisoryDraftReplay;query:Query}",panel)
+        self.assertIn("useState<Checkpoint|null>(null)",panel)
+        self.assertIn("if(scope!==replay)",panel)
+        self.assertIn("setScope(replay);setQuery(null);setOutcome(null);setEdit(null);setError(false);setLastGood(null)",panel)
+        self.assertIn("lastGood?.replay===replay?lastGood:null",panel)
+        self.assertIn("if(!preserve||next===null)setLastGood(null)",panel)
+        self.assertIn("else if(page&&query)",panel)
+        self.assertIn("revision:page.revision_sha256,patches:structuredClone(query.patches)",panel)
+        restore=panel.split("function restoreLastGood()",1)[1].split("function navigate",1)[0]
+        self.assertIn("if(!visible||page||!checkpoint)return",restore)
+        self.assertIn("request(structuredClone(checkpoint.query),true)",restore)
+        self.assertNotIn("setOutcome(",restore)
+        self.assertIn("revision:null,patches},true)",panel)
+        self.assertIn("revision:page.revision_sha256,patches:query.patches},true)",panel)
+        self.assertIn("Recheck last successful corrections",panel)
+        self.assertIn("The failed correction will not be included",panel)
+        self.assertIn("Text is hidden",panel)
+
     def test_caption_revision_history_panel_is_historical_and_recovery_explicit(self):
         parent=(DESKTOP/"src"/"AdvisoryDraftHistoryPanel.tsx").read_text(encoding="utf-8")
         panel=(DESKTOP/"src"/"AdvisoryCaptionRevisionHistoryPanel.tsx").read_text(encoding="utf-8")
