@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {loadContract} from "./contract-loader.mjs";
 const {validSubtitleRequest:V,parseSubtitleResult:P,canonicalSubtitleRevision:C,canonicalSubtitlePlan:D,canonicalSubtitleSrt:S,matchesSubtitleSource:Match,subtitlePreparation:SP,subtitleSaveRequest:SS,subtitleApprovalRequest:SA,beginSubtitleWrite:BW,settleSubtitleWrite:SW,beginSubtitleRecovery:BR,settleSubtitleRecovery:SR,resetSubtitleWrite:RW}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
 const hash=v=>createHash("sha256").update(v).digest("hex");
@@ -178,3 +179,24 @@ assert.equal(settleRecovery(idle,checkingExport,checkingExport,parsedObservation
 assert.equal(settleRecovery(uncertainExport,checkingExport,checkingExport,{...parsedObservation,reference:{...recoveryRef,plan_sha256:base}}).state,"unavailable");
 assert.deepEqual(acknowledgeExport(verifiedExport,recoveryIdle,true),idle);
 console.log("Managed subtitle recovery classification and explicit observation acknowledgement assertions passed");
+
+const subtitleGolden=JSON.parse(readFileSync(new URL("../../../tests/fixtures/subtitle_parity_v1.json",import.meta.url),"utf8"));
+const {validSubtitleTexts:validParityTexts}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
+assert.equal(subtitleGolden.schema_version,1);
+for(const test of subtitleGolden.cases){
+  assert.equal(S(test.source,test.texts,test.duration_ms),test.srt,test.id+" SRT");
+  assert.equal(VTT(test.source,test.texts,test.duration_ms),test.vtt,test.id+" VTT");
+  assert.equal(hash(S(test.source,test.texts,test.duration_ms)),hash(test.srt));
+  assert.equal(hash(VTT(test.source,test.texts,test.duration_ms)),hash(test.vtt));
+}
+for(const text of subtitleGolden.invalid_texts){
+  assert.equal(validParityTexts([text]),false);
+  assert.throws(()=>S([{start_ms:0,end_ms:1,text:"source"}],[text],1));
+}
+assert.equal(validParityTexts(new Array(1)),false);
+assert.equal(validParityTexts(["ok",,]),false);
+assert.throws(()=>S([{start_ms:0,end_ms:1,text:"source"}],new Array(1),1));
+assert.throws(()=>S([{start_ms:0,end_ms:1,text:"\u3000"}],["ok"],1));
+assert.equal(validParityTexts(["😀".repeat(500)]),true);
+assert.equal(validParityTexts(["😀".repeat(501)]),false);
+console.log("Shared SRT/VTT byte parity, Python whitespace, sparse array and scalar length assertions passed");

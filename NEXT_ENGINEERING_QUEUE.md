@@ -162,3 +162,5 @@ Cycle 416 checkpoint: R011 managed sidecar source implemented through `cc314b136
 Cycle 426 checkpoint: R012 synthetic-only source implemented through `6de9f2500daae8c7b6cace5a0cfa1b18dc4f7605`; native acceptance and production learning remain deferred. R013 begins with canonical stored learning evidence parity and exact accepted report checks, followed by shared cross-language golden vectors, subtitle/import canonical audits, malformed request/response checks and source accessibility/error-state review. Keep native/assistive technology acceptance separate.
 
 Cycle 428: added independent Python-generated compact learning golden manifest consumed by Python and TypeScript tests (210 proposal records, 21 reset plans). Repository CI pending; no native acceptance claim. Next inspect subtitle canonical text and metadata import parity.
+
+Cycle 429: R013 subtitle parity source fix and shared exact byte vectors staged; native execution remains unverified. Next metadata import canonical parity.

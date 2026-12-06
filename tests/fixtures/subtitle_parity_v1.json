@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "unicode-and-markup",
+      "duration_ms": 4000,
+      "source": [
+        {
+          "start_ms": 0,
+          "end_ms": 4000,
+          "text": "Source"
+        }
+      ],
+      "texts": [
+        " Café  & <tag> {x} 😀 --> "
+      ],
+      "srt": "1\n00:00:00,000 --> 00:00:04,000\nCafé & ＜tag＞ ｛x｝ 😀 --＞\n\n",
+      "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nCafé &amp; ＜tag＞ ｛x｝ 😀 --＞\n\n"
+    },
+    {
+      "id": "source-bom-and-minute-boundary",
+      "duration_ms": 120000,
+      "source": [
+        {
+          "start_ms": 59999,
+          "end_ms": 60000,
+          "text": "﻿"
+        },
+        {
+          "start_ms": 60000,
+          "end_ms": 120000,
+          "text": "Source"
+        }
+      ],
+      "texts": [
+        "A      　B",
+        "é &amp; <b>"
+      ],
+      "srt": "1\n00:00:59,999 --> 00:01:00,000\nA B\n\n2\n00:01:00,000 --> 00:02:00,000\né &amp; ＜b＞\n\n",
+      "vtt": "WEBVTT\n\n00:00:59.999 --> 00:01:00.000\nA B\n\n00:01:00.000 --> 00:02:00.000\né &amp;amp; ＜b＞\n\n"
+    },
+    {
+      "id": "one-millisecond-and-nonbreaking-spaces",
+      "duration_ms": 1,
+      "source": [
+        {
+          "start_ms": 0,
+          "end_ms": 1,
+          "text": "x"
+        }
+      ],
+      "texts": [
+        "           X "
+      ],
+      "srt": "1\n00:00:00,000 --> 00:00:00,001\nX\n\n",
+      "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:00.001\nX\n\n"
+    }
+  ],
+  "invalid_texts": [
+    "",
+    " 　",
+    "﻿",
+    "​",
+    "x‍",
+    "x",
+    "x\n",
+    "x\u0000"
+  ]
+}

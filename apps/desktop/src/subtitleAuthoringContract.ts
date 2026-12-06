@@ -14,8 +14,10 @@ const scopeKeys=["campaign_id","clip_id","target_language"],expectedKeys=["expec
 const epoch=4102444800;
 export function validSubtitleLanguage(v:unknown):v is string{return typeof v==="string"&&/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(v)&&! /[\r\n]/.test(v)&&v!=="und"&&v!=="zxx";}
 function scope(v:Record<string,unknown>):v is Record<string,unknown>&SubtitleScope{return hex(v.campaign_id,32)&&hex(v.clip_id,32)&&validSubtitleLanguage(v.target_language);}
+// Python str.isspace()/strip() semantics: notably not U+FEFF.
+function hasSubtitleText(text:string):boolean{return text.replace(/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g,"").length>0;}
 export function validSubtitleTexts(v:unknown):v is string[]{
-  return Array.isArray(v)&&v.length>=1&&v.length<=2000&&v.every(t=>typeof t==="string"&&t.trim().length>0&&Array.from(t).length<=500&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(t));
+  return Array.isArray(v)&&v.length>=1&&v.length<=2000&&Array.from(v).every(t=>typeof t==="string"&&hasSubtitleText(t)&&Array.from(t).length<=500&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(t));
 }
 export function canonicalSubtitleValue(v:unknown):string{
   function sorted(x:unknown):unknown{
@@ -42,7 +44,7 @@ function cues(v:unknown,duration:number):SubtitleCue[]{
   const items:SubtitleCue[]=[];
   for(const c of v){
     if(!obj(c)||!exact(c,["start_ms","end_ms","text"])||!int(c.start_ms,items[items.length-1]?.end_ms??0,duration-1)||
-      !int(c.end_ms,c.start_ms+1,duration)||typeof c.text!=="string"||!c.text.trim()||Array.from(c.text).length>20000||/[\p{Cc}\p{Cs}]/u.test(c.text))throw Error("Invalid cue timing or text");
+      !int(c.end_ms,c.start_ms+1,duration)||typeof c.text!=="string"||!hasSubtitleText(c.text)||Array.from(c.text).length>20000||/[\p{Cc}\p{Cs}]/u.test(c.text))throw Error("Invalid cue timing or text");
     items.push({start_ms:c.start_ms,end_ms:c.end_ms,text:c.text});
   }
   return items;

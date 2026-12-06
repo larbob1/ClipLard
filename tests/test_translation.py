@@ -808,3 +808,26 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises((OSError,ValueError)):
             report(missing,json.dumps(ref),clock=self.clock)
         self.assertFalse(missing.exists())
+
+    def test_shared_subtitle_canonical_byte_parity(self):
+        from cliplard.captions import Cue,encode_srt
+        from cliplard.translation import _translated,encode_vtt
+        from cliplard.desktop_subtitle_editor import _texts
+        golden=json.loads((Path(__file__).parent/"fixtures"/"subtitle_parity_v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(golden["schema_version"],1)
+        for case in golden["cases"]:
+            with self.subTest(case=case["id"]):
+                source=tuple(Cue(**cue) for cue in case["source"])
+                encode_srt(source,duration_ms=case["duration_ms"])
+                translated=_translated(source,_texts(case["texts"]))
+                for encoder,key in ((encode_srt,"srt"),(encode_vtt,"vtt")):
+                    payload=encoder(translated,duration_ms=case["duration_ms"])
+                    expected=case[key].encode("utf-8")
+                    self.assertEqual(payload,expected)
+                    self.assertEqual(hashlib.sha256(payload).digest(),hashlib.sha256(expected).digest())
+        for text in golden["invalid_texts"]:
+            with self.subTest(text=repr(text)),self.assertRaises(ValueError):
+                _texts([text])
+        self.assertEqual(_texts(["\U0001f600"*500]),["\U0001f600"*500])
+        with self.assertRaises(ValueError):
+            _texts(["\U0001f600"*501])
