@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseExportInventory:I,selectedExport:E,makeDraftSelection:S,validDraftSelection:V,canonicalMetadata:M,parseDraftPlan:P,matchesDraftPlan:B,parseCreatedDraft:C,draftMetadataLimits:L,sameDraftSelection:Q,draftConfirmationReady:R,beginDraftSession:U,settleDraftSession:J,resetDraftSession:Z}=await loadContract(new URL("../src/draftCreateContract.ts",import.meta.url));
+const {parseExportInventory:I,selectedExport:E,makeDraftSelection:S,validDraftSelection:V,canonicalMetadata:M,parseDraftPlan:P,matchesDraftPlan:B,parseCreatedDraft:C,draftMetadataLimits:L,sameDraftSelection:Q,draftConfirmationReady:R,beginDraftSession:U,settleDraftSession:J,resetDraftSession:Z,recoveryReference:Y,validDraftRecoveryReference:VR,parseDraftRecovery:PR,beginDraftRecovery:BR,settleDraftRecovery:SR}=await loadContract(new URL("../src/draftCreateContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64);
 const clip={id:a,candidate_id:c,output_sha256:h,size_bytes:12,duration_ms:4000,width:320,height:180,profile:"source-h264-aac-v1",created_at:15};
 const raw={schema_version:1,campaign_id:b,page:0,page_size:25,total:1,capacity:10000,truncated:false,items:[clip],read_only:true,recorded_only:true,media_integrity_checked:false,local_eligibility_checked:false,publication_permission_verified:false,publishing_enabled:false};
@@ -74,3 +74,35 @@ assert.equal(J(pending,pending,{...C(receipt,s,p,digest),plan_sha256:"b".repeat(
 assert.equal(J(pending,pending,{...C(receipt,s,p,digest),draft:{...draft,account_id:b}}).state,"uncertain");
 assert.equal(J(idle,pending,null),idle);
 console.log("21 app-session draft recovery assertions passed");
+
+assert.equal(pending.reference.export_provenance_sha256,h);
+const rr=Y(pending.reference);
+assert.equal(VR(rr),true);
+assert.equal(Object.hasOwn(rr,"plan_sha256"),false);
+assert.equal(Object.hasOwn(rr,"account_revision"),false);
+const record={id:a,platform:"youtube",payload_sha256:digest,export_provenance_sha256:h,created_at:20};
+const recoveredRaw={schema_version:1,reference:rr,state:"matching",record,read_only:true,simulated:true,payload_integrity_checked:true,
+creation_attempt_verified:false,absence_proves_failure:false,media_integrity_checked:false,local_eligibility_checked:false,account_readiness_checked:false,publication_permission_verified:false,draft_written:false,publishing_enabled:false};
+const matching=PR(recoveredRaw,rr);
+assert.deepEqual(matching,{state:"matching",record});
+assert.equal(PR({...recoveredRaw,state:"conflicting",record:{...record,payload_sha256:h}},rr).state,"conflicting");
+assert.deepEqual(PR({...recoveredRaw,state:"absent",record:null,payload_integrity_checked:false},rr),{state:"absent",record:null});
+for(const bad of [{...recoveredRaw,state:"conflicting"},{...recoveredRaw,state:"matching",record:{...record,platform:"tiktok"}},
+{...recoveredRaw,state:"absent"},{...recoveredRaw,record:{...record,metadata:"private"}},{...recoveredRaw,reference:{...rr,account_id:b}},
+{...recoveredRaw,creation_attempt_verified:true},{...recoveredRaw,absence_proves_failure:true},{...recoveredRaw,draft_written:true},
+{...recoveredRaw,media_integrity_checked:true},{...recoveredRaw,record:{...record,created_at:-1}},{...recoveredRaw,record:{...record,export_provenance_sha256:"bad"}}])assert.throws(()=>PR(bad,rr));
+const idleCheck={state:"idle"};
+assert.equal(BR(idle,idleCheck),null);
+assert.equal(BR(pending,idleCheck),null);
+const checking=BR(unknown,idleCheck);
+assert.equal(checking.state,"checking");
+assert.equal(BR(unknown,checking),null);
+assert.equal(SR(unknown,checking,{...checking},matching),checking);
+assert.equal(SR(idle,checking,checking,matching),checking);
+assert.equal(SR(unknown,checking,checking,null).state,"unavailable");
+const observed=SR(unknown,checking,checking,matching);
+assert.equal(observed.state,"observed");
+assert.equal(observed.owner,unknown);
+assert.equal(unknown.state,"uncertain");
+assert.equal(BR(unknown,observed).state,"checking");
+console.log("Draft recovery reference, projection and ownership assertions passed");

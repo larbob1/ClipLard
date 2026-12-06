@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 3e0a78ee0fa9b57cbb333cc5cab268cd3ae180f7
+Prior baseline: 46bd880c18cc9c311d780007976bcc45a958c5a5
 
 ## Implemented
-- Cycle 350: cycle 349 desktop CI 47625733635 passed; cycle 347 Python CI 47625196351 all four passed. R001 staged exact read-only draft pair recovery CLI, bounded canonical payload verification, matching/conflicting/absent states and fail-closed unavailable/corrupt handling. Three fixture tests and CLI guard; new CI pending. No media checks, account readiness checks, mutation, metadata text output or creation-attempt attribution. Desktop recovery bridge/UI not exposed; absence is not proof of failure. No schema or publication authority changes.
+- Cycle 351: cycle 350 Python CI 47626004669 both Linux jobs passed (1166 discovered, 1144 passed, 22 skipped on Linux 3.13); Windows pending at inspection. R001 recovery integration: exact prepared provenance reference, fixed bounded native route, strict response projection, app-scoped read-only lookup state, explicit recovery action and recorded draft inspection, manual acknowledgement. Matching is not a creation receipt; absence not failure proof. New isolated assertions and static route checks; CI pending. No schema or publication authority changes.
 
 ## Next
-1. Verify cycle 350 Python CI and correct regressions first.
-2. R001: retain prepared export provenance digest in the application session reference; add strict recovery response projection, fixed native bridge and explicit recovery action. Preserve uncertain state and manual acknowledgement, no automatic retry.
-3. R002: offline reservation preparation/confirmation; native acceptance and restart-durable recovery remain deferred.
+1. Verify cycle 351 Python/desktop CI and correct regressions first.
+2. R002: audit existing offline publication slot reservation invariants and implement bounded read-only exact reservation preparation, followed by explicitly confirmed creation with stale-selection checks. No execution/retry.
+3. Native acceptance and restart-durable recovery remain deferred; continue R003–R006 independently.
 
 NOT RELEASE READY.

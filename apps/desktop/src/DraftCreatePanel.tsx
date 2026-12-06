@@ -23,6 +23,11 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
   const receipt=session.state==="saved"?session:null;
   const uncertain=session.state==="uncertain"?session:null;
   const pending=session.state==="pending"?session:null;
+  const recovery=creation.recovery;
+  const recoveryBusy=recovery.state==="checking";
+  const recovered=uncertain&&recovery.state==="observed"&&recovery.owner===session?recovery.result:null;
+  const [recoveryInspect,setRecoveryInspect]=useState(false);
+  const [recoveryAcknowledged,setRecoveryAcknowledged]=useState(false);
   const [notice,setNotice]=useState("");
   const [inspect,setInspect]=useState(false);
   const lock=useRef(false),hint=useId();
@@ -67,7 +72,7 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
   }
   function startAgain(reviewed:boolean){
     if(lock.current||!creation.reset(reviewed))return;
-    setInspect(false);resetInputs();
+    setInspect(false);setRecoveryInspect(false);setRecoveryAcknowledged(false);resetInputs();
   }
   return <section className="panel"><h2 ref={focus.fallback} tabIndex={-1}>Create offline mock publication draft</h2>
     <p>Choose an existing exported clip and a simulated fixture account. Enter reviewed metadata, prepare, then explicitly confirm saving one immutable local draft. No real account login, posting, scheduling, or new rights.</p>
@@ -118,10 +123,25 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
       <p>Campaign: <code>{session.reference.campaign_id}</code> · Export: <code>{session.reference.clip_id}</code></p>
       <p>Simulated {session.reference.platform} fixture: <code>{session.reference.account_id}</code> · revision {session.reference.account_revision}</p>
       <p>Metadata SHA-256: <code>{session.reference.metadata_sha256}</code></p>
+      <p>Prepared export provenance SHA-256: <code>{session.reference.export_provenance_sha256}</code></p>
       <p>Plan SHA-256: <code>{session.reference.plan_sha256}</code></p>
       <p>This record survives workspace navigation and refresh during the current app session only; it is not a persistent recovery journal.</p>
       {pending&&<p>Do not submit another creation while this request is pending.</p>}
-      {uncertain&&<><p>Inspect the separate draft inventory for this exact campaign, export and fixture account. A missing or unavailable result is not proof that the write failed. No automatic retry. The backend rejects duplicate export/account pairs.</p><button type="button" disabled={busy!==null} onClick={()=>startAgain(true)}>I reviewed recorded drafts — reset selection</button></>}
+      {uncertain&&<>
+        <p>Inspect the exact recorded draft pair or the separate draft inventory. Recovery does not establish which request created a row, current readiness or publication permission. Absence or an unavailable result does not prove the write failed.</p>
+        <button type="button" disabled={busy!==null||recoveryBusy} onClick={()=>{setRecoveryInspect(false);setRecoveryAcknowledged(false);void creation.checkRecovery();}}>{recoveryBusy?"Looking up recorded draft…":"Check exact recorded draft pair"}</button>
+        <p role="status">{recoveryBusy?"Reading stored draft identity and payload integrity…":recovery.state==="unavailable"?"Recovery unavailable. Check database and inspect the separate draft inventory.":recovered?.state==="matching"?"A matching recorded draft exists; creation attempt not verified.":recovered?.state==="conflicting"?"A different valid draft exists for this pair.":recovered?.state==="absent"?"No corresponding row observed in this snapshot; not proof of failure.":""}</p>
+        {recovered?.record&&<div className="campaign">
+          <p>Recorded draft: <code>{recovered.record.id}</code> · {recovered.record.platform} · {new Date(recovered.record.created_at*1000).toISOString()}</p>
+          <p>Recorded metadata SHA-256: <code>{recovered.record.payload_sha256}</code></p>
+          <p>Recorded provenance SHA-256: <code>{recovered.record.export_provenance_sha256}</code></p>
+          <button type="button" onClick={()=>setRecoveryInspect(v=>!v)}>{recoveryInspect?"Close recorded draft inspection":"Inspect recorded draft"}</button>
+          {recoveryInspect&&<MockDraftPanel key={recovered.record.id} pinned={{campaign_id:uncertain.reference.campaign_id,id:recovered.record.id,platform:recovered.record.platform}}/>}
+        </div>}
+        <label><input type="checkbox" checked={recoveryAcknowledged} disabled={recoveryBusy||busy!==null} onChange={e=>setRecoveryAcknowledged(e.target.checked)}/>I reviewed the recorded state and understand that recovery does not verify the creation attempt.</label>
+        <button type="button" disabled={busy!==null||recoveryBusy||!recoveryAcknowledged} onClick={()=>startAgain(true)}>Acknowledge and reset selection</button>
+        <p>No automatic retry. The backend rejects duplicate export/account pairs.</p>
+      </>}
       {receipt&&<><p>Draft ID: <code>{receipt.draft_id}</code>. No publication or reservation.</p>
         <div className="toolbar"><button type="button" onClick={()=>setInspect(v=>!v)}>{inspect?"Close saved draft inspection":"Inspect saved draft"}</button><button type="button" disabled={busy!==null} onClick={()=>startAgain(false)}>Start another draft</button></div>
         {inspect&&<MockDraftPanel key={receipt.draft_id} pinned={{campaign_id:receipt.reference.campaign_id,id:receipt.draft_id,platform:receipt.reference.platform}}/>}</>}

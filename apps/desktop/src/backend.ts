@@ -1,4 +1,4 @@
-import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
+import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
 import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
@@ -639,6 +639,12 @@ export async function createMockDraft(selection:DraftSelection,plan:DraftPlan,co
   const digest=await draftMetadataDigest(s);
   if(!matchesDraftPlan(s,p,digest))throw Error("Draft selection changed");
   return parseCreatedDraft(await invokeDraftCreation({...s,mode:"create",confirmed:true,plan_sha256:p.plan_sha256}),s,p,digest);
+}
+
+export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
+  const r=structuredClone(reference);
+  if(!validDraftRecoveryReference(r))throw Error("Invalid recovery reference");
+  return parseDraftRecovery(await invoke<unknown>("backend_draft_recovery",{payload:r}),r);
 }
 
 export async function readDraftInventory(campaign:string,page:number):Promise<DraftInventory>{

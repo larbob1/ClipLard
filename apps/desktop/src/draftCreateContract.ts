@@ -97,12 +97,12 @@ export function draftConfirmationReady(current:DraftSelection|null,prepared:Draf
     matchesDraftPlan(current,plan,plan.metadata_sha256);
 }
 
-export type DraftSessionReference=Pick<DraftPlan,"campaign_id"|"clip_id"|"account_id"|"platform"|"account_revision"|"output_sha256"|"metadata_sha256"|"plan_sha256">;
+export type DraftSessionReference=Pick<DraftPlan,"campaign_id"|"clip_id"|"account_id"|"platform"|"account_revision"|"output_sha256"|"metadata_sha256"|"export_provenance_sha256"|"plan_sha256">;
 export type DraftCreationSession={state:"idle"}|{state:"pending"|"uncertain";reference:DraftSessionReference}|{state:"saved";reference:DraftSessionReference;draft_id:string};
 export function beginDraftSession(current:DraftCreationSession,s:DraftSelection,p:DraftPlan,confirmed:boolean):DraftCreationSession|null{
   if(current.state!=="idle"||confirmed!==true||!matchesDraftPlan(s,p,p.metadata_sha256))return null;
   const reference={campaign_id:p.campaign_id,clip_id:p.clip_id,account_id:p.account_id,platform:p.platform,
-    account_revision:p.account_revision,output_sha256:p.output_sha256,metadata_sha256:p.metadata_sha256,plan_sha256:p.plan_sha256};
+    account_revision:p.account_revision,output_sha256:p.output_sha256,metadata_sha256:p.metadata_sha256,export_provenance_sha256:p.export_provenance_sha256,plan_sha256:p.plan_sha256};
   return {state:"pending",reference};
 }
 export function settleDraftSession(current:DraftCreationSession,expected:DraftCreationSession,result:DraftCreated|null):DraftCreationSession{
@@ -117,4 +117,43 @@ export function settleDraftSession(current:DraftCreationSession,expected:DraftCr
 export function resetDraftSession(current:DraftCreationSession,reviewed:boolean):DraftCreationSession{
   if(current.state==="pending"||(current.state==="uncertain"&&reviewed!==true))return current;
   return {state:"idle"};
+}
+
+export type DraftRecoveryReference=Pick<DraftSessionReference,"campaign_id"|"clip_id"|"account_id"|"platform"|"metadata_sha256"|"export_provenance_sha256">;
+export type DraftRecoveryRecord={id:string;platform:Platform;payload_sha256:string;export_provenance_sha256:string;created_at:number};
+export type DraftRecoveryResult={state:"absent";record:null}|{state:"matching"|"conflicting";record:DraftRecoveryRecord};
+const recoveryKeys=["campaign_id","clip_id","account_id","platform","metadata_sha256","export_provenance_sha256"] as const;
+export function validDraftRecoveryReference(v:unknown):v is DraftRecoveryReference{
+  return object(v)&&exact(v,[...recoveryKeys])&&hex(v.campaign_id,32)&&hex(v.clip_id,32)&&hex(v.account_id,32)&&platform(v.platform)&&hex(v.metadata_sha256,64)&&hex(v.export_provenance_sha256,64);
+}
+export function recoveryReference(v:DraftSessionReference):DraftRecoveryReference{
+  const result={campaign_id:v.campaign_id,clip_id:v.clip_id,account_id:v.account_id,platform:v.platform,
+    metadata_sha256:v.metadata_sha256,export_provenance_sha256:v.export_provenance_sha256};
+  if(!validDraftRecoveryReference(result))throw Error("Invalid recovery reference");
+  return result;
+}
+export function parseDraftRecovery(v:unknown,r:DraftRecoveryReference):DraftRecoveryResult{
+  if(!validDraftRecoveryReference(r)||!object(v)||!exact(v,["schema_version","reference","state","record","read_only","simulated","payload_integrity_checked","creation_attempt_verified","absence_proves_failure","media_integrity_checked","local_eligibility_checked","account_readiness_checked","publication_permission_verified","draft_written","publishing_enabled"])||
+    v.schema_version!==1||!validDraftRecoveryReference(v.reference)||!recoveryKeys.every(k=>r[k]===(v.reference as DraftRecoveryReference)[k])||
+    v.read_only!==true||v.simulated!==true||v.creation_attempt_verified!==false||v.absence_proves_failure!==false||v.media_integrity_checked!==false||
+    v.local_eligibility_checked!==false||v.account_readiness_checked!==false||v.publication_permission_verified!==false||v.draft_written!==false||v.publishing_enabled!==false)throw Error("Invalid draft recovery response");
+  if(v.state==="absent"){
+    if(v.record!==null||v.payload_integrity_checked!==false)throw Error("Invalid absent recovery record");
+    return {state:"absent",record:null};
+  }
+  const record=v.record;
+  if((v.state!=="matching"&&v.state!=="conflicting")||v.payload_integrity_checked!==true||!object(record)||
+    !exact(record,["id","platform","payload_sha256","export_provenance_sha256","created_at"])||
+    !hex(record.id,32)||!platform(record.platform)||!hex(record.payload_sha256,64)||!hex(record.export_provenance_sha256,64)||!int(record.created_at,0,4102444800))throw Error("Invalid recovered draft");
+  const matches=record.platform===r.platform&&record.payload_sha256===r.metadata_sha256&&record.export_provenance_sha256===r.export_provenance_sha256;
+  if((v.state==="matching")!==matches)throw Error("Inconsistent recovery comparison");
+  return {state:v.state,record:{id:record.id,platform:record.platform,payload_sha256:record.payload_sha256,export_provenance_sha256:record.export_provenance_sha256,created_at:record.created_at}};
+}
+export type DraftRecoveryCheck={state:"idle"}|{state:"checking"|"unavailable";owner:DraftCreationSession}|{state:"observed";owner:DraftCreationSession;result:DraftRecoveryResult};
+export function beginDraftRecovery(current:DraftCreationSession,check:DraftRecoveryCheck):DraftRecoveryCheck|null{
+  return current.state==="uncertain"&&check.state!=="checking"?{state:"checking",owner:current}:null;
+}
+export function settleDraftRecovery(current:DraftCreationSession,check:DraftRecoveryCheck,expected:DraftRecoveryCheck,result:DraftRecoveryResult|null):DraftRecoveryCheck{
+  if(check!==expected||check.state!=="checking"||current!==check.owner||current.state!=="uncertain")return check;
+  return result===null?{state:"unavailable",owner:current}:{state:"observed",owner:current,result};
 }

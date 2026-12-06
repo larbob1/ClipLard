@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose explicit exact draft recovery in Publishing with strict response projection, app-session ownership, recorded draft inspection and manual acknowledgement; never infer creation success from a matching row.
 - Stage exact read-only draft pair recovery with bounded canonical payload verification, matching/conflicting/absent states and unavailable error handling; no retry or creation-attempt attribution.
 - Preserve pending, unverified and saved mock draft creation state across workspace navigation and status refresh, with exact session references and explicit manual recovery.
 - Expose explicit two-step offline mock draft creation in Publishing, with scoped inventory selection, metadata review, exact confirmation and uncertain-result recovery guidance.
