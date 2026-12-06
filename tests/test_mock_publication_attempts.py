@@ -329,3 +329,67 @@ class AttemptTests(unittest.TestCase):
         with self.assertRaises(OSError):
             report(missing,json.dumps(selection))
         self.assertFalse(missing.exists())
+
+    def attempt_detail_reference(self,conn,did):
+        digest,provenance,aid=conn.execute(
+            "SELECT payload_sha256,provenance_sha256,account_id FROM publication_drafts WHERE id=?",
+            (did,)).fetchone()
+        return {"campaign_id":self.cid,"draft_id":did,"account_id":aid,
+                "platform":"youtube","draft_sha256":digest,"export_provenance_sha256":provenance,
+                "scheduled_at":600,"timezone":"UTC","spacing_seconds":300}
+
+    def test_exact_desktop_attempt_detail_history(self):
+        from cliplard.desktop_attempt_detail import report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+            ref=self.attempt_detail_reference(conn,did)
+        self.assertEqual(report(self.data,json.dumps(ref),clock=lambda:599)["state"],"not_started")
+        with database(self.data) as conn:
+            self.start(conn,did)
+            self.observe(conn,did,"rate_limited",cooldown=120)
+            self.start(conn,did,n=1,now=730)
+            self.observe(conn,did,"ambiguous",n=2,now=731)
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media")):
+            result=report(self.data,json.dumps(ref),clock=lambda:730)
+        self.assertEqual(result["attempt_count"],2)
+        self.assertEqual(result["state"],"ambiguous")
+        self.assertTrue(result["clock_regressed"])
+        self.assertTrue(result["requires_reconciliation"])
+        self.assertEqual(result["attempts"][0]["retry_at"],730)
+        self.assertNotIn("idempotency_key",json.dumps(result))
+        self.assertFalse(result["retry_authorized"])
+        self.assertFalse(result["published"])
+        self.assertFalse(result["local_eligibility_checked"])
+        for changed in ({"campaign_id":"0"*32},{"account_id":"0"*32},
+                        {"scheduled_at":601},{"draft_sha256":"0"*64},
+                        {"export_provenance_sha256":"0"*64},{"spacing_seconds":301}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**ref,**changed}))
+        self.assertEqual(path.read_bytes(),before)
+
+    def test_exact_desktop_attempt_detail_corrupt_and_missing(self):
+        from cliplard.desktop_attempt_detail import report
+        with database(self.data) as conn:
+            did=self.reserved(conn)
+            ref=self.attempt_detail_reference(conn,did)
+            self.start(conn,did)
+            conn.execute("UPDATE mock_publication_attempts SET started_at=599")
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref))
+        with database(self.data) as conn:
+            conn.execute("UPDATE mock_publication_attempts SET started_at=600,idempotency_key=?",("0"*64,))
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(ref))
+        missing=self.root/"missing-attempt"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(ref))
+        self.assertFalse(missing.exists())
+        with self.assertRaises(ValueError):
+            report(missing,json.dumps({**ref,"retry":True}))

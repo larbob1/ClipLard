@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage exact read-only simulated publication-attempt detail with single-snapshot reservation and history validation, bounded projection and no retry authority.
 - Expose explicit exact reservation recovery with bounded native route, strict historical slot projection and app-session manual acknowledgement; no creation attribution or retry.
 - Stage exact read-only historical reservation recovery with matching/conflicting/absent states and unavailable error handling; no retry or attempt attribution.
 - Expose explicit offline reservation preparation and confirmation in Publishing, with UTC input, local timezone preview and app-session pending/uncertain receipt protection.
