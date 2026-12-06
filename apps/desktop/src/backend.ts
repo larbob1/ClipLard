@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -999,4 +999,17 @@ export async function readLongHighlightReview(campaignId:string,runId:string,set
   return parseLongHighlightReview(await invoke<unknown>("backend_long_highlight_review",{
     campaignId,runId,minMs:requested.min_ms,targetMs:requested.target_ms,maxMs:requested.max_ms,limit:requested.limit,expected
   }),campaignId,runId,requested,expected);
+}
+
+export async function readLongProposalPreflight(review:LongHighlightReview,settings:LongHighlightSettings,proposalSha256:string):Promise<LongProposalPreflight>{
+  // Snapshot and validate the exact request before awaiting the native route.
+  const requested={min_ms:settings.min_ms,target_ms:settings.target_ms,max_ms:settings.max_ms,limit:settings.limit};
+  const snapshot=structuredClone(review);
+  const checked=parseLongHighlightReview(snapshot,snapshot.campaign_id,snapshot.run_id,requested,
+    snapshot.expected_review_matched?snapshot.review_sha256:null);
+  if(!checked.candidates.some(p=>p.proposal_sha256===proposalSha256))throw Error("Invalid long proposal selection");
+  return parseLongProposalPreflight(await invoke<unknown>("backend_long_proposal_preflight",{
+    campaignId:checked.campaign_id,runId:checked.run_id,minMs:requested.min_ms,targetMs:requested.target_ms,
+    maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256
+  }),checked,proposalSha256);
 }
