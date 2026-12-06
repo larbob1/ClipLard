@@ -780,6 +780,8 @@ def main(argv=None) -> int:
     lp.add_argument("run_id")
     lp.add_argument("--ffprobe",type=Path,required=True)
     lp.add_argument("--confirm-probe",action="store_true",required=True)
+    lp.add_argument("--ffmpeg",type=Path,help="Optional trusted decoder for one selected window")
+    lp.add_argument("--window-index",type=int,help="Require --ffmpeg and decode only this window")
     lp.add_argument("--gaming",action="store_true",default=None)
     lp.add_argument("--idle-confirmed",action="store_true",default=None)
     ls=commands.add_parser("long-transcription-status")
@@ -1212,7 +1214,8 @@ def main(argv=None) -> int:
             elif args.command == "long-transcription-preflight":
                 from .long_run_preflight import review
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
-                result=review(conn,args.campaign_id,args.run_id,args.ffprobe,sample,confirmed=args.confirm_probe)
+                result=review(conn,args.campaign_id,args.run_id,args.ffprobe,sample,confirmed=args.confirm_probe,
+                              ffmpeg=args.ffmpeg,window_index=args.window_index)
             elif args.command == "long-transcription-create":
                 result=create_configured_run(conn,args.campaign_id,args.source_id,total_ms=args.total_ms,
                     core_ms=args.core_ms,context_ms=args.context_ms,expected_config_sha256=args.config_sha256,

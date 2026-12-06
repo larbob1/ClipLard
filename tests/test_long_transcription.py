@@ -464,3 +464,74 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
             self.assertEqual([w["attempts"] for w in run_status(conn,self.cid,rid)["windows"]],[0,0])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+
+    def test_preflight_decodes_only_selected_window_and_rechecks_model(self):
+        from cliplard.__main__ import main
+        from cliplard.long_run_preflight import review
+        from cliplard.long_transcription import create_configured_run
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from cliplard.media_tools import MediaInfo
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        directory=self.path.parent/"decode-model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"decode-test",confirmed=True)
+            digest=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]["config_sha256"]
+            rid=create_configured_run(conn,self.cid,self.sid,total_ms=2500,core_ms=1000,
+                context_ms=100,expected_config_sha256=digest,confirmed=True,clock=lambda:10)["id"]
+        def decode(args,timeout,limit):
+            self.assertEqual(limit,600*32)
+            self.assertEqual(args[args.index("-ss")+1],"1.900")
+            self.assertEqual(args[args.index("-t")+1],"0.600")
+            self.assertNotEqual(args[args.index("-i")+1],str(self.path))
+            return bytes(limit)
+        with patch("cliplard.long_run_preflight.probe_snapshot",return_value=MediaInfo(2.5,1920,1080,30.0,True)), \
+             patch("cliplard.segmented_audio._run",side_effect=decode) as decoded, \
+             patch("cliplard.whisper_adapter.LocalWhisper._load",side_effect=AssertionError("no inference")), \
+             patch("cliplard.__main__.sample_media",return_value=self.sample):
+            with database(self.data) as conn:
+                for options in ({"ffmpeg":self.tool},{"window_index":2},
+                                {"ffmpeg":self.tool,"window_index":3},
+                                {"ffmpeg":self.tool,"window_index":True}):
+                    with self.assertRaises(ValueError):
+                        review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,**options)
+            decoded.assert_not_called()
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                code=main(["--data-dir",str(self.data),"long-transcription-preflight",self.cid,rid,
+                    "--ffprobe",str(self.tool),"--confirm-probe","--ffmpeg",str(self.tool),"--window-index","2"])
+            self.assertEqual(code,0)
+            decoded.assert_called_once()
+            result=json.loads(out.getvalue())
+            self.assertEqual(result["checked_window"],{"index":2,"start_ms":1900,"end_ms":2500,
+                "expected_samples":9600,"decoded_samples":9600,"status":"exact_sample_count"})
+            self.assertTrue(result["window_sample_count_verified"])
+            for flag in ("decoded_audio_coverage_verified","duration_verified","runtime_verified",
+                         "seek_accuracy_verified","cache_authorized","launch_authorized"):
+                self.assertIs(result[flag],False)
+        with database(self.data) as conn:
+            with patch("cliplard.long_run_preflight.probe_snapshot",return_value=MediaInfo(2.5,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",return_value=b"short"):
+                result=review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,ffmpeg=self.tool,window_index=2)
+            self.assertEqual(result["checked_window"]["status"],"decode_failed")
+            self.assertFalse(result["window_sample_count_verified"])
+            self.assertIn("window_decode_failed",result["blockers"])
+            with patch("cliplard.long_run_preflight.probe_snapshot",return_value=MediaInfo(2.4,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",side_effect=AssertionError("no decode on mismatch")):
+                result=review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,ffmpeg=self.tool,window_index=2)
+            self.assertEqual(result["checked_window"]["status"],"not_attempted")
+            def changed(*args):
+                (directory/"model.bin").write_bytes(b"changed")
+                return bytes(600*32)
+            with patch("cliplard.long_run_preflight.probe_snapshot",return_value=MediaInfo(2.5,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",side_effect=changed):
+                with self.assertRaises(ValueError):
+                    review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,ffmpeg=self.tool,window_index=2)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+            self.assertEqual([w["attempts"] for w in run_status(conn,self.cid,rid)["windows"]],[0,0,0])

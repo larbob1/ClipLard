@@ -64,7 +64,7 @@ def extract_window(ffmpeg,snapshot,window):
 
     Exact sample coverage is required; no synthetic padding of truncated audio.
     Container seek/timeline accuracy still needs native validation. The shared
-    runner checks output size after capture, not a hard subprocess memory cap.
+    runner bounds captured stdout during execution, not total child memory.
     """
     if not isinstance(window,AudioWindow):
         raise ValueError("Expected validated audio window")
