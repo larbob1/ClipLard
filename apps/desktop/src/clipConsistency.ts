@@ -4,10 +4,20 @@ const layouts:Record<string,string|null>={
   'vertical-crop-outline':'outline','vertical-pad-box':'box','vertical-crop-word-highlight':'word-highlight','vertical-crop-word-pop':'word-pop'
 };
 export const fixedClipProfiles=Object.keys(layouts).flatMap(p=>[p+'-h264-aac-v1',p+'-nvenc-aac-v1']);
-function profile(value:unknown){
+export function describeClipProfile(value:unknown){
   if(typeof value!=='string'||!fixedClipProfiles.includes(value))return null;
   const stem=value.replace(/-(?:h264|nvenc)-aac-v1$/,'');
   return {style:layouts[stem],vertical:stem!=='source',dynamic:stem==='vertical-subject'||stem.startsWith('vertical-subject-'),encoder:value.endsWith('-nvenc-aac-v1')?'h264_nvenc':'libx264'};
+}
+export function validClipReviewProfile(mode:string,value:unknown):boolean{
+  const p=describeClipProfile(value);
+  return p!==null&&(mode==="timeline"||mode==="composition"&&p.style!==null);
+}
+export function profilesForClipReview(mode:string):string[]{
+  return fixedClipProfiles.filter(value=>validClipReviewProfile(mode,value));
+}
+export function retainClipReviewProfile(mode:string,value:string):string{
+  return validClipReviewProfile(mode,value)?value:"";
 }
 const vertical=(v:unknown)=>Array.isArray(v)&&v.length===2&&v[0]===1080&&v[1]===1920;
 const integer=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
@@ -17,7 +27,7 @@ export function validClipConsistency(mode:string,options:Record<string,unknown>,
   const has=(code:string)=>notes.includes(code);
   const exactNotes=(expected:string[])=>notes.length===expected.length&&expected.every(has);
   if(mode==='timeline'||mode==='composition'){
-    const p=profile(options.profile);
+    const p=describeClipProfile(options.profile);
     if(!p||!integer(s.duration_ms)||s.duration_ms<1000||s.duration_ms>120000||s.caption_style!==p.style)return false;
     const expected=['timeline_revision_render_integration_pending','native_media_geometry_and_encoder_unverified'];
     if(p.dynamic)expected.push('manual_keyframe_render_semantics_unverified');
@@ -30,7 +40,7 @@ export function validClipConsistency(mode:string,options:Record<string,unknown>,
     return p.style!==null&&integer(s.trim_offset_ms)&&s.trim_offset_ms+s.duration_ms<=120000&&s.branding_checked===(options.template_id!==null)&&exactNotes(expected);
   }
   if(mode!=='export')return false;
-  const p=profile(s.recorded_profile),duration=s.recorded_duration_seconds,target=s.expected_candidate_duration_seconds;
+  const p=describeClipProfile(s.recorded_profile),duration=s.recorded_duration_seconds,target=s.expected_candidate_duration_seconds;
   const invalidDuration=typeof duration!=='number'||duration<=0||duration>120.25||typeof target!=='number'||Math.abs(duration-target)>0.25;
   if(has('export_not_finalized')!==(s.state!=='exported')||has('campaign_paused')!==s.campaign_paused||has('candidate_review_changed')!==(s.candidate_review_matches===false)||has('recorded_source_digest_mismatch')!==(s.source_record_digest_matches===false))return false;
   for(const state of ['revoked','unverified','expired'])if(has('permission_'+state)!==(s.permission_record_status===state))return false;

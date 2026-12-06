@@ -20,7 +20,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {validInspectionCoverage,costEstimateMatches} from "./costContract";
 import {validPermissionRecord,validDiagnosticState,strictEnum} from "./reviewContract";
 import {validSchedulerConsistency,validCalendarConsistency} from "./scheduleConsistency";
-import {fixedClipProfiles,validClipConsistency} from "./clipConsistency";
+import {fixedClipProfiles,validClipConsistency,validClipReviewProfile} from "./clipConsistency";
 
 export const jobStates = ["queued", "running", "completed", "failed", "cancelled"] as const;
 export const taskStates = ["queued", "running", "completed", "failed", "review_required", "cancelled"] as const;
@@ -959,7 +959,7 @@ export function validClipReviewRequest(v:ClipReviewRequest):boolean{
   const o=v.options;
   if(v.mode==="export")return exactFields(o,["verify_bytes"])&&typeof o.verify_bytes==="boolean";
   if(v.mode!=="timeline"&&v.mode!=="composition")return false;
-  if(!exactFields(o,v.mode==="timeline"?timelineFields:compositionFields)||!reviewRevision(o.revision)||!reviewHash(o.revision_sha256)||!clipProfile(o.profile))return false;
+  if(!exactFields(o,v.mode==="timeline"?timelineFields:compositionFields)||!reviewRevision(o.revision)||!reviewHash(o.revision_sha256)||!validClipReviewProfile(v.mode,o.profile))return false;
   return v.mode==="timeline"||(reviewRevision(o.caption_revision)&&reviewHash(o.caption_sha256)&&
     (o.template_id===null&&o.template_revision===null&&o.template_sha256===null||validId(o.template_id)&&reviewRevision(o.template_revision)&&reviewHash(o.template_sha256)));
 }

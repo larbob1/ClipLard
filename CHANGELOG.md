@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Filter composition review profiles to caption-enabled layouts, require explicit compatible selection and display recorded geometry/encoder requirements without claiming capability.
 - Add bounded current branding reference lookup and explicit composition selection without reading template payloads or logo assets.
 - Connect recorded timeline and caption reference lookup to desktop clip review, with explicit use actions and strict response projection.
 - Stage read-only candidate timeline/caption head reference lookup, with explicit recorded-only semantics and strict scope validation.

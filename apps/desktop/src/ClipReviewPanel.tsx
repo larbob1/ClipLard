@@ -2,7 +2,8 @@ import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,matchesLibraryReviewTarget,type LibraryReviewTarget} from "./campaignReviewSelection";
 import {usableClipReferences,usableBrandingReference,type ClipReferences} from "./clipReferenceContract";
-import {readClipReferences,readClipReview,validClipReviewRequest,clipReviewProfiles,type ClipReviewMode,type ClipReviewRequest,type ClipReviewResult} from "./backend";
+import {describeClipProfile,profilesForClipReview,retainClipReviewProfile} from "./clipConsistency";
+import {readClipReferences,readClipReview,validClipReviewRequest,type ClipReviewMode,type ClipReviewRequest,type ClipReviewResult} from "./backend";
 const human=(s:string)=>s.replaceAll("_"," ");
 type ReviewProps={source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:LibraryReviewTarget};
 export function ClipReviewPanel({source,pinned}:ReviewProps){
@@ -29,6 +30,8 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
   const usable=usableClipReferences(references,campaign,target,mode);
   const blocked=busy||lookup;
   const chosenBrand=usableBrandingReference(references,campaign,target,mode,brandChoice);
+  const availableProfiles=profilesForClipReview(mode);
+  const profileInfo=describeClipProfile(profile);
   function clearReferences(){
     setReferences(null);setLookupError("");setBrandChoice("");
     if(!pinned)setTarget("");setRevision("");setDigest("");setCaption("");setCaptionDigest("");
@@ -52,7 +55,7 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
   return <section className="panel"><h2>Clip revision and export review</h2>
     <p>Advisory summaries only. Load recorded timeline and caption references or enter exact saved identifiers and revision hashes manually. No rendering, editing, approval or publication occurs. Timeline and composition read source bytes; export hashing is optional.</p>
     <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void load();}}>
-      <label>Review<select value={mode} disabled={blocked} onChange={e=>{setMode(e.target.value as ClipReviewMode);clearReferences();}}>
+      <label>Review<select value={mode} disabled={blocked} onChange={e=>{const next=e.target.value as ClipReviewMode;setMode(next);setProfile(retainClipReviewProfile(next,profile));clearReferences();}}>
         {pinned?.kind!=="export"&&<><option value="timeline">Saved timeline</option><option value="composition">Approved captions and branding</option></>}
         {pinned?.kind!=="candidate"&&<option value="export">Export quality and lineage</option>}</select></label>
       {pinned?<><p>Selected campaign: <code>{campaign}</code></p><p>Selected {pinned.kind}: <code>{target}</code></p>
@@ -71,7 +74,14 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
         </>}
       </div>}
       {mode!=="export"&&<>{field("Timeline revision",revision,setRevision,5)}{field("Timeline revision SHA-256",digest,setDigest,64)}
-        <label>Fixed render profile<select value={profile} disabled={blocked} onChange={e=>{setProfile(e.target.value);clear();}}>{clipReviewProfiles.map(p=><option key={p}>{p}</option>)}</select></label></>}
+        <label>Fixed render profile<select required value={profile} disabled={blocked} onChange={e=>{setProfile(e.target.value);clear();}}><option value="">Select a profile</option>{availableProfiles.map(p=><option key={p} value={p}>{p}</option>)}</select></label>
+        {mode==="composition"&&<p>Only caption-enabled profiles are available for composition. Any branding template must use the same caption style.</p>}
+        {profileInfo&&<div className="campaign"><h3>Selected profile requirements</h3><dl>
+          <dt>Output layout</dt><dd>{profileInfo.vertical?"1080 × 1920 vertical":"Source aspect ratio"}</dd>
+          <dt>Caption style</dt><dd>{profileInfo.style??"No captions"}</dd>
+          <dt>Encoder</dt><dd>{profileInfo.encoder==="h264_nvenc"?"NVIDIA NVENC H.264":"CPU libx264 H.264"}</dd>
+          <dt>Saved crop geometry</dt><dd>{profileInfo.dynamic?"Requires an edited crop plan and keyframes":"Requires no edited crop plan"}</dd>
+        </dl><p>Recorded references do not verify crop compatibility, caption timing, branding style or encoder availability. The separate review checks applicable saved records; native render capability remains unverified.</p></div>}</>}
       {mode==="composition"&&<>{field("Approved caption revision",caption,setCaption,5)}{field("Caption revision SHA-256",captionDigest,setCaptionDigest,64)}
         <label><input type="checkbox" checked={brand} disabled={blocked} onChange={e=>{setBrand(e.target.checked);clear();}}/>Include saved branding</label>
         {brand&&<>{references&&<div className="campaign"><h3>Recorded branding templates</h3>
@@ -85,7 +95,7 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
           <p>{references.branding.length===0?"No recorded templates.":references.branding_truncated?"First 25 template IDs shown. Enter other exact references manually.":"All recorded template IDs shown."}</p>
         </div>}{field("Template ID",template,setTemplate,32)}{field("Template revision",templateRevision,setTemplateRevision,5)}{field("Template SHA-256",templateDigest,setTemplateDigest,64)}</>}</>}
       {mode==="export"&&<label><input type="checkbox" checked={verify} disabled={blocked} onChange={e=>{setVerify(e.target.checked);clear();}}/>Verify selected finalized export bytes</label>}
-      <p id={hint}>{valid?"Ready for read-only review.":"Select a record or campaign and enter any required exact saved revision references."}</p>
+      <p id={hint}>{valid?"Ready to submit read-only review (not verified).":!scoped?"Select a campaign and target.":mode!=="export"&&!availableProfiles.includes(profile)?"Select a compatible fixed render profile.":"Enter the required exact saved revision references."}</p>
       <button aria-describedby={hint} disabled={blocked||!valid} type="submit">{busy?"Checking…":"Review clip"}</button>
     </form>
     <p role="status">{busy?"Checking local records…":error||(result?"Review loaded.":"")}</p>

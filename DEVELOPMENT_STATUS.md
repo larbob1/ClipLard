@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: f1d90b807a02fa73f59816abb7d4c3c9c32bff08
+Prior baseline: 3e694476aa20ec30527a2018e1392a1d0ed3b7a2
 
 ## Implemented
-- Cycle 328: cycle 327 desktop CI 47620619282 and both Linux Python CI 47620619347 jobs passed; Windows pending at inspection. Cycle 326 Python matrix passed all four jobs. Reference response schema v2 adds bounded current branding heads (25, ordered unique, campaign scoped) and truncation indicator. Strict projection and explicit composition template selection, with manual fallback. No template payload or logo read and no inferred compatibility. One Python fixture and 15 JS assertions added; new CI pending. No database schema, IPC command names, rendering or publishing authority change.
+- Cycle 329: cycle 328 desktop CI 47620844572 and both Linux Python CI 47620844585 jobs passed; Windows pending at inspection. Cycle 327 Python matrix all four passed. Composition offers only 12 caption-enabled profiles; timeline retains 26. Clear incompatible profile on mode change, share mode/profile request validation, and display layout/caption/encoder/crop requirements with explicit unverified compatibility. 215 additional pure assertions added; new CI pending. No database schema, IPC or launch authority change.
 
 ## Next
-1. Verify cycle 328 desktop/Python CI; fix regressions first.
-2. Audit composition review form compatibility guidance and other independent UX tasks.
+1. Verify cycle 329 desktop CI and fix regressions first.
+2. Audit reference refresh and form scope consistency, then improve another independent desktop review workflow.
 3. Native desktop/media acceptance, inference and production admission remain deferred.
 
 NOT RELEASE READY.
