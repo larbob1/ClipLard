@@ -54,7 +54,7 @@ from .backup import backup_database, restore_database
 from .backup_preview import backup_preview, restore_preview
 from .backup_execution import backup_confirmed, restore_confirmed
 from .desktop_validation import read_bounded_json
-from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost,desktop_maintenance,desktop_schedule,desktop_clip_review,desktop_draft_inventory
+from . import desktop_backup,database_health,database_plans,database_retention,setup_diagnostics,long_readiness,timeline_preflight,composition_preflight,export_review,draft_review,calendar_review,desktop_cost,desktop_maintenance,desktop_schedule,desktop_clip_review,desktop_draft_inventory,desktop_draft_review
 from .providers import LocalDiscoveryProvider
 from .status import dashboard_status
 from .desktop_status import desktop_status,change_campaign_state
@@ -86,6 +86,7 @@ def main(argv=None) -> int:
     commands.add_parser("setup-diagnostics",help="Offline prerequisite inventory without installing or executing tools")
     commands.add_parser("desktop-clip-review",help="Read-only timeline, composition and export review")
     commands.add_parser("desktop-draft-inventory",help="Read-only paginated mock draft identity inventory")
+    commands.add_parser("desktop-draft-review",help="Read-only recorded draft references and exact compatibility review")
     commands.add_parser("desktop-schedule-review",help="Read-only scheduler and mock calendar review")
     commands.add_parser("desktop-maintenance-review",help="Read-only fixed diagnostic review from stdin JSON")
     commands.add_parser("desktop-cost-report",help="Read-only cost report from bounded stdin JSON")
@@ -1020,8 +1021,12 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-observations","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review","desktop-draft-inventory"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-observations","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-caption-revision-prepare","long-transcription-caption-revision-save","long-transcription-caption-revision-history","long-transcription-caption-revision-lookup","long-transcription-caption-revision-replay","long-transcription-caption-removal-preview","long-transcription-caption-removal-confirmed","long-transcription-caption-removal-receipt","long-transcription-conversion-review","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review","desktop-draft-inventory","desktop-draft-review"),**counts)
     try:
+        if args.command == "desktop-draft-review":
+            raw=read_bounded_json(sys.stdin.buffer,desktop_draft_review.MAX_INPUT)
+            print(json.dumps(desktop_draft_review.report(args.data_dir,raw)))
+            return 0
         if args.command == "desktop-draft-inventory":
             raw=read_bounded_json(sys.stdin.buffer,desktop_draft_inventory.MAX_INPUT)
             print(json.dumps(desktop_draft_inventory.report(args.data_dir,raw)))

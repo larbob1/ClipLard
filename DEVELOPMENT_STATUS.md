@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 12c726936a67bc303dd1d92f5854f4ca2e0a6cdf
+Prior baseline: 5f3d2957e5c143b31875e9fc4aef49af85cba511
 
 ## Implemented
-- Cycle 333: cycle 332 desktop CI 47621659632 and both Linux Python CI 47621659679 jobs passed; Windows pending at inspection. Cycle 331 Python matrix all four passed. Calendar reservation rows can explicitly open a pinned offline draft preview with matching campaign/draft/platform, existing inline focus handling and reset on calendar scope change. Invalid rows cannot open previews. Ten pure assertions added; new CI pending. No new IPC, database schema, permission or publication authority.
+- Cycle 334: cycle 333 desktop CI 47621853270 passed; cycle 332 Python CI 47621659679 three jobs passed, Windows 3.13 pending at inspection. Staged bounded read-only draft reference and exact compatibility stdin CLI. Recorded metadata and translation heads preserve exact draft/export/candidate/platform scope, approval timestamps and 25-language limit; review delegates to existing provenance and compatibility checks. Two Python fixture tests; new CI pending. Native IPC and UI not yet exposed. No database schema or publication authority changes.
 
 ## Next
-1. Verify cycle 333 desktop CI; fix regressions first.
-2. Audit remaining offline publication review workflows, particularly metadata and translation revision compatibility.
-3. Native desktop/media acceptance, inference and production admission remain deferred.
+1. Verify cycle 334 Python CI; fix regressions first.
+2. Add strict desktop compatibility review reference/response contracts and bounded native bridge.
+3. Connect explicit review selection to existing offline draft preview; native acceptance remains deferred.
 
 NOT RELEASE READY.

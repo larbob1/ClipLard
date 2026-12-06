@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage bounded recorded metadata and translation revision lookup and exact read-only draft compatibility CLI contract.
 - Inspect valid calendar reservation drafts directly in an explicitly scoped offline preview, with identity matching and selection reset.
 - Connect paginated recorded mock draft selection to desktop Publishing workspace; explicitly validate inventory and preview identity.
 - Add bounded read-only mock draft identity inventory for upcoming desktop selection, separate from draft preview or readiness checks.

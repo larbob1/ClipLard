@@ -184,6 +184,76 @@ class MetadataEditorTests(unittest.TestCase):
         self.review(conn,ref)
         return draft,{"draft_sha256":draft["payload_sha256"],"metadata_revision":ref["revision"],"metadata_sha256":ref["sha256"]}
 
+    def test_desktop_draft_reference_lookup_and_review_route(self):
+        from cliplard.desktop_draft_review import references,report
+        from cliplard import translation
+        with database(self.data) as conn:
+            draft,options=self.draft_review_inputs(conn)
+            current=translation.open_editor(conn,self.cid,self.clip,"es",clock=self.clock)
+            saved=translation.save(conn,self.cid,self.clip,"es",json.dumps({"origin":"fixture_v1","texts":["Ejemplo."]}),
+                expected_revision=0,expected_base_sha256=current["base_sha256"],clock=self.clock)
+            translation.approve(conn,self.cid,self.clip,"es",saved["revision"],saved["sha256"],confirmed=True,clock=self.clock)
+            ref_request={"mode":"references","campaign_id":self.cid,"draft_id":draft["id"],"options":{}}
+            before=conn.total_changes
+            with (patch("cliplard.publication_drafts._decode",side_effect=AssertionError("no payload decode")),
+                  patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media check")),
+                  patch("cliplard.mock_accounts.detail",side_effect=AssertionError("no account check"))):
+                result=references(conn,self.cid,draft["id"],clock=self.clock)
+                self.assertEqual(result,report(self.data,json.dumps(ref_request),clock=self.clock))
+            self.assertEqual(result["metadata"]["sha256"],options["metadata_sha256"])
+            self.assertEqual(result["translations"],[{"target_language":"es","revision":saved["revision"],
+                "sha256":saved["sha256"],"created_at":20,"approved_at":20}])
+            self.assertEqual(result["draft_sha256"],draft["payload_sha256"])
+            self.assertEqual(result["candidate_id"],self.candidate)
+            self.assertEqual(conn.total_changes,before)
+            for key in ("payload_integrity_checked","local_eligibility_checked","account_readiness_checked",
+                        "publication_permission_verified","publishing_enabled"):
+                self.assertIs(result[key],False)
+            request={**ref_request,"mode":"review","options":{**options,"target_language":"es",
+                "translation_revision":saved["revision"],"translation_sha256":saved["sha256"]}}
+            checked=report(self.data,json.dumps(request),clock=self.clock)
+            self.assertTrue(checked["title_matches"])
+            self.assertEqual(checked["translation"]["cue_count"],1)
+            self.assertFalse(checked["draft_written"])
+            for invalid in ({**ref_request,"options":{"extra":True}},
+                            {**request,"options":options},{**ref_request,"campaign_id":"bad"}):
+                with self.assertRaises(ValueError):
+                    report(self.data,json.dumps(invalid),clock=self.clock)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            with self.assertRaises(ValueError):
+                references(conn,other,draft["id"],clock=self.clock)
+            newer=self.edit(conn,{"title":"New title","description":"","hashtags":[]})
+            self.assertIsNone(references(conn,self.cid,draft["id"],clock=self.clock)["metadata"]["approved_at"])
+            self.assertEqual(references(conn,self.cid,draft["id"],clock=self.clock)["metadata"]["sha256"],newer["sha256"])
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(request),clock=self.clock)
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(ref_request),clock=self.clock)
+        self.assertFalse(missing.exists())
+
+    def test_desktop_draft_reference_language_bound(self):
+        from cliplard.desktop_draft_review import references,MAX_LANGUAGES
+        with database(self.data) as conn:
+            draft,_=self.draft_review_inputs(conn)
+            for i in range(MAX_LANGUAGES+1):
+                lang="a"+chr(97+i)
+                conn.execute("INSERT INTO translation_revisions VALUES (?,?,?,?,?,?,?)",
+                    (self.clip,lang,1,"{}","a"*64,20,None))
+            conn.commit()
+            result=references(conn,self.cid,draft["id"],clock=self.clock)
+            self.assertTrue(result["translations_truncated"])
+            self.assertEqual(len(result["translations"]),MAX_LANGUAGES)
+            self.assertTrue(all(item["approved_at"] is None for item in result["translations"]))
+            self.assertEqual([item["target_language"] for item in result["translations"]],
+                             ["a"+chr(97+i) for i in range(MAX_LANGUAGES)])
+            conn.execute("UPDATE translation_revisions SET payload_sha256=? WHERE clip_id=? AND target_language='aa'",
+                ("!"*64,self.clip))
+            conn.commit()
+            with self.assertRaises(ValueError):
+                references(conn,self.cid,draft["id"],clock=self.clock)
+
     def test_draft_review_preserves_immutable_draft_and_separate_hashtags(self):
         from cliplard.draft_review import preview
         with database(self.data) as conn:
