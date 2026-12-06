@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 945420373e800d8e139fa19a28b285a56e727273
+Prior baseline: e5bff1d78a2067cdce94bf7b517c9fa9b9fc770d
 
 ## Implemented
-- Cycle 361: cycle 359 Python CI 47628357260 all four passed; cycle 360 Python CI 47628570639 both Linux jobs passed, Windows pending at inspection. R003 adds explicit confirmed manual revision save and separate current-head approval through existing-schema write transactions, exact preparation digest/base/head/approval revalidation, rejection of already approved revisions and stale repeated saves. Two synthetic regression methods added; CI pending. No schema, IPC, publication draft mutation or permission changes.
+- Cycle 362: cycle 360 Python CI 47628570639 all four passed; cycle 361 Python CI 47628761426 both Linux jobs passed, Windows pending at inspection. R003 adds fixed bounded native metadata authoring route, strict TypeScript four-mode request/response validation, canonical Python-compatible payload/plan serialization and independent Web Crypto digest verification, isolated contract assertions and static route inventory. New CI pending; native compilation and interactive validation unverified. No schema or publication authority changes.
 
 ## Next
-1. Verify cycle 361 Python CI and correct regressions first.
-2. R003: fixed native bridge and strict frontend request/response contract with canonical digest validation, then selection-bound editor UI.
+1. Verify cycle 362 Python/desktop CI and correct regressions first.
+2. R003: selection-bound metadata editor UI, separate confirmation and app-session uncertain-write handling; retain exact references, never automatically retry.
 3. Native acceptance and restart durability remain deferred; continue R004–R006 independently.
 
 NOT RELEASE READY.

@@ -1,0 +1,93 @@
+// Strict local metadata revision contract. No publication or draft mutation.
+export type MetadataPlatform="youtube"|"instagram"|"facebook"|"tiktok"|"snapchat";
+export type MetadataScope={campaign_id:string;candidate_id:string;platform:MetadataPlatform};
+export type ManualMetadata={title:string;description:string;hashtags:string[]};
+export type MetadataHead={revision:number;sha256:string;base_sha256:string;origin:"manual"|"extractive_fixture_v1";metadata:ManualMetadata;stale:boolean;extractive_match:boolean;approved:boolean;created_at:number;approved_at:number|null};
+type Expected={expected_revision:number;expected_base_sha256:string;expected_head_sha256:string|null};
+export type MetadataRequest=MetadataScope&({mode:"open"}|({mode:"prepare";metadata:ManualMetadata}&Expected)|({mode:"save";metadata:ManualMetadata;confirmed:true;plan_sha256:string}&Expected)|({mode:"approve";confirmed:true}&Expected));
+export type MetadataPlan=MetadataScope&{base_sha256:string;expected_revision:number;expected_head_sha256:string|null;expected_head_approved_at:number|null;next_revision:number;payload_sha256:string;metadata:ManualMetadata;origin:"manual";extractive_match:boolean;plan_sha256:string};
+export type MetadataEditorResult=MetadataScope&{mode:MetadataRequest["mode"];observed_at:number;base_sha256:string;current:MetadataHead|null;plan:MetadataPlan|null};
+const obj=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
+const exact=(v:Record<string,unknown>,ks:string[])=>Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k));
+const hex=(v:unknown,n:number):v is string=>typeof v==="string"&&v.length===n&&!/[^0-9a-f]/.test(v);
+const int=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
+const bounds:Record<MetadataPlatform,[number,number]>={youtube:[100,5000],instagram:[100,2200],facebook:[100,2200],tiktok:[100,2200],snapchat:[80,250]};
+const platform=(v:unknown):v is MetadataPlatform=>typeof v==="string"&&Object.hasOwn(bounds,v);
+const scopeKeys=["campaign_id","candidate_id","platform"];
+const expectedKeys=["expected_revision","expected_base_sha256","expected_head_sha256"];
+const planKeys=[...scopeKeys,"base_sha256","expected_revision","expected_head_sha256","expected_head_approved_at","next_revision","payload_sha256","metadata","origin","extractive_match","plan_sha256"];
+const epoch=4102444800;
+function scope(v:Record<string,unknown>):v is Record<string,unknown>&MetadataScope{return hex(v.campaign_id,32)&&hex(v.candidate_id,32)&&platform(v.platform);}
+export function validManualMetadata(v:unknown,p:MetadataPlatform):v is ManualMetadata{
+  return platform(p)&&obj(v)&&exact(v,["title","description","hashtags"])&&typeof v.title==="string"&&typeof v.description==="string"&&
+    v.title.trim().length>0&&Array.from(v.title).length<=bounds[p][0]&&Array.from(v.description).length<=bounds[p][1]&&
+    !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v.title)&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v.description.replaceAll("\n",""))&&
+    Array.isArray(v.hashtags)&&v.hashtags.length<=10&&v.hashtags.every(t=>typeof t==="string"&&/^#[A-Za-z0-9_]{1,40}$/.test(t)&&!/[\r\n]/.test(t))&&
+    new Set(v.hashtags.map(t=>t.toLowerCase())).size===v.hashtags.length;
+}
+export function canonicalMetadataValue(v:unknown):string{
+  function sorted(x:unknown):unknown{
+    if(Array.isArray(x))return x.map(sorted);
+    if(obj(x))return Object.fromEntries(Object.keys(x).sort().map(k=>[k,sorted(x[k])]));
+    return x;
+  }
+  return JSON.stringify(sorted(v)).replace(/[\u007f-\uffff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+}
+export function validMetadataRequest(v:unknown):v is MetadataRequest{
+  if(!obj(v)||!scope(v))return false;
+  const keys=["mode",...scopeKeys];
+  if(v.mode==="open")return exact(v,keys);
+  if(v.mode!=="prepare"&&v.mode!=="save"&&v.mode!=="approve")return false;
+  if(!int(v.expected_revision,v.mode==="approve"?1:0,v.mode==="approve"?1000:999)||!hex(v.expected_base_sha256,64)||
+    (v.expected_revision===0?v.expected_head_sha256!==null:!hex(v.expected_head_sha256,64)))return false;
+  const tail=v.mode==="approve"?["confirmed"]:v.mode==="prepare"?["metadata"]:["metadata","confirmed","plan_sha256"];
+  return exact(v,[...keys,...expectedKeys,...tail])&&(v.mode==="approve"||validManualMetadata(v.metadata,v.platform))&&
+    (v.mode==="prepare"||v.confirmed===true)&&(v.mode!=="save"||hex(v.plan_sha256,64))&&new TextEncoder().encode(JSON.stringify(v)).length<=16384;
+}
+function metadataCopy(m:ManualMetadata):ManualMetadata{return {title:m.title,description:m.description,hashtags:[...m.hashtags]};}
+function head(v:unknown,p:MetadataPlatform,base:string,now:number):MetadataHead|null{
+  if(v===null)return null;
+  if(!obj(v)||!exact(v,["revision","sha256","base_sha256","origin","metadata","stale","extractive_match","approved","publishing_enabled","created_at","approved_at"])||
+    !int(v.revision,1,1000)||!hex(v.sha256,64)||!hex(v.base_sha256,64)||(v.origin!=="manual"&&v.origin!=="extractive_fixture_v1")||
+    !validManualMetadata(v.metadata,p)||!int(v.created_at,0,now)||!(v.approved_at===null||int(v.approved_at,v.created_at,now))||
+    v.stale!==(v.base_sha256!==base)||typeof v.extractive_match!=="boolean"||(v.stale&&v.extractive_match)||
+    v.approved!==(!v.stale&&v.approved_at!==null)||v.publishing_enabled!==false)throw Error("Invalid metadata head");
+  return {revision:v.revision,sha256:v.sha256,base_sha256:v.base_sha256,origin:v.origin,metadata:metadataCopy(v.metadata),stale:v.stale as boolean,extractive_match:v.extractive_match,approved:v.approved as boolean,created_at:v.created_at,approved_at:v.approved_at};
+}
+export function parseMetadataEditorResult(v:unknown,r:MetadataRequest):MetadataEditorResult{
+  const negative=["draft_written","semantic_accuracy_verified","platform_contacted","publication_permission_verified","published","publishing_enabled"];
+  if(!validMetadataRequest(r)||!obj(v)||!exact(v,["schema_version","mode",...scopeKeys,"observed_at","base_sha256","current","plan","read_only","local_candidate_checked","revision_written","approval_written",...negative])||
+    v.schema_version!==1||v.mode!==r.mode||v.campaign_id!==r.campaign_id||v.candidate_id!==r.candidate_id||v.platform!==r.platform||
+    !int(v.observed_at,0,epoch)||!hex(v.base_sha256,64)||v.read_only!==(r.mode==="open"||r.mode==="prepare")||v.local_candidate_checked!==true||
+    v.revision_written!==(r.mode==="save")||v.approval_written!==(r.mode==="approve")||!negative.every(k=>v[k]===false)||
+    (r.mode!=="open"&&v.base_sha256!==r.expected_base_sha256))throw Error("Invalid metadata editor response");
+  const current=head(v.current,r.platform,v.base_sha256,v.observed_at);
+  let plan:MetadataPlan|null=null;
+  if(r.mode==="prepare"||r.mode==="save"){
+    const p=v.plan;
+    if(!obj(p)||!exact(p,planKeys)||p.campaign_id!==r.campaign_id||p.candidate_id!==r.candidate_id||p.platform!==r.platform||p.base_sha256!==v.base_sha256||
+      p.expected_revision!==r.expected_revision||p.expected_head_sha256!==r.expected_head_sha256||
+      !(p.expected_head_approved_at===null||int(p.expected_head_approved_at,0,v.observed_at))||(r.expected_revision===0&&p.expected_head_approved_at!==null)||
+      p.next_revision!==r.expected_revision+1||!hex(p.payload_sha256,64)||!hex(p.plan_sha256,64)||p.origin!=="manual"||
+      typeof p.extractive_match!=="boolean"||!validManualMetadata(p.metadata,r.platform)||canonicalMetadataValue(p.metadata)!==canonicalMetadataValue(r.metadata))throw Error("Invalid metadata plan");
+    if(r.mode==="prepare"){
+      if((current?.revision??0)!==r.expected_revision||(current?.sha256??null)!==r.expected_head_sha256||(current?.approved_at??null)!==p.expected_head_approved_at)throw Error("Metadata head changed");
+    }else if(p.plan_sha256!==r.plan_sha256||!current||current.revision!==p.next_revision||current.sha256!==p.payload_sha256||current.base_sha256!==v.base_sha256||
+      current.origin!=="manual"||current.stale||current.approved||current.approved_at!==null||current.created_at!==v.observed_at||current.extractive_match!==p.extractive_match||
+      canonicalMetadataValue(current.metadata)!==canonicalMetadataValue(r.metadata))throw Error("Unverified metadata save");
+    plan={campaign_id:r.campaign_id,candidate_id:r.candidate_id,platform:r.platform,base_sha256:v.base_sha256,expected_revision:r.expected_revision,expected_head_sha256:r.expected_head_sha256,
+      expected_head_approved_at:p.expected_head_approved_at,next_revision:r.expected_revision+1,payload_sha256:p.payload_sha256,metadata:metadataCopy(r.metadata),origin:"manual",extractive_match:p.extractive_match,plan_sha256:p.plan_sha256};
+  }else{
+    if(v.plan!==null)throw Error("Unexpected metadata plan");
+    if(r.mode==="approve"&&(!current||current.revision!==r.expected_revision||current.sha256!==r.expected_head_sha256||current.stale||!current.approved||
+      current.approved_at!==v.observed_at||(current.origin==="extractive_fixture_v1"&&!current.extractive_match)))throw Error("Unverified metadata approval");
+  }
+  return {mode:r.mode,campaign_id:r.campaign_id,candidate_id:r.candidate_id,platform:r.platform,observed_at:v.observed_at,base_sha256:v.base_sha256,current,plan};
+}
+export function canonicalRevisionPayload(v:{base_sha256:string;origin:MetadataHead["origin"];metadata:ManualMetadata}):string{
+  return canonicalMetadataValue({schema_version:1,base_sha256:v.base_sha256,origin:v.origin,metadata:v.metadata});
+}
+export function canonicalMetadataPlan(p:MetadataPlan):string{
+  const {plan_sha256,...rest}=p;
+  return canonicalMetadataValue(rest);
+}

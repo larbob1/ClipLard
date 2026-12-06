@@ -1,3 +1,4 @@
+import {validMetadataRequest,parseMetadataEditorResult,canonicalRevisionPayload,canonicalMetadataPlan,type MetadataRequest,type MetadataEditorResult} from "./metadataAuthoringContract";
 import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,parseRecordedAttemptDetail,calendarAttemptReference,type RecordedAttemptDetail,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
@@ -673,6 +674,19 @@ export async function readRecordedAttemptDetail(reference:SlotRecoveryReference)
   const r=structuredClone(reference);
   if(!validSlotRecoveryReference(r))throw Error("Invalid attempt detail reference");
   return parseRecordedAttemptDetail(await invoke<unknown>("backend_attempt_detail",{payload:r}),r);
+}
+async function metadataHash(value:string):Promise<string>{
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
+export async function reviewMetadataEditor(request:MetadataRequest):Promise<MetadataEditorResult>{
+  const r=structuredClone(request);
+  if(!validMetadataRequest(r))throw Error("Invalid metadata request");
+  const result=parseMetadataEditorResult(await invoke<unknown>("backend_metadata_editor",{payload:r}),r);
+  if(result.current&&await metadataHash(canonicalRevisionPayload(result.current))!==result.current.sha256)throw Error("Metadata revision digest mismatch");
+  if(result.plan&&(await metadataHash(canonicalRevisionPayload(result.plan))!==result.plan.payload_sha256||
+      await metadataHash(canonicalMetadataPlan(result.plan))!==result.plan.plan_sha256))throw Error("Metadata preparation digest mismatch");
+  return result;
 }
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);

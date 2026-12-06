@@ -282,7 +282,7 @@ def main(argv=None) -> int:
     commands.add_parser("desktop-slot-reservation",help="Prepare or explicitly confirm a simulated calendar reservation")
     commands.add_parser("desktop-slot-recovery",help="Read-only exact recorded simulated reservation lookup")
     commands.add_parser("desktop-attempt-detail",help="Read-only exact recorded simulated attempt detail")
-    commands.add_parser("desktop-metadata-editor",help="Read-only local metadata editor and manual revision preparation")
+    commands.add_parser("desktop-metadata-editor",help="Local metadata editor, preparation and explicitly confirmed revision writes")
     commands.add_parser("desktop-export-inventory",help="Recorded campaign-scoped exported clip selection")
     dl=commands.add_parser("mock-drafts")
     dl.add_argument("campaign_id")
