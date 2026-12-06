@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 0852d349f7e2268d1a283c89ebed2bcc674dd30a
+Prior baseline: 3d43efb687bbd7b71c0ce9d16e510e22a4d7409f
 
 ## Implemented
-- Cycle 218: cycles 215 and 216 all four CI jobs passed; cycle 217 both Linux jobs passed, Windows pending. Audited caption, caption editor, timeline, preflight, renderer and transcript reader source/clip coordinate assumptions. Added immutable strict ClipTimeMap for source/local spans and nested trims; used it in advisory projection without changing valid payload/manifest format. Added synthetic roundtrip, invalid range, late-source projection digest and local caption/SRT timing regression fixtures. No production consumer modifications, caption export, native runtime execution, editing writes or rendering. Source verification only; CI pending.
-- Prior cycle: desktop save reconciliation.
+- Cycle 219: cycles 216 and 217 all four CI jobs passed; cycle 218 both Linux jobs passed, Windows pending. Added internal single-snapshot projection payload helper (existing preview/save response unchanged), read-only advisory caption/trim compatibility preview with exact lineage fence, nested source mapping, segment/word/emphasis modes, bounded cue counts and in-memory SRT validation, source interval and SRT digests, explicit empty-caption outcome and exact compatibility recheck. Returns no text or media, no persistence, production conversion or rendering authorization. Added late-source synthetic integration, empty trim, digest, permission and database preservation regression. Source verification only; CI pending. No CLI or desktop route yet.
+- Prior cycle: strict shared coordinate mapping and downstream audit.
 
 ## Next
 1. Verify CI and resolve regressions.
-2. Add exact advisory-only caption/trim compatibility preview with bounded counts and fingerprints, preserving source origin.
+2. Expose fixed read-only compatibility CLI and strict desktop response contract.
 3. Native validation and production conversion remain gated.
 
 NOT RELEASE READY.

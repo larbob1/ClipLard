@@ -777,6 +777,65 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,rid,clock=lambda:12,**options)
 
+    def test_advisory_caption_trim_preview_binds_lineage_and_source_origin(self):
+        from cliplard.long_clip_lineage import preview as lineage_preview
+        from cliplard.long_caption_compatibility import preview,report
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.transcription import Word
+        settings={"min_ms":1000,"target_ms":3000,"max_ms":4000}
+        with database(self.data) as conn:
+            rid=create_run(conn,self.cid,self.sid,total_ms=603000,core_ms=300000,context_ms=0,
+                provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                confirmed=True,clock=lambda:10)["id"]
+            clip=Transcript("en",3000,(
+                Segment(0,1000,"Private first.",(Word(100,900,"Private first."),)),
+                Segment(1500,3000,"Private second.",(Word(1600,2900,"Private second."),))))
+            for index,transcript in enumerate((Transcript("en",300000,()),Transcript("en",300000,()),clip)):
+                payload=_encode(transcript.to_dict())
+                conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                    payload_json=?,payload_sha256=? WHERE run_id=? AND window_index=?""",(payload,_hash(payload),rid,index))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+            options={"expected_review_sha256":review["review_sha256"],
+                "proposal_sha256":review["candidates"][0]["proposal_sha256"],**settings}
+            projection=lineage_preview(conn,self.cid,rid,clock=lambda:12,**options)
+            self.assertEqual((projection["source_start_ms"],projection["source_end_ms"]),(600000,603000))
+            options.update(expected_lineage_sha256=projection["lineage_sha256"],
+                           trim_start_ms=1000,trim_end_ms=3000,mode="emphasis")
+            result=preview(conn,self.cid,rid,clock=lambda:12,**options)
+            self.assertEqual((result["source_start_ms"],result["source_end_ms"],result["duration_ms"]),(601000,603000,2000))
+            self.assertEqual((result["cue_count"],result["cue_coverage_ms"]),(1,1300))
+            self.assertEqual(result["cue_intervals_sha256"],_hash(_encode([[601600,602900]])))
+            self.assertTrue(result["srt_compatible"])
+            self.assertNotIn("Private",_encode(result))
+            self.assertEqual(preview(conn,self.cid,rid,clock=lambda:12,**options,
+                expected_compatibility_sha256=result["compatibility_sha256"]),{**result,"expected_compatibility_matched":True})
+            empty=preview(conn,self.cid,rid,clock=lambda:12,**{**options,"trim_start_ms":500,"trim_end_ms":1500})
+            self.assertEqual((empty["cue_count"],empty["cue_coverage_ms"],empty["srt_bytes"]),(0,0,0))
+            self.assertIsNone(empty["srt_sha256"])
+            self.assertFalse(empty["srt_compatible"])
+            for flag in ("editing_authorized","caption_export_authorized","candidate_creation_authorized","rendering_enabled","publishing_enabled"):
+                self.assertIs(result[flag],False)
+            for overrides in ({"expected_lineage_sha256":None},{"expected_lineage_sha256":"0"*64},
+                              {"expected_compatibility_sha256":"0"*64},{"trim_start_ms":True},
+                              {"trim_start_ms":2001},{"trim_end_ms":3001},{"mode":"unknown"}):
+                with self.subTest(overrides=overrides),self.assertRaises(ValueError):
+                    preview(conn,self.cid,rid,clock=lambda:12,**{**options,**overrides})
+            with self.assertRaises(ValueError):
+                preview(conn,self.other,rid,clock=lambda:12,**options)
+            for table in ("advisory_clip_lineage","transcripts","clip_candidates","caption_revisions","timeline_revisions"):
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        self.assertEqual(report(self.data,self.cid,rid,clock=lambda:12,**options),result)
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.path)
+            conn.commit()
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,rid,clock=lambda:12,**options)
+
     def test_long_clip_lineage_cli_is_read_only_and_digest_fenced(self):
         from cliplard.long_clip_lineage import preview
         from cliplard.highlights import preview_long_highlights

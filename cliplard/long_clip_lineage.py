@@ -48,8 +48,14 @@ def _validate_selection(campaign_id,run_id,expected_review_sha256,proposal_sha25
 
 
 
-def _preview_snapshot(snapshot,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
-                      expected_lineage_sha256,min_ms,target_ms,max_ms,keywords,limit):
+def _preview_snapshot(snapshot,campaign_id,run_id,**options):
+    result,_=_projection_snapshot(snapshot,campaign_id,run_id,**options)
+    return result
+
+
+def _projection_snapshot(snapshot,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,
+                         expected_lineage_sha256,min_ms,target_ms,max_ms,keywords,limit):
+    """Internal manifest and clip-local payload from one reconstructed snapshot."""
     review=_review_merged(snapshot,campaign_id,run_id,min_ms=min_ms,max_ms=max_ms,
         target_ms=target_ms,keywords=keywords,limit=limit,expected_review_sha256=expected_review_sha256)
     proposal=next((p for p in review["candidates"] if p["proposal_sha256"]==proposal_sha256),None)
@@ -76,7 +82,7 @@ def _preview_snapshot(snapshot,campaign_id,run_id,*,expected_review_sha256,propo
         "expected_lineage_matched":expected_lineage_sha256 is not None,
         "read_only":True,"runtime_verified":False,"media_duration_verified":False,
         "production_lineage_verified":False,"legacy_insert_authorized":False,
-        "candidate_creation_authorized":False,"publishing_enabled":False}
+        "candidate_creation_authorized":False,"publishing_enabled":False},clip
 
 
 def report(data_dir,campaign_id,run_id,**options):

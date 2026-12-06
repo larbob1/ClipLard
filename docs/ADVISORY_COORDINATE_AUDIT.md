@@ -25,3 +25,7 @@
 The mapping is pure and does not read media, authorize production or run FFmpeg. Synthetic tests exercise source timestamps beyond ten minutes, nested trims, caption generation, SRT timing and unchanged projection digest. Real-media seek and duration behavior still require native evidence. No rendering, editing writes, or caption export are introduced by this change.
 
 Next: an exact advisory-only caption/trim compatibility report with counts and fingerprints, no text or media export, followed by separately reviewed draft and render integration.
+
+## Advisory caption compatibility preview
+
+`long_caption_compatibility.preview` reuses a single reconstructed projection and requires exact review, proposal and lineage fingerprints. It accepts integer clip-local trim bounds and segment, word-group or emphasis mode. Complete cues are mapped to source coordinates; only counts, coverage and canonical interval/SRT fingerprints are returned. Empty cue sets are represented explicitly. Oversized or invalid caption output is rejected. SRT bytes are validated in memory, not exported. The report digest binds the trim, mode and selected lineage; it is not a render token.
