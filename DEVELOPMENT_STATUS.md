@@ -3,15 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: a5f317e60bc23148947333f8e95ee12fe0ff7e49
+Prior baseline: 91a116a27532a714f8caa3959885a9e218e1fb0d
 
 ## Implemented
-- Cycle 267: cycle 266 Python CI 47606125714 both Linux jobs passed (942 tests, 932 passed, ten skipped on Linux 3.13); Windows pending at inspection. Added strict TypeScript conversion review verifier, exact original or saved revision selection, generation-bound canonical fingerprint, checked source coordinates, recorded evidence and disabled production flags. Added positive and negative isolated runtime assertions with distinct fixture names. New desktop runtime CI pending. No CLI changes, desktop transport, production conversion, schema changes, native execution or actual user data access.
-- Prior validated baseline: nine isolated runtime suites (47605718193); two compiler checks blocked.
+- Cycle 268: cycle 267 desktop CI 47606340388 all nine runtime suites passed, including conversion review assertions; two compiler suites blocked. Cycle 266 Python CI 47606125714 three jobs passed, one Windows job pending at inspection (Linux 3.13: 942 tests, 932 passed, ten skipped). Added fixed read-only native conversion review command and validated frontend wrapper; explicit selection discriminator and exact record/base/revision/review digests, shared selection validation before invoke and response verification after. Static inventory matched all 63 commands, registered handlers, frontend invocations, fixed routes and caps. Added static regression guard; new Python and runtime CI pending. No visible conversion interface, production conversion, schema changes, native execution or user data access.
 
 ## Next
-1. Verify desktop runtime CI and resolve regressions.
-2. Connect the fixed read-only native command and frontend wrapper with checked selection identities; no production operation.
-3. Implement read-only desktop review panel. Production adapter, authorization design, real compiler/React/Tauri checks and native media acceptance remain outstanding.
+1. Verify new Python and desktop runtime CI; resolve regressions.
+2. Implement a scope-fenced read-only desktop conversion review panel for explicit original or saved correction selection, source coordinates, blockers and prior review comparison.
+3. Continue independent production coordinate adapter and authorization design; real compiler/React/Tauri checks, native media acceptance and production operations remain deferred.
 
 NOT RELEASE READY.

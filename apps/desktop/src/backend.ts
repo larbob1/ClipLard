@@ -8,6 +8,8 @@ import {verifyAdvisoryCaptionRevisionPrepared,parseAdvisoryCaptionRevisionSave,p
 import {verifyAdvisoryCaptionRemovalPreview,parseAdvisoryCaptionRemovalResult,parseAdvisoryCaptionRemovalReceipt,
   validateAdvisoryCaptionRemovalIdentity,type AdvisoryCaptionRemovalPreview,type AdvisoryCaptionRemovalSelected,
   type AdvisoryCaptionRemovalResult,type AdvisoryCaptionRemovalReceipt} from "./longHighlightContract";
+import {advisoryConversionSelectionMetadata,verifyAdvisoryConversionReview,
+  type AdvisoryConversionSelection,type AdvisoryConversionReview} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1307,4 +1309,19 @@ export async function readAdvisoryCaptionRemovalReceipt(generation:string,select
   return parseAdvisoryCaptionRemovalReceipt(await invoke<unknown>("backend_advisory_caption_removal_receipt",{
     expectedGeneration:generation,expectedSelectionSha256:selectionSha256
   }),generation,selectionSha256);
+}
+
+
+/** Exact metadata-only review, never a conversion or render invocation. */
+export async function readAdvisoryConversionReview(replay:AdvisoryDraftReplay,selection:AdvisoryConversionSelection,
+  expectedReview:string|null=null):Promise<AdvisoryConversionReview>{
+  const selected=captionReplaySnapshot(replay),caption=structuredClone(selection);
+  if(expectedReview!==null)validateDraftDigest(expectedReview);
+  const metadata=await advisoryConversionSelectionMetadata(selected,caption);
+  const result=await invoke<unknown>("backend_advisory_conversion_review",{
+    campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,
+    captionSelection:caption.kind,recordSha256:metadata.record_sha256,expectedBase:metadata.base_sha256,
+    expectedRevision:metadata.revision_sha256,expectedReview
+  });
+  return await verifyAdvisoryConversionReview(result,selected,caption,expectedReview);
 }
