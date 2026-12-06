@@ -888,3 +888,62 @@ class MetadataEditorTests(unittest.TestCase):
                 self.edit(conn,{"title":"Second fixture","description":"","hashtags":[]})
             self.assertFalse(conn.in_transaction)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],1)
+
+    def test_staged_fenced_metadata_writes_revalidate_and_bound_receipts(self):
+        from unittest.mock import patch
+        from cliplard import desktop_write_admission as admission,local_write_recovery as journal
+        from cliplard.desktop_metadata_editor import report
+        scope={"campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        opened=report(self.data,json.dumps({**scope,"mode":"open"}),clock=self.clock)
+        prep={**scope,"mode":"prepare","expected_revision":0,
+              "expected_head_sha256":None,"expected_base_sha256":opened["base_sha256"],**{"metadata":{"title":"First fixture","description":"","hashtags":[]}}}
+        def confirmed(p):
+            plan=report(self.data,json.dumps(p),clock=self.clock)["plan"]
+            return {**p,"mode":"save","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        request=confirmed(prep)
+        different=confirmed({**prep,**{"metadata":{"title":"Different fixture","description":"","hashtags":[]}}})
+        with database(self.data) as conn:
+            def admit(r):
+                p=admission.prepare(conn,"metadata",json.dumps(r),now=20)
+                return journal.admit(conn,"metadata",p["reference"],expected_generation=p["expected_generation"],admitted_at=20)
+            def run(record,r):
+                return admission.execute_admitted(conn,"metadata",json.dumps(r),reference=record["reference"],
+                    generation=record["generation"],admitted_at=record["admitted_at"],clock=self.clock)
+            def clear():
+                review=journal.review_intent(conn,"metadata",now=20)
+                journal.acknowledge_intent(conn,"metadata",generation=review["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,now=20)
+            record=admit(request)
+            with self.assertRaisesRegex(ValueError,"Admitted write reference changed"):
+                run(record,different)
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],0)
+            with self.assertRaises(ValueError):
+                run(record,request)
+            clear()
+            record=admit(request)
+            with patch("cliplard.desktop_write_admission.MAX_RECEIPT",1):
+                with self.assertRaisesRegex(ValueError,"receipt too large"):
+                    run(record,request)
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"spent")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],0)
+            clear()
+            record=admit(request)
+            saved=run(record,request)
+            self.assertTrue(saved["revision_written"])
+            self.assertEqual(saved["current"]["sha256"],record["reference"]["sha256"])
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"spent")
+            clear()
+            approval={**scope,"mode":"approve","confirmed":True,"expected_revision":1,
+                      "expected_head_sha256":saved["current"]["sha256"],"expected_base_sha256":saved["base_sha256"]}
+            record=admit(approval)
+            with patch("cliplard.desktop_write_admission.MAX_RECEIPT",1):
+                with self.assertRaisesRegex(ValueError,"receipt too large"):
+                    run(record,approval)
+            self.assertIsNone(conn.execute("SELECT approved_at FROM metadata_revisions").fetchone()[0])
+            clear()
+            record=admit(approval)
+            self.assertTrue(run(record,approval)["approval_written"])
+            self.assertEqual(conn.execute("SELECT revision,approved_at FROM metadata_revisions").fetchall(),[(1,20)])
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"spent")
+            clear()

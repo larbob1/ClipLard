@@ -166,6 +166,50 @@ def _approve(conn,request,source,cues,duration,base,current,now):
     return {**current,"approved":True,"approved_at":now}
 
 
+def _write_reference(request,source,cues,duration,base,current,fixture):
+    """Project only exact confirmed write identity from a checked snapshot."""
+    mode=request["mode"]
+    if mode not in ("save","approve") or request.get("confirmed") is not True:
+        raise ValueError("Confirmed write request required")
+    if mode=="save":
+        plan=_confirmed_plan(request,source,cues,duration,base,current)
+        revision,digest=plan["next_revision"],plan["payload_sha256"]
+    else:
+        _check_approval(request,source,cues,duration,base,current)
+        revision,digest=current["revision"],current["sha256"]
+    return {**{"campaign_id":request["campaign_id"],"clip_id":request["clip_id"],"target_language":request["target_language"]},"mode":mode,"revision":revision,"sha256":digest,"base_sha256":base}
+
+
+def _report_locked(conn,request,now,*,expected_reference=None):
+    if not conn.in_transaction:
+        raise ValueError("Editor body requires active transaction")
+    cid,clip,target=(request[k] for k in ("campaign_id","clip_id","target_language"))
+    mode=request["mode"]
+    write=mode in ("save","approve")
+    source,cues,duration,base,current,fixture=_snapshot(conn,cid,clip,target,now)
+    if expected_reference is not None and _write_reference(request,source,cues,duration,base,current,fixture)!=expected_reference:
+        raise ValueError("Admitted write reference changed")
+    plan=None
+    if mode=="prepare":
+        plan=_plan(request,source,cues,duration,base,current)
+    elif mode=="save":
+        current,plan=_save(conn,request,source,cues,duration,base,current,now)
+    elif mode=="approve":
+        current=_approve(conn,request,source,cues,duration,base,current,now)
+    # Validate the complete receipt before leaving the transaction.
+    # A response-size failure rolls back the write.
+    return _bounded({"schema_version":1,"mode":mode,"campaign_id":cid,
+            "clip_id":clip,"source_language":source,"target_language":target,
+            "observed_at":now,"duration_ms":duration,"base_sha256":base,
+            "source_cues":[asdict(c) for c in cues],"current":current,
+            "fixture_texts":fixture,"plan":plan,"read_only":not write,
+            "source_and_export_checked":True,"timing_preserved":True,
+            "revision_written":mode=="save","approval_written":mode=="approve","sidecar_written":False,
+            "translation_accuracy_verified":False,"model_inference_performed":False,
+            "platform_contacted":False,"publication_permission_verified":False,
+            "published":False,"publishing_enabled":False})
+
+
 def report(data_dir,raw,*,clock=time.time):
     request=_request(raw)
     cid,clip,target=(request[k] for k in ("campaign_id","clip_id","target_language"))
@@ -179,23 +223,4 @@ def report(data_dir,raw,*,clock=time.time):
             if write:
                 from .local_write_recovery import require_idle_writer_locked
                 require_idle_writer_locked(conn,"subtitle")
-            source,cues,duration,base,current,fixture=_snapshot(conn,cid,clip,target,now)
-            plan=None
-            if mode=="prepare":
-                plan=_plan(request,source,cues,duration,base,current)
-            elif mode=="save":
-                current,plan=_save(conn,request,source,cues,duration,base,current,now)
-            elif mode=="approve":
-                current=_approve(conn,request,source,cues,duration,base,current,now)
-            # Validate the complete receipt before leaving the transaction.
-            # A response-size failure rolls back the write.
-            return _bounded({"schema_version":1,"mode":mode,"campaign_id":cid,
-                    "clip_id":clip,"source_language":source,"target_language":target,
-                    "observed_at":now,"duration_ms":duration,"base_sha256":base,
-                    "source_cues":[asdict(c) for c in cues],"current":current,
-                    "fixture_texts":fixture,"plan":plan,"read_only":not write,
-                    "source_and_export_checked":True,"timing_preserved":True,
-                    "revision_written":mode=="save","approval_written":mode=="approve","sidecar_written":False,
-                    "translation_accuracy_verified":False,"model_inference_performed":False,
-                    "platform_contacted":False,"publication_permission_verified":False,
-                    "published":False,"publishing_enabled":False})
+            return _report_locked(conn,request,now)

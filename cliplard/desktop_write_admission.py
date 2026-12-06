@@ -1,12 +1,26 @@
-"""Staged read-only preparation for two-kind journal admission.
+"""Staged two-kind journal preparation and fenced database writer.
 
-No production writer calls this module yet. No intent is admitted, consumed,
-cleared or executed by preparation. The writer must later revalidate the
-confirmed request and exact reference inside its fenced transaction.
+Production routes do not admit or invoke the staged writer yet. These
+internal helpers are not replay commands and must not be exposed via IPC.
 """
+import json
+import time
+
 from . import desktop_metadata_editor as metadata, desktop_subtitle_editor as subtitle
 from . import local_write_recovery as journal, publication_drafts as drafts
 from .scheduler_config import _epoch
+
+MAX_RECEIPT=60000
+
+
+def _request(kind,raw):
+    if kind not in journal.KINDS:
+        raise ValueError("Unsupported local write preparation kind")
+    editor=metadata if kind=="metadata" else subtitle
+    request=editor._request(raw)
+    if request["mode"] not in ("save","approve"):
+        raise ValueError("Confirmed write request required")
+    return editor,request
 
 
 def prepare(conn,kind,raw,*,now):
@@ -14,13 +28,7 @@ def prepare(conn,kind,raw,*,now):
     if conn.in_transaction:
         raise ValueError("Write preparation requires idle connection")
     _epoch(now)
-    if kind not in journal.KINDS:
-        raise ValueError("Unsupported local write preparation kind")
-    editor=metadata if kind=="metadata" else subtitle
-    request=editor._request(raw)
-    mode=request["mode"]
-    if mode not in ("save","approve"):
-        raise ValueError("Confirmed write request required")
+    editor,request=_request(kind,raw)
     with conn:
         conn.execute("BEGIN")
         slot=journal.read_locked(conn)[kind]
@@ -28,21 +36,55 @@ def prepare(conn,kind,raw,*,now):
             raise ValueError("Local recovery slot unavailable")
         cid=request["campaign_id"]
         if kind=="metadata":
-            scope={"campaign_id":cid,"candidate_id":request["candidate_id"],"platform":request["platform"]}
-            base,texts,current=metadata._snapshot(conn,cid,scope["candidate_id"],scope["platform"],now)
-            if mode=="save":
-                plan=metadata._confirmed_plan(request,base,texts,current)
-            else:
-                metadata._check_approval(request,base,current)
+            snapshot=metadata._snapshot(conn,cid,request["candidate_id"],request["platform"],now)
         else:
-            scope={"campaign_id":cid,"clip_id":request["clip_id"],"target_language":request["target_language"]}
-            source,cues,duration,base,current,_=subtitle._snapshot(conn,cid,scope["clip_id"],scope["target_language"],now)
-            if mode=="save":
-                plan=subtitle._confirmed_plan(request,source,cues,duration,base,current)
-            else:
-                subtitle._check_approval(request,source,cues,duration,base,current)
-        reference={**scope,"mode":mode,"base_sha256":base,
-                   "revision":plan["next_revision"] if mode=="save" else current["revision"],
-                   "sha256":plan["payload_sha256"] if mode=="save" else current["sha256"]}
+            snapshot=subtitle._snapshot(conn,cid,request["clip_id"],request["target_language"],now)
+        reference=editor._write_reference(request,*snapshot)
         return {"reference":journal._reference(kind,drafts._json(reference)),
                 "expected_generation":slot["generation"]}
+
+
+def _check_receipt(result,reference,kind,now):
+    mode=reference["mode"]
+    current=result.get("current")
+    if (not isinstance(current,dict) or result.get("mode")!=mode
+            or result.get("observed_at")!=now
+            or result.get("base_sha256")!=reference["base_sha256"]
+            or any(result.get(k)!=reference[k] for k in
+                   (("campaign_id","candidate_id","platform") if kind=="metadata"
+                    else ("campaign_id","clip_id","target_language")))
+            or any(current.get(k)!=reference[k] for k in ("revision","sha256","base_sha256"))
+            or current.get("stale") is not False or current.get("approved") is not (mode=="approve")
+            or current.get("approved_at")!=(now if mode=="approve" else None)
+            or result.get("read_only") is not False
+            or result.get("revision_written") is not (mode=="save")
+            or result.get("approval_written") is not (mode=="approve")
+            or result.get("published") is not False or result.get("publishing_enabled") is not False):
+        raise ValueError("Fenced editor receipt mismatch")
+    if len(json.dumps(result).encode("utf-8"))+1>MAX_RECEIPT:
+        raise ValueError("Fenced editor receipt too large")
+
+
+def execute_admitted(conn,kind,raw,*,reference,generation,admitted_at,clock=time.time):
+    """Execute one freshly admitted confirmed request; never replay after restart.
+
+    The trusted caller must own the admission it just created. This function
+    is internal and is not a general recovery API. The journal remains spent
+    even on failure; no acknowledgement or retry is performed here.
+    """
+    editor,request=_request(kind,raw)
+    reference=journal._reference(kind,drafts._json(reference))
+    with journal.fenced_database_write(conn,kind,reference,generation=generation,admitted_at=admitted_at):
+        now=_epoch(int(clock()))
+        if now<admitted_at:
+            raise ValueError("Local write clock regressed")
+        # Re-derive and compare from the very same checked snapshot used for
+        # SQL. The editor also retains all its original validation checks.
+        result=editor._report_locked(conn,request,now,expected_reference=reference)
+        _check_receipt(result,reference,kind,now)
+        observation=journal._review_locked(conn,kind,now)["observation"]
+        expected_approval="recorded_approved" if reference["mode"]=="approve" else "recorded_unapproved"
+        if (observation["status"]!="matching" or observation["approval_status"]!=expected_approval
+                or observation["target"]!=observation["head"]):
+            raise ValueError("Fenced editor recorded result mismatch")
+        return result

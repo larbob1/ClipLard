@@ -179,6 +179,58 @@ def _approve(conn,request,base,current,now):
     return {**current,"approved":True,"approved_at":now}
 
 
+def _write_reference(request,base,texts,current):
+    """Project only exact confirmed write identity from a checked snapshot."""
+    mode=request["mode"]
+    if mode not in ("save","approve") or request.get("confirmed") is not True:
+        raise ValueError("Confirmed write request required")
+    if mode=="save":
+        plan=_confirmed_plan(request,base,texts,current)
+        revision,digest=plan["next_revision"],plan["payload_sha256"]
+    else:
+        _check_approval(request,base,current)
+        revision,digest=current["revision"],current["sha256"]
+    return {**{"campaign_id":request["campaign_id"],"candidate_id":request["candidate_id"],"platform":request["platform"]},"mode":mode,"revision":revision,"sha256":digest,"base_sha256":base}
+
+
+def _report_locked(conn,request,now,*,expected_reference=None):
+    if not conn.in_transaction:
+        raise ValueError("Editor body requires active transaction")
+    cid,identifier,platform=(request[k] for k in ("campaign_id","candidate_id","platform"))
+    mode=request["mode"]
+    write=mode in ("save","approve")
+    base,texts,current=_snapshot(conn,cid,identifier,platform,now)
+    if expected_reference is not None and _write_reference(request,base,texts,current)!=expected_reference:
+        raise ValueError("Admitted write reference changed")
+    if mode in ("history","suggest"):
+        _browse_scope(request,base,current)
+        history=_history(conn,request,base,texts,current,now) if mode=="history" else None
+        suggestion=editor._suggestion(platform,base,texts) if mode=="suggest" else None
+        return {"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":identifier,
+                "platform":platform,"observed_at":now,"base_sha256":base,
+                "head_revision":current["revision"] if current else 0,
+                "head_sha256":current["sha256"] if current else None,
+                "history":history,"suggestion":suggestion,"read_only":True,
+                "local_candidate_checked":True,"revision_written":False,"approval_written":False,
+                "draft_written":False,"semantic_accuracy_verified":False,"platform_contacted":False,
+                "publication_permission_verified":False,"published":False,"publishing_enabled":False}
+    plan=None
+    if mode=="prepare":
+        plan=_plan(request,base,texts,current)
+    elif mode=="save":
+        current,plan=_save(conn,request,base,texts,current,now)
+    elif mode=="approve":
+        current=_approve(conn,request,base,current,now)
+    return {"schema_version":1,"mode":mode,"campaign_id":cid,
+            "candidate_id":identifier,"platform":platform,"observed_at":now,
+            "base_sha256":base,"current":current,"plan":plan,
+            "read_only":not write,"local_candidate_checked":True,
+            "revision_written":mode=="save","approval_written":mode=="approve","draft_written":False,
+            "semantic_accuracy_verified":False,"platform_contacted":False,
+            "publication_permission_verified":False,"published":False,
+            "publishing_enabled":False}
+
+
 def report(data_dir,raw,*,clock=time.time):
     request=_request(raw)
     cid,identifier,platform=(request[k] for k in ("campaign_id","candidate_id","platform"))
@@ -192,31 +244,4 @@ def report(data_dir,raw,*,clock=time.time):
             if write:
                 from .local_write_recovery import require_idle_writer_locked
                 require_idle_writer_locked(conn,"metadata")
-            base,texts,current=_snapshot(conn,cid,identifier,platform,now)
-            if mode in ("history","suggest"):
-                _browse_scope(request,base,current)
-                history=_history(conn,request,base,texts,current,now) if mode=="history" else None
-                suggestion=editor._suggestion(platform,base,texts) if mode=="suggest" else None
-                return {"schema_version":1,"mode":mode,"campaign_id":cid,"candidate_id":identifier,
-                        "platform":platform,"observed_at":now,"base_sha256":base,
-                        "head_revision":current["revision"] if current else 0,
-                        "head_sha256":current["sha256"] if current else None,
-                        "history":history,"suggestion":suggestion,"read_only":True,
-                        "local_candidate_checked":True,"revision_written":False,"approval_written":False,
-                        "draft_written":False,"semantic_accuracy_verified":False,"platform_contacted":False,
-                        "publication_permission_verified":False,"published":False,"publishing_enabled":False}
-            plan=None
-            if mode=="prepare":
-                plan=_plan(request,base,texts,current)
-            elif mode=="save":
-                current,plan=_save(conn,request,base,texts,current,now)
-            elif mode=="approve":
-                current=_approve(conn,request,base,current,now)
-            return {"schema_version":1,"mode":mode,"campaign_id":cid,
-                    "candidate_id":identifier,"platform":platform,"observed_at":now,
-                    "base_sha256":base,"current":current,"plan":plan,
-                    "read_only":not write,"local_candidate_checked":True,
-                    "revision_written":mode=="save","approval_written":mode=="approve","draft_written":False,
-                    "semantic_accuracy_verified":False,"platform_contacted":False,
-                    "publication_permission_verified":False,"published":False,
-                    "publishing_enabled":False}
+            return _report_locked(conn,request,now)

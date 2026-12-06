@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 90dfdf42db43e0a382c5ca88fb52b8ecfd4e81ac
+Prior baseline: e4123dddbedfe42b6f4ace6c043878b25e043e7d
 
 ## Implemented
+- Cycle 469: cycle 468 both Linux jobs in Python CI 47670745488 passed; Windows pending, cycle 467 three jobs passed at inspection. Extracted shared transaction-owned editor bodies and exact reference projections, staged internal fenced execution using a fresh lock-bound clock, same-snapshot reference comparison, receipt scope and size validation and recorded target/head/approval verification before commit. Two synthetic tests cover changed valid plans, replay rejection, save/approval receipt rollback and successful writes with explicit journal acknowledgement. Production routes do not invoke admission/execution yet; no startup/receipt integration, schema or authority change. New CI pending.
 - Cycle 468: cycle 467 both Linux jobs in Python CI 47670515895 passed; Windows pending; cycle 466 three Python jobs passed at inspection. Ordinary desktop and legacy domain metadata/translation save/approve now validate the complete two-slot journal and require their kind idle under the same BEGIN IMMEDIATE transaction as mutation. Read-only editor routes and other valid idle kind remain available. Two synthetic regression methods cover ready/spent exclusion, both writer routes, recovery acknowledgement, independent idle kind and malformed unrelated slot; prior approval-drift fixture uses deliberate SQL to isolate evidence checks. New CI pending. Production admission remains disabled; this is ordinary writer exclusion, not all-writer durability or raw SQL protection.
 - Cycle 467: cycle 466 desktop CI 47670195878 and both Linux Python jobs 47670195863 passed; Windows pending; cycle 465 three Python jobs passed at inspection. Extracted shared confirmed-plan and approval validation from metadata/translation writers, added isolated read-only two-kind preparation deriving canonical minimal reference and idle journal generation from a single checked database snapshot, and added two synthetic parity tests (actual existing save, stale request, confirmation, digest, approval and occupied slot). Production write paths still do not admit intents; legacy coverage, fenced revalidation and startup/receipt integration remain outstanding. New CI pending; no schema or permission change.
 - Cycle 466: cycle 465 desktop offline CI 47669922530 and both Linux Python jobs in 47669922540 passed; Windows pending at inspection. Cycle 464 full Python matrix passed (47669671944). Journal review now presents expected/recorded base and payload digests, journal generation and digest identities, recorded candidate/export state, target/head creation and approval times including epoch zero, and explicit absence. Added isolated projection and static wiring regressions. Unexpected non-success acknowledgement settlement explicitly requires refresh. New CI pending; no production admission, schema, native validation or authority changes.
@@ -83,8 +84,8 @@ Prior baseline: 90dfdf42db43e0a382c5ca88fb52b8ecfd4e81ac
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 468 CI and remaining cycle 467 Windows jobs; correct failures first.
-2. R016 implement fenced reference revalidation and bounded receipt handling for staged writer bodies before production admission.
+1. Verify cycle 469 CI and remaining cycle 468 Windows jobs; correct failures first.
+2. R016 review production admission and receipt acknowledgement lifecycle, including startup barrier and scope-limited desktop activation before enabling writes.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
