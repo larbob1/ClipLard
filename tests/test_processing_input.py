@@ -38,6 +38,7 @@ class ProcessingInputTests(unittest.TestCase):
         with database(self.data) as conn:
             with verified_input(conn,self.campaign,self.media,clock=lambda:11) as snapshot:
                 self.assertNotEqual(snapshot,self.media)
+                self.assertEqual(snapshot,snapshot.resolve(strict=True))
                 self.assertEqual(snapshot.read_bytes(),self.media.read_bytes())
             self.assertFalse(snapshot.exists())
             self.assertTrue(self.media.exists())
@@ -138,7 +139,10 @@ class ProcessingInputTests(unittest.TestCase):
         self.approve()
         with database(self.data) as conn:
             with _verified_input_observed(conn,self.campaign,self.media,clock=lambda:11) as (snapshot,identity):
+                from cliplard.eligibility import _fingerprint
                 data=snapshot.read_bytes()
+                self.assertEqual(snapshot,snapshot.resolve(strict=True))
+                self.assertEqual(_fingerprint(snapshot)[:2],(hashlib.sha256(data).hexdigest(),len(data)))
                 self.assertEqual(identity,{"source_sha256":hashlib.sha256(data).hexdigest(),
                                            "source_size_bytes":len(data)})
                 self.assertEqual(data,self.media.read_bytes())

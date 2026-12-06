@@ -79,8 +79,12 @@ def _verified_input_observed(conn,campaign_id,path,*,max_bytes=DEFAULT_MAX_BYTES
     if expected_size > max_bytes:
         raise ValueError("Media exceeds input size limit")
     with tempfile.TemporaryDirectory(prefix="cliplard-input-") as directory:
-        require_disk_space(directory,expected_size)
-        snapshot = Path(directory) / ("input" + path.suffix.lower())
+        # Canonicalize only the newly created private directory before
+        # constructing the exclusive snapshot path. Windows TEMP may use
+        # short-name aliases; strict source and snapshot checks remain intact.
+        root = Path(directory).resolve(strict=True)
+        require_disk_space(root,expected_size)
+        snapshot = root / ("input" + path.suffix.lower())
         digest = hashlib.sha256()
         copied = 0
         with path.open("rb") as source, snapshot.open("xb") as output:
