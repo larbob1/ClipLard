@@ -26,6 +26,7 @@ from .whisper_adapter import WhisperConfig, LocalWhisper
 from .local_models import register_model,verify_model,inventory,set_preference,preference
 from .transcript_pipeline import transcribe_local
 from .long_transcription import run_status as long_run_status
+from .long_transcription import create_configured_run,control_window as long_control_window
 from .transcription_cache import cache_report
 from .transcript_quality import transcript_quality,long_quality
 from .highlights import preview_highlights
@@ -774,6 +775,21 @@ def main(argv=None) -> int:
     ls=commands.add_parser("long-transcription-status")
     ls.add_argument("campaign_id")
     ls.add_argument("run_id")
+    lc=commands.add_parser("long-transcription-create",help="Queue a confirmed plan using a registered model; no inference")
+    lc.add_argument("campaign_id")
+    lc.add_argument("source_id")
+    lc.add_argument("--total-ms",type=int,required=True)
+    lc.add_argument("--core-ms",type=int,default=300000)
+    lc.add_argument("--context-ms",type=int,default=2000)
+    lc.add_argument("--config-sha256",required=True)
+    lc.add_argument("--confirm-plan",action="store_true",required=True)
+    for name,flag in (("retry","--confirm-retry"),("recover-stopped","--confirm-stopped")):
+        control=commands.add_parser("long-transcription-"+name)
+        control.add_argument("campaign_id")
+        control.add_argument("run_id")
+        control.add_argument("index",type=int)
+        control.add_argument("--expected-attempts",type=int,required=True)
+        control.add_argument(flag,dest="confirmed",action="store_true",required=True)
     ml=commands.add_parser("models-list")
     ml.add_argument("--page",type=int,default=0)
     mr=commands.add_parser("models-register")
@@ -1179,7 +1195,15 @@ def main(argv=None) -> int:
                 result=cache_report(conn,args.campaign_id,before=args.before)
             elif args.command == "long-transcription-status":
                 result=long_run_status(conn,args.campaign_id,args.run_id)
-            elif args.command in ("transcribe-local","long-transcription-status"):
+            elif args.command == "long-transcription-create":
+                result=create_configured_run(conn,args.campaign_id,args.source_id,total_ms=args.total_ms,
+                    core_ms=args.core_ms,context_ms=args.context_ms,expected_config_sha256=args.config_sha256,
+                    confirmed=args.confirm_plan)
+            elif args.command in ("long-transcription-retry","long-transcription-recover-stopped"):
+                result=long_control_window(conn,args.campaign_id,args.run_id,args.index,
+                    "retry" if args.command=="long-transcription-retry" else "recover_stopped",
+                    expected_attempts=args.expected_attempts,confirmed=args.confirmed)
+            elif args.command == "transcribe-local":
                 config = WhisperConfig(args.model_dir,args.model_label,args.device,args.compute_type,
                                        args.cpu_threads,args.language)
                 sample=sample_media(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,

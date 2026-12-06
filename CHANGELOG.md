@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add explicit configured long-transcription plan creation, retry and confirmed stopped-worker recovery CLI.
 - Require an explicit trusted backend data directory for desktop development launches, with no default-data fallback.
 - Add read-only desktop dependency metadata inventory and document local native build prerequisites.
 - Add an explicitly source-only strict backend TypeScript diagnostic with a virtual IPC declaration.

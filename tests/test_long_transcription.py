@@ -272,3 +272,74 @@ class LongTranscriptionTests(unittest.TestCase):
                 _check_window_claim(conn,self.cid,self.rid,1)
             self.assertFalse(conn.in_transaction)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+
+    def test_configured_run_cli_pins_model_without_loading_or_claiming(self):
+        from cliplard.__main__ import main
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        directory=self.path.parent/"model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model asset")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"local-test",confirmed=True)
+            selected=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]
+        digest=selected["config_sha256"]
+        base=["--data-dir",str(self.data),"long-transcription-create",self.cid,self.sid,
+              "--total-ms","2000","--core-ms","1000","--context-ms","0"]
+        def run(args):
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+                 patch("cliplard.whisper_adapter.LocalWhisper._load",side_effect=AssertionError("no model load")), \
+                 patch("cliplard.long_transcription.transcribe_window",side_effect=AssertionError("no inference")):
+                code=main(args)
+            return code,out.getvalue()
+        self.assertEqual(run(base+["--config-sha256","b"*64,"--confirm-plan"])[0],1)
+        code,raw=run(base+["--config-sha256",digest,"--confirm-plan"])
+        self.assertEqual(code,0)
+        result=json.loads(raw)
+        self.assertEqual(result["config_sha256"],digest)
+        for flag in ("duration_verified","runtime_verified","worker_started","launch_authorized","publishing_enabled"):
+            self.assertIs(result[flag],False)
+        self.assertFalse(result["simulated"])
+        self.assertEqual([w["state"] for w in result["windows"]],["queued","queued"])
+        self.assertNotIn(str(directory),raw)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT provider,model,config_sha256 FROM long_transcription_runs WHERE id=?",
+                (result["id"],)).fetchone(),("faster-whisper","local-test",digest))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+        (directory/"model.bin").write_bytes(b"changed")
+        self.assertEqual(run(base+["--config-sha256",digest,"--confirm-plan"])[0],1)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_transcription_runs").fetchone()[0],2)
+
+    def test_long_control_cli_requires_current_attempt_and_stopped_confirmation(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.work(conn,0)
+        base=["--data-dir",str(self.data)]
+        target=[self.cid,self.rid,"0"]
+        def run(command,flag,attempts):
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                code=main(base+[command]+target+["--expected-attempts",str(attempts),flag])
+            return code,out.getvalue()
+        self.assertEqual(run("long-transcription-recover-stopped","--confirm-stopped",0)[0],1)
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],1)
+        code,raw=run("long-transcription-recover-stopped","--confirm-stopped",1)
+        self.assertEqual(code,0)
+        self.assertEqual(json.loads(raw)["windows"][0]["error_code"],"interrupted")
+        code,raw=run("long-transcription-retry","--confirm-retry",1)
+        self.assertEqual(code,0)
+        self.assertEqual(json.loads(raw)["windows"][0]["state"],"queued")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)

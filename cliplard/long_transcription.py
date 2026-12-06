@@ -73,17 +73,54 @@ def create_run(conn,campaign_id,source_id,*,total_ms,provider,model,simulated,de
     identity=_identity(provider,model,simulated,device,config_sha256)
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        path=_resolve(conn,campaign_id,source_id)
-        permission=_permission(conn,campaign_id,path)
-        if get_campaign(conn,campaign_id).paused or local_processing_eligibility(
-                conn,campaign_id,path,now=int(clock()))!="eligible":
-            raise ValueError("Source not eligible")
-        identifier=uuid4().hex
-        conn.execute("INSERT INTO long_transcription_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                     (identifier,campaign_id,path,_hash(_encode(permission)),*identity,total_ms,core_ms,context_ms,int(clock())))
-        conn.executemany("INSERT INTO long_transcription_windows(run_id,window_index,state) VALUES (?,?,'queued')",
-                         ((identifier,w.index) for w in windows))
+        identifier=_create_locked(conn,campaign_id,source_id,windows,identity,total_ms,core_ms,context_ms,clock)
     return run_status(conn,campaign_id,identifier)
+
+
+def _create_locked(conn,campaign_id,source_id,windows,identity,total_ms,core_ms,context_ms,clock):
+    if not conn.in_transaction:
+        raise ValueError("Run creation requires writer transaction")
+    path=_resolve(conn,campaign_id,source_id)
+    permission=_permission(conn,campaign_id,path)
+    if get_campaign(conn,campaign_id).paused or local_processing_eligibility(
+            conn,campaign_id,path,now=int(clock()))!="eligible":
+        raise ValueError("Source not eligible")
+    identifier=uuid4().hex
+    conn.execute("INSERT INTO long_transcription_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (identifier,campaign_id,path,_hash(_encode(permission)),*identity,total_ms,core_ms,context_ms,int(clock())))
+    conn.executemany("INSERT INTO long_transcription_windows(run_id,window_index,state) VALUES (?,?,'queued')",
+                     ((identifier,w.index) for w in windows))
+    return identifier
+
+
+def create_configured_run(conn,campaign_id,source_id,*,total_ms,expected_config_sha256,
+                          core_ms=300000,context_ms=2000,confirmed=False,clock=time.time):
+    """Explicit queued plan using freshly checked registered model bytes.
+
+    Duration is caller-supplied; no decoder, provider import, resource claim or
+    runtime fingerprint. A queued plan is not authorization to execute it.
+    """
+    from .local_models import preference,verified_preference,_row
+    if conn.in_transaction or confirmed is not True or not isinstance(expected_config_sha256,str) or not re.fullmatch(
+            r"[0-9a-f]{64}",expected_config_sha256):
+        raise ValueError("Explicit configured run confirmation required")
+    windows=plan_windows(total_ms,core_ms=core_ms,context_ms=context_ms)
+    selected=preference(conn,campaign_id)["preference"]
+    if selected is None or selected["config_sha256"]!=expected_config_sha256:
+        raise ValueError("Model configuration changed; review again")
+    row=_row(conn,selected["model_id"])
+    config,digest=verified_preference(conn,campaign_id)
+    if digest!=expected_config_sha256:
+        raise ValueError("Model configuration changed; review again")
+    identity=_identity("faster-whisper",config.model_label,False,config.device,digest)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if preference(conn,campaign_id)["preference"]!=selected or _row(conn,row[0])!=row:
+            raise ValueError("Model preference or registration changed")
+        identifier=_create_locked(conn,campaign_id,source_id,windows,identity,total_ms,core_ms,context_ms,clock)
+    result=run_status(conn,campaign_id,identifier)
+    return {**result,"config_sha256":digest,"duration_verified":False,"runtime_verified":False,
+            "worker_started":False,"launch_authorized":False}
 
 
 def run_status(conn,campaign_id,run_id):
