@@ -1144,6 +1144,36 @@ class LongTranscriptionTests(unittest.TestCase):
             looked=revision_history.lookup_report(self.data,*scope,row[1])
             self.assertTrue(looked["found"])
             self.assertEqual(looked["item"],expected_item)
+            from cliplard import advisory_caption_retention as retention
+            from cliplard.long_transcription import _encode,_hash
+            disposal=retention.preview_report(self.data,*scope,row[1])
+            self.assertEqual(retention.preview(conn,*scope,row[1]),disposal)
+            self.assertTrue(disposal["found"])
+            self.assertEqual(disposal["selected_row_count"],1)
+            self.assertEqual(disposal["item"],expected_item)
+            selection={k:disposal[k] for k in ("schema_version","kind","database_schema","campaign_id",
+                "lineage_sha256","draft_sha256","record_sha256","parent_recorded_at","draft_recorded_at","item")}
+            self.assertEqual(disposal["selection_sha256"],_hash(_encode(selection)))
+            for flag in ("deletion_performed","deletion_authorized","secure_erasure_verified",
+                         "backup_contents_checked","current_permission_verified","automatic_eviction_enabled"):
+                self.assertFalse(disposal[flag])
+            self.assertNotIn("Corrected",json.dumps(disposal))
+            self.assertNotIn("record_json",json.dumps(disposal))
+            self.assertNotIn("replacements",json.dumps(disposal))
+            absent=retention.preview(conn,*scope,"0"*64)
+            self.assertFalse(absent["found"])
+            self.assertEqual(absent["selected_row_count"],0)
+            self.assertIsNone(absent["item"])
+            self.assertIsNone(absent["selection_sha256"])
+            with self.assertRaises(ValueError):
+                retention.preview(conn,self.other,*scope[1:],row[1])
+            with self.assertRaises(ValueError):
+                retention.preview(conn,*scope,"bad")
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                retention.preview(conn,*scope,row[1])
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
             self.assertEqual(db.read_bytes(),before_history)
             from cliplard import advisory_caption_recovery as recovery
             recovery_options={"expected_base_sha256":corrected["base_sha256"],
@@ -1246,6 +1276,7 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.commit()
             for read in (lambda:revision_history.history(conn,*scope),
                          lambda:revision_history.lookup(conn,*scope,row[1]),
+                         lambda:retention.preview(conn,*scope,row[1]),
                          lambda:recovery.replay_page(conn,*scope,row[1],**recovery_options)):
                 with self.assertRaises(ValueError):
                     read()
@@ -1280,6 +1311,7 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions WHERE record_sha256=?",(row[1],)).fetchone(),row)
             self.assertEqual(revision_history.history(conn,*scope),first_page)
             self.assertEqual(revision_history.lookup(conn,*scope,row[1]),looked)
+            self.assertEqual(retention.preview_report(self.data,*scope,row[1]),disposal)
             with self.assertRaises(ValueError):
                 recovery.replay_report(self.data,*scope,row[1],**recovery_options)
             with self.assertRaises(ValueError):

@@ -66,3 +66,15 @@ The native launcher now requires both `CLIPLARD_PYTHON` and `CLIPLARD_DESKTOP_DA
 This is an operator-selected storage location, not an OS sandbox or a defense against hostile directory replacement, symlinked database files or arbitrary source paths. Do not choose untrusted directories; native runtime and Windows path behavior remain unverified. No new WebView option, IPC handler or capability permission is exposed.
 
 For the next approved smoke, use an empty fixture directory and an installed non-editable backend in a dedicated environment. Set both environment variables before launch; on Linux use export, on PowerShell use $env assignments. First confirm the CLI with the explicit --data-dir, then launch the desktop and verify the fixture database is the only database initialized. Also isolate WebView/application cache via a disposable OS profile or approved platform-specific isolation; the backend directory alone does not isolate all native runtime state.
+
+## Persistent caption revision acceptance — cycle 252
+
+Use only a disposable synthetic database and an approved native development environment. The fixed IPC inventory is now 59, not the older historical counts. None of the following is marked passed by static checks or Python-only tests.
+
+- [ ] Run installed dependency checks, source/strict backend checks, long-highlight contract assertions, actual React TypeScript build, and native compilation.
+- [ ] Open saved draft history, browse revision metadata (including after revocation), confirm exact lookup and clamped pages, and verify no private correction text in historical responses.
+- [ ] Preview corrections across pages, reject an invalid/stale request, verify text and save controls disappear, explicitly restore the last verified request through fresh eligibility checks, and test close/reset/replay change with late responses.
+- [ ] Prepare a nonempty correction set, verify plaintext/backups disclosure and explicit confirmation, save once, repeat exact save without a duplicate, test uncertain-result lookup and separately confirmed retry, confirm no automatic writes on navigation.
+- [ ] Recover a saved multi-page revision, verify exact identities and timing, revoke permission and ensure further text reads fail while historical metadata remains readable.
+- [ ] Inspect sanitized logs and command arguments; private correction text travels via bounded stdin, not argv or diagnostic persistence.
+- [ ] Review the read-only single-record removal selection; no destructive control is enabled. Actual removal requires separate generation/retirement design and approval, with disposable concurrency/restore fixtures first.

@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 8654294152ec1cdbf7e8dc683ba6c6f0f8a0f1ab
+Prior baseline: 8be2efd462e7a9c737bb12d323dc10db49710676
 
 ## Implemented
-- Cycle 251: cycle 250 CI 47602459210 both Linux jobs passed, Windows pending at inspection. Added replay-scoped last-good transient correction request checkpoint, captured only from a current verified page when leaving for a correction/navigation request. Failed preview hides text and save controls; explicit restoration resubmits exact base/revision and patches through fresh verification. No cached cue page, automatic rollback/save or stale-scope reuse. Reset, close and changed replay clear checkpoint. Added static UI regression guard. New CI pending; real React interaction, strict typechecking and native IPC unverified.
-- Prior cycle: confirmed persistent desktop caption save controls and uncertain-save reconciliation.
+- Cycle 252: cycle 251 CI 47602646149 both Linux jobs passed (Linux 3.13: 926 tests, 916 passed, ten skipped; last-good checkpoint guard passed), Windows pending at inspection. Added exact metadata-only single-record removal selection preview and existing-schema read-only wrapper. Expanded synthetic integration with scope, missing row, deterministic digest, corruption, read-only file and post-revocation checks. Documented proposed confirmation/transaction design, delayed-save resurrection and same-second ABA blockers, backup/erasure limits and native acceptance cases. New CI pending. No removal implementation, schema change, CLI/IPC/UI, user data writes or production authorization.
+- Prior cycle: last-good transient correction recovery.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Design explicit scoped revision retention/removal, including preview and confirmation boundaries, backup retention and uncertain result handling; no actual deletion without authorization.
-3. Update native acceptance checklist and continue independent source work. Native validation and production conversion remain gated.
+1. Verify CI and resolve regressions.
+2. Design bounded retirement/generation semantics and compare against backup restore and concurrent save behavior before any removal writer; defer actual data deletion and destructive controls.
+3. Continue independent frontend contract validation and native acceptance preparation. Native execution and production conversion remain gated.
 
 NOT RELEASE READY.

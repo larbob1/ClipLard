@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add read-only exact caption revision removal selection and document safe retention design; no deletion operation.
 - Preserve the last verified transient correction request for explicit fresh recovery after a failed preview.
 - Add explicit desktop caption revision preparation, plaintext storage confirmation and uncertain-save reconciliation.
 - Add desktop historical caption revision browsing and explicit read-only recovery with stale-response guards.
