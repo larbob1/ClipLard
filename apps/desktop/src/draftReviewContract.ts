@@ -92,3 +92,22 @@ export function selectedCompatibilityOptions(d:DraftReviewIdentity,r:DraftRefere
   if(choice==="subtitles"&&lang(target))return selectDraftReview(d,r,target);
   return null;
 }
+
+export type MockDraftPreview={draft:DraftReviewIdentity&{simulated:true;publishing_enabled:false};mock_ready:boolean;reasons:string[];local_check_only:true;publication_permission_verified:false;published:false;publishing_enabled:false};
+export function parseMockDraftPreview(v:unknown,campaign:string,draft:string):MockDraftPreview{
+  const reasons=["mock_account_not_ready","provenance_changed","local_eligibility_or_integrity_failed"];
+  if(!hex(campaign,32)||!hex(draft,32)||!object(v)||!exact(v,["draft","mock_ready","reasons","local_check_only","publication_permission_verified","published","publishing_enabled"])||
+    !object(v.draft)||!exact(v.draft,["id","campaign_id","clip_id","account_id","platform","metadata","payload_sha256","created_at","simulated","publishing_enabled"])||
+    v.draft.id!==draft||v.draft.campaign_id!==campaign||!hex(v.draft.clip_id,32)||!hex(v.draft.account_id,32)||!isPlatform(v.draft.platform)||
+    !validMetadata(v.draft.metadata,v.draft.platform)||!hex(v.draft.payload_sha256,64)||!integer(v.draft.created_at,0,4102444800)||
+    v.draft.simulated!==true||v.draft.publishing_enabled!==false||v.local_check_only!==true||v.publication_permission_verified!==false||
+    v.published!==false||v.publishing_enabled!==false||!Array.isArray(v.reasons)||v.reasons.length>2||
+    !v.reasons.every(r=>typeof r==="string"&&reasons.includes(r))||new Set(v.reasons).size!==v.reasons.length||
+    (v.reasons.includes(reasons[1])&&v.reasons.includes(reasons[2]))||
+    (v.reasons.length===2&&v.reasons[0]!==reasons[0])||v.mock_ready!==(v.reasons.length===0))throw Error("Invalid mock draft preview");
+  const d=v.draft;
+  return {draft:{id:draft,campaign_id:campaign,clip_id:d.clip_id as string,account_id:d.account_id as string,
+    platform:d.platform as Platform,metadata:{title:(d.metadata as DraftReviewIdentity["metadata"]).title,description:(d.metadata as DraftReviewIdentity["metadata"]).description},
+    payload_sha256:d.payload_sha256 as string,created_at:d.created_at as number,simulated:true,publishing_enabled:false},
+    mock_ready:v.mock_ready as boolean,reasons:[...v.reasons],local_check_only:true,publication_permission_verified:false,published:false,publishing_enabled:false};
+}

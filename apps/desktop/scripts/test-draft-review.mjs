@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {parseDraftReferences:P,selectDraftReview:S,parseDraftCompatibility:C,validDraftReviewOptions:V,selectedCompatibilityOptions:U}=await loadContract(new URL("../src/draftReviewContract.ts",import.meta.url));
+const {parseDraftReferences:P,selectDraftReview:S,parseDraftCompatibility:C,validDraftReviewOptions:V,selectedCompatibilityOptions:U,parseMockDraftPreview:M}=await loadContract(new URL("../src/draftReviewContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64),h2="b".repeat(64);
 const d={id:a,campaign_id:b,clip_id:c,account_id:a,platform:"youtube",payload_sha256:h,created_at:10,metadata:{title:"Old",description:"Original"}};
 const head={revision:1,sha256:h2,created_at:10,approved_at:12};
@@ -35,3 +35,31 @@ assert.equal(U(d,P({...raw,metadata:{...head,approved_at:null}},d),"metadata",""
 assert.equal(U(d,P({...raw,translations:[{...tr,approved_at:null}]},d),"subtitles","es"),null);
 assert.equal(U(d,refs,"unexpected","es"),null);
 console.log("12 explicit draft compatibility selection assertions passed");
+
+const mock={draft:{...d,simulated:true,publishing_enabled:false},mock_ready:true,reasons:[],local_check_only:true,publication_permission_verified:false,published:false,publishing_enabled:false};
+assert.deepEqual(M(mock,b,a),mock);
+const reasons=["mock_account_not_ready","provenance_changed","local_eligibility_or_integrity_failed"];
+for(const reason of reasons)assert.equal(M({...mock,mock_ready:false,reasons:[reason]},b,a).mock_ready,false);
+for(const reason of reasons.slice(1))assert.equal(M({...mock,mock_ready:false,reasons:[reasons[0],reason]},b,a).reasons.length,2);
+for(const bad of [{...mock,extra:"private"},{...mock,draft:{...mock.draft,extra:"path"}},
+ {...mock,draft:{...mock.draft,metadata:{...d.metadata,extra:"private"}}},
+ {...mock,draft:{...mock.draft,metadata:{title:"x".repeat(101),description:""}}},
+ {...mock,draft:{...mock.draft,metadata:{title:"Valid",description:"x".repeat(5001)}}},
+ {...mock,draft:{...mock.draft,metadata:{title:" ",description:""}}},
+ {...mock,draft:{...mock.draft,created_at:4102444801}},
+ {...mock,draft:{...mock.draft,platform:"unknown"}},{...mock,draft:{...mock.draft,id:c}},
+ {...mock,draft:{...mock.draft,account_id:"bad"}},{...mock,draft:{...mock.draft,payload_sha256:"bad"}},
+ {...mock,draft:{...mock.draft,simulated:false}},{...mock,draft:{...mock.draft,publishing_enabled:true}},
+ {...mock,publication_permission_verified:true},{...mock,published:true},{...mock,publishing_enabled:true},
+ {...mock,mock_ready:false},{...mock,reasons:[reasons[0]]},
+ {...mock,mock_ready:false,reasons:[reasons[0],reasons[0]]},
+ {...mock,mock_ready:false,reasons:[reasons[1],reasons[2]]},
+ {...mock,mock_ready:false,reasons:[reasons[1],reasons[0]]},
+ {...mock,mock_ready:false,reasons:["unknown"]}])assert.throws(()=>M(bad,b,a));
+assert.throws(()=>M(mock,a,a));
+assert.throws(()=>M(mock,b,c));
+const projected=M(mock,b,a);
+assert.notEqual(projected.draft,mock.draft);
+assert.notEqual(projected.draft.metadata,mock.draft.metadata);
+assert.notEqual(projected.reasons,mock.reasons);
+console.log("33 strict mock preview assertions passed");

@@ -9,13 +9,14 @@ const human=(s:string)=>s.replaceAll("_"," ");
 const time=(s:number|null)=>s===null?"None recorded":new Date(s*1000).toISOString();
 export function ScheduleReviewPanel({mode,source}:{mode:ScheduleReviewMode;source:CampaignReviewSource}){
   const [cid,setCid]=useState("");
-  const [result,setResult]=useState<ScheduleReview|null>(null);
+  const [storedResult,setResult]=useState<ScheduleReview|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [draftTarget,setDraftTarget]=useState<CalendarDraftTarget|null>(null);
   const focus=useInlineFocus(draftTarget!==null);
   const lock=useRef(false),hint=useId();
   const valid=reviewSelection(source.status,source.loading,cid).selected!=="";
+  const result=valid&&storedResult?.mode===mode&&storedResult.report.campaign_id===cid?storedResult:null;
   async function load(page:number){
     if(lock.current||!valid||!Number.isInteger(page)||page<0||page>=40)return;
     lock.current=true;setBusy(true);setError("");setResult(null);setDraftTarget(null);
