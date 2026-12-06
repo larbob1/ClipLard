@@ -12,3 +12,24 @@ export function validScopedReviewTarget(status:CampaignReviewPage|null,loading:b
   return /^[0-9a-f]{32}$/.test(campaign)&&reviewSelection(status,loading,campaign).selected===campaign
     &&/^[0-9a-f]{32}$/.test(target);
 }
+
+export type AnalyticsCampaignChoice={id:string;name:string};
+export type AnalyticsChoices={primary:AnalyticsCampaignChoice|null;comparison:AnalyticsCampaignChoice|null};
+// Copy only the two explicitly selected records. Page browsing never selects automatically.
+export function chooseAnalyticsCampaign(choices:AnalyticsChoices,status:CampaignReviewPage|null,loading:boolean,
+  id:string,role:keyof AnalyticsChoices):AnalyticsChoices{
+  if(!/^[0-9a-f]{32}$/.test(id)||reviewSelection(status,loading,id).selected!==id)return choices;
+  const found=status?.campaigns.find(c=>c.id===id);
+  if(!found)return choices;
+  const other=role==="primary"?choices.comparison:choices.primary;
+  if(other?.id===id)return choices;
+  return {...choices,[role]:{id:found.id,name:found.name}};
+}
+export function validAnalyticsChoices(choices:AnalyticsChoices):boolean{
+  return choices.primary!==null&&/^[0-9a-f]{32}$/.test(choices.primary.id)&&
+    (choices.comparison===null||(/^[0-9a-f]{32}$/.test(choices.comparison.id)&&choices.comparison.id!==choices.primary.id));
+}
+export function validAnalyticsDates(start:number,end:number):boolean{
+  return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end<=4102358400&&
+    start%86400===0&&end%86400===0&&end>start&&end-start<=31*86400;
+}

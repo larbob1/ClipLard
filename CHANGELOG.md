@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add independent paginated analytics campaign browsing with explicit cross-page comparison selection and backend-aligned UTC date validation.
 - Extend explicit paginated campaign selection to draft and clip reviews; invalidate dependent identifiers and revision references on scope changes.
 - Use explicit paginated campaign selection in scheduler, simulated calendar and cost reviews; reset selections on shared page changes or status refresh.
 - Add Dashboard onboarding suggestions, all-page status refresh, visible campaign IDs and read-only Schedule navigation to existing review panels.
