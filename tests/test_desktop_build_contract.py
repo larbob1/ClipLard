@@ -316,6 +316,20 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertNotIn("localStorage",hook)
         self.assertNotIn("invoke<",panel)
 
+    def test_learning_write_ui_requires_explicit_app_owned_confirmation(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"LearningInventoryPanel.tsx").read_text(encoding="utf-8")
+        hook=(DESKTOP/"src"/"useLearningWriteSession.ts").read_text(encoding="utf-8")
+        self.assertIn("const learningWrite=useLearningWriteSession()",app)
+        self.assertIn("<LearningWriteSessionPanel",app)
+        for marker in ("learningConfirmedApply(reviewed,writeBaseline,fixture,applyAck)",
+                       "learningConfirmedReset(reviewedReset,writeBaseline,resetAck)",
+                       "await controller.submit(r,review,writeBaseline)",
+                       "selected?.selection.page===0", "Confirm synthetic preference reset"):
+            self.assertIn(marker,panel)
+        self.assertLess(hook.index("update(pending)"),hook.index("await reviewLearningChange(r)"))
+        self.assertNotIn("localStorage",hook)
+
     def test_learning_change_fixed_confirmed_route(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_learning_change(",1)[1].split("#[tauri::command]",1)[0]
@@ -364,7 +378,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         cli=(ROOT/"cliplard"/"__main__.py").read_text(encoding="utf-8")
         self.assertIn("read_bounded_json(sys.stdin.buffer,desktop_learning_inventory.MAX_INPUT)",cli)
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
-        self.assertIn('<LearningInventoryPanel key={"learning:"+reviewKey} source={reviewSource}/>',app)
+        self.assertIn('<LearningInventoryPanel key={"learning:"+reviewKey+":"+learningWrite.state.state} source={reviewSource} controller={learningWrite}/>',app)
         panel=(DESKTOP/"src"/"LearningInventoryPanel.tsx").read_text(encoding="utf-8")
         self.assertIn("visibleLearningInventory(inventory,request,available&&!busy)",panel)
         self.assertIn("await readLearningInventory(r)",panel)

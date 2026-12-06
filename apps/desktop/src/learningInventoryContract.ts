@@ -217,3 +217,38 @@ export function learningConfirmedReset(prepared:LearningChangeResult|null,invent
   const r={mode:"reset" as const,campaign_id:prepared.selection.campaign_id,expected_revision:prepared.selection.expected_revision,expected_semantic:prepared.selection.expected_semantic,confirmed:true as const,plan_sha256:prepared.plan.plan_sha256};
   return validLearningChangeRequest(r)?r:null;
 }
+
+export type LearningReviewedChange={mode:"apply";proposal:LearningProposal}|{mode:"reset";prepared:LearningChangeResult};
+export type LearningWriteReference={campaign_id:string;revision:number;semantic:number;action:"apply"|"reset";evidence_sha256:string;review_sha256:string;reviewed_at:number;previous_head:LearningRevision|null};
+export type LearningWriteSession={state:"idle"}|{state:"pending"|"uncertain";reference:LearningWriteReference}|{state:"verified";reference:LearningWriteReference;receipt:LearningChangeResult};
+export function beginLearningWrite(owner:LearningWriteSession,r:LearningWriteRequest,review:LearningReviewedChange,inventory:LearningInventory):LearningWriteSession|null{
+  if(owner.state!=="idle"||!validLearningChangeRequest(r)||inventory.selection.page!==0||r.mode!==review.mode)return null;
+  const previous=inventory.revision===0?null:inventory.items[0];
+  if(inventory.revision>0&&(!previous||previous.revision!==inventory.revision||previous.semantic!==inventory.semantic))return null;
+  let expected:LearningWriteRequest|null,semantic:number|null,evidence:string,reviewDigest:string,reviewedAt:number;
+  if(review.mode==="apply"){
+    const p=review.proposal;
+    expected=learningConfirmedApply(p,inventory,p.selection.fixture_id,true);
+    semantic=p.evidence.report.proposed_semantic;evidence=p.evidence_sha256;reviewDigest=p.proposal_sha256;reviewedAt=p.observed_at;
+  }else{
+    const p=review.prepared;
+    expected=learningConfirmedReset(p,inventory,true);
+    semantic=p.plan.next_semantic;evidence=p.plan.evidence_sha256;reviewDigest=p.plan.plan_sha256;reviewedAt=p.observed_at;
+    if(semantic!==40||evidence!==emptyEvidence)return null;
+  }
+  if(!expected||canonicalLearningValue(expected)!==canonicalLearningValue(r)||!weight(semantic)||!hex(evidence,64)||!hex(reviewDigest,64)||!int(reviewedAt,inventory.observed_at,4102444800))return null;
+  return {state:"pending",reference:{campaign_id:r.campaign_id,revision:r.expected_revision+1,semantic,action:r.mode,evidence_sha256:evidence,review_sha256:reviewDigest,reviewed_at:reviewedAt,previous_head:previous?{...previous}:null}};
+}
+export function settleLearningWrite(owner:LearningWriteSession,pending:LearningWriteSession,receipt:LearningChangeResult|null,r:LearningWriteRequest,inventory:LearningInventory):LearningWriteSession{
+  if(owner!==pending||pending.state!=="pending")return owner;
+  const x=pending.reference,h=receipt?.head;
+  const matches=receipt&&h&&receipt.revision_written&&canonicalLearningValue(receipt.selection)===canonicalLearningValue(r)&&matchesLearningChangeBaseline(receipt,inventory)&&
+    canonicalLearningValue(receipt.previous_head)===canonicalLearningValue(x.previous_head)&&receipt.observed_at>=x.reviewed_at&&h.created_at===receipt.observed_at&&
+    h.revision===x.revision&&h.semantic===x.semantic&&h.heuristic===100-x.semantic&&h.action===x.action&&h.evidence_sha256===x.evidence_sha256&&
+    receipt.plan.next_revision===x.revision&&receipt.plan.next_semantic===x.semantic&&receipt.plan.action===x.action&&receipt.plan.evidence_sha256===x.evidence_sha256&&
+    (receipt.plan.action==="apply"?receipt.plan.proposal_sha256:receipt.plan.plan_sha256)===x.review_sha256;
+  return matches&&receipt?{state:"verified",reference:x,receipt}:{state:"uncertain",reference:x};
+}
+export function dismissLearningWrite(owner:LearningWriteSession,ack:boolean):LearningWriteSession{
+  return owner.state==="verified"&&ack===true?{state:"idle"}:owner;
+}

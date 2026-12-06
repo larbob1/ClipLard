@@ -1,8 +1,9 @@
 import {useRef,useState} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {reviewSelection} from "./campaignReviewSelection";
-import {readLearningInventory,prepareLearningProposal} from "./backend";
-import {validLearningInventoryRequest,visibleLearningInventory,learningPageNavigation,LEARNING_FIXTURES,validLearningFixture,learningProposalSelection,matchesLearningProposal,visibleLearningProposal,learningProposalReviewStatus,type LearningFixtureId,type LearningProposal,type LearningInventory} from "./learningInventoryContract";
+import {readLearningInventory,prepareLearningProposal,reviewLearningChange} from "./backend";
+import type {LearningWriteController} from "./useLearningWriteSession";
+import {validLearningInventoryRequest,visibleLearningInventory,learningPageNavigation,LEARNING_FIXTURES,validLearningFixture,learningProposalSelection,matchesLearningProposal,visibleLearningProposal,learningProposalReviewStatus,learningResetSelection,matchesLearningChangeBaseline,learningConfirmedApply,learningConfirmedReset,type LearningChangeResult,type LearningWriteRequest,type LearningReviewedChange,type LearningFixtureId,type LearningProposal,type LearningInventory} from "./learningInventoryContract";
 
 const fixtureLabels:Record<LearningFixtureId,string>={
   semantic_gain_v1:"Semantic improvement (toy data)",
@@ -36,22 +37,28 @@ function ProposalReview({proposal}:{proposal:LearningProposal}){
       <dt>Evidence SHA-256</dt><dd><code style={{overflowWrap:"anywhere"}}>{proposal.evidence_sha256}</code></dd>
       <dt>Proposal SHA-256</dt><dd><code style={{overflowWrap:"anywhere"}}>{proposal.proposal_sha256}</code></dd>
     </dl>
-    <p>Fixture generation, losses and all three digests were independently checked in the frontend. No preference revision has been written. Applying or resetting preferences is not available in this review.</p>
+    <p>Fixture generation, losses and all three digests were independently checked in the frontend. No preference revision has been written. A separate explicit confirmation is required to append a synthetic preference revision.</p>
   </div>;
 }
-export function LearningInventoryPanel({source}:{source:CampaignReviewSource}){
+export function LearningInventoryPanel({source,controller}:{source:CampaignReviewSource;controller:LearningWriteController}){
   const [campaign,setCampaign]=useState(""),[page,setPage]=useState(0),[inventory,setInventory]=useState<LearningInventory|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const lock=useRef(false);
   const [fixture,setFixture]=useState<LearningFixtureId>("semantic_gain_v1"),[proposal,setProposal]=useState<LearningProposal|null>(null),[proposalError,setProposalError]=useState("");
-  function clearProposal(){setProposal(null);setProposalError("");}
+  const [resetPlan,setResetPlan]=useState<LearningChangeResult|null>(null),[applyAck,setApplyAck]=useState(false),[resetAck,setResetAck]=useState(false);
+  function clearProposal(){setProposal(null);setProposalError("");setApplyAck(false);setResetPlan(null);setResetAck(false);}
   const available=campaign!==""&&reviewSelection(source.status,source.loading,campaign).selected===campaign;
-  const blocked=busy||source.loading;
+  const blocked=busy||source.loading||controller.state.state!=="idle";
   const request={campaign_id:campaign,page};
   const selected=visibleLearningInventory(inventory,request,available&&!busy);
   const nav=learningPageNavigation(selected);
   const proposalRequest=learningProposalSelection(selected,fixture);
   const reviewed=visibleLearningProposal(proposal,selected,fixture,!blocked);
+  const writeBaseline=selected?.selection.page===0&&!blocked?selected:null;
+  const resetRequest=learningResetSelection(writeBaseline);
+  const reviewedReset=resetPlan&&writeBaseline&&matchesLearningChangeBaseline(resetPlan,writeBaseline)?resetPlan:null;
+  const applyRequest=learningConfirmedApply(reviewed,writeBaseline,fixture,applyAck);
+  const confirmedReset=learningConfirmedReset(reviewedReset,writeBaseline,resetAck);
   function changeScope(id:string){
     if(lock.current||blocked)return;
     clearProposal();setCampaign(id);setPage(0);setInventory(null);setError("");
@@ -75,6 +82,22 @@ export function LearningInventoryPanel({source}:{source:CampaignReviewSource}){
       setInventory(null);
       setProposalError("Proposal unavailable or recorded preferences changed. Reload learning history before reviewing again.");
     }finally{lock.current=false;setBusy(false);}
+  }
+  async function prepareReset(){
+    if(lock.current||blocked||!writeBaseline||!resetRequest)return;
+    lock.current=true;setBusy(true);clearProposal();setError("");
+    try{
+      const result=await reviewLearningChange(resetRequest);
+      if(!matchesLearningChangeBaseline(result,writeBaseline)||result.revision_written)throw Error("Learning baseline changed");
+      setResetPlan(result);
+    }catch{setInventory(null);setProposalError("Reset preparation unavailable. Reload learning history.");}
+    finally{lock.current=false;setBusy(false);}
+  }
+  async function submitChange(r:LearningWriteRequest,review:LearningReviewedChange){
+    if(lock.current||blocked||!writeBaseline)return;
+    lock.current=true;setBusy(true);clearProposal();setInventory(null);
+    try{await controller.submit(r,review,writeBaseline);}
+    finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel" aria-label="Synthetic learning preferences">
     <h2>Synthetic learning preferences</h2>
@@ -107,8 +130,42 @@ export function LearningInventoryPanel({source}:{source:CampaignReviewSource}){
         {LEARNING_FIXTURES.map(id=><option key={id} value={id}>{fixtureLabels[id]}</option>)}
       </select></label>
       <button type="button" disabled={blocked||!proposalRequest} onClick={()=>void reviewProposal()}>Evaluate synthetic scenario (read only)</button>
-      {reviewed?<ProposalReview proposal={reviewed}/>:<p>No verified proposal selected.</p>}
+      {reviewed?<><ProposalReview proposal={reviewed}/>
+        {reviewed.can_review_apply&&writeBaseline&&<div className="campaign">
+          <label><input type="checkbox" checked={applyAck} disabled={blocked} onChange={e=>setApplyAck(e.target.checked)}/>I reviewed these exact synthetic weights and confirm appending revision {reviewed.revision+1}.</label>
+          <button type="button" disabled={blocked||!applyRequest} onClick={()=>{if(applyRequest)void submitChange(applyRequest,{mode:"apply",proposal:reviewed});}}>Confirm synthetic preference change</button>
+        </div>}
+      </>:<p>No verified proposal selected.</p>}
     </section>}
-    <p>No preference revision changes, production ranking changes or publishing occurs in this browser.</p>
+    {selected&&<section className="campaign" aria-label="Synthetic learning reset">
+      <h3>Reset synthetic preferences</h3>
+      <p>Reset appends a new revision with 60% heuristic / 40% semantic weights; existing history is preserved. Load the first history page before any write.</p>
+      <button type="button" disabled={blocked||!resetRequest} onClick={()=>void prepareReset()}>Prepare reset (read only)</button>
+      {reviewedReset&&<div className="campaign">
+        <p>Revision {reviewedReset.plan.expected_revision} → {reviewedReset.plan.next_revision}; semantic {reviewedReset.plan.expected_semantic}% → {reviewedReset.plan.next_semantic}%.</p>
+        <p>Reset plan SHA-256: <code style={{overflowWrap:"anywhere"}}>{reviewedReset.plan.plan_sha256}</code></p>
+        <label><input type="checkbox" checked={resetAck} disabled={blocked} onChange={e=>setResetAck(e.target.checked)}/>I reviewed this exact reset and confirm appending the default weights.</label>
+        <button type="button" disabled={blocked||!confirmedReset} onClick={()=>{if(confirmedReset)void submitChange(confirmedReset,{mode:"reset",prepared:reviewedReset});}}>Confirm synthetic preference reset</button>
+      </div>}
+    </section>}
+    <p>Confirmed revisions affect synthetic evaluation only. No production ranking changes, model training or publishing.</p>
+  </section>;
+}
+
+export function LearningWriteSessionPanel({controller,onLocalAI}:{controller:LearningWriteController;onLocalAI:()=>void}){
+  const [ack,setAck]=useState(false),s=controller.state;
+  if(s.state==="idle")return null;
+  const r=s.reference;
+  return <section className="panel" aria-label="Synthetic learning write session">
+    <h2>Synthetic preference change — {s.state==="verified"?"receipt verified":s.state}</h2>
+    <p>Campaign <code>{r.campaign_id}</code> · expected revision {r.revision} · {r.action} · {100-r.semantic}% heuristic / {r.semantic}% semantic.</p>
+    <p>Evidence SHA-256: <code style={{overflowWrap:"anywhere"}}>{r.evidence_sha256}</code></p>
+    <p>Reviewed proposal or reset plan SHA-256: <code style={{overflowWrap:"anywhere"}}>{r.review_sha256}</code></p>
+    <p role="status">{s.state==="pending"?"Waiting for the exact synthetic revision receipt.":s.state==="verified"?"Receipt matches the exact reviewed synthetic change.":"The revision may already exist. Do not retry. Further learning operations are blocked until read-only recovery is available."}</p>
+    {s.state==="verified"&&<><p>Observed {new Date(s.receipt.observed_at*1000).toISOString()}.</p>
+      <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the exact revision receipt.</label>
+      <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh history</button></>}
+    <button type="button" onClick={onLocalAI}>Open Local AI</button>
+    <p>App-session guard only, not restart durable. No automatic retry or production ranking authority.</p>
   </section>;
 }
