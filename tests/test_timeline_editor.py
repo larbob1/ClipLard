@@ -389,3 +389,99 @@ class TimelineTests(unittest.TestCase):
         req["options"]["revision_sha256"]="a"*64
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(req),clock=self.clock)
+
+    def test_desktop_timeline_prepare_confirmed_save_and_crop(self):
+        from cliplard.desktop_timeline_editor import report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            crop=self.crop(conn)
+            original=_row(conn,self.cid,self.candidate)
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate}
+        def call(r,now=20):
+            return report(self.data,json.dumps(r),clock=lambda:now)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        opened=call(req)
+        self.assertEqual(opened["status"],"new")
+        self.assertIsNone(opened["head"])
+        self.assertEqual(opened["crop_plans"][0]["sha256"],crop)
+        decision={**opened["decision"],"start_ms":1500,"end_ms":4500,"crop_plan_id":"plan",
+                  "crop_plan_sha256":crop,"keyframes":[{"time_ms":0,"x":0,"y":0},{"time_ms":2999,"x":1326,"y":24}]}
+        prepare={**req,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                 "expected_base_sha256":opened["base_sha256"],"decision":decision}
+        prepared=call(prepare)
+        self.assertEqual(prepared["plan"]["duration_ms"],3000)
+        self.assertEqual(prepared["plan"]["geometry"]["width"],594)
+        self.assertEqual(path.read_bytes(),before)
+        save={**prepare,"mode":"save","confirmed":True,"plan_sha256":prepared["plan"]["plan_sha256"]}
+        with self.assertRaises(ValueError):
+            call({**save,"confirmed":False})
+        with self.assertRaises(ValueError):
+            call({**save,"plan_sha256":"0"*64})
+        with patch("cliplard.desktop_timeline_editor.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                call(save)
+        self.assertEqual(path.read_bytes(),before)
+        saved=call(save)
+        self.assertEqual(saved["head"]["revision"],1)
+        self.assertEqual(saved["head"]["sha256"],prepared["plan"]["payload_sha256"])
+        self.assertEqual(saved["decision"],decision)
+        self.assertTrue(saved["revision_written"])
+        self.assertFalse(saved["media_rendered"])
+        self.assertFalse(saved["approval_modified"])
+        self.assertFalse(saved["launch_authorized"])
+        self.assertFalse(saved["publishing_enabled"])
+        self.assertEqual(call(req)["decision"],decision)
+        with self.assertRaises(ValueError):
+            call(save)
+        with database(self.data) as conn:
+            self.assertEqual(_row(conn,self.cid,self.candidate),original)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM rendered_clips").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM timeline_revisions").fetchone()[0],1)
+        self.assertEqual(self.source.read_bytes(),b"synthetic")
+
+    def test_desktop_timeline_stale_head_geometry_and_permission(self):
+        from cliplard.desktop_timeline_editor import report
+        req={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate}
+        def call(r):
+            return report(self.data,json.dumps(r),clock=self.clock)
+        opened=call(req)
+        prepare={**req,"mode":"prepare","expected_revision":0,"expected_head_sha256":None,
+                 "expected_base_sha256":opened["base_sha256"],"decision":opened["decision"]}
+        for changes in ({"start_ms":999},{"end_ms":5001},{"start_ms":4500},{"start_ms":True},
+                        {"keyframes":[{"time_ms":0,"x":0,"y":0}]}):
+            with self.assertRaises(ValueError):
+                call({**prepare,"decision":{**prepare["decision"],**changes}})
+        with database(self.data) as conn:
+            saved=self.save(conn,self.open(conn),self.open(conn)["decision"])
+        with self.assertRaises(ValueError):
+            call(prepare)
+        next_prepare={**prepare,"expected_revision":1,"expected_head_sha256":saved["revision_sha256"]}
+        with self.assertRaises(ValueError):
+            call({**next_prepare,"expected_head_sha256":"a"*64})
+        self.assertEqual(call(next_prepare)["plan"]["next_revision"],2)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+        with self.assertRaises(ValueError):
+            call(req)
+
+    def test_desktop_timeline_cli_and_missing_database(self):
+        from cliplard.__main__ import main
+        from cliplard.desktop_timeline_editor import report
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        request={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(request).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-timeline-editor"]),0)
+        value=json.loads(out.getvalue())
+        self.assertTrue(value["read_only"])
+        self.assertEqual(value["status"],"new")
+        for changes in ({"candidate_id":"bad"},{"extra":True},{"mode":"save"},{"campaign_id":"a"*32}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**request,**changes}),clock=self.clock)
+        missing=self.data.parent/"missing-editor"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request),clock=self.clock)
+        self.assertFalse(missing.exists())

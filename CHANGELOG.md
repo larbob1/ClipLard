@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage bounded desktop timeline open/prepare/confirmed revision save with exact head and base fences, existing geometry/trim validation, scoped history and crop geometry, atomic receipt checks and no render dispatch.
 - Add Discovery recorded metadata library with exact scoped filters, explicit pagination/refresh, UTC stale-link retention preview and import-session snapshot invalidation. No deletion or acquisition controls.
 - Update the exact engineering queue preservation test for R001–R013 and add bounded fixed native metadata library routing, strict frontend inventory/retention response validation and isolated contract tests.
 - Add existing-schema-only read-only desktop metadata inventory and retention preview, reusing campaign listing and stale/shared counts; exact identity projection, scoped filters, bounded responses and no deletion or acquisition.

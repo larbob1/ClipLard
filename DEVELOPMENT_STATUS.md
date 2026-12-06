@@ -2,15 +2,16 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 86c65e2b4b42d6a75a1498f7fadb1db72318d36f
+Prior baseline: cd08ecee09e4c48dd9e84dd06983224037aade83
 
 ## Implemented
-- Cycle 388: cycle 387 desktop CI 47638109405 passed; both Linux jobs in Python CI 47638109463 passed, confirming the expanded queue guard correction on Linux. Windows pending at inspection.
-- R007 interactive Discovery metadata library, explicit scoped loads and refresh, provider/creator/search filters, stable page navigation and clamping, separate UTC retention preview with shared-record disclosure, scoped result invalidation and remount on campaign page/status/import session change. Pending import disables reads; uncertain imports can inspect fresh read-only records without replay. Added pure scope, pagination and UTC cutoff assertions. New CI pending. No deletion, schema, native execution, media or permission changes. R007 source implementation complete subject to CI and native acceptance.
+- Cycle 389: cycle 388 desktop CI 47638324373 passed; cycle 387 Python CI 47638109463 three jobs passed, Windows 3.12 pending at inspection.
+- R008 desktop timeline open/prepare/confirmed save CLI, exact candidate/base/head reference fences, bounded decisions, current/stale head, bounded history and crop geometry, shared existing timeline append helper in caller-owned writer transaction, exact plan and receipt validation before commit. Added three synthetic fixture regressions including rollback, stale references, geometry, permission revocation and CLI. No rendering, source/approval mutation or schema change. New CI pending; native bridge/UI remain outstanding.
 
 ## Next
-1. Verify cycle 388 desktop CI and remaining cycle 387 Python matrix; correct regressions first.
-2. R008: audit timeline_editor source and existing revision/eligibility contracts, implement bounded existing-only desktop editor open/prepare/confirmed save.
-3. Native build, interactive acceptance, actual inference, licensing, original inventory and restart durability remain deferred.
+1. Verify cycle 389 Python CI and remaining cycle 387 Windows job; correct regressions first.
+2. R008 fixed native IPC and strict TypeScript timeline snapshot/plan/receipt validation; cross-language digest parity.
+3. Interactive trimming/keyframe editor, candidate selection, revision history and uncertain-save recovery.
+4. Native build/IPC, actual inference, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

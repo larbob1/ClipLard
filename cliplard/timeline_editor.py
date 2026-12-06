@@ -124,26 +124,34 @@ def save_edit(conn,campaign_id,candidate_id,decision,*,expected_revision,
         raise ValueError("Invalid timeline save precondition")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        row,base=_base(conn,campaign_id,candidate_id,clock)
-        stored=_head(conn,candidate_id)
-        head=stored[0] if stored else 0
-        if head!=expected_revision or base!=expected_base_sha256:
-            raise ValueError("Timeline changed; refresh before saving")
-        if stored:
-            _decode(stored)
-        validate_decision(conn,campaign_id,row,decision)
-        payload=_payload({"base_sha256":base,"decision":decision})
-        if len(payload)>MAX_PAYLOAD:
-            raise ValueError("Oversized timeline revision")
-        now=int(clock())
-        if now<row["reviewed_at"] or (stored and now<stored[3]):
-            raise ValueError("Invalid revision time")
-        digest=_digest(payload)
-        conn.execute("INSERT INTO timeline_revisions VALUES (?,?,?,?,?)",
-                     (candidate_id,head+1,payload,digest,now))
-        return {"candidate_id":candidate_id,"revision":head+1,"revision_sha256":digest,
-                "base_sha256":base,"status":"current","decision":json.loads(payload)["decision"],
-                "rendering_enabled":False,"publishing_enabled":False}
+        return _save_locked(conn,campaign_id,candidate_id,decision,expected_revision=expected_revision,
+                            expected_base_sha256=expected_base_sha256,clock=clock)
+
+
+def _save_locked(conn,campaign_id,candidate_id,decision,*,expected_revision,expected_base_sha256,clock):
+    """Shared validated append under the caller-owned write transaction."""
+    if not conn.in_transaction:
+        raise ValueError("Timeline save requires active transaction")
+    row,base=_base(conn,campaign_id,candidate_id,clock)
+    stored=_head(conn,candidate_id)
+    head=stored[0] if stored else 0
+    if head!=expected_revision or base!=expected_base_sha256:
+        raise ValueError("Timeline changed; refresh before saving")
+    if stored:
+        _decode(stored)
+    validate_decision(conn,campaign_id,row,decision)
+    payload=_payload({"base_sha256":base,"decision":decision})
+    if len(payload)>MAX_PAYLOAD:
+        raise ValueError("Oversized timeline revision")
+    now=int(clock())
+    if now<row["reviewed_at"] or (stored and now<stored[3]):
+        raise ValueError("Invalid revision time")
+    digest=_digest(payload)
+    conn.execute("INSERT INTO timeline_revisions VALUES (?,?,?,?,?)",
+                 (candidate_id,head+1,payload,digest,now))
+    return {"candidate_id":candidate_id,"revision":head+1,"revision_sha256":digest,
+            "base_sha256":base,"status":"current","decision":json.loads(payload)["decision"],
+            "rendering_enabled":False,"publishing_enabled":False}
 
 
 def history(conn,campaign_id,candidate_id,*,limit=100):
