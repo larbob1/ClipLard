@@ -99,3 +99,39 @@ export function parseLongProposalPreflight(v:unknown,review:LongHighlightReview,
     throw Error("Invalid long proposal evidence");
   return v as unknown as LongProposalPreflight;
 }
+
+export interface LongClipLineage {
+  schema_version:1;kind:"advisory-clip-projection-v1";campaign_id:string;run_id:string;
+  journal_sha256:string;review_sha256:string;proposal_sha256:string;attempt_evidence_sha256:string;
+  config_sha256:string;permission_sha256:string;simulated:boolean;all_completed_windows_have_evidence:boolean;
+  source_audio_ms:number;source_start_ms:number;source_end_ms:number;clip_audio_ms:number;
+  clip_transcript_sha256:string;segment_count:number;word_count:number;lineage_sha256:string;
+  expected_lineage_matched:boolean;read_only:true;runtime_verified:false;media_duration_verified:false;
+  production_lineage_verified:false;legacy_insert_authorized:false;candidate_creation_authorized:false;publishing_enabled:false;
+}
+/** Exact comparison to validated history configuration and advisory review.
+ * Digest syntax and comparison do not independently attest to payload bytes.
+ */
+export function parseLongClipLineage(v:unknown,review:LongHighlightReview,proposalSha256:string,configSha256:string,expected:string|null):LongClipLineage{
+  const selected=review.candidates.find(p=>p.proposal_sha256===proposalSha256);
+  if(!selected||!hex(proposalSha256,64)||!hex(configSha256,64)||(expected!==null&&!hex(expected,64)))
+    throw Error("Invalid clip lineage selection");
+  if(!object(v)||!exact(v,["schema_version","kind","campaign_id","run_id","journal_sha256","review_sha256","proposal_sha256",
+    "attempt_evidence_sha256","config_sha256","permission_sha256","simulated","all_completed_windows_have_evidence",
+    "source_audio_ms","source_start_ms","source_end_ms","clip_audio_ms","clip_transcript_sha256","segment_count","word_count",
+    "lineage_sha256","expected_lineage_matched","read_only","runtime_verified","media_duration_verified","production_lineage_verified",
+    "legacy_insert_authorized","candidate_creation_authorized","publishing_enabled"])||
+    v.schema_version!==1||v.kind!=="advisory-clip-projection-v1"||v.campaign_id!==review.campaign_id||v.run_id!==review.run_id||
+    v.journal_sha256!==review.journal_sha256||v.review_sha256!==review.review_sha256||v.proposal_sha256!==proposalSha256||
+    v.attempt_evidence_sha256!==review.attempt_evidence_sha256||v.config_sha256!==configSha256||
+    !hex(v.permission_sha256,64)||!hex(v.clip_transcript_sha256,64)||!hex(v.lineage_sha256,64)||
+    v.expected_lineage_matched!==(expected!==null)||(expected!==null&&v.lineage_sha256!==expected)||
+    v.simulated!==review.simulated||v.all_completed_windows_have_evidence!==review.all_completed_windows_have_evidence||
+    v.source_audio_ms!==review.audio_ms||v.source_start_ms!==selected.start_ms||v.source_end_ms!==selected.end_ms||
+    !integer(v.clip_audio_ms,1000,120000)||v.clip_audio_ms!==selected.end_ms-selected.start_ms||
+    !integer(v.segment_count,1,64)||!integer(v.word_count,0,v.segment_count*2000)||
+    v.read_only!==true||v.runtime_verified!==false||v.media_duration_verified!==false||v.production_lineage_verified!==false||
+    v.legacy_insert_authorized!==false||v.candidate_creation_authorized!==false||v.publishing_enabled!==false)
+    throw Error("Invalid clip lineage response");
+  return v as unknown as LongClipLineage;
+}

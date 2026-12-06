@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -44,3 +44,37 @@ for(const change of [{schema_version:2},{campaign_id:run},{run_id:campaign},{jou
  {blockers:[]},{blockers:preflight.blockers.slice(1)},{blockers:[...preflight.blockers].reverse()},{private_path:"private"}])reject({...preflight,...change});
 reject(preflight,review,"0".repeat(64));reject(preflight,review,second.proposal_sha256);
 console.log(preflightAssertions+" long proposal preflight contract assertions passed");
+
+const configuration="2".repeat(64),lineageDigest="3".repeat(64);
+const lineage={schema_version:1,kind:"advisory-clip-projection-v1",campaign_id:campaign,run_id:run,
+  journal_sha256:base.journal_sha256,review_sha256:digest,proposal_sha256:first.proposal_sha256,
+  attempt_evidence_sha256:base.attempt_evidence_sha256,config_sha256:configuration,permission_sha256:"4".repeat(64),
+  simulated:true,all_completed_windows_have_evidence:false,source_audio_ms:602000,source_start_ms:600000,source_end_ms:601000,
+  clip_audio_ms:1000,clip_transcript_sha256:"5".repeat(64),segment_count:1,word_count:0,lineage_sha256:lineageDigest,
+  expected_lineage_matched:false,read_only:true,runtime_verified:false,media_duration_verified:false,production_lineage_verified:false,
+  legacy_insert_authorized:false,candidate_creation_authorized:false,publishing_enabled:false};
+let lineageAssertions=0;
+const acceptLineage=(v,r=review,id=first.proposal_sha256,c=configuration,d=null)=>{assert.deepEqual(L(v,r,id,c,d),v);lineageAssertions++;};
+const rejectLineage=(v,r=review,id=first.proposal_sha256,c=configuration,d=null)=>{assert.throws(()=>L(v,r,id,c,d),/Invalid/);lineageAssertions++;};
+acceptLineage(lineage);
+acceptLineage({...lineage,expected_lineage_matched:true},review,first.proposal_sha256,configuration,lineageDigest);
+acceptLineage({...lineage,simulated:false,all_completed_windows_have_evidence:true},nonSim);
+acceptLineage({...lineage,segment_count:64,word_count:128000});
+for(const change of [
+  {schema_version:2},{kind:"production"},{campaign_id:run},{run_id:campaign},{journal_sha256:digest},{review_sha256:configuration},
+  {proposal_sha256:second.proposal_sha256},{attempt_evidence_sha256:digest},{config_sha256:digest},{permission_sha256:"bad"},
+  {permission_sha256:"4".repeat(63)+"\n"},{simulated:false},{all_completed_windows_have_evidence:true},{source_audio_ms:600000},
+  {source_start_ms:0},{source_end_ms:1000},{clip_audio_ms:999},{clip_audio_ms:1001},{clip_transcript_sha256:"bad"},
+  {segment_count:0},{segment_count:65},{segment_count:1.5},{word_count:-1},{word_count:2001},{word_count:Infinity},
+  {lineage_sha256:"bad"},{expected_lineage_matched:true},{read_only:false},{runtime_verified:true},{media_duration_verified:true},
+  {production_lineage_verified:true},{legacy_insert_authorized:true},{candidate_creation_authorized:true},{publishing_enabled:true},
+  {payload_json:"private"},{source_path:"private"}
+])rejectLineage({...lineage,...change});
+rejectLineage(lineage,review,"0".repeat(64));
+rejectLineage(lineage,review,second.proposal_sha256);
+rejectLineage(lineage,review,first.proposal_sha256,"bad");
+rejectLineage(lineage,review,first.proposal_sha256,digest);
+rejectLineage(lineage,review,first.proposal_sha256,configuration,lineageDigest);
+rejectLineage({...lineage,expected_lineage_matched:true},review,first.proposal_sha256,configuration,"9".repeat(64));
+rejectLineage(lineage,review,first.proposal_sha256,configuration,"bad");
+console.log(lineageAssertions+" clip lineage contract assertions passed");
