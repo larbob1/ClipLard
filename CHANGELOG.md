@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect recorded timeline and caption reference lookup to desktop clip review, with explicit use actions and strict response projection.
 - Stage read-only candidate timeline/caption head reference lookup, with explicit recorded-only semantics and strict scope validation.
 - Open scoped clip revision and export lineage reviews directly from selected library records without manual campaign/target ID entry.
 - Add independent paginated analytics campaign browsing with explicit cross-page comparison selection and backend-aligned UTC date validation.

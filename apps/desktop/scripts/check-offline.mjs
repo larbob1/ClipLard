@@ -19,6 +19,7 @@ const scripts=[
   "test-campaign-review-selection.mjs",
   "test-schedule-consistency.mjs",
   "test-clip-consistency.mjs",
+  "test-clip-references.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",

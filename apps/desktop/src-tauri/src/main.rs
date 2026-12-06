@@ -831,8 +831,11 @@ async fn backend_clip_review(payload:serde_json::Value)->Result<serde_json::Valu
     }
     if !obj["campaign_id"].as_str().is_some_and(|v|hex_id(v,32))||
        !obj["target_id"].as_str().is_some_and(|v|hex_id(v,32))||
-       !matches!(obj["mode"].as_str(),Some("timeline"|"composition"|"export"))||
+       !matches!(obj["mode"].as_str(),Some("timeline"|"composition"|"export"|"references"))||
        !obj["options"].is_object(){return Err("Invalid clip review selection.".into());}
+    if obj["mode"].as_str()==Some("references")&&!obj["options"].as_object().is_some_and(|v|v.is_empty()){
+        return Err("Reference lookup accepts no options.".into());
+    }
     let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid clip review.")?;
     if bytes.len()>2048{return Err("Clip review too large.".into());}
     tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-clip-review"],Some(bytes)))

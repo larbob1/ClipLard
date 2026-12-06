@@ -1,7 +1,8 @@
 import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,matchesLibraryReviewTarget,type LibraryReviewTarget} from "./campaignReviewSelection";
-import {readClipReview,validClipReviewRequest,clipReviewProfiles,type ClipReviewMode,type ClipReviewRequest,type ClipReviewResult} from "./backend";
+import {usableClipReferences,type ClipReferences} from "./clipReferenceContract";
+import {readClipReferences,readClipReview,validClipReviewRequest,clipReviewProfiles,type ClipReviewMode,type ClipReviewRequest,type ClipReviewResult} from "./backend";
 const human=(s:string)=>s.replaceAll("_"," ");
 type ReviewProps={source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:LibraryReviewTarget};
 export function ClipReviewPanel({source,pinned}:ReviewProps){
@@ -13,18 +14,32 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
   const [brand,setBrand]=useState(false),[template,setTemplate]=useState(""),[templateRevision,setTemplateRevision]=useState(""),[templateDigest,setTemplateDigest]=useState("");
   const [verify,setVerify]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [result,setResult]=useState<ClipReviewResult|null>(null);
+  const [references,setReferences]=useState<ClipReferences|null>(null);
+  const [lookup,setLookup]=useState(false);
+  const [lookupError,setLookupError]=useState("");
   const lock=useRef(false),hint=useId();
   const clear=()=>{setResult(null);setError("");};
   const req:ClipReviewRequest={mode,campaign_id:campaign,target_id:target,options:mode==="export"?{verify_bytes:verify}:{
     revision:Number(revision),revision_sha256:digest,profile,...(mode==="composition"?{
     caption_revision:Number(caption),caption_sha256:captionDigest,template_id:brand?template:null,
     template_revision:brand?Number(templateRevision):null,template_sha256:brand?templateDigest:null}:{})}};
-  const valid=(pinned?matchesLibraryReviewTarget(pinned,mode,campaign,target):!!source&&validScopedReviewTarget(source.status,source.loading,campaign,target))&&validClipReviewRequest(req);
+  const scoped=pinned?matchesLibraryReviewTarget(pinned,mode,campaign,target):!!source&&validScopedReviewTarget(source.status,source.loading,campaign,target);
+  const valid=scoped&&validClipReviewRequest(req);
+  const usable=usableClipReferences(references,campaign,target,mode);
+  const blocked=busy||lookup;
   function clearReferences(){
+    setReferences(null);setLookupError("");
     if(!pinned)setTarget("");setRevision("");setDigest("");setCaption("");setCaptionDigest("");
     setBrand(false);setTemplate("");setTemplateRevision("");setTemplateDigest("");setVerify(false);clear();
   }
-  const field=(label:string,value:string,set:(v:string)=>void,max:number)=><label>{label}<input required maxLength={max} value={value} disabled={busy} onChange={e=>{set(e.target.value);clear();}}/></label>;
+  const field=(label:string,value:string,set:(v:string)=>void,max:number)=><label>{label}<input required maxLength={max} value={value} disabled={blocked} onChange={e=>{set(e.target.value);clear();}}/></label>;
+  async function loadReferences(){
+    if(lock.current||!scoped||mode==="export")return;
+    lock.current=true;setLookup(true);setReferences(null);setLookupError("");clear();
+    try{setReferences(await readClipReferences(campaign,target));}
+    catch{setLookupError("Recorded references unavailable. Check the selected candidate or use exact saved references manually.");}
+    finally{lock.current=false;setLookup(false);}
+  }
   async function load(){
     if(lock.current||!valid)return;
     lock.current=true;setBusy(true);clear();
@@ -33,23 +48,34 @@ export function ClipReviewPanel({source,pinned}:ReviewProps){
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel"><h2>Clip revision and export review</h2>
-    <p>Advisory summaries only. Use exact saved identifiers and revision hashes from the local review commands. No rendering, editing, approval or publication occurs. Timeline and composition read source bytes; export hashing is optional.</p>
-    <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void load();}}>
-      <label>Review<select value={mode} disabled={busy} onChange={e=>{setMode(e.target.value as ClipReviewMode);clearReferences();}}>
+    <p>Advisory summaries only. Load recorded timeline and caption references or enter exact saved identifiers and revision hashes manually. No rendering, editing, approval or publication occurs. Timeline and composition read source bytes; export hashing is optional.</p>
+    <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void load();}}>
+      <label>Review<select value={mode} disabled={blocked} onChange={e=>{setMode(e.target.value as ClipReviewMode);clearReferences();}}>
         {pinned?.kind!=="export"&&<><option value="timeline">Saved timeline</option><option value="composition">Approved captions and branding</option></>}
         {pinned?.kind!=="candidate"&&<option value="export">Export quality and lineage</option>}</select></label>
       {pinned?<><p>Selected campaign: <code>{campaign}</code></p><p>Selected {pinned.kind}: <code>{target}</code></p>
         <p>Selected from the library record. Current eligibility and exact saved revision references are checked separately.</p></>:source&&<>
-        <CampaignReviewSelector source={source} value={campaign} busy={busy} onChange={id=>{setCampaign(id);clearReferences();}}/>
+        <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{setCampaign(id);clearReferences();}}/>
         {field(mode==="export"?"Export ID":"Candidate ID",target,id=>{clearReferences();setTarget(id);},32)}</>}
+      {mode!=="export"&&<div className="campaign"><h3>Saved revision references</h3>
+        <p>Recorded latest references only. Current permission, payload integrity and source bytes are not checked by this lookup. Using a reference does not run a review.</p>
+        <button type="button" disabled={blocked||!scoped} onClick={()=>void loadReferences()}>{lookup?"Loading references…":"Load recorded references"}</button>
+        <p role="status">{lookup?"Loading recorded metadata…":lookupError||(references?"Recorded references loaded.":"")}</p>
+        {references&&<><p>Candidate state: {references.candidate_state}. Observed {new Date(references.observed_at*1000).toISOString()}.</p>
+          <p>Timeline: {references.timeline?"Revision "+references.timeline.revision:"None saved"}</p>
+          <button type="button" disabled={blocked||!usable.timeline} onClick={()=>{if(usable.timeline){setRevision(String(usable.timeline.revision));setDigest(usable.timeline.sha256);clear();}}}>Use recorded timeline reference</button>
+          {mode==="composition"&&<><p>Caption: {references.caption?"Revision "+references.caption.revision+(references.caption.approved_at===null?" — not approved":" — recorded approval"):"None saved"}</p>
+            <button type="button" disabled={blocked||!usable.caption} onClick={()=>{if(usable.caption){setCaption(String(usable.caption.revision));setCaptionDigest(usable.caption.sha256);clear();}}}>Use recorded approved caption reference</button></>}
+        </>}
+      </div>}
       {mode!=="export"&&<>{field("Timeline revision",revision,setRevision,5)}{field("Timeline revision SHA-256",digest,setDigest,64)}
-        <label>Fixed render profile<select value={profile} disabled={busy} onChange={e=>{setProfile(e.target.value);clear();}}>{clipReviewProfiles.map(p=><option key={p}>{p}</option>)}</select></label></>}
+        <label>Fixed render profile<select value={profile} disabled={blocked} onChange={e=>{setProfile(e.target.value);clear();}}>{clipReviewProfiles.map(p=><option key={p}>{p}</option>)}</select></label></>}
       {mode==="composition"&&<>{field("Approved caption revision",caption,setCaption,5)}{field("Caption revision SHA-256",captionDigest,setCaptionDigest,64)}
-        <label><input type="checkbox" checked={brand} disabled={busy} onChange={e=>{setBrand(e.target.checked);clear();}}/>Include saved branding</label>
+        <label><input type="checkbox" checked={brand} disabled={blocked} onChange={e=>{setBrand(e.target.checked);clear();}}/>Include saved branding</label>
         {brand&&<>{field("Template ID",template,setTemplate,32)}{field("Template revision",templateRevision,setTemplateRevision,5)}{field("Template SHA-256",templateDigest,setTemplateDigest,64)}</>}</>}
-      {mode==="export"&&<label><input type="checkbox" checked={verify} disabled={busy} onChange={e=>{setVerify(e.target.checked);clear();}}/>Verify selected finalized export bytes</label>}
+      {mode==="export"&&<label><input type="checkbox" checked={verify} disabled={blocked} onChange={e=>{setVerify(e.target.checked);clear();}}/>Verify selected finalized export bytes</label>}
       <p id={hint}>{valid?"Ready for read-only review.":"Select a record or campaign and enter any required exact saved revision references."}</p>
-      <button aria-describedby={hint} disabled={busy||!valid} type="submit">{busy?"Checking…":"Review clip"}</button>
+      <button aria-describedby={hint} disabled={blocked||!valid} type="submit">{busy?"Checking…":"Review clip"}</button>
     </form>
     <p role="status">{busy?"Checking local records…":error||(result?"Review loaded.":"")}</p>
     {result&&<article className="campaign"><h3>Review summary</h3><p>Campaign ID: <code>{campaign}</code></p><p>{mode==="export"?"Export":"Candidate"} ID: <code>{target}</code></p><p>Source bytes checked: {result.source_bytes_checked?"Yes":"No"}. Native rendering and decoded quality are not verified.</p>

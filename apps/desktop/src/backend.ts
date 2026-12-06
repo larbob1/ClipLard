@@ -1,4 +1,5 @@
 import {parseSetupDiagnostics,type SetupDiagnostics} from "./setupContract";
+import {parseClipReferences,type ClipReferences} from "./clipReferenceContract";
 import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
 import {validateAdvisoryCaptionPageSelection,serializeAdvisoryCaptionCorrections,verifyAdvisoryCaptionTextPage,
   type AdvisoryCaptionReplacement,type AdvisoryCaptionTextPage} from "./longHighlightContract";
@@ -962,9 +963,17 @@ export function validClipReviewRequest(v:ClipReviewRequest):boolean{
   return v.mode==="timeline"||(reviewRevision(o.caption_revision)&&reviewHash(o.caption_sha256)&&
     (o.template_id===null&&o.template_revision===null&&o.template_sha256===null||validId(o.template_id)&&reviewRevision(o.template_revision)&&reviewHash(o.template_sha256)));
 }
+type ClipReferenceRequest={mode:"references";campaign_id:string;target_id:string;options:Record<string,never>};
+function invokeClipReview(payload:ClipReviewRequest|ClipReferenceRequest){
+  return invoke<unknown>("backend_clip_review",{payload});
+}
+export async function readClipReferences(campaign:string,candidate:string):Promise<ClipReferences>{
+  if(!validId(campaign)||!validId(candidate))throw Error("Invalid revision reference scope");
+  return parseClipReferences(await invokeClipReview({mode:"references",campaign_id:campaign,target_id:candidate,options:{}}),campaign,candidate);
+}
 export async function readClipReview(request:ClipReviewRequest):Promise<ClipReviewResult>{
   if(!validClipReviewRequest(request))throw new Error("Invalid clip review selection");
-  const v=await invoke<unknown>("backend_clip_review",{payload:request});
+  const v=await invokeClipReview(request);
   if(!object(v)||v.schema_version!==1||v.read_only!==true||v.native_render_verified!==false||v.rendering_enabled!==false||v.launch_authorized!==false||v.worker_started!==false||v.publishing_enabled!==false||
     v.source_bytes_checked!==(request.mode!=="export")||!object(v.selection)||!object(v.summary))throw new Error("Invalid clip review");
   const selection=v.selection,o=request.options,s=v.summary;

@@ -104,6 +104,15 @@ class DesktopBuildContractTests(unittest.TestCase):
             self.assertEqual(set(values),EXPECTED_HANDLERS)
         self.assertIn('command.args(["-I", "-m", "cliplard", "--data-dir"]).arg(data_dir).args(args)',rust)
 
+    def test_clip_reference_lookup_reuses_fixed_route(self):
+        rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
+        handler=rust.split("async fn backend_clip_review(",1)[1].split("#[tauri::command]",1)[0]
+        self.assertIn('Some("timeline"|"composition"|"export"|"references")',handler)
+        self.assertIn('Some("references")&&!obj["options"].as_object().is_some_and(|v|v.is_empty())',handler)
+        self.assertIn('run_backend_input(&["desktop-clip-review"],Some(bytes))',handler)
+        frontend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertEqual(frontend.count('invoke<unknown>("backend_clip_review"'),1)
+
     def test_desktop_launcher_requires_operator_selected_data_directory(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         helper=rust.split("fn configured_data_dir()",1)[1].split("// Private launcher",1)[0]
