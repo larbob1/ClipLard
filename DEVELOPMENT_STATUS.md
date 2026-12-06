@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: cf8bb933525340f89180e173c545047f754d0d57
+Prior baseline: 55eecbd5acbf6def981c6cf067f515457fe91cee
 
 ## Implemented
-- Cycle 277: cycle 276 Python CI 47608706881 passed both Linux jobs (959 tests, 949 passed, ten skips Linux 3.13); Windows pending at inspection. Configured experimental worker captures source/PCM/payload observation within its owned attempt and reconciles current run, permission, slot, attempt journal and exact payload under the final writer lock. Expanded configured success test and added source/payload mismatch failure coverage; full new CI pending. Legacy/cache paths unchanged. No schema change, durable observation, output exposure, native runtime/seek proof, production admission or actual user data access.
+- Cycle 278: cycle 277 Python CI 47608910305 passed both Linux jobs (960 tests, 950 passed, ten skips Linux 3.13); Windows pending at inspection. Staged bounded scalar execution observation DDL and private savepoint completion helper using existing permission/attempt checks, canonical payload, exact plan and atomic journal finish/receipt insertion. Six disposable regression cases added; new CI pending. No installed migration, worker integration, backfill, runtime/seek proof, production admission or actual user data access.
 
 ## Next
 1. Verify Python CI and resolve regressions.
-2. Stage bounded durable observation schema and isolated atomic completion/rollback fixtures; do not migrate or backfill until the schema and restore/health contracts are reviewed.
+2. Review and update migration, database-health and snapshot inventory contracts for proposed schema 45, with populated historical upgrade and rollback coverage. Keep worker receipt persistence disabled until installation and integrity checks are validated.
 3. Strict compiler/React/Tauri checks, native inference and media acceptance, trusted loaded runtime/seek evidence, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

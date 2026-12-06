@@ -1,0 +1,156 @@
+"""Disposable schema-44 fixtures; staged DDL is not a production migration."""
+import hashlib
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+
+from cliplard.campaigns import create_campaign,set_paused
+from cliplard.eligibility import record_local_permission,revoke_local_permission
+from cliplard.storage import register_candidate
+from cliplard.migrations import migrate
+from cliplard.long_transcription import create_run,_run,_plan,_encode,_observation_context
+from cliplard.long_execution_receipt import observation_sha256,pcm_identity
+from cliplard.long_execution_schema import TABLE,DDL,FIELDS
+from cliplard.long_execution_storage import _finish_observed_locked
+from cliplard.transcription import Transcript
+
+
+class LongExecutionStorageTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path=Path(temp.name).resolve()/"fixture.mp4"
+        self.path.write_bytes(b"synthetic")
+        self.conn=sqlite3.connect(":memory:")
+        self.addCleanup(self.conn.close)
+        self.conn.execute("PRAGMA foreign_keys=ON")
+        self.conn.execute("PRAGMA trusted_schema=OFF")
+        migrate(self.conn)
+        self.cid=create_campaign(self.conn,"Fixture").id
+        self.other=create_campaign(self.conn,"Other").id
+        set_paused(self.conn,self.cid,False)
+        register_candidate(self.conn,self.path)
+        self.conn.execute("INSERT INTO campaign_candidates VALUES (?,?)",(self.cid,str(self.path)))
+        record_local_permission(self.conn,self.cid,self.path,"synthetic fixture",now=1)
+        self.conn.commit()
+        sid=hashlib.sha256((self.cid+"\0"+str(self.path)).encode()).hexdigest()
+        self.rid=create_run(self.conn,self.cid,sid,total_ms=1000,core_ms=1000,context_ms=0,
+            provider="faster-whisper",model="fixture-row",simulated=False,device="cpu",
+            config_sha256="a"*64,confirmed=True,clock=lambda:10)["id"]
+        self.run=_run(self.conn,self.cid,self.rid)
+        self.window=_plan(self.run)[0]
+        self.slot="c"*32
+        self.review="b"*64
+        self.conn.execute("INSERT INTO media_slots VALUES (?,'transcribe',11)",(self.slot,))
+        self.conn.execute("UPDATE long_transcription_windows SET state='running',attempts=1,slot_id=? WHERE run_id=?",
+                          (self.slot,self.rid))
+        self.conn.execute("INSERT INTO long_window_attempt_evidence VALUES (?,?,?,?,?,11,'running',NULL,NULL)",
+                          (self.rid,0,1,"a"*64,self.review))
+        self.conn.commit()
+        self.payload=_encode(Transcript("en",1000,()).to_dict())
+        self.fields={**_observation_context(self.run,self.window,1,self.review,self.payload),
+            "source_sha256":hashlib.sha256(self.path.read_bytes()).hexdigest(),
+            "source_size_bytes":len(self.path.read_bytes()),**pcm_identity(bytes(32000),1000)}
+        self.digest=observation_sha256(self.fields)
+
+    def stage(self):
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            for sql in DDL:
+                self.conn.execute(sql)
+
+    def finish(self,**overrides):
+        args={"run":self.run,"window":self.window,"attempt":1,"slot":self.slot,
+              "review":self.review,"payload":self.payload,"fields":self.fields,"digest":self.digest,
+              "clock":lambda:12,**overrides}
+        return _finish_observed_locked(self.conn,**args)
+
+    def insert(self,**overrides):
+        row={"observation_sha256":self.digest,**self.fields,**overrides}
+        self.conn.execute(f"INSERT INTO {TABLE} ("+",".join(row)+") VALUES ("+
+                          ",".join("?" for _ in row)+")",tuple(row.values()))
+
+    def state(self):
+        return (self.conn.execute("SELECT state,payload_sha256,slot_id FROM long_transcription_windows").fetchone(),
+                self.conn.execute("SELECT state,payload_sha256 FROM long_window_attempt_evidence").fetchone(),
+                self.conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],
+                self.conn.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchone()[0])
+
+    def test_staging_preserves_schema_and_does_not_backfill(self):
+        before=self.conn.execute("SELECT * FROM long_window_attempt_evidence").fetchall()
+        self.assertIsNone(self.conn.execute("SELECT name FROM sqlite_schema WHERE name=?",(TABLE,)).fetchone())
+        self.stage()
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone(),(44,))
+        self.assertEqual(self.conn.execute("SELECT * FROM long_window_attempt_evidence").fetchall(),before)
+        self.assertEqual(self.state(),(("running",None,self.slot),("running",None),1,0))
+        self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+
+    def test_atomic_completion_and_outer_rollback(self):
+        self.stage()
+        before=self.state()
+        self.conn.execute("BEGIN IMMEDIATE")
+        self.finish()
+        self.assertEqual(self.state(),(("completed",self.fields["payload_sha256"],None),
+            ("completed",self.fields["payload_sha256"]),0,1))
+        row=self.conn.execute(f"SELECT observation_sha256,"+",".join(FIELDS)+f" FROM {TABLE}").fetchone()
+        self.assertEqual(row,(self.digest,*(self.fields[k] for k in FIELDS)))
+        self.conn.rollback()
+        self.assertEqual(self.state(),before)
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.finish()
+        self.assertEqual(self.state()[-2:],(0,1))
+        self.assertEqual(self.conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
+
+    def test_insert_failure_rolls_back_completion_even_if_caught(self):
+        self.stage()
+        # Inject an insert failure after the real _finish has run, using the
+        # existing structural uniqueness constraint on this disposable fixture.
+        self.insert()
+        self.conn.commit()
+        before=self.state()
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.finish()
+            self.assertEqual(self.state(),before)
+        self.assertEqual(self.state(),before)
+
+    def test_structural_bounds_and_foreign_keys(self):
+        self.stage()
+        for changes in ({"campaign_id":self.other},{"attempt":2},{"run_id":"d"*32},
+                        {"source_sha256":"A"*64},{"source_sha256":"a"*64+"\x00"},
+                        {"source_sha256":b"a"*64},{"pcm_size_bytes":31999},
+                        {"source_size_bytes":2147483649},{"core_end_ms":1001},
+                        {"schema_version":2},{"window_index":256}):
+            with self.subTest(changes=changes),self.assertRaises(sqlite3.IntegrityError):
+                self.insert(**changes)
+        self.assertEqual(self.state()[-1],0)
+        self.insert()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert(observation_sha256="f"*64)
+
+    def test_revocation_and_mismatch_do_not_complete(self):
+        self.stage()
+        before=self.state()
+        changed={**self.fields,"payload_sha256":"d"*64}
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(ValueError):
+                self.finish(fields=changed,digest=observation_sha256(changed))
+            with self.assertRaises(ValueError):
+                self.finish(slot="e"*32)
+            self.assertEqual(self.state(),before)
+        revoke_local_permission(self.conn,self.cid,self.path)
+        self.conn.commit()
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            with self.assertRaises(ValueError):
+                self.finish()
+        self.assertEqual(self.state(),before)
+
+    def test_requires_outer_transaction(self):
+        self.stage()
+        with self.assertRaises(ValueError):
+            self.finish()
