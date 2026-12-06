@@ -191,3 +191,73 @@ class TranslationTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertIsNone(self.read(conn)["current"])
+
+    def test_desktop_subtitle_read_only_prepare_preserves_timing(self):
+        from cliplard.desktop_subtitle_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        self.assertIsNone(opened["current"])
+        self.assertEqual(opened["source_cues"],[{"start_ms":0,"end_ms":4000,"text":"Example."}])
+        self.assertEqual(opened["fixture_texts"],["Ejemplo."])
+        prep={**selection,"mode":"prepare","expected_revision":0,
+              "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,
+              "texts":["Un ejemplo."]}
+        result=report(self.data,json.dumps(prep),clock=self.clock)
+        plan=result["plan"]
+        self.assertEqual(plan["cue_count"],1)
+        self.assertEqual(plan["duration_ms"],4000)
+        self.assertEqual(plan["next_revision"],1)
+        self.assertTrue(result["timing_preserved"])
+        self.assertFalse(result["revision_written"])
+        self.assertFalse(result["approval_written"])
+        self.assertFalse(result["sidecar_written"])
+        self.assertFalse(result["translation_accuracy_verified"])
+        self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(report(self.data,json.dumps(prep),clock=lambda:21)["plan"],plan)
+        with database(self.data) as conn:
+            saved=self.edit(conn,prep["texts"],origin="manual")
+        self.assertEqual(saved["sha256"],plan["payload_sha256"])
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(prep),clock=self.clock)
+        current=report(self.data,json.dumps(selection),clock=self.clock)
+        self.assertEqual(current["current"]["texts"],prep["texts"])
+        prep.update(expected_revision=1,expected_head_sha256=saved["sha256"])
+        prior=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        with database(self.data) as conn:
+            self.review(conn,saved)
+        after=report(self.data,json.dumps(prep),clock=self.clock)["plan"]
+        self.assertNotEqual(prior["plan_sha256"],after["plan_sha256"])
+        self.assertEqual(after["expected_head_approved_at"],20)
+
+    def test_desktop_subtitle_invalid_scope_and_bounds(self):
+        from cliplard.desktop_subtitle_editor import report,_bounded
+        selection={"mode":"open","campaign_id":self.cid,"clip_id":self.clip,"target_language":"es"}
+        missing=self.root/"missing-subtitles"
+        for change in ({"mode":"save"},{"target_language":"EN"},{"clip_id":"bad"},{"confirmed":True}):
+            with self.assertRaises(ValueError):
+                report(missing,json.dumps({**selection,**change}),clock=self.clock)
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(selection),clock=self.clock)
+        self.assertFalse(missing.exists())
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        prep={**selection,"mode":"prepare","expected_revision":0,
+              "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,
+              "texts":["Ejemplo."]}
+        for change in ({"texts":[]},{"texts":["x","y"]},{"texts":["x"*501]},
+                       {"texts":["x\ny"]},{"expected_head_sha256":"0"*64},{"expected_revision":True},
+                       {"expected_base_sha256":"0"*64},{"target_language":"en-US"}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps({**prep,**change}),clock=self.clock)
+        with self.assertRaises(ValueError):
+            _bounded({"text":"😀"*10000})
+        with database(self.data) as conn:
+            self.edit(conn)
+            conn.execute("UPDATE translation_revisions SET payload_json='{}'")
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(selection),clock=self.clock)
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(selection),clock=self.clock)

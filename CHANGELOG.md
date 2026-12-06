@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage bounded read-only desktop subtitle editor loading and exact manual preparation preserving source cue timings, with source/export integrity, revision fences and subtitle payload digests.
 - Add approved clip-library candidate selection into Publishing metadata authoring, preserving exact campaign/candidate scope and app-level write guards; retain manual selection fallback.
 - Connect bounded metadata history and exact cue suggestions to Publishing, verify historical payload digests, and require fresh preparation after explicit copy into manual fields.
 - Stage bounded read-only metadata revision history and exact cue suggestions, with editor base/head fences, paginated integrity and chronology checks.
