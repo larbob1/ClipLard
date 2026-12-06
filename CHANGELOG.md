@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add bounded campaign-scoped recorded export selection inventory for offline draft creation, without reading media or exposing file paths.
 - Stage explicit hash-bound mock draft preparation and confirmed local creation with existing-schema database access; correct duplicate traceability checkpoint row labels.
 - Expose configurable offline export fixture compatibility within draft previews, with strict numeric input and selection-bound comparison results.
 - Add bounded native export compatibility bridge and strict desktop fixture response validation with independently recomputed blockers.

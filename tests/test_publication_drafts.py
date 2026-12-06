@@ -177,6 +177,96 @@ class DraftTests(unittest.TestCase):
         with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],1)
 
+    def test_desktop_export_inventory_recorded_only_and_scope(self):
+        from cliplard.desktop_export_inventory import preview as inventory,report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            self.export(conn,self.root/"prepared.mp4","prepared")
+            self.export(conn,self.root/"failed.mp4","failed")
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            self.source.unlink()
+            self.output.unlink()
+            before=conn.total_changes
+            with (patch("cliplard.clip_library._integrity",side_effect=AssertionError("no media reads")),
+                  patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no provenance check")),
+                  patch("cliplard.mock_accounts.detail",side_effect=AssertionError("no account check"))):
+                result=inventory(conn,self.cid,0)
+                self.assertEqual(result,report(self.data,json.dumps({"campaign_id":self.cid,"page":0})))
+            self.assertEqual(result["items"],[{"id":self.clip,"candidate_id":self.candidate,
+                "output_sha256":hashlib.sha256(b"export bytes").hexdigest(),"size_bytes":12,
+                "duration_ms":4000,"width":320,"height":180,"profile":"source-h264-aac-v1","created_at":15}])
+            self.assertEqual(result["total"],1)
+            self.assertEqual(inventory(conn,other,0)["items"],[])
+            self.assertEqual(inventory(conn,self.cid,399)["page"],0)
+            self.assertEqual(conn.total_changes,before)
+            self.assertTrue(result["read_only"])
+            self.assertTrue(result["recorded_only"])
+            for key in ("truncated","media_integrity_checked","local_eligibility_checked",
+                        "publication_permission_verified","publishing_enabled"):
+                self.assertIs(result[key],False)
+            self.assertNotIn(str(self.root),json.dumps(result))
+            self.assertNotIn("filename",json.dumps(result))
+
+    def test_desktop_export_inventory_order_pages_and_truncation(self):
+        from cliplard.desktop_export_inventory import preview as inventory
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            ids=[self.clip]+[self.export(conn,self.root/f"export-{i}.mp4","exported") for i in range(25)]
+            conn.execute("UPDATE rendered_clips SET created_at=16 WHERE id=?",(self.clip,))
+            conn.commit()
+            expected=[self.clip]+sorted(ids[1:])
+            first,second=inventory(conn,self.cid,0),inventory(conn,self.cid,1)
+            self.assertEqual(first["total"],26)
+            self.assertEqual(len(first["items"]),25)
+            self.assertEqual(len(second["items"]),1)
+            self.assertEqual([row["id"] for row in first["items"]+second["items"]],expected)
+            with patch("cliplard.desktop_export_inventory.MAX_EXPORTS",25):
+                bounded=inventory(conn,self.cid,0)
+                self.assertTrue(bounded["truncated"])
+                self.assertEqual(bounded["capacity"],25)
+                self.assertEqual(bounded["total"],25)
+                self.assertEqual([row["id"] for row in bounded["items"]],expected[:25])
+                with self.assertRaises(ValueError):
+                    inventory(conn,self.cid,1)
+            for invalid in (True,-1,400,0.0):
+                with self.assertRaises(ValueError):
+                    inventory(conn,self.cid,invalid)
+            conn.execute("UPDATE rendered_clips SET output_sha256=? WHERE id=?",("!"*64,self.clip))
+            conn.commit()
+            with self.assertRaises(ValueError):
+                inventory(conn,self.cid,0)
+
+    def test_desktop_export_inventory_cli_strict_and_noncreating(self):
+        from cliplard.desktop_export_inventory import report
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        request={"campaign_id":self.cid,"page":0}
+        expected=report(self.data,json.dumps(request))
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request))
+        self.assertFalse(missing.exists())
+        for invalid in ({**request,"extra":"path"},{**request,"campaign_id":"bad"},
+                        {**request,"page":True},{**request,"page":400}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(invalid))
+        for raw in ('{"campaign_id":"bad","page":0,"page":1}',"x"*513):
+            with self.assertRaises(ValueError):
+                report(self.data,raw)
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no initializing opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics")),
+              patch("cliplard.__main__.sys.stdin") as stdin,
+              redirect_stdout(StringIO()) as out,redirect_stderr(StringIO())):
+            stdin.buffer.read.return_value=json.dumps(request).encode()
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-export-inventory"]),0)
+            self.assertEqual(json.loads(out.getvalue()),expected)
+        self.assertEqual(path.read_bytes(),before)
+
     def test_desktop_draft_prepare_and_explicit_creation(self):
         from cliplard.desktop_draft_create import report
         from unittest.mock import patch
