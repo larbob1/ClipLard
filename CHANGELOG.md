@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Bind long highlight proposals to exact journal and scoring review digests.
 - Correct Windows executable stat comparison and add read-only long-transcription highlight previews.
 - Add explicitly confirmed experimental configured single-window transcription worker with runtime/model checks and no cache.
 - Add bounded transcription executable-byte and package-metadata review with optional preflight comparison.

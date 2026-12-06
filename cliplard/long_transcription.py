@@ -276,15 +276,21 @@ def merged_run(conn,campaign_id,run_id,*,clock=time.time):
         size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
         if size>MAX_RUN_PAYLOAD:
             raise ValueError("Run payload exceeds limit")
-        rows=conn.execute("""SELECT window_index,state,payload_json,payload_sha256
+        rows=conn.execute("""SELECT window_index,state,payload_json,payload_sha256,attempts
             FROM long_transcription_windows WHERE run_id=? ORDER BY window_index""",(run_id,)).fetchall()
         if [r[0] for r in rows]!=list(range(len(windows))):
             raise ValueError("Window journal mismatch")
         transcripts=[]
-        for _,state,payload,digest in rows:
-            if state!="completed" or not isinstance(payload,str) or _hash(payload)!=digest:
+        for _,state,payload,digest,attempts in rows:
+            if (state!="completed" or not isinstance(payload,str) or _hash(payload)!=digest
+                    or type(attempts) is not int or not 0<=attempts<=3):
                 raise ValueError("Incomplete or changed window result")
             transcripts.append(decode_transcript(payload))
         merged=merge_windows(run["total_ms"],windows,tuple(transcripts))
+        # Hash the complete source/permission/configuration-bound journal.
+        # This identifies recorded evidence, not actual inference provenance.
+        journal_sha256=_hash(_encode({"version":1,"run":run,
+            "windows":[[i,state,digest,attempts] for i,state,_,digest,attempts in rows]}))
     _eligible(conn,run,clock)
-    return {"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,"publishing_enabled":False}
+    return {"id":run_id,"simulated":bool(run["simulated"]),"merged":merged,
+            "journal_sha256":journal_sha256,"publishing_enabled":False}

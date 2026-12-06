@@ -91,21 +91,40 @@ def preview_highlights(conn,campaign_id,transcript_id,*,clock=time.time,**settin
                 suggest_highlights(stored.transcript,**settings)]}
 
 
-def preview_long_highlights(conn,campaign_id,run_id,*,clock=time.time,**settings):
+def preview_long_highlights(conn,campaign_id,run_id,*,clock=time.time,
+                            min_ms=15000,max_ms=60000,target_ms=30000,keywords=(),limit=5,
+                            expected_review_sha256=None):
     """Advisory source-relative suggestions from a complete verified journal.
 
     Simulation labels stay visible. No conversion to legacy transcripts,
     persisted candidates, approval or permission grant.
     """
-    from .long_transcription import merged_run
+    from .long_transcription import merged_run,_encode,_hash
+    if expected_review_sha256 is not None and (not isinstance(expected_review_sha256,str)
+            or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
+        raise ValueError("Invalid highlight review digest")
     result=merged_run(conn,campaign_id,run_id,clock=clock)
     merged=result["merged"]
+    settings={"min_ms":min_ms,"max_ms":max_ms,"target_ms":target_ms,"keywords":keywords,"limit":limit}
     suggestions=_suggest_segments(merged.segments,**settings)
+    candidates=[item.to_dict() for item in suggestions]
+    evidence={"version":1,"method":"heuristic-v1","campaign_id":campaign_id,"run_id":run_id,
+              "journal_sha256":result["journal_sha256"],"simulated":result["simulated"],
+              "settings":settings,"candidates":candidates}
+    review_sha256=_hash(_encode(evidence))
+    if expected_review_sha256 is not None and expected_review_sha256!=review_sha256:
+        raise ValueError("Long highlight review changed")
+    # No DB writes or approval: IDs identify proposals within this exact review.
+    proposals=[{**candidate,"proposal_sha256":_hash(_encode({
+        "version":1,"review_sha256":review_sha256,"candidate":candidate}))}
+        for candidate in candidates]
     return {"schema_version":1,"run_id":run_id,"campaign_id":campaign_id,
+            "journal_sha256":result["journal_sha256"],"review_sha256":review_sha256,
+            "expected_review_matched":expected_review_sha256 is not None,
             "audio_ms":merged.audio_ms,"simulated":result["simulated"],
             "method":"heuristic-v1","context_segments_discarded":merged.context_segments_discarded,
             "overlapping_segments_discarded":merged.overlapping_segments_discarded,
-            "candidates":[item.to_dict() for item in suggestions],
+            "candidates":proposals,"proposal_ids_are_advisory":True,
             "candidate_creation_authorized":False,"runtime_verified":False,
             "publishing_enabled":False}
 

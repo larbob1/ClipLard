@@ -634,3 +634,44 @@ class LongTranscriptionTests(unittest.TestCase):
             revoke_local_permission(conn,self.cid,self.path)
             with self.assertRaises(ValueError):
                 preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
+
+    def test_long_highlight_review_binds_journal_settings_and_proposals(self):
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000,"limit":5}
+        with database(self.data) as conn:
+            # Synthetic payloads only; no actual inference or production eligibility.
+            t=Transcript("en",1000,(Segment(0,1000,"Synthetic example."),))
+            payload=_encode(t.to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            def review(**opts):
+                return preview_long_highlights(conn,self.cid,self.rid,clock=lambda:12,**{**settings,**opts})
+            before=review()
+            self.assertTrue(before["simulated"])
+            self.assertTrue(before["proposal_ids_are_advisory"])
+            self.assertFalse(before["candidate_creation_authorized"])
+            digest=before["review_sha256"]
+            self.assertEqual(review()["review_sha256"],digest)
+            self.assertTrue(review(expected_review_sha256=digest)["expected_review_matched"])
+            self.assertEqual(review()["candidates"],before["candidates"])
+            changed=review(keywords=("missing",))
+            self.assertEqual(changed["journal_sha256"],before["journal_sha256"])
+            self.assertNotEqual(changed["review_sha256"],digest)
+            with self.assertRaisesRegex(ValueError,"Long highlight review changed"):
+                review(keywords=("missing",),expected_review_sha256=digest)
+            # Change text while keeping timing and score constant. The exact
+            # journal fingerprint must still invalidate prior proposals.
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Different example."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET payload_json=?,payload_sha256=?
+                WHERE run_id=? AND window_index=0""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            after=review()
+            self.assertNotEqual(after["journal_sha256"],before["journal_sha256"])
+            self.assertNotEqual(after["review_sha256"],digest)
+            self.assertNotEqual(after["candidates"][0]["proposal_sha256"],before["candidates"][0]["proposal_sha256"])
+            with self.assertRaisesRegex(ValueError,"Long highlight review changed"):
+                review(expected_review_sha256=digest)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)

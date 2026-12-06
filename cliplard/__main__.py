@@ -444,6 +444,7 @@ def main(argv=None) -> int:
     long_highlights.add_argument("--target-ms",type=int,default=30000)
     long_highlights.add_argument("--keyword",action="append",default=[])
     long_highlights.add_argument("--limit",type=int,default=5)
+    long_highlights.add_argument("--expected-review-sha256",help="Compare exact journal and scoring review")
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -911,7 +912,7 @@ def main(argv=None) -> int:
             from .highlights import long_highlights_report
             print(json.dumps(long_highlights_report(args.data_dir,args.campaign_id,args.run_id,
                 min_ms=args.min_ms,max_ms=args.max_ms,target_ms=args.target_ms,
-                keywords=tuple(args.keyword),limit=args.limit)))
+                keywords=tuple(args.keyword),limit=args.limit,expected_review_sha256=args.expected_review_sha256)))
             return 0
         if args.command == "long-transcription-runtime-review":
             from .transcription_runtime_review import review
