@@ -47,6 +47,29 @@ class LongLineageSchemaTests(unittest.TestCase):
         self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])
         self.assertEqual(self.conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
 
+    def test_schema40_upgrade_preserves_existing_run_and_window(self):
+        # Simulate an installed schema-40 prefix with existing journal metadata.
+        self.conn.execute("DROP TABLE advisory_clip_lineage")
+        self.conn.execute("DROP INDEX long_run_campaign_identity")
+        self.conn.execute("PRAGMA user_version=40")
+        self.conn.execute("INSERT INTO long_transcription_windows(run_id,window_index,state) VALUES (?,0,'queued')",
+                          (self.rid,))
+        self.conn.commit()
+        run_before=self.conn.execute("SELECT * FROM long_transcription_runs").fetchall()
+        window_before=self.conn.execute("SELECT * FROM long_transcription_windows").fetchall()
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],41)
+        self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_runs").fetchall(),run_before)
+        self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_windows").fetchall(),window_before)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)
+        self.assertEqual(self.conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+        self.assertEqual(self.conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
+        migrate(self.conn)
+        self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_runs").fetchall(),run_before)
+        self.assertEqual(self.conn.execute("SELECT * FROM long_transcription_windows").fetchall(),window_before)
+        self.insert()
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],1)
+
     def test_duplicate_and_cross_campaign_rejected(self):
         self.insert()
         for overrides in ({},{"lineage_sha256":"9"*64},{"lineage_sha256":"9"*64,"campaign_id":self.other},
