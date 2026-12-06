@@ -285,6 +285,23 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertNotIn("invoke<",panel)
         self.assertNotIn("localStorage",panel)
 
+    def test_subtitle_sidecar_preview_remains_read_only_and_revision_scoped(self):
+        panel=(DESKTOP/"src"/"SubtitleEditorPanel.tsx").read_text(encoding="utf-8")
+        for marker in ("subtitleSidecarSelection(selected,format)",
+                       "visibleSubtitleSidecar(sidecar,selected,format,!blocked)",
+                       "await prepareSubtitleSidecar(sidecarRequest)",
+                       "matchesSubtitleSidecar(result,selected,format)",
+                       "canonicalSubtitleSidecarPayload(preview)",
+                       "function clear(){clearSidecar();",
+                       "setSnapshot(null)",
+                       "Prepare approved subtitle file (read only)"):
+            self.assertIn(marker,panel)
+        route=panel.split("async function prepareSidecar()",1)[1].split("return <section",1)[0]
+        self.assertNotIn("controller.submit",route)
+        self.assertNotIn("reviewSubtitleEditor",route)
+        self.assertNotIn("dangerouslySetInnerHTML",panel)
+        self.assertNotIn("createObjectURL",panel)
+
     def test_subtitle_sidecar_route_is_fixed_read_only_preparation(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_subtitle_sidecar(",1)[1].split("#[tauri::command]",1)[0]

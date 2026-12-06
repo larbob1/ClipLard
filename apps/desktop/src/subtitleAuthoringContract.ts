@@ -246,3 +246,7 @@ export function matchesSubtitleSidecar(result:SubtitleSidecarResult,snapshot:Sub
     result.translated_cues.length===snapshot.source_cues.length&&result.translated_cues.every((c,i)=>c.start_ms===snapshot.source_cues[i].start_ms&&
       c.end_ms===snapshot.source_cues[i].end_ms&&c.text===h.texts[i]);
 }
+
+export function visibleSubtitleSidecar(result:SubtitleSidecarResult|null,snapshot:SubtitleResult|null,format:SubtitleSidecarFormat,available:boolean):SubtitleSidecarResult|null{
+  return available&&result&&snapshot&&matchesSubtitleSidecar(result,snapshot,format)?result:null;
+}

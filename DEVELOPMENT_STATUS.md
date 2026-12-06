@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: ce15e1df986150090116c6f31b7bc40a7920c30b
+Prior baseline: 73543b8ea7b914f0fddb183bbff62a1d72772935
 
 ## Implemented
+- Cycle 410: cycle 408 Python CI 47655918177 all four passed; cycle 409 desktop CI 47656153982 and both Linux Python jobs 47656153998 passed, Windows pending. Added interactive approved SRT/WebVTT preparation to subtitle editor with single shared operation lock, exact saved snapshot/format validation, normalized plain-text payload preview, byte count, approval and digest metadata. Invalidates preview on changes and failed preparation, never uses unsaved text, writes no file. Added visibility and static UI assertions. New CI pending; native execution unverified.
 - Cycle 409: cycle 408 Python CI 47655918177 both Linux jobs passed, Windows pending at inspection. Added fixed 2048-byte native approved sidecar preparation route, exact TypeScript selection/flags/plan/cue validation, shared canonical Python-compatible whitespace normalization, independent SRT/VTT encoding, revision/payload/plan digest and UTF-8 byte-count checks, plus exact approved snapshot timing comparison. Added isolated golden and malformed-response assertions and static route tests. No destination or file writes, UI not exposed yet. New CI pending; native execution unverified.
 - Cycle 408: cycle 407 Python CI 47655705517 both Linux jobs passed; cycle 406 and 407 Windows jobs pending at inspection. Started R011 with existing-schema-only read-only SRT/VTT preparation using exact approved translation revision/base/approval fences and existing source/export eligibility snapshot. Bounded translated cues, format-specific canonical bytes/digest and deterministic plan digest, no destination or writes. Three synthetic regression methods covering Unicode golden bytes, legacy export parity, stale approval/provenance and CLI bounds. New Python CI pending; native route, frontend verification and export remain outstanding.
 - Cycle 407: cycle 405 Python CI 47655255945 all four passed; cycle 406 desktop CI 47655504602 and both Linux Python jobs 47655504589 passed, Windows pending. Audited R010 composition handoff: exact current template digest, same caption profile style and approved trim-relative cues are already required. Added synthetic editor-to-composition regression for trusted ASS font/color substitution digest, no logo reads or native execution, stale revision and mismatched style rejection. Recorded native acceptance and remaining logo/restart/render boundaries. New Python CI pending; no native acceptance claim.
@@ -25,9 +26,9 @@ Prior baseline: ce15e1df986150090116c6f31b7bc40a7920c30b
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 409 desktop/Python CI and remaining prior jobs; correct failures first.
-2. R011 interactive approved sidecar preparation and exact file preview.
-3. R011 explicit non-overwriting export; native asset/destination selection remains separately gated.
+1. Verify cycle 410 desktop/Python CI and remaining prior jobs; correct failures first.
+2. R011 exact confirmed non-overwriting sidecar export using a fixed managed destination and existing translation provenance checks; no arbitrary paths.
+3. R011 export receipt verification and recovery; native destination picker remains separately gated.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

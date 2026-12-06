@@ -91,3 +91,18 @@ for(const format of ["srt","vtt"]){
   await assert.rejects(()=>verifySidecar({...observation,plan:forged},request,hash));
 }
 console.log("Approved sidecar exact selection, canonical SRT/VTT bytes, independent digests and snapshot timing assertions passed");
+
+const {visibleSubtitleSidecar:visibleSidecar}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
+const pRequest=selectSidecar(approved,"srt"),pPayload=S(source_cues,texts,4000);
+const previewPlan={...pRequest,source_language:"en",origin:"manual",duration_ms:4000,cue_count:2,payload_sha256:hash(pPayload),size_bytes:Buffer.byteLength(pPayload),plan_sha256:""};
+previewPlan.plan_sha256=hash(sidecarPlan(previewPlan));
+const preparedPreview={selection:pRequest,observed_at:23,plan:previewPlan,translated_cues:translated};
+assert.equal(visibleSidecar(preparedPreview,approved,"srt",true),preparedPreview);
+assert.equal(visibleSidecar(preparedPreview,approved,"vtt",true),null);
+assert.equal(visibleSidecar(preparedPreview,approved,"srt",false),null);
+assert.equal(visibleSidecar(preparedPreview,null,"srt",true),null);
+assert.equal(visibleSidecar(null,approved,"srt",true),null);
+assert.equal(visibleSidecar(preparedPreview,saved,"srt",true),null);
+assert.equal(visibleSidecar(preparedPreview,{...approved,clip_id:"d".repeat(32)},"srt",true),null);
+assert.equal(visibleSidecar(preparedPreview,{...approved,current:{...approved.current,revision:2}},"srt",true),null);
+console.log("Approved subtitle preview scope, format and visibility assertions passed");

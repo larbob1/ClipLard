@@ -1,8 +1,8 @@
 import {useState,useRef} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,matchesSubtitleExport,type SubtitleExportTarget} from "./campaignReviewSelection";
-import {reviewSubtitleEditor} from "./backend";
-import {validSubtitleLanguage,subtitlePreparation,subtitleSaveRequest,subtitleApprovalRequest,matchesSubtitleSource,type SubtitleResult} from "./subtitleAuthoringContract";
+import {reviewSubtitleEditor,prepareSubtitleSidecar} from "./backend";
+import {validSubtitleLanguage,subtitlePreparation,subtitleSaveRequest,subtitleApprovalRequest,matchesSubtitleSource,subtitleSidecarSelection,matchesSubtitleSidecar,visibleSubtitleSidecar,canonicalSubtitleSidecarPayload,type SubtitleSidecarFormat,type SubtitleSidecarResult,type SubtitleResult} from "./subtitleAuthoringContract";
 import type {SubtitleWriteController} from "./useSubtitleWriteSession";
 
 const stamp=(ms:number)=>String(Math.floor(ms/60000)).padStart(2,"0")+":"+String(Math.floor(ms/1000)%60).padStart(2,"0")+"."+String(ms%1000).padStart(3,"0");
@@ -12,14 +12,18 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const lock=useRef(false);
+  const [format,setFormat]=useState<SubtitleSidecarFormat>("srt"),[sidecar,setSidecar]=useState<SubtitleSidecarResult|null>(null),[sidecarNotice,setSidecarNotice]=useState("");
   const scoped=(pinned?matchesSubtitleExport(pinned,campaign,clip):validScopedReviewTarget(source.status,source.loading,campaign,clip))&&validSubtitleLanguage(language);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.clip_id===clip&&snapshot.target_language===language?snapshot:null;
   const blocked=busy||controller.state.state!=="idle";
   const prepare=selected?subtitlePreparation(selected,texts):null;
   const save=selected?subtitleSaveRequest(selected,texts,saveAck):null;
   const approval=selected?subtitleApprovalRequest(selected,approveAck):null;
-  function clear(){setSnapshot(null);setTexts([]);setSaveAck(false);setApproveAck(false);setNotice("");}
-  function edit(next:string[]){setTexts(next);setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(s=>s?{...s,mode:"open",plan:null}:null);}
+  const sidecarRequest=selected?subtitleSidecarSelection(selected,format):null;
+  const preview=visibleSubtitleSidecar(sidecar,selected,format,!blocked);
+  function clearSidecar(){setSidecar(null);setSidecarNotice("");}
+  function clear(){clearSidecar();setSnapshot(null);setTexts([]);setSaveAck(false);setApproveAck(false);setNotice("");}
+  function edit(next:string[]){if(lock.current||blocked)return;clearSidecar();setTexts(next);setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(s=>s?{...s,mode:"open",plan:null}:null);}
   async function open(){
     if(lock.current||blocked||!scoped)return;
     lock.current=true;setBusy(true);clear();
@@ -31,7 +35,7 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
   }
   async function prepareRevision(){
     if(lock.current||blocked||!selected||!prepare)return;
-    lock.current=true;setBusy(true);setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(null);
+    lock.current=true;setBusy(true);clearSidecar();setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(null);
     try{
       const result=await reviewSubtitleEditor(prepare);
       if(!matchesSubtitleSource(selected,result))throw Error("Subtitle source changed");
@@ -42,12 +46,26 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
   async function write(kind:"save"|"approve"){
     const request=kind==="save"?save:approval;
     if(lock.current||blocked||!selected||!request)return;
-    lock.current=true;setBusy(true);setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    lock.current=true;setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
     try{await controller.submit(request,selected);}
     finally{lock.current=false;setBusy(false);}
   }
+  async function prepareSidecar(){
+    if(lock.current||blocked||!selected||!sidecarRequest)return;
+    lock.current=true;setBusy(true);clearSidecar();
+    try{
+      const result=await prepareSubtitleSidecar(sidecarRequest);
+      if(!matchesSubtitleSidecar(result,selected,format))throw Error("Approved subtitle snapshot changed");
+      setSidecar(result);
+      setSidecarNotice("Exact approved subtitle payload independently verified.");
+    }catch{
+      setSidecarNotice("Sidecar preparation unavailable or approved revision changed. Reload the editor before preparing again.");
+      setSnapshot(null);
+      setSaveAck(false);setApproveAck(false);
+    }finally{lock.current=false;setBusy(false);}
+  }
   return <section className="panel" aria-label="Local subtitle editor"><h2>Local subtitle editor</h2>
-    <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference, sidecar export or publication occurs.</p>
+    <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference or publication occurs. Approved subtitle sidecar preparation is read-only; no file is created here.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from finalized export records in Clips.</p><p>Campaign: <code>{campaign}</code> · Export: <code>{clip}</code></p>
         <p>Recorded export state is not a current integrity or permission check. Loading revalidates local source and export bytes and provenance.</p>
@@ -58,7 +76,7 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
       <p>Use a lowercase two- or three-letter language tag, optionally with an uppercase region (for example es or pt-BR).</p>
       <button type="submit" disabled={blocked||!scoped}>Load subtitle editor</button>
     </form>
-    <p role="status">{busy?"Checking local subtitle records…":notice||(!selected?"Load the exact export to begin.":"Subtitle snapshot loaded.")}</p>
+    <p role="status">{busy?"Checking local subtitle records…":notice||sidecarNotice||(!selected?"Load the exact export to begin.":"Subtitle snapshot loaded.")}</p>
     {selected&&<div className="campaign">
       <p>{selected.source_language} → {selected.target_language} · {selected.source_cues.length} cues · {selected.duration_ms/1000} seconds</p>
       <p>Source base SHA-256: <code>{selected.base_sha256}</code></p>
@@ -71,6 +89,32 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
         {subtitleApprovalRequest(selected,true)&&<><label><input type="checkbox" checked={approveAck} disabled={blocked} onChange={e=>setApproveAck(e.target.checked)}/>I reviewed the exact saved translation and approve this revision locally, not the unsaved fields.</label>
           <button type="button" disabled={blocked||!approval} onClick={()=>void write("approve")}>Approve saved subtitle revision</button></>}
       </>:<p>No saved translation revision.</p>}
+      <section className="campaign" aria-label="Approved subtitle sidecar preparation">
+        <h3>Prepare subtitle file</h3>
+        <p>Only the exact saved, locally approved, current translation is used. Unsaved text is not included. Preparation checks local source and exported clip bytes and provenance again.</p>
+        <label>Subtitle file format<select value={format} disabled={blocked} onChange={e=>{if(lock.current||blocked)return;const next=e.target.value;if(next==="srt"||next==="vtt"){clearSidecar();setFormat(next);}}}>
+          <option value="srt">SubRip (.srt)</option><option value="vtt">WebVTT (.vtt)</option>
+        </select></label>
+        <button type="button" disabled={blocked||!sidecarRequest} onClick={()=>void prepareSidecar()}>Prepare approved subtitle file (read only)</button>
+        <p role="status">{!sidecarRequest?"A current approved translation revision is required.":busy?"Checking local subtitle records…":sidecarNotice||"No verified file preview prepared."}</p>
+        {preview&&<div className="campaign">
+          <h4>Verified {preview.plan.format.toUpperCase()} file preview</h4>
+          <dl>
+            <dt>Approved revision</dt><dd>{preview.plan.revision}</dd>
+            <dt>Approved at</dt><dd>{new Date(preview.plan.approved_at*1000).toISOString()}</dd>
+            <dt>Prepared at</dt><dd>{new Date(preview.observed_at*1000).toISOString()}</dd>
+            <dt>Language</dt><dd>{preview.plan.source_language} → {preview.plan.target_language}</dd>
+            <dt>Cues / duration</dt><dd>{preview.plan.cue_count} / {preview.plan.duration_ms/1000} seconds</dd>
+            <dt>Encoding / size</dt><dd>UTF-8 / {preview.plan.size_bytes.toLocaleString()} bytes</dd>
+            <dt>Translation SHA-256</dt><dd><code>{preview.plan.translation_sha256}</code></dd>
+            <dt>Source SHA-256</dt><dd><code>{preview.plan.source_sha256}</code></dd>
+            <dt>File SHA-256</dt><dd><code>{preview.plan.payload_sha256}</code></dd>
+            <dt>Plan SHA-256</dt><dd><code>{preview.plan.plan_sha256}</code></dd>
+          </dl>
+          <div className="table-wrap" role="region" tabIndex={0} aria-label="Exact subtitle text preview (scrollable)"><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{canonicalSubtitleSidecarPayload(preview)}</pre></div>
+          <p>Exact normalized text preview with preserved timing; no destination selected, file created, media modified or publication authorized. Preparation is an observation, not proof that eligibility will remain unchanged.</p>
+        </div>}
+      </section>
       <h3>Manual cue editing</h3>
       {selected.fixture_texts&&<><p>A small exact synthetic fixture is available. It is not general machine translation.</p><button type="button" disabled={blocked} onClick={()=>edit([...selected.fixture_texts!])}>Replace unsaved text with fixture</button></>}
       <form className="campaign-editor" onSubmit={e=>{e.preventDefault();void prepareRevision();}}>

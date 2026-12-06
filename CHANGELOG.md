@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add interactive approved SRT/WebVTT preparation and exact plain-text payload preview in the subtitle editor, bound to the saved approved revision and format; no destination or file writes.
 - Add fixed native approved sidecar preparation route and independent frontend SRT/VTT encoding, revision/payload/plan digests, byte count and approved snapshot matching; no destination or file writes.
 - Stage read-only approved translation sidecar preparation for SRT and WebVTT with exact revision/source/approval fences, bounded cues and canonical payload/plan digests; no destination or file writes.
 - Audit metadata-only branding editor composition handoff with synthetic trusted ASS substitution and exact current revision/style rejection regression; record remaining native acceptance requirements.
