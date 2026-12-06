@@ -7,12 +7,16 @@ Acknowledgement uses the bounded local command and desktop review interface.
 from contextlib import contextmanager
 import uuid
 
-from . import desktop_metadata_recovery, desktop_translation_recovery
+from . import desktop_metadata_recovery, desktop_translation_recovery, desktop_draft_recovery, desktop_slot_recovery
+from .desktop_validation import parse_request
 from . import publication_drafts as drafts
 from .crop_plans import _hex
 from .scheduler_config import _epoch
 
 KINDS=("metadata","subtitle")
+# Staged storage only. Do not change the active route inventory until the
+# migration, typed recovery interface and writer protections ship together.
+KINDS_48=KINDS+("draft","reservation")
 TABLE="local_write_recovery"
 MAX_REFERENCE=1024
 DDL_46="""CREATE TABLE local_write_recovery (
@@ -30,6 +34,9 @@ DDL=DDL_46.replace("    CHECK((reference_json IS NULL)=(reference_sha256 IS NULL
     "    CHECK((reference_json IS NULL)=(reference_sha256 IS NULL)),")
 
 
+DDL_48=DDL.replace("kind IN ('metadata','subtitle')","kind IN ('metadata','subtitle','draft','reservation')")
+
+
 def _generation(value):
     if not isinstance(value,str) or len(value)!=32 or any(c not in "0123456789abcdef" for c in value):
         raise ValueError("Invalid local recovery generation")
@@ -41,6 +48,10 @@ def _reference(kind,raw):
         value=desktop_metadata_recovery._request(raw)
     elif kind=="subtitle":
         value=desktop_translation_recovery._request(raw)
+    elif kind=="draft":
+        value=desktop_draft_recovery._request(parse_request(raw,MAX_REFERENCE))
+    elif kind=="reservation":
+        value=desktop_slot_recovery._request(parse_request(raw,MAX_REFERENCE))
     else:
         raise ValueError("Unsupported local recovery kind")
     canonical=drafts._json(value)
@@ -81,6 +92,40 @@ def upgrade_47_locked(conn):
     read_locked(conn)
 
 
+def upgrade_48_locked(conn):
+    """Staged migration for isolated fixtures; not called by migrate yet.
+
+    Preserve exact unresolved evidence, rotate every old generation and
+    conservatively mark unresolved intents spent. New kinds begin idle.
+    Caller owns the migration transaction and version update.
+    """
+    if not conn.in_transaction:
+        raise ValueError("Journal upgrade requires migration transaction")
+    old=_read_state(conn,legacy=False)
+    previous={record["generation"] for record in old.values()}
+    next_records={}
+    for kind in KINDS_48:
+        generation=_generation(uuid.uuid4().hex)
+        if generation in previous or any(r["generation"]==generation for r in next_records.values()):
+            raise ValueError("Local recovery generation did not advance")
+        if kind in old:
+            record={**old[kind],"generation":generation,
+                    "phase":"idle" if old[kind]["reference"] is None else "spent"}
+        else:
+            record={"generation":generation,"reference":None,"reference_sha256":None,
+                    "admitted_at":None,"phase":"idle"}
+        next_records[kind]=record
+    conn.execute("DROP TABLE local_write_recovery")
+    conn.execute(DDL_48)
+    for kind,record in next_records.items():
+        reference=record["reference"]
+        conn.execute("INSERT INTO local_write_recovery VALUES (?,?,?,?,?,?)",
+                     (kind,record["generation"],None if reference is None else drafts._json(reference),
+                      record["reference_sha256"],record["admitted_at"],record["phase"]))
+    if _read_state(conn,legacy=False,expanded=True)!=next_records:
+        raise ValueError("Expanded journal inventory changed")
+
+
 def read_locked(conn):
     """Validate the complete staged two-kind inventory in one transaction."""
     if not conn.in_transaction:
@@ -106,15 +151,19 @@ def read_state(conn):
     return _read_state(conn,legacy=False)
 
 
-def _read_state(conn,*,legacy):
+def _read_state(conn,*,legacy,expanded=False):
+    if legacy and expanded:
+        raise ValueError("Invalid journal schema selection")
+    kinds=KINDS_48 if expanded else KINDS
+    ddl=DDL_48 if expanded else DDL_46 if legacy else DDL
     schema=conn.execute("SELECT type,sql FROM sqlite_schema WHERE name=?", (TABLE,)).fetchall()
-    if schema!=[("table",DDL_46 if legacy else DDL)]:
+    if schema!=[("table",ddl)]:
         raise ValueError("Invalid local recovery table structure")
     rows=conn.execute("""SELECT kind,generation,
         CASE WHEN typeof(reference_json)='text' AND length(CAST(reference_json AS BLOB))<=1024
              THEN reference_json END,reference_sha256,admitted_at,reference_json IS NULL
-        """+(",NULL" if legacy else ",phase")+" FROM local_write_recovery ORDER BY kind LIMIT 3").fetchall()
-    if len(rows)!=len(KINDS) or {row[0] for row in rows}!=set(KINDS):
+        """+(",NULL" if legacy else ",phase")+" FROM local_write_recovery ORDER BY kind LIMIT ?",(len(kinds)+1,)).fetchall()
+    if len(rows)!=len(kinds) or {row[0] for row in rows}!=set(kinds):
         raise ValueError("Incomplete local recovery inventory")
     records={}
     for kind,generation,raw,digest,admitted,empty,phase in rows:

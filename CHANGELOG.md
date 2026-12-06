@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage schema 48 four-kind journal migration and exact draft/reservation reference validation; production schema remains 47.
 - Stage transaction-owned historical mock draft/reservation observations with bounded observation clocks; existing routes and journal schema unchanged.
 - Serialize fresh desktop revision reference preparation and journal admission under one immediate transaction, with lock-bound clock and competing-writer regressions.
 - Enable fresh durable admission for fixed desktop metadata/translation revision CLI writes; require explicit historical journal acknowledgement after settlement.

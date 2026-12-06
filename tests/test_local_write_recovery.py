@@ -190,3 +190,80 @@ class LocalWriteRecoveryTests(unittest.TestCase):
                 self.admit(generation=generation)
         self.assertEqual(journal.inspect(self.conn),before)
         self.assertFalse(self.conn.in_transaction)
+
+    def test_staged_schema48_migration_preserves_evidence_and_fences_old_generations(self):
+        initial=journal.inspect(self.conn)
+        first=self.admit()
+        subtitle={k:v for k,v in self.reference.items() if k not in ("candidate_id","platform")}
+        subtitle.update(clip_id="e"*32,target_language="es")
+        second=journal.admit(self.conn,"subtitle",subtitle,expected_generation=initial["subtitle"]["generation"],admitted_at=21)
+        with journal.fenced_database_write(self.conn,"subtitle",subtitle,generation=second["generation"],admitted_at=21):
+            pass
+        before=journal.inspect(self.conn)
+        with self.assertRaisesRegex(ValueError,"migration transaction"):
+            journal.upgrade_48_locked(self.conn)
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+        after=journal._read_state(self.conn,legacy=False,expanded=True)
+        self.assertEqual(set(after),set(journal.KINDS_48))
+        self.assertEqual(len({r["generation"] for r in after.values()}),4)
+        for kind in journal.KINDS:
+            self.assertNotIn(after[kind]["generation"],{r["generation"] for r in before.values()})
+            self.assertEqual(after[kind],{**before[kind],"generation":after[kind]["generation"],"phase":"spent"})
+        for kind in ("draft","reservation"):
+            self.assertEqual(after[kind],{"generation":after[kind]["generation"],"phase":"idle",
+                                         "reference":None,"reference_sha256":None,"admitted_at":None})
+        # Old active contracts must refuse the expanded schema, not hide slots.
+        with self.assertRaises(ValueError):
+            journal.inspect(self.conn)
+        with self.assertRaises(ValueError),journal.fenced_database_write(self.conn,"metadata",self.reference,
+                generation=first["generation"],admitted_at=20):
+            self.fail("Old generation entered expanded schema")
+        with self.conn:
+            self.conn.execute("DELETE FROM local_write_recovery WHERE kind='reservation'")
+        with self.assertRaisesRegex(ValueError,"Incomplete local recovery inventory"):
+            journal._read_state(self.conn,legacy=False,expanded=True)
+
+    def test_staged_schema48_invalid_inventory_and_generation_roll_back(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        before=journal.inspect(self.conn)
+        with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=before["metadata"]["generation"])):
+            with self.assertRaisesRegex(ValueError,"did not advance"):
+                with self.conn:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    journal.upgrade_48_locked(self.conn)
+        self.assertEqual(journal.inspect(self.conn),before)
+        with self.assertRaises(ValueError):
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE")
+                self.conn.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+                journal.upgrade_48_locked(self.conn)
+        self.assertEqual(journal.inspect(self.conn),before)
+
+    def test_staged_schema48_reference_validation(self):
+        draft={"campaign_id":"a"*32,"clip_id":"b"*32,"account_id":"c"*32,"platform":"youtube",
+               "metadata_sha256":"d"*64,"export_provenance_sha256":"e"*64}
+        reservation={"campaign_id":"a"*32,"draft_id":"b"*32,"account_id":"c"*32,"platform":"youtube",
+                     "draft_sha256":"d"*64,"export_provenance_sha256":"e"*64,
+                     "scheduled_at":600,"timezone":"UTC","spacing_seconds":60}
+        from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
+        try:
+            ZoneInfo("UTC")
+        except ZoneInfoNotFoundError:
+            self.skipTest("UTC zone data unavailable")
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            journal.upgrade_48_locked(self.conn)
+        for kind,reference in (("draft",draft),("reservation",reservation)):
+            raw=journal.drafts._json(reference)
+            self.assertEqual(journal._reference(kind,raw),reference)
+            for invalid in (raw+" ",journal.drafts._json({**reference,"private":"fixture"}),
+                            journal.drafts._json({**reference,"platform":True})):
+                with self.assertRaises(ValueError):
+                    journal._reference(kind,invalid)
+            with self.conn:
+                self.conn.execute("UPDATE local_write_recovery SET reference_json=?,reference_sha256=?,admitted_at=20,phase='spent' WHERE kind=?",
+                                  (raw,hashlib.sha256(raw.encode()).hexdigest(),kind))
+            self.assertEqual(journal._read_state(self.conn,legacy=False,expanded=True)[kind]["reference"],reference)
