@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Bind exact conversion review and recorded provenance inventory in a separate same-snapshot prerequisite report.
 - Inventory exact recorded long-run provenance without claiming native execution attestation or production admission.
 - Add a fail-closed proposed local captioned render intent contract with exact review binding and explicit admission prerequisites.
 - Bind exact coordinate preparation into advisory conversion review v2 and independently verify its manifest digest in the desktop.

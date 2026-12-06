@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 8107b9c5acd56409d0e75ec23ababb351671574e
+Prior baseline: c5dbc6e857da563c1c5999380beb437929beae7d
 
 ## Implemented
-- Cycle 273: cycle 272 Python CI 47607618326 both Linux jobs passed (946 tests, 936 passed, ten skipped on Linux 3.13), including admission intent assertions; Windows pending at inspection. Audited experimental worker and provenance gaps. Added internal exact read-only recorded provenance inventory with journal and attempt digest fences, ordered window identity hash, missing final evidence, incomplete history and mixed runtime-review detection. No attestation or authority even with complete non-simulated metadata. Added synthetic integration regression for complete/mixed/partial/stale/revoked evidence. New CI pending. No CLI/IPC or database schema change, native execution, production admission or user data access.
+- Cycle 274: cycle 273 Python CI 47607894711 both Linux jobs passed (947 tests, 937 passed, ten skipped on Linux 3.13), including recorded provenance inventory; Windows pending at inspection. Added separate combined conversion prerequisite report, mandatory exact prior conversion review digest, same read transaction for reconstructed conversion and recorded provenance, generation-bound envelope and optional exact prerequisite comparison. Refactored shared internal helpers without changing existing conversion v2 or inventory v1 formats. Expanded integration tests for both selections, digest binding, stale generation, revocation and no writes. New CI pending. No schema/CLI/IPC change, trusted native attestation, production admission, rendering or actual user data access.
 
 ## Next
-1. Verify new Python CI and resolve regressions.
-2. Connect recorded provenance inventory to exact conversion review or a separate read-only prerequisite report, preserving digest version boundaries.
-3. Define trusted execution receipt producer semantics before any storage or worker integration. Native runtime/seek verification, strict compiler/React/Tauri checks, actual admission and rendering remain deferred.
+1. Verify Python CI and resolve regressions.
+2. Define canonical, bounded observed execution receipt data and trusted producer/consumer boundaries, including source snapshot, PCM identity, window coordinates, runtime review and payload binding. Do not claim loaded runtime or seek attestation from metadata or backfill historical evidence.
+3. Strict compiler/React/Tauri checks, native inference and media acceptance, production admission and rendering remain deferred.
 
 NOT RELEASE READY.

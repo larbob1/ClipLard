@@ -1259,6 +1259,44 @@ class LongTranscriptionTests(unittest.TestCase):
             conversion_review=conversion.report(self.data,*scope,**conversion_options,clock=lambda:14)
             self.assertEqual(conversion.review(conn,*scope,**conversion_options,clock=lambda:14),conversion_review)
             self.assertEqual(db.read_bytes(),before_conversion)
+            from cliplard import advisory_conversion_prerequisites as prerequisites
+            from cliplard.long_provenance_review import preview as provenance_preview
+            provenance=provenance_preview(conn,self.cid,rid,
+                expected_journal_sha256=conversion_review["journal_sha256"],
+                expected_attempt_evidence_sha256=conversion_review["attempt_evidence_sha256"],clock=lambda:14)
+            combined_options={**conversion_options,"expected_review_sha256":conversion_review["review_sha256"]}
+            combined=prerequisites.preview(conn,*scope,**combined_options,clock=lambda:14)
+            self.assertEqual(combined,prerequisites.report(self.data,*scope,**combined_options,clock=lambda:14))
+            self.assertEqual(combined["recorded_provenance"],provenance)
+            self.assertEqual(combined["conversion_review"],{**conversion_review,"expected_review_matched":True})
+            self.assertEqual(combined["generation"],conversion_review["generation"])
+            self.assertTrue(combined["same_snapshot_checked"])
+            self.assertIn("trusted_execution_receipts_missing",combined["recorded_provenance"]["blockers"])
+            combined_identity={k:combined[k] for k in ("schema_version","kind","campaign_id","lineage_sha256",
+                "draft_sha256","generation","review_sha256","inventory_sha256")}
+            self.assertEqual(combined["prerequisites_sha256"],_hash(_encode(combined_identity)))
+            for flag in ("trusted_runtime_verified","native_seek_verified","admission_allowed",
+                         "rendering_enabled","publishing_enabled"):
+                self.assertIs(combined[flag],False)
+            self.assertNotIn("Corrected",json.dumps(combined))
+            self.assertNotIn(str(self.path),json.dumps(combined))
+            self.assertEqual(prerequisites.preview(conn,*scope,**combined_options,
+                expected_prerequisites_sha256=combined["prerequisites_sha256"],clock=lambda:14),
+                {**combined,"expected_prerequisites_matched":True})
+            original_combined=prerequisites.preview(conn,*scope,**original_options,
+                expected_review_sha256=original_review["review_sha256"],clock=lambda:14)
+            self.assertEqual(original_combined["inventory_sha256"],combined["inventory_sha256"])
+            self.assertNotEqual(original_combined["prerequisites_sha256"],combined["prerequisites_sha256"])
+            for change in ({"expected_review_sha256":"0"*64},{"expected_review_sha256":None},
+                           {"expected_prerequisites_sha256":"0"*64},{"record_sha256":None}):
+                with self.subTest(change=change),self.assertRaises(ValueError):
+                    prerequisites.preview(conn,*scope,**{**combined_options,**change},clock=lambda:14)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                prerequisites.preview(conn,*scope,**combined_options,clock=lambda:14)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            self.assertEqual(db.read_bytes(),before_conversion)
             self.assertEqual(original_review["caption_selection"],"original")
             self.assertEqual(original_review["changed_count"],0)
             self.assertIsNone(original_review["record_sha256"])
@@ -1614,6 +1652,12 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(fresh_conversion["generation"],fresh_generation)
             self.assertNotEqual(fresh_conversion["review_sha256"],conversion_review["review_sha256"])
             self.assertEqual(fresh_conversion["coordinate_manifest_sha256"],conversion_review["coordinate_manifest_sha256"])
+            with self.assertRaises(ValueError):
+                prerequisites.preview(conn,*scope,**combined_options,clock=lambda:15)
+            fresh_combined=prerequisites.preview(conn,*scope,**conversion_options,
+                expected_review_sha256=fresh_conversion["review_sha256"],clock=lambda:15)
+            self.assertEqual(fresh_combined["inventory_sha256"],combined["inventory_sha256"])
+            self.assertNotEqual(fresh_combined["prerequisites_sha256"],combined["prerequisites_sha256"])
             with self.assertRaisesRegex(ValueError,"generation changed"):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             fresh=revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:15)
@@ -1626,6 +1670,9 @@ class LongTranscriptionTests(unittest.TestCase):
             conn.commit()
             with self.assertRaises(ValueError):
                 conversion.report(self.data,*scope,**conversion_options,clock=lambda:15)
+            with self.assertRaises(ValueError):
+                prerequisites.report(self.data,*scope,**conversion_options,
+                    expected_review_sha256=fresh_conversion["review_sha256"],clock=lambda:15)
             with self.assertRaises(ValueError):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions WHERE record_sha256=?",(row[1],)).fetchone(),row)
