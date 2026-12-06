@@ -61,3 +61,16 @@ export function matchesMetadataCandidate(target:MetadataCandidateTarget,campaign
   return target.kind==="candidate"&&/^[0-9a-f]{32}$/.test(campaign)&&/^[0-9a-f]{32}$/.test(id)&&
     campaign===target.campaignId&&id===target.targetId;
 }
+
+export type SubtitleExportTarget={kind:"export";campaignId:string;targetId:string};
+// Recorded finalized export selection is not an integrity or eligibility grant.
+export function selectSubtitleExport(page:LibraryReviewPage|null,loading:boolean,id:string):SubtitleExportTarget|null{
+  if(loading||!page||page.view!=="exports"||!/^[0-9a-f]{32}$/.test(id))return null;
+  const rows=page.items.filter(item=>item.id===id);
+  if(rows.length!==1||rows[0].state!=="exported"||!/^[0-9a-f]{32}$/.test(rows[0].campaign_id))return null;
+  return {kind:"export",campaignId:rows[0].campaign_id,targetId:id};
+}
+export function matchesSubtitleExport(target:SubtitleExportTarget,campaign:string,id:string):boolean{
+  return target.kind==="export"&&/^[0-9a-f]{32}$/.test(campaign)&&/^[0-9a-f]{32}$/.test(id)&&
+    campaign===target.campaignId&&id===target.targetId;
+}

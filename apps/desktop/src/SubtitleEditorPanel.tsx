@@ -1,18 +1,18 @@
 import {useState,useRef} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
-import {validScopedReviewTarget} from "./campaignReviewSelection";
+import {validScopedReviewTarget,matchesSubtitleExport,type SubtitleExportTarget} from "./campaignReviewSelection";
 import {reviewSubtitleEditor} from "./backend";
 import {validSubtitleLanguage,subtitlePreparation,subtitleSaveRequest,subtitleApprovalRequest,matchesSubtitleSource,type SubtitleResult} from "./subtitleAuthoringContract";
 import type {SubtitleWriteController} from "./useSubtitleWriteSession";
 
 const stamp=(ms:number)=>String(Math.floor(ms/60000)).padStart(2,"0")+":"+String(Math.floor(ms/1000)%60).padStart(2,"0")+"."+String(ms%1000).padStart(3,"0");
-export function SubtitleEditorPanel({source,controller}:{source:CampaignReviewSource;controller:SubtitleWriteController}){
-  const [campaign,setCampaign]=useState(""),[clip,setClip]=useState(""),[language,setLanguage]=useState("es");
+export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:SubtitleWriteController;pinned?:SubtitleExportTarget|null;onClearPinned?:()=>void}){
+  const [campaign,setCampaign]=useState(pinned?.campaignId??""),[clip,setClip]=useState(pinned?.targetId??""),[language,setLanguage]=useState("es");
   const [snapshot,setSnapshot]=useState<SubtitleResult|null>(null),[texts,setTexts]=useState<string[]>([]);
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const lock=useRef(false);
-  const scoped=validScopedReviewTarget(source.status,source.loading,campaign,clip)&&validSubtitleLanguage(language);
+  const scoped=(pinned?matchesSubtitleExport(pinned,campaign,clip):validScopedReviewTarget(source.status,source.loading,campaign,clip))&&validSubtitleLanguage(language);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.clip_id===clip&&snapshot.target_language===language?snapshot:null;
   const blocked=busy||controller.state.state!=="idle";
   const prepare=selected?subtitlePreparation(selected,texts):null;
@@ -47,10 +47,13 @@ export function SubtitleEditorPanel({source,controller}:{source:CampaignReviewSo
     finally{lock.current=false;setBusy(false);}
   }
   return <section className="panel" aria-label="Local subtitle editor"><h2>Local subtitle editor</h2>
-    <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Enter its export ID from Clips. Source timing is read-only. No inference, sidecar export or publication occurs.</p>
+    <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference, sidecar export or publication occurs.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
-      <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{clear();setCampaign(id);setClip("");}}/>
-      <label>Export ID<input required maxLength={32} value={clip} disabled={blocked} onChange={e=>{clear();setClip(e.target.value);}}/></label>
+      {pinned?<><p>Selected from finalized export records in Clips.</p><p>Campaign: <code>{campaign}</code> · Export: <code>{clip}</code></p>
+        <p>Recorded export state is not a current integrity or permission check. Loading revalidates local source and export bytes and provenance.</p>
+        <button type="button" disabled={blocked} onClick={onClearPinned}>Clear selected export and enter an ID manually</button></>:<>
+        <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{clear();setCampaign(id);setClip("");}}/>
+        <label>Export ID<input required maxLength={32} value={clip} disabled={blocked} onChange={e=>{clear();setClip(e.target.value);}}/></label></>}
       <label>Target language tag<input required maxLength={6} value={language} disabled={blocked} onChange={e=>{clear();setLanguage(e.target.value);}}/></label>
       <p>Use a lowercase two- or three-letter language tag, optionally with an uppercase region (for example es or pt-BR).</p>
       <button type="submit" disabled={blocked||!scoped}>Load subtitle editor</button>

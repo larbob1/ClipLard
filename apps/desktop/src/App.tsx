@@ -22,7 +22,7 @@ import {MetadataEditorPanel,MetadataWriteSessionPanel} from "./MetadataEditorPan
 import {useMetadataWriteSession} from "./useMetadataWriteSession";
 import {SubtitleEditorPanel,SubtitleWriteSessionPanel} from "./SubtitleEditorPanel";
 import {useSubtitleWriteSession} from "./useSubtitleWriteSession";
-import type {MetadataCandidateTarget} from "./campaignReviewSelection";
+import type {MetadataCandidateTarget,SubtitleExportTarget} from "./campaignReviewSelection";
 import { ScheduleReviewPanel } from "./ScheduleReviewPanel";
 import { AnalyticsPanel } from "./AnalyticsPanel";
 import { CampaignCostPanel } from "./CampaignCostPanel";
@@ -63,6 +63,7 @@ export function App() {
   const metadataWrite=useMetadataWriteSession();
   const subtitleWrite=useSubtitleWriteSession();
   const [metadataTarget,setMetadataTarget]=useState<MetadataCandidateTarget|null>(null);
+  const [subtitleTarget,setSubtitleTarget]=useState<SubtitleExportTarget|null>(null);
   const navigationScope=useRef(0);
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const previousSection = useRef<Section>(active);
@@ -154,12 +155,16 @@ export function App() {
   function navigate(name:Section){
     if(name===active)return;
     navigationScope.current++;
-    if(name!=="Publishing")setMetadataTarget(null);
+    if(name!=="Publishing"){setMetadataTarget(null);setSubtitleTarget(null);}
     setEditor(null);setConfirmResume(null);setWorkflowCampaign(null);setActive(name);
   }
   function openCandidateMetadata(target:MetadataCandidateTarget){
     if(active!=="Clips"||metadataWrite.state.state!=="idle")return;
-    setMetadataTarget(target);navigate("Publishing");
+    setSubtitleTarget(null);setMetadataTarget(target);navigate("Publishing");
+  }
+  function openExportSubtitle(target:SubtitleExportTarget){
+    if(active!=="Clips"||subtitleWrite.state.state!=="idle")return;
+    setMetadataTarget(null);setSubtitleTarget(target);navigate("Publishing");
   }
   const step=onboardingStep(loading,status);
   const reviewSource={status,loading,onPage:goToPage};
@@ -265,7 +270,7 @@ export function App() {
             <h2>Media processing queue</h2>
             {status ? <QueueTable transcription={status.media_tasks.transcribe} render={status.media_tasks.render}/> : <p>Backend unavailable.</p>}
             <p>Running records can include interrupted workers awaiting recovery.</p>
-          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key={"scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key={"schedule-scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/><ScheduleReviewPanel key={"schedule-calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Analytics" ? <><AnalyticsPanel key={request}/><CampaignCostPanel key={reviewKey} source={reviewSource}/></> : active==="Publishing" ? <><MetadataEditorPanel key={"metadata:"+reviewKey+":"+metadataWrite.state.state+":"+(metadataTarget?metadataTarget.campaignId+":"+metadataTarget.targetId:"manual")} source={reviewSource} controller={metadataWrite} pinned={metadataTarget} onClearPinned={()=>setMetadataTarget(null)}/><SubtitleEditorPanel key={"subtitle:"+reviewKey+":"+subtitleWrite.state.state} source={reviewSource} controller={subtitleWrite}/><DraftCreatePanel key={"create:"+reviewKey} source={reviewSource} creation={draftCreation}/><MockDraftPanel key={"draft:"+reviewKey} source={reviewSource} reservation={reservation}/><ScheduleReviewPanel key={"calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onMetadata={active==="Clips"?openCandidateMetadata:undefined} metadataBlocked={metadataWrite.state.state!=="idle"} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={"clip:"+reviewKey} source={reviewSource}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
+          </section><ProcessingTasks refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><ScheduleReviewPanel key={"scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/></> : active==="Discovery" ? <><DiscoveryFolders refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/><DiscoveryJobs refresh={request} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/></> : active==="Schedule" ? <><ScheduleReviewPanel key={"schedule-scheduler:"+reviewKey} mode="scheduler" source={reviewSource}/><ScheduleReviewPanel key={"schedule-calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Analytics" ? <><AnalyticsPanel key={request}/><CampaignCostPanel key={reviewKey} source={reviewSource}/></> : active==="Publishing" ? <><MetadataEditorPanel key={"metadata:"+reviewKey+":"+metadataWrite.state.state+":"+(metadataTarget?metadataTarget.campaignId+":"+metadataTarget.targetId:"manual")} source={reviewSource} controller={metadataWrite} pinned={metadataTarget} onClearPinned={()=>setMetadataTarget(null)}/><SubtitleEditorPanel key={"subtitle:"+reviewKey+":"+subtitleWrite.state.state+":"+(subtitleTarget?subtitleTarget.campaignId+":"+subtitleTarget.targetId:"manual")} source={reviewSource} controller={subtitleWrite} pinned={subtitleTarget} onClearPinned={()=>setSubtitleTarget(null)}/><DraftCreatePanel key={"create:"+reviewKey} source={reviewSource} creation={draftCreation}/><MockDraftPanel key={"draft:"+reviewKey} source={reviewSource} reservation={reservation}/><ScheduleReviewPanel key={"calendar:"+reviewKey} mode="calendar" source={reviewSource}/></> : active==="Accounts" ? <MockAccountsPanel/> : active==="Logs" ? <ActivityPanel/> : active==="Settings" ? <><SetupDiagnosticsPanel/><ResourceSettingsPanel/><BackupPanel/><MaintenancePanel/></> : active==="Local AI" ? <LocalModels refresh={request}/> : active==="Source videos"||active==="Permissions"||active==="Clips" ? <><MediaLibrary key={active} initialView={active==="Clips"?"candidates":"sources"} refresh={request} onMetadata={active==="Clips"?openCandidateMetadata:undefined} metadataBlocked={metadataWrite.state.state!=="idle"} onSubtitle={active==="Clips"?openExportSubtitle:undefined} subtitleBlocked={subtitleWrite.state.state!=="idle"} onChanged={()=>{setLoading(true);setRequest(n=>n+1);}}/>{active==="Clips"&&<ClipReviewPanel key={"clip:"+reviewKey} source={reviewSource}/>}</> : <section className="panel"><h2>Planned workspace</h2><p>This page is a navigation placeholder. Its controls and backend integration are not implemented.</p></section>}
         </div>
       </main>
     </div>

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add direct finalized export selection from Clips into local subtitle editing, preserving exact campaign/export scope and manual fallback, with pending/uncertain write gating.
 - Integrate interactive subtitle editing in Publishing with immutable timecodes, manual cue text, exact fixture copy, separate save/approval and app-session uncertain-write review.
 - Bridge four bounded subtitle editor operations to native IPC with strict TypeScript cue, receipt, canonical revision/plan and SRT digest verification.
 - Add atomic, explicitly confirmed desktop subtitle saves and separate exact approvals, including rollback if a bounded receipt cannot be produced; preserve cue timings and all publication safeguards.

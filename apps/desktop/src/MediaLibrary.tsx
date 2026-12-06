@@ -8,10 +8,10 @@ import {PermissionEditor} from "./PermissionEditor";
 import {SourceAudit} from "./SourceAudit";
 import {InspectionHistory} from "./InspectionHistory";
 import {ClipReviewPanel} from "./ClipReviewPanel";
-import {selectLibraryReviewTarget,selectMetadataCandidate,type LibraryReviewTarget,type MetadataCandidateTarget} from "./campaignReviewSelection";
+import {selectLibraryReviewTarget,selectMetadataCandidate,selectSubtitleExport,type LibraryReviewTarget,type MetadataCandidateTarget,type SubtitleExportTarget} from "./campaignReviewSelection";
 
 function time(ms:number){return (ms/1000).toFixed(2)+" s";}
-export function MediaLibrary({initialView,refresh,onChanged,onMetadata,metadataBlocked=false}:{initialView:LibraryView;refresh:number;onChanged:()=>void;onMetadata?:(target:MetadataCandidateTarget)=>void;metadataBlocked?:boolean}){
+export function MediaLibrary({initialView,refresh,onChanged,onMetadata,metadataBlocked=false,onSubtitle,subtitleBlocked=false}:{initialView:LibraryView;refresh:number;onChanged:()=>void;onMetadata?:(target:MetadataCandidateTarget)=>void;metadataBlocked?:boolean;onSubtitle?:(target:SubtitleExportTarget)=>void;subtitleBlocked?:boolean}){
   const [view,setView]=useState(initialView);
   const [state,setState]=useState("all");
   const [search,setSearch]=useState("");
@@ -95,6 +95,11 @@ export function MediaLibrary({initialView,refresh,onChanged,onMetadata,metadataB
     const target=selectMetadataCandidate(result,loading,id);
     if(target)onMetadata(target);
   }
+  function openSubtitle(id:string){
+    if(lock.current||busy||loading||review||clipReview||permission||inspection||auditCampaign||subtitleBlocked||!onSubtitle)return;
+    const target=selectSubtitleExport(result,loading,id);
+    if(target)onSubtitle(target);
+  }
   function details(item:LibraryItem){
     if("start_ms" in item)return <>{time(item.start_ms)} – {time(item.end_ms)} · score {item.score}/100</>;
     if("duration_seconds" in item)return <>{item.width} × {item.height} · {item.duration_seconds.toFixed(2)} s · {item.profile}</>;
@@ -140,7 +145,7 @@ export function MediaLibrary({initialView,refresh,onChanged,onMetadata,metadataB
               {item.state!=="rejected"&&<button disabled={busy||!!review||!!clipReview} onClick={e=>{reviewFocus.remember(e.currentTarget);void startReview(item,"rejected");}}>Reject</button>}
               <button type="button" disabled={busy||!!review||!!clipReview} onClick={e=>openClipReview(item.id,e.currentTarget)}>Review revisions</button>{item.state==="approved"&&onMetadata&&<button type="button" disabled={busy||loading||!!review||!!clipReview||metadataBlocked} onClick={()=>openMetadata(item.id)}>Edit metadata in Publishing</button>}</>:
               "duration_seconds" in item?<><button disabled={busy||!!review||!!clipReview} onClick={()=>void verify(item)}>Verify export</button>
-                <button type="button" disabled={busy||!!review||!!clipReview} onClick={e=>openClipReview(item.id,e.currentTarget)}>Review export lineage</button></>:<><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setAuditCampaign(item.campaign_id);}}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setInspection(item);}}>Inspection history</button></>}
+                <button type="button" disabled={busy||!!review||!!clipReview} onClick={e=>openClipReview(item.id,e.currentTarget)}>Review export lineage</button>{item.state==="exported"&&onSubtitle&&<button type="button" disabled={busy||loading||!!review||!!clipReview||subtitleBlocked} onClick={()=>openSubtitle(item.id)}>Edit subtitles in Publishing</button>}</>:<><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={e=>{reviewFocus.remember(e.currentTarget);void editPermission(item);}}>Permission</button><button disabled={busy||!!permission||!!inspection||!!auditCampaign} onClick={()=>void check(item)}>Check file</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setAuditCampaign(item.campaign_id);}}>Audit campaign</button><button disabled={busy||!!permission||!!auditCampaign||!!inspection} onClick={e=>{reviewFocus.remember(e.currentTarget);setInspection(item);}}>Inspection history</button></>}
           </td></tr>)}</tbody></table></div>
       {result.items.length===0&&<p role="status">No matching records.</p>}
     </>}

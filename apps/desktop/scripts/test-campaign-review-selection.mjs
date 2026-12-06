@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {reviewSelection,validScopedReviewTarget,chooseAnalyticsCampaign,validAnalyticsChoices,validAnalyticsDates,selectLibraryReviewTarget,matchesLibraryReviewTarget,selectMetadataCandidate,matchesMetadataCandidate}=await loadContract(new URL("../src/campaignReviewSelection.ts",import.meta.url));
+const {reviewSelection,validScopedReviewTarget,chooseAnalyticsCampaign,validAnalyticsChoices,validAnalyticsDates,selectLibraryReviewTarget,matchesLibraryReviewTarget,selectMetadataCandidate,matchesMetadataCandidate,selectSubtitleExport,matchesSubtitleExport}=await loadContract(new URL("../src/campaignReviewSelection.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32);
 const first={page:0,page_size:25,campaign_count:26,campaigns:[{id:a,name:"Same name"}]};
 const last={page:1,page_size:25,campaign_count:26,campaigns:[{id:b,name:"Same name"}]};
@@ -74,3 +74,20 @@ assert.equal(selectMetadataCandidate(approvedLibrary,true,b),null);
 assert.equal(selectMetadataCandidate(approvedLibrary,false,a),null);
 assert.equal(selectMetadataCandidate(approvedLibrary,false,b.toUpperCase()),null);
 console.log("Approved candidate metadata selection assertions passed");
+
+const finalizedLibrary={view:"exports",items:[{id:b,campaign_id:a,state:"exported"}]};
+const subtitleTarget=selectSubtitleExport(finalizedLibrary,false,b);
+assert.deepEqual(subtitleTarget,{kind:"export",campaignId:a,targetId:b});
+assert.equal(matchesSubtitleExport(subtitleTarget,a,b),true);
+assert.equal(matchesSubtitleExport(subtitleTarget,b,b),false);
+assert.equal(matchesSubtitleExport(subtitleTarget,a,a),false);
+assert.equal(matchesSubtitleExport({...subtitleTarget,kind:"candidate"},a,b),false);
+for(const page of [null,library,{...finalizedLibrary,view:"candidates"},
+  {...finalizedLibrary,items:[{id:b,campaign_id:a,state:"prepared"}]},
+  {...finalizedLibrary,items:[{id:b,campaign_id:a,state:"failed"}]},
+  {...finalizedLibrary,items:[{id:b,campaign_id:"bad",state:"exported"}]},
+  {...finalizedLibrary,items:[...finalizedLibrary.items,...finalizedLibrary.items]}])assert.equal(selectSubtitleExport(page,false,b),null);
+assert.equal(selectSubtitleExport(finalizedLibrary,true,b),null);
+assert.equal(selectSubtitleExport(finalizedLibrary,false,a),null);
+assert.equal(selectSubtitleExport(finalizedLibrary,false,b.toUpperCase()),null);
+console.log("Finalized export subtitle selection assertions passed");
