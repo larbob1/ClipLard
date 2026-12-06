@@ -13,7 +13,7 @@ from cliplard import __version__
 ROOT=Path(__file__).resolve().parents[1]
 DESKTOP=ROOT/"apps"/"desktop"
 NATIVE=DESKTOP/"src-tauri"
-EXPECTED_HANDLERS=frozenset(["backend_status","backend_campaign_state","backend_campaign_detail","backend_campaign_save","backend_tasks","backend_queue_inspection","backend_long_run_history","backend_attempt_evidence","backend_task_control","backend_library","backend_library_preview","backend_library_review","backend_library_verify","backend_permission_detail","backend_permission_check","backend_permission_change","backend_discovery_folders","backend_discovery_detail","backend_discovery_save","backend_discovery_history","backend_discovery_scan","backend_discovery_jobs","backend_discovery_cancel","backend_source_audit","backend_inspection_history","backend_models_list","backend_resources","backend_resources_save","backend_workflows","backend_workflow_save","backend_activity","backend_mock_accounts","backend_mock_account_change","backend_mock_draft_preview","backend_analytics","backend_cost_report","backend_maintenance_review","backend_schedule_review","backend_clip_review","backend_backup_preview"])
+EXPECTED_HANDLERS=frozenset(["backend_status","backend_campaign_state","backend_campaign_detail","backend_campaign_save","backend_tasks","backend_queue_inspection","backend_long_run_history","backend_attempt_evidence","backend_long_highlight_review","backend_task_control","backend_library","backend_library_preview","backend_library_review","backend_library_verify","backend_permission_detail","backend_permission_check","backend_permission_change","backend_discovery_folders","backend_discovery_detail","backend_discovery_save","backend_discovery_history","backend_discovery_scan","backend_discovery_jobs","backend_discovery_cancel","backend_source_audit","backend_inspection_history","backend_models_list","backend_resources","backend_resources_save","backend_workflows","backend_workflow_save","backend_activity","backend_mock_accounts","backend_mock_account_change","backend_mock_draft_preview","backend_analytics","backend_cost_report","backend_maintenance_review","backend_schedule_review","backend_clip_review","backend_backup_preview"])
 
 
 def read_json(path):
@@ -213,7 +213,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         # Static inventory, not a native security test.
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         cli=(ROOT/"cliplard"/"__main__.py").read_text(encoding="utf-8")
-        expected={"backend_status":"desktop-status","backend_campaign_state":"desktop-campaign-state","backend_campaign_detail":"desktop-campaign-detail","backend_campaign_save":"desktop-campaign-save","backend_tasks":"desktop-tasks","backend_queue_inspection":"queue-inspection","backend_long_run_history":"long-transcription-list","backend_attempt_evidence":"long-transcription-evidence-page","backend_task_control":"desktop-task-control","backend_library":"desktop-library","backend_library_preview":"desktop-library-preview","backend_library_review":"desktop-library-review","backend_library_verify":"desktop-library-verify","backend_permission_detail":"desktop-permission-detail","backend_permission_check":"desktop-permission-check","backend_permission_change":"desktop-permission-change","backend_discovery_folders":"desktop-discovery-folders","backend_discovery_detail":"desktop-discovery-detail","backend_discovery_save":"desktop-discovery-save","backend_discovery_history":"desktop-discovery-history","backend_discovery_scan":"desktop-discovery-scan","backend_discovery_jobs":"desktop-discovery-jobs","backend_discovery_cancel":"desktop-discovery-cancel","backend_source_audit":"desktop-library-audit","backend_inspection_history":"media-inspection-history","backend_models_list":"models-list","backend_resources":"desktop-resources","backend_resources_save":"desktop-resources-save","backend_workflows":"desktop-workflows","backend_workflow_save":"desktop-workflow-save","backend_activity":"activity-list","backend_mock_accounts":"mock-accounts","backend_mock_account_change":"mock-account-change","backend_mock_draft_preview":"mock-draft-preview","backend_analytics":"synthetic-dashboard","backend_cost_report":"desktop-cost-report","backend_maintenance_review":"desktop-maintenance-review","backend_schedule_review":"desktop-schedule-review","backend_clip_review":"desktop-clip-review","backend_backup_preview":"desktop-backup-preview"}
+        expected={"backend_status":"desktop-status","backend_campaign_state":"desktop-campaign-state","backend_campaign_detail":"desktop-campaign-detail","backend_campaign_save":"desktop-campaign-save","backend_tasks":"desktop-tasks","backend_queue_inspection":"queue-inspection","backend_long_run_history":"long-transcription-list","backend_attempt_evidence":"long-transcription-evidence-page","backend_long_highlight_review":"long-transcription-highlights","backend_task_control":"desktop-task-control","backend_library":"desktop-library","backend_library_preview":"desktop-library-preview","backend_library_review":"desktop-library-review","backend_library_verify":"desktop-library-verify","backend_permission_detail":"desktop-permission-detail","backend_permission_check":"desktop-permission-check","backend_permission_change":"desktop-permission-change","backend_discovery_folders":"desktop-discovery-folders","backend_discovery_detail":"desktop-discovery-detail","backend_discovery_save":"desktop-discovery-save","backend_discovery_history":"desktop-discovery-history","backend_discovery_scan":"desktop-discovery-scan","backend_discovery_jobs":"desktop-discovery-jobs","backend_discovery_cancel":"desktop-discovery-cancel","backend_source_audit":"desktop-library-audit","backend_inspection_history":"media-inspection-history","backend_models_list":"models-list","backend_resources":"desktop-resources","backend_resources_save":"desktop-resources-save","backend_workflows":"desktop-workflows","backend_workflow_save":"desktop-workflow-save","backend_activity":"activity-list","backend_mock_accounts":"mock-accounts","backend_mock_account_change":"mock-account-change","backend_mock_draft_preview":"mock-draft-preview","backend_analytics":"synthetic-dashboard","backend_cost_report":"desktop-cost-report","backend_maintenance_review":"desktop-maintenance-review","backend_schedule_review":"desktop-schedule-review","backend_clip_review":"desktop-clip-review","backend_backup_preview":"desktop-backup-preview"}
         limits={"backend_campaign_save":8192,"backend_permission_change":16384,"backend_discovery_save":16384,"backend_resources_save":4096,"backend_workflow_save":8192,"backend_mock_account_change":2048,"backend_cost_report":2048,"backend_maintenance_review":512,"backend_schedule_review":512,"backend_clip_review":2048,"backend_backup_preview":16384}
         actual={}
         for block in rust.split("#[tauri::command]")[1:]:
@@ -345,6 +345,26 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("Worker liveness unknown.",panel)
         self.assertNotIn("invoke<",panel)
         self.assertNotIn("controlTask(",panel)
+
+    def test_long_highlight_route_is_bounded_and_advisory(self):
+        rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
+        route=rust.split("async fn backend_long_highlight_review(",1)[1].split("#[tauri::command]",1)[0]
+        self.assertIn("!hex_id(&campaign_id,32)||!hex_id(&run_id,32)",route)
+        self.assertIn("min_ms<1000||min_ms>target_ms||target_ms>max_ms||max_ms>120000",route)
+        self.assertIn("!(1..=50).contains(&limit)",route)
+        self.assertIn("expected.as_ref().is_some_and(|d|!hex_id(d,64))",route)
+        self.assertIn('vec!["long-transcription-highlights"',route)
+        for flag in ("--min-ms","--target-ms","--max-ms","--limit","--expected-review-sha256"):
+            self.assertIn('"'+flag+'"',route)
+        self.assertNotIn("--keyword",route)
+        self.assertNotIn("--confirm",route)
+        self.assertIn("run_backend(&args)",route)
+        backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
+        self.assertIn("validateLongHighlightSelection(campaignId,runId,settings,expected)",backend)
+        self.assertIn('return parseLongHighlightReview(await invoke<unknown>("backend_long_highlight_review"',backend)
+        self.assertIn("}),campaignId,runId,requested,expected)",backend)
+        self.assertEqual(read_json(DESKTOP/"package.json")["scripts"]["test:long-highlight-contract"],
+                         "node scripts/test-long-highlight-contract.mjs")
 
     def test_dependency_inventory_does_not_execute_packages(self):
         node=shutil.which("node")

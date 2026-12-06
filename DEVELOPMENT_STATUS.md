@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 42776dd6f034874bda1ea6b7e3c3bc20fd0e6ba7
+Prior baseline: cc95873db8116d28b5c90448536897417343ebb2
 
 ## Implemented
-- Cycle 197: cycle 195 CI passed all four jobs; cycle 196 both Linux jobs passed, Windows pending at inspection. Added strict desktop long-highlight proposal validator for initial keyword-free heuristic review: campaign/run and digest scope, duration and absolute timestamps, bounded counts, nonoverlap, ranking, score consistency with rounded coverage, simulated evidence and fixed nonauthorization flags. Added synthetic compiler-backed fixtures and npm/optional regression discovery integration. Existing CLI retains keyword support. Source review only; compiler/native validation not executed in this cycle. No IPC route yet; existing highlight review reads eligible source metadata and complete bounded transcript journal, so explicit review and native timeout behavior remain important. No production candidate creation.
-- Prior cycle: separate snapshot digest for evidence paging, original attempt digest preserved.
+- Cycle 198: cycle 196 CI passed all four jobs; cycle 197 both Linux jobs passed, Windows pending at inspection. Added fixed typed IPC for keyword-free long-transcription-highlights CLI, validates campaign/run IDs, ordered 1–120 second settings, limit 1–50 and optional exact review digest. Uses existing launcher and timeout, not new executable or permission surface; frontend captures requested settings before awaiting response and validates advisory contract. Added static handler inventory and bounds checks. Source-only validation in this cycle; no native/interactive testing or performance claim. No UI invocation, production candidate creation or publishing changes.
+- Prior cycle: bounded desktop highlight contract and compiler fixtures.
 
 ## Next
-1. Verify current CI and fix regressions.
-2. Add fixed bounded explicit desktop long-highlight review route and scoped review UI. Preserve source permission checks and timeout limits.
-3. Native testing and production conversion remain gated.
+1. Verify CI and fix regressions; optional compiler checks require installed compiler.
+2. Add explicit scoped long-highlight review UI with settings, timestamp and score display, exact recheck and stale-response fencing.
+3. Native execution and production conversion remain gated.
 
 NOT RELEASE READY.

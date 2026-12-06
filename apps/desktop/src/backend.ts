@@ -1,3 +1,4 @@
+import {parseLongHighlightReview,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -988,4 +989,14 @@ export async function readLongRunHistory(campaignId:string,page:number):Promise<
 export async function readAttemptEvidence(campaignId:string,runId:string,page:number,expected:string|null=null):Promise<AttemptEvidencePage>{
   validateAttemptSelection(campaignId,runId,page,expected);
   return parseAttemptEvidence(await invoke<unknown>("backend_attempt_evidence",{campaignId,runId,page,expected}),campaignId,runId,page,expected);
+}
+
+export async function readLongHighlightReview(campaignId:string,runId:string,settings:LongHighlightSettings,expected:string|null=null):Promise<LongHighlightReview>{
+  // Snapshot the requested numeric settings before awaiting IPC so callers
+  // cannot change the validation context while the request is outstanding.
+  validateLongHighlightSelection(campaignId,runId,settings,expected);
+  const requested={min_ms:settings.min_ms,target_ms:settings.target_ms,max_ms:settings.max_ms,limit:settings.limit};
+  return parseLongHighlightReview(await invoke<unknown>("backend_long_highlight_review",{
+    campaignId,runId,minMs:requested.min_ms,targetMs:requested.target_ms,maxMs:requested.max_ms,limit:requested.limit,expected
+  }),campaignId,runId,requested,expected);
 }
