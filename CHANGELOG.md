@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add read-only exact long-highlight proposal preflight reporting production lineage, runtime, duration and evidence blockers without conversion.
 - Add proportional advisory highlight overview with exact timeline geometry, ranked table details and independently tested timestamp formatting.
 - Add explicit desktop long-highlight review panel with adjustable duration and proposal settings, ranked timestamped results and exact fingerprint recheck.
 - Connect bounded keyword-free long-highlight review to a fixed typed desktop IPC route with exact review recheck; no production candidate creation.

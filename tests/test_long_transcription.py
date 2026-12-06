@@ -644,6 +644,56 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preview_long_highlights(conn,self.cid,rid,clock=lambda:12,**settings)
 
+    def test_long_proposal_preflight_rechecks_exact_review_without_writes(self):
+        from cliplard.long_proposal_preflight import preview
+        from cliplard.highlights import preview_long_highlights
+        from cliplard.long_transcription import _encode,_hash
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        settings={"min_ms":1000,"target_ms":1000,"max_ms":2000}
+        with database(self.data) as conn:
+            payload=_encode(Transcript("en",1000,(Segment(0,1000,"Synthetic."),)).to_dict())
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',attempts=1,
+                payload_json=?,payload_sha256=? WHERE run_id=?""",(payload,_hash(payload),self.rid))
+            conn.commit()
+            review=preview_long_highlights(conn,self.cid,self.rid,clock=lambda:12,**settings)
+            options={"expected_review_sha256":review["review_sha256"],
+                     "proposal_sha256":review["candidates"][0]["proposal_sha256"],**settings}
+            result=preview(conn,self.cid,self.rid,clock=lambda:12,**options)
+            self.assertTrue(result["exact_review_matched"])
+            self.assertTrue(result["proposal_range_compatible"])
+            self.assertTrue(result["journal_payload_checks_passed"])
+            self.assertEqual(result["proposal"],review["candidates"][0])
+            self.assertEqual(result["blockers"],["simulated_run","attempt_evidence_incomplete",
+                "runtime_not_verified","media_duration_not_verified","production_lineage_adapter_missing"])
+            for flag in ("runtime_verified","media_duration_verified","production_lineage_verified",
+                         "candidate_creation_authorized","publishing_enabled"):
+                self.assertIs(result[flag],False)
+            for patch in ({"expected_review_sha256":"c"*64},{"proposal_sha256":"d"*64},
+                          {"proposal_sha256":"bad"},{"target_ms":2000}):
+                with self.assertRaises(ValueError):
+                    preview(conn,self.cid,self.rid,clock=lambda:12,**{**options,**patch})
+            with self.assertRaises(ValueError):
+                preview(conn,self.other,self.rid,clock=lambda:12,**options)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            code=main(["--data-dir",str(self.data),"long-transcription-proposal-preflight",self.cid,self.rid,
+                "--expected-review-sha256",options["expected_review_sha256"],"--proposal-sha256",options["proposal_sha256"],
+                "--min-ms","1000","--target-ms","1000","--max-ms","2000"])
+        self.assertEqual(code,0)
+        self.assertEqual(json.loads(out.getvalue()),result)
+        self.assertEqual(db.read_bytes(),before)
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.path)
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,self.rid,clock=lambda:12,**options)
+
     def test_long_highlight_review_binds_journal_settings_and_proposals(self):
         from cliplard.highlights import preview_long_highlights
         from cliplard.long_transcription import _encode,_hash
