@@ -486,3 +486,99 @@ class TranslationTests(unittest.TestCase):
             conn.commit()
         with self.assertRaises(ValueError):
             report(self.data,json.dumps(req),clock=self.clock)
+
+    def test_desktop_sidecar_exact_preparation_srt_vtt_and_legacy_export_parity(self):
+        from cliplard.desktop_subtitle_sidecar import report
+        from cliplard.publication_drafts import _digest,_json
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref=self.edit(conn,[" Café\u2003 & <tag> {x} 😀 --> "],origin="manual")
+            self.review(conn,ref)
+        req={"campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":ref["revision"],"translation_sha256":ref["sha256"],"source_sha256":base,
+             "approved_at":20,"format":"srt"}
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        expected={
+            "srt":"1\n00:00:00,000 --> 00:00:04,000\nCafé & ＜tag＞ ｛x｝ 😀 --＞\n\n".encode("utf-8"),
+            "vtt":"WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nCafé &amp; ＜tag＞ ｛x｝ 😀 --＞\n\n".encode("utf-8")}
+        for fmt in expected:
+            with self.subTest(format=fmt):
+                selection={**req,"format":fmt}
+                with patch("os.link",side_effect=AssertionError("No writes")),patch("tempfile.TemporaryDirectory",side_effect=AssertionError("No staging")):
+                    result=report(self.data,json.dumps(selection),clock=self.clock)
+                p=result["plan"]
+                self.assertEqual(p["payload_sha256"],hashlib.sha256(expected[fmt]).hexdigest())
+                self.assertEqual(p["size_bytes"],len(expected[fmt]))
+                self.assertEqual(p["plan_sha256"],_digest(_json({k:v for k,v in p.items() if k!="plan_sha256"})))
+                self.assertEqual(p["cue_count"],1)
+                self.assertFalse(result["sidecar_written"])
+                self.assertFalse(result["publishing_enabled"])
+                path=self.root/("expected."+fmt)
+                with database(self.data) as conn:
+                    receipt=self.write(conn,ref,path)
+                self.assertEqual(path.read_bytes(),expected[fmt])
+                self.assertEqual(receipt["sha256"],p["payload_sha256"])
+        self.assertEqual(db.read_bytes(),before)
+
+    def test_desktop_sidecar_rejects_unapproved_stale_and_changed_provenance(self):
+        from cliplard.desktop_subtitle_sidecar import report
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref=self.edit(conn)
+        req={"campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":ref["revision"],"translation_sha256":ref["sha256"],"source_sha256":base,
+             "approved_at":20,"format":"vtt"}
+        def call(r=req):
+            return report(self.data,json.dumps(r),clock=self.clock)
+        with self.assertRaises(ValueError):
+            call()
+        with database(self.data) as conn:
+            self.review(conn,ref)
+        self.assertTrue(call()["approval_checked"])
+        for changes in ({"revision":True},{"approved_at":False},{"approved_at":19},
+                        {"translation_sha256":"0"*64},{"source_sha256":"0"*64},
+                        {"format":"ass"},{"target_language":"fr"},{"campaign_id":"0"*32},
+                        {"destination":str(self.root/"private.vtt")}):
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                call({**req,**changes})
+        self.output.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            call()
+        self.output.write_bytes(b"export bytes")
+        with database(self.data) as conn:
+            self.edit(conn,["New"],origin="manual")
+        with self.assertRaises(ValueError):
+            call()
+        with database(self.data) as conn:
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        with self.assertRaises(ValueError):
+            call()
+        self.assertEqual(list(self.root.glob("*.vtt")),[])
+
+    def test_desktop_sidecar_cli_bounds_and_missing_database(self):
+        from cliplard.desktop_subtitle_sidecar import report
+        from cliplard.__main__ import main
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        from io import BytesIO,StringIO
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref=self.edit(conn)
+            self.review(conn,ref)
+        req={"campaign_id":self.cid,"clip_id":self.clip,"target_language":"es",
+             "revision":ref["revision"],"translation_sha256":ref["sha256"],"source_sha256":base,
+             "approved_at":20,"format":"srt"}
+        with patch("cliplard.__main__.sys.stdin") as stdin,redirect_stdout(StringIO()) as out:
+            stdin.buffer=BytesIO(json.dumps(req).encode())
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-subtitle-sidecar"]),0)
+            self.assertTrue(json.loads(out.getvalue())["read_only"])
+        with patch("cliplard.desktop_subtitle_sidecar.MAX_RESPONSE",1):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(req),clock=self.clock)
+        missing=self.root/"missing-sidecar"
+        with self.assertRaises((OSError,ValueError)):
+            report(missing,json.dumps(req),clock=self.clock)
+        self.assertFalse(missing.exists())

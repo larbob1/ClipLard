@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage read-only approved translation sidecar preparation for SRT and WebVTT with exact revision/source/approval fences, bounded cues and canonical payload/plan digests; no destination or file writes.
 - Audit metadata-only branding editor composition handoff with synthetic trusted ASS substitution and exact current revision/style rejection regression; record remaining native acceptance requirements.
 - Connect historical branding recovery to fixed native IPC, independent recorded-reference classification and explicit app-session observation acknowledgement; no automatic retries or save attribution.
 - Stage read-only exact historical branding save observation, including superseded and logo-bearing heads, with no asset I/O, settings disclosure, write attribution or retry.
