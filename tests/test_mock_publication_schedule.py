@@ -82,6 +82,117 @@ class PublicationScheduleTests(unittest.TestCase):
                 "draft_sha256":draft["payload_sha256"],"scheduled_at":stamp,
                 "timezone":"UTC","spacing_seconds":300,**overrides}
 
+    def recovery_reference(self,plan):
+        return {k:plan[k] for k in ("campaign_id","draft_id","account_id","platform","draft_sha256",
+                                    "export_provenance_sha256","scheduled_at","timezone","spacing_seconds")}
+
+    def test_desktop_slot_recovery_historical_matching_conflicting_absent(self):
+        from cliplard.desktop_slot_reservation import report as reservation
+        from cliplard.desktop_slot_recovery import report as recovery
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        plan=reservation(self.data,json.dumps(request),clock=self.clock)
+        reference=self.recovery_reference(plan)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        absent=recovery(self.data,json.dumps(reference))
+        self.assertEqual(absent["state"],"absent")
+        self.assertIsNone(absent["record"])
+        self.assertFalse(absent["absence_proves_failure"])
+        self.assertEqual(path.read_bytes(),before)
+        confirmed={**request,"mode":"reserve","confirmed":True,"plan_sha256":plan["plan_sha256"]}
+        receipt=reservation(self.data,json.dumps(confirmed),clock=lambda:21)
+        self.source.unlink()
+        self.output.unlink()
+        with database(self.data) as conn:
+            change(conn,json.dumps({"action":"revoke","id":draft["account_id"],
+                                    "revision":plan["account_revision"],"confirmed":True}),clock=lambda:1000)
+            set_paused(conn,self.cid,True)
+        before=path.read_bytes()
+        with (patch("cliplard.publication_inspection.confirmed_write_database",side_effect=AssertionError("no write")),
+              patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media check")),
+              patch("cliplard.mock_accounts.detail",side_effect=AssertionError("no readiness check")),
+              patch("socket.create_connection",side_effect=AssertionError("no network"))):
+            result=recovery(self.data,json.dumps(reference))
+            self.assertEqual(result["state"],"matching")
+            self.assertEqual(result["reference"],reference)
+            self.assertEqual(result["record"]["slot"],receipt["slot"])
+            self.assertTrue(result["read_only"])
+            self.assertTrue(result["draft_payload_integrity_checked"])
+            for key in ("reservation_attempt_verified","absence_proves_failure","media_integrity_checked",
+                        "local_eligibility_checked","account_readiness_checked","attempt_history_checked",
+                        "reservation_written","dispatch_performed","publication_permission_verified","published","publishing_enabled"):
+                self.assertIs(result[key],False)
+            for changed in ({"scheduled_at":601},{"spacing_seconds":60},{"draft_sha256":"0"*64},
+                            {"export_provenance_sha256":"0"*64},{"platform":"tiktok"}):
+                conflict=recovery(self.data,json.dumps({**reference,**changed}))
+                self.assertEqual(conflict["state"],"conflicting")
+                self.assertEqual(conflict["record"],result["record"])
+            self.assertNotIn("Example clip",json.dumps(result))
+            self.assertNotIn(str(self.root),json.dumps(result))
+        self.assertEqual(path.read_bytes(),before)
+
+    def test_desktop_slot_recovery_rejects_bad_scope_and_records(self):
+        from cliplard.desktop_slot_reservation import report as reservation
+        from cliplard.desktop_slot_recovery import report as recovery
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+            other=create_campaign(conn,"Other").id
+        request=self.desktop_request(draft)
+        plan=reservation(self.data,json.dumps(request),clock=self.clock)
+        reference=self.recovery_reference(plan)
+        for changed in ({"campaign_id":other},{"draft_id":"0"*32},{"account_id":"0"*32},
+                        {"draft_sha256":"0"*64},{"platform":"tiktok"},{"scheduled_at":True},
+                        {"timezone":"invalid/zone"},{"spacing_seconds":59},{"extra":"private"}):
+            with self.assertRaises(ValueError):
+                recovery(self.data,json.dumps({**reference,**changed}))
+        reservation(self.data,json.dumps({**request,"mode":"reserve","confirmed":True,
+                                            "plan_sha256":plan["plan_sha256"]}),clock=self.clock)
+        with database(self.data) as conn:
+            conn.execute("UPDATE mock_publication_slots SET created_at=1 WHERE draft_id=?",(draft["id"],))
+        with self.assertRaises(ValueError):
+            recovery(self.data,json.dumps(reference))
+        with database(self.data) as conn:
+            conn.execute("UPDATE mock_publication_slots SET created_at=20 WHERE draft_id=?",(draft["id"],))
+            raw="{}"
+            conn.execute("UPDATE publication_drafts SET payload_json=?,payload_sha256=? WHERE id=?",
+                         (raw,hashlib.sha256(raw.encode()).hexdigest(),draft["id"]))
+        with self.assertRaises(ValueError):
+            recovery(self.data,json.dumps(reference))
+
+    def test_desktop_slot_recovery_cli_read_only_and_noncreating(self):
+        from cliplard.desktop_slot_reservation import report as reservation
+        from cliplard.desktop_slot_recovery import report as recovery
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        plan=reservation(self.data,json.dumps(self.desktop_request(draft)),clock=self.clock)
+        reference=self.recovery_reference(plan)
+        raw=json.dumps(reference)
+        expected=recovery(self.data,raw)
+        missing=self.root/"missing"
+        with self.assertRaises(OSError):
+            recovery(missing,raw)
+        self.assertFalse(missing.exists())
+        for invalid in ('{"draft_id":"a","draft_id":"b"}',"x"*2049):
+            with self.assertRaises(ValueError):
+                recovery(self.data,invalid)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with (patch("cliplard.__main__.database",side_effect=AssertionError("no initializing opener")),
+              patch("cliplard.activity.record",side_effect=AssertionError("no persistent diagnostics")),
+              patch("cliplard.__main__.sys.stdin") as stdin,
+              redirect_stdout(StringIO()) as out,redirect_stderr(StringIO())):
+            stdin.buffer.read.return_value=raw.encode()
+            self.assertEqual(main(["--data-dir",str(self.data),"desktop-slot-recovery"]),0)
+            self.assertEqual(json.loads(out.getvalue()),expected)
+        self.assertEqual(path.read_bytes(),before)
+
     def test_desktop_reservation_prepare_confirm_and_no_dispatch(self):
         from cliplard.desktop_slot_reservation import report
         from unittest.mock import patch

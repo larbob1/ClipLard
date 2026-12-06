@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage exact read-only historical reservation recovery with matching/conflicting/absent states and unavailable error handling; no retry or attempt attribution.
 - Expose explicit offline reservation preparation and confirmation in Publishing, with UTC input, local timezone preview and app-session pending/uncertain receipt protection.
 - Add fixed bounded desktop reservation bridge, strict plan/receipt projection, canonical plan digest verification and independent UTC/timezone consistency checks.
 - Stage explicit offline slot preparation and confirmed reservation with exact draft, account revision, calendar and campaign pacing fences; no execution or retry.
