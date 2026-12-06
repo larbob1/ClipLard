@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage exact journal generation/reference database-only write transaction fence with rollback and contention fixtures; not wired to production writes.
 - Correct historical downgrade fixtures for schema 46 and the missing journal table validation assertion without weakening migration safeguards.
 - Install two-kind journal in schema 46; validate health/backup inventory and rotate restored-copy generations without clearing unresolved intent. Production write admission remains unwired.
 - Stage isolated two-kind durable intent storage and committed generation-checked admission primitive; not installed or used by production writers.

@@ -81,3 +81,73 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             journal.inspect(self.conn)
         self.assertFalse(self.conn.in_transaction)
+
+    def fenced(self,record,reference=None,kind="metadata"):
+        return journal.fenced_database_write(self.conn,kind,
+            record["reference"] if reference is None else reference,
+            generation=record["generation"],admitted_at=record["admitted_at"])
+
+    def test_fenced_write_commits_only_database_body_and_preserves_intent(self):
+        self.conn.execute("CREATE TABLE fixture_mutations (value TEXT)")
+        admitted=self.admit()
+        before=journal.inspect(self.conn)
+        with self.fenced(admitted) as writer:
+            self.assertIs(writer,self.conn)
+            self.assertTrue(writer.in_transaction)
+            writer.execute("INSERT INTO fixture_mutations VALUES ('fixture')")
+            with closing(sqlite3.connect(self.path,timeout=0)) as other:
+                with self.assertRaises(sqlite3.OperationalError):
+                    other.execute("BEGIN IMMEDIATE")
+                self.assertFalse(other.in_transaction)
+        self.assertFalse(self.conn.in_transaction)
+        with closing(sqlite3.connect(self.path)) as other:
+            self.assertEqual(other.execute("SELECT value FROM fixture_mutations").fetchall(),[("fixture",)])
+            self.assertEqual(journal.inspect(other),before)
+
+    def test_fence_rejects_wrong_identity_and_delayed_writer(self):
+        admitted=self.admit()
+        for changed in ({"generation":"f"*32},{"admitted_at":21},
+                        {"reference":{**self.reference,"revision":2}},
+                        {"reference":{**self.reference,"mode":"approve"}}):
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                with self.fenced({**admitted,**changed}):
+                    self.fail("Invalid fence admitted body")
+            self.assertFalse(self.conn.in_transaction)
+        # Simulate a generation rotation in a disposable database only.
+        with closing(sqlite3.connect(self.path)) as other:
+            with other:
+                other.execute("BEGIN IMMEDIATE")
+                journal.rotate_restored_locked(other)
+        fresh=journal.inspect(self.conn)["metadata"]
+        self.assertNotEqual(fresh["generation"],admitted["generation"])
+        self.assertEqual(fresh["reference"],admitted["reference"])
+        with self.assertRaises(ValueError),self.fenced(admitted):
+            self.fail("Delayed writer entered body")
+        with self.fenced(fresh):
+            pass
+
+    def test_fenced_body_failure_rolls_back_but_retains_admitted_intent(self):
+        self.conn.execute("CREATE TABLE fixture_mutations (value TEXT)")
+        admitted=self.admit()
+        before=journal.inspect(self.conn)
+        with self.assertRaisesRegex(RuntimeError,"fixture failure"):
+            with self.fenced(admitted) as writer:
+                writer.execute("INSERT INTO fixture_mutations VALUES ('fixture')")
+                raise RuntimeError("fixture failure")
+        self.assertEqual(self.conn.execute("SELECT * FROM fixture_mutations").fetchall(),[])
+        self.assertEqual(journal.inspect(self.conn),before)
+        with self.assertRaises(ValueError):
+            with self.fenced(admitted) as writer:
+                writer.execute("INSERT INTO fixture_mutations VALUES ('fixture')")
+                writer.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+        self.assertEqual(self.conn.execute("SELECT * FROM fixture_mutations").fetchall(),[])
+        self.assertEqual(journal.inspect(self.conn),before)
+
+    def test_fence_refuses_existing_transaction_without_rolling_it_back(self):
+        admitted=self.admit()
+        self.conn.execute("BEGIN")
+        with self.assertRaises(ValueError),self.fenced(admitted):
+            self.fail("Nested writer entered body")
+        self.assertTrue(self.conn.in_transaction)
+        self.conn.rollback()
+        self.assertEqual(journal.inspect(self.conn)["metadata"],admitted)

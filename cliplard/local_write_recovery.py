@@ -3,6 +3,7 @@
 Installed by migration 46; not invoked by any production mutation path.
 No acknowledgement/clearing API until worker lifetime and evidence are fenced.
 """
+from contextlib import contextmanager
 import uuid
 
 from . import desktop_metadata_recovery, desktop_translation_recovery
@@ -137,3 +138,35 @@ def rotate_restored_locked(conn):
         before[kind]["generation"]=fresh
     if read_locked(conn)!=before:
         raise ValueError("Restored local recovery inventory changed")
+
+
+@contextmanager
+def fenced_database_write(conn,kind,reference,*,generation,admitted_at):
+    """Staged fence for trusted, short database-only mutation bodies.
+
+    Owns the immediate transaction. The body must not commit, roll back,
+    replace the connection, launch external work or alter journal records.
+    This is not a permission check, one-use token, receipt or retry mechanism.
+    """
+    if conn.in_transaction:
+        raise ValueError("Fenced write requires idle connection")
+    if kind not in KINDS or not isinstance(reference,dict):
+        raise ValueError("Invalid local recovery fence")
+    _generation(generation)
+    _epoch(admitted_at)
+    raw=drafts._json(reference)
+    expected={"generation":generation,"reference":_reference(kind,raw),
+              "reference_sha256":drafts._digest(raw),"admitted_at":admitted_at}
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        before=read_locked(conn)
+        if before[kind]!=expected:
+            raise ValueError("Local recovery fence changed")
+        yield conn
+        if not conn.in_transaction or read_locked(conn)!=before:
+            raise ValueError("Local recovery inventory changed during write")
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
