@@ -724,3 +724,75 @@ class MetadataEditorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 journal.acknowledge_intent(reviewer,"metadata",**{**args,"now":23})
             self.assertEqual(journal.inspect(reviewer)["metadata"],second)
+
+    def test_local_journal_command_inventory_review_and_confirmed_acknowledgement(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO,BytesIO
+        from cliplard.__main__ import main
+        from cliplard import local_write_recovery as journal
+        from cliplard.desktop_journal_recovery import report
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref={"mode":"save","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                 "revision":1,"sha256":"c"*64,"base_sha256":base}
+            admitted=journal.admit(conn,"metadata",ref,expected_generation=journal.inspect(conn)["metadata"]["generation"],admitted_at=20)
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        def command(request,expected=0):
+            with patch("cliplard.__main__.sys.stdin") as stdin,patch("cliplard.desktop_journal_recovery.time.time",return_value=21),redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err:
+                stdin.buffer=BytesIO(json.dumps(request).encode())
+                self.assertEqual(main(["--data-dir",str(self.data),"desktop-journal-recovery"]),expected)
+                return json.loads(out.getvalue()) if expected==0 else out.getvalue()+err.getvalue()
+        inventory=command({"mode":"inventory"})
+        self.assertEqual(inventory["result"]["inventory"],{"metadata":1,"subtitle":0})
+        self.assertFalse(inventory["result"]["complete_inventory_checked"])
+        self.assertNotIn(admitted["generation"],json.dumps(inventory))
+        review=command({"mode":"review","kind":"metadata"})["result"]
+        self.assertEqual(review["observation"]["status"],"absent")
+        self.assertEqual(path.read_bytes(),before)
+        args={"mode":"acknowledge","kind":"metadata","generation":review["generation"],
+              "reviewed_at":21,"review_sha256":review["review_sha256"],"confirmed":True}
+        for changed in ({"confirmed":1},{"now":21},{"review_sha256":"0"*64},{"kind":"draft"}):
+            command({**args,**changed},expected=1)
+        self.assertEqual(path.read_bytes(),before)
+        receipt=command(args)
+        self.assertFalse(receipt["read_only"])
+        self.assertFalse(receipt["retry_authorized"])
+        self.assertTrue(receipt["result"]["acknowledged"])
+        command(args,expected=1)
+        with database(self.data) as conn:
+            self.assertEqual(journal.inspect(conn)["metadata"]["phase"],"idle")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM metadata_revisions").fetchone()[0],0)
+
+    def test_local_journal_command_rejects_unavailable_and_malformed_inventory(self):
+        from cliplard.desktop_journal_recovery import report
+        missing=self.root/"missing-journal"
+        with self.assertRaises(OSError):
+            report(missing,'{"mode":"inventory"}')
+        self.assertFalse(missing.exists())
+        for raw in ('{"mode":"inventory","mode":"review"}','{"mode":"inventory","kind":"metadata"}',
+                    '{"mode":"review","kind":"draft"}','{"mode":"inventory","padding":"'+("x"*1024)+'"}'):
+            with self.subTest(raw=raw[:60]),self.assertRaises(ValueError):
+                report(self.data,raw)
+        with database(self.data) as conn:
+            conn.execute("DELETE FROM local_write_recovery WHERE kind='subtitle'")
+        before=(self.data/"cliplard.sqlite3").read_bytes()
+        with self.assertRaises(ValueError):
+            report(self.data,'{"mode":"inventory"}')
+        self.assertEqual((self.data/"cliplard.sqlite3").read_bytes(),before)
+
+    def test_local_journal_acknowledgement_clock_sampled_after_lock(self):
+        from cliplard import local_write_recovery as journal
+        with database(self.data) as conn:
+            base=self.read(conn)["base_sha256"]
+            ref={"mode":"save","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                 "revision":1,"sha256":"c"*64,"base_sha256":base}
+            admitted=journal.admit(conn,"metadata",ref,expected_generation=journal.inspect(conn)["metadata"]["generation"],admitted_at=20)
+            review=journal.review_intent(conn,"metadata",now=20)
+            def expired_clock():
+                self.assertTrue(conn.in_transaction)
+                return 321
+            with self.assertRaisesRegex(ValueError,"expired"):
+                journal.acknowledge_intent(conn,"metadata",generation=admitted["generation"],reviewed_at=20,
+                    review_sha256=review["review_sha256"],confirmed=True,clock=expired_clock)
+            self.assertEqual(journal.inspect(conn)["metadata"],admitted)

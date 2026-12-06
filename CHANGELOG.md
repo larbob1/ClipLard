@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose bounded local two-kind journal recovery CLI and sample trusted acknowledgement clock after lock acquisition.
 - Add deterministic journal acknowledgement/write race regressions and reject non-advancing admission generations.
 - Stage confirmed exact historical journal acknowledgement with fresh transaction-bound evidence, review expiry and generation rotation; no production wiring.
 - Add schema 47 explicit single-use journal phase; consume admissions before database mutation bodies and preserve older/restored unresolved intents as spent.

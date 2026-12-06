@@ -1,7 +1,7 @@
 """Staged durable intent storage primitive for metadata and translation.
 
 Installed by migrations 46–47; not invoked by any production mutation path.
-Staged acknowledgement is internal only; no production command or UI wiring.
+Acknowledgement is exposed through a bounded local recovery command; no writer or desktop UI wiring.
 """
 from contextlib import contextmanager
 import uuid
@@ -244,7 +244,7 @@ def review_intent(conn,kind,*,now):
         return {**review,"review_sha256":drafts._digest(drafts._json(review))}
 
 
-def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now):
+def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now=None,clock=None):
     """Clear only the exact explicitly reviewed unchanged observation.
 
     The immediate transaction serializes with fenced DB writers. If clearing
@@ -258,16 +258,21 @@ def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirme
         raise ValueError("Invalid local recovery acknowledgement")
     _generation(generation)
     _epoch(reviewed_at)
-    _epoch(now)
-    if not reviewed_at<=now<=reviewed_at+MAX_REVIEW_AGE:
-        raise ValueError("Local recovery review expired")
+    if clock is None:
+        _epoch(now)
+    elif now is not None or not callable(clock):
+        raise ValueError("Invalid recovery clock")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        # Production callers obtain time only after acquiring the write lock.
+        current_time=_epoch(int(clock())) if clock is not None else now
+        if not reviewed_at<=current_time<=reviewed_at+MAX_REVIEW_AGE:
+            raise ValueError("Local recovery review expired")
         before=read_locked(conn)
         current=before[kind]
         if current["generation"]!=generation or current["reference"] is None or reviewed_at<current["admitted_at"]:
             raise ValueError("Local recovery generation changed")
-        fresh=_review_locked(conn,kind,now)
+        fresh=_review_locked(conn,kind,current_time)
         # Recompute every evidence field from current storage; only the review
         # clock is normalized, since advancing time alone is not evidence drift.
         fresh["observation"]["observed_at"]=reviewed_at
