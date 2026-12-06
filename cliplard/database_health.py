@@ -21,8 +21,8 @@ TABLES=["source_videos","settings","campaigns","campaign_sources","discovery_run
 INDEXES=["discovery_runs_source_time","jobs_one_active_source","jobs_ready","transcripts_candidate","clip_candidates_transcript","rendered_clips_reserved_path","rendered_clips_candidate","crop_plans_candidate","media_tasks_active_request","media_tasks_schedule","inspection_runs_source","long_run_one_active","transcription_cache_retention","crop_generation_active_request","crop_generation_schedule","publication_drafts_campaign","mock_slots_campaign_time","media_runtime_started","long_run_campaign_identity","advisory_lineage_history","advisory_lineage_campaign_identity","advisory_edit_draft_history","advisory_draft_campaign_identity","advisory_caption_revision_history"]
 
 
-def _base():
-    return {"schema_version":1,"expected_database_schema":SCHEMA_VERSION,
+def _base(*,expected_version=SCHEMA_VERSION):
+    return {"schema_version":1,"expected_database_schema":expected_version,
             "database_schema":None,"status":"incomplete","read_only":True,
             "repair_performed":False,"migration_performed":False,
             "external_file_integrity_checked":False,"publishing_enabled":False,
@@ -35,7 +35,14 @@ def _base():
 
 
 def report(data_dir):
-    result=_base()
+    return _report(data_dir)
+
+
+def _report(data_dir,*,six_kind=False):
+    # Explicit staged fixture mode, not a public health command option.
+    expected_version=49 if six_kind else SCHEMA_VERSION
+    inventory_version=49 if six_kind else EXPECTED_SCHEMA_VERSION
+    result=_base(expected_version=expected_version)
     path=Path(data_dir).expanduser()/DB_NAME
     try:
         info=path.lstat()
@@ -60,7 +67,7 @@ def report(data_dir):
             conn.execute("BEGIN")
             version=conn.execute("PRAGMA user_version").fetchone()[0]
             result["database_schema"]=version
-            if version!=SCHEMA_VERSION or version!=EXPECTED_SCHEMA_VERSION:
+            if version!=expected_version or version!=inventory_version:
                 return {**result,"status":"incompatible","reason":"schema_version_mismatch"}
             pages=conn.execute("PRAGMA page_count").fetchone()[0]
             size=conn.execute("PRAGMA page_size").fetchone()[0]
@@ -98,7 +105,7 @@ def report(data_dir):
             if ("table","local_write_recovery") in actual:
                 from .local_write_recovery import read_locked
                 try:
-                    read_locked(conn)
+                    read_locked(conn,six_kind=six_kind)
                 except (sqlite3.Error,ValueError):
                     result["checks"]["schema_inventory"]="fail"
             # Never return SQLite's raw messages, row identifiers or foreign table names.

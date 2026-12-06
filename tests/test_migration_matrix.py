@@ -305,3 +305,43 @@ class MigrationMatrixTests(unittest.TestCase):
             migrate(conn)
             self.assertEqual(_snapshot(conn),expanded)
             self.assertEqual(journal.inspect(conn),after)
+
+    def test_staged_schema49_full_database_prefix_and_rollback(self):
+        from cliplard import local_write_recovery as journal
+        with closing(_open(":memory:")) as conn:
+            self.fixture(conn,48)
+            reference={"campaign_id":"a"*32,"candidate_id":"b"*32,"platform":"youtube",
+                       "mode":"save","revision":1,"sha256":"c"*64,"base_sha256":"d"*64}
+            initial=journal.inspect(conn)
+            journal.admit(conn,"metadata",reference,expected_generation=initial["metadata"]["generation"],admitted_at=20)
+            old=journal.inspect(conn)
+            before=_snapshot(conn)
+            conn.fail_after=49
+            with self.assertRaisesRegex(sqlite3.OperationalError,"Synthetic fault"):
+                with conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    journal.upgrade_49_locked(conn)
+                    conn.execute("PRAGMA user_version = 49")
+            self.assertEqual(_snapshot(conn),before)
+            conn.fail_after=None
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_49_locked(conn)
+                conn.execute("PRAGMA user_version = 49")
+            after=journal.inspect(conn,six_kind=True)
+            for kind in journal.KINDS_48:
+                self.assertNotIn(after[kind]["generation"],{row["generation"] for row in old.values()})
+                self.assertEqual(after[kind],{**old[kind],"generation":after[kind]["generation"],
+                    "phase":"spent" if old[kind]["reference"] is not None else "idle"})
+            for kind in ("timeline","caption"):
+                self.assertEqual(after[kind]["phase"],"idle")
+            self.verify_records(conn,48)
+            self.assertEqual(conn.execute("PRAGMA quick_check").fetchall(),[("ok",)])
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
+            self.assertEqual({(row[0],row[1]) for row in _snapshot(conn)[1]},
+                             {(row[0],row[1]) for row in before[1]})
+            # Public schema-48 migration still refuses the staged future version.
+            staged=_snapshot(conn)
+            with self.assertRaises(sqlite3.OperationalError):
+                migrate(conn)
+            self.assertEqual(_snapshot(conn),staged)

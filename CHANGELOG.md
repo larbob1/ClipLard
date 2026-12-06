@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage six-kind schema 49 health and snapshot/restore validation and full-prefix migration rollback tests; public schema remains 48.
 - Stage six-kind desktop recovery contracts and historical authoring evidence projections; align standalone chronology validation with backend.
 - Stage six-kind backend review, acknowledgement and restore rotation, and schema-aware timeline/caption ordinary writer exclusion.
 - Stage six-kind schema 49 recovery migration and canonical timeline/caption reference validation; active schema remains 48.

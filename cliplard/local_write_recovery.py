@@ -198,9 +198,9 @@ def require_authoring_writer_locked(conn,kind):
         raise ValueError("Local recovery slot unavailable; review unresolved intent")
 
 
-def read_state(conn):
+def read_state(conn,*,six_kind=False):
     """Validate exact schema and bounded inventory; no logical write."""
-    return _read_state(conn,legacy=False,expanded=True)
+    return _read_state(conn,legacy=False,expanded=True,six_kind=six_kind)
 
 
 def _read_state(conn,*,legacy,expanded=False,six_kind=False):

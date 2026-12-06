@@ -177,3 +177,31 @@ class DatabaseHealthTests(unittest.TestCase):
         self.assertEqual(result["report"]["status"],"incomplete")
         self.assertNotIn("PRIVATE_FIXTURE",json.dumps(result))
         self.assertEqual(self.path.read_bytes(),b"PRIVATE_FIXTURE")
+
+    def test_staged_schema49_health_validates_all_six_slots_without_mutation(self):
+        from cliplard import local_write_recovery as journal
+        from cliplard.database_health import _report
+        with database(self.data) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_49_locked(conn)
+                conn.execute("PRAGMA user_version = 49")
+            generation=journal.inspect(conn,six_kind=True)["caption"]["generation"]
+        before=self.path.read_bytes()
+        self.assertEqual(report(self.data)["status"],"incompatible")
+        healthy=_report(self.data,six_kind=True)
+        self.assertEqual(healthy["status"],"checks_passed")
+        self.assertEqual(healthy["database_schema"],49)
+        self.assertEqual(healthy["expected_database_schema"],49)
+        self.assertNotIn(generation,json.dumps(healthy))
+        self.assertEqual(self.path.read_bytes(),before)
+        with contextlib.closing(sqlite3.connect(self.path)) as conn:
+            with conn:
+                conn.execute("DELETE FROM local_write_recovery WHERE kind='timeline'")
+        before=self.path.read_bytes()
+        damaged=_report(self.data,six_kind=True)
+        self.assertEqual(damaged["status"],"issues_detected")
+        self.assertEqual(damaged["checks"]["schema_inventory"],"fail")
+        self.assertNotIn(generation,json.dumps(damaged))
+        self.assertFalse(damaged["repair_performed"])
+        self.assertEqual(self.path.read_bytes(),before)

@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 2675c3c8f6e843e2ae42741473ff5fe377fec5eb
+Prior baseline: dcaa9b2d9cd776cc101d5f35272bdd3526a9a22c
 
 ## Implemented
+- Cycle 487: cycle 486 desktop CI 47675355095 passed; cycle 485 three Python jobs passed at inspection, Windows 3.12 pending. Staged explicit internal schema 49 health and snapshot/restore validation paths and full schema-48 prefix migration fault regression. Three synthetic tests cover preserved ordinary records, version update rollback, six-kind backup/restore rotation, missing-slot rejection and read-only health without journal disclosure. Public migration, health, backup and desktop defaults remain schema 48. New CI pending.
 - Cycle 486: cycle 485 both Linux Python jobs 47675093879 passed; Windows pending; cycle 484 full Python matrix 47674835354 passed. Staged exact six-kind desktop inventory and acknowledgement contracts, timeline/caption historical review validation via existing strict parsers, canonical reference/review digest binding and complete evidence projection. Aligned live standalone timeline/caption chronology checks with backend. Added isolated offline contract suite for absent/matching/conflicting evidence, authority flags, chronology, digests and acknowledgement. Schema 48 and four live journal kinds unchanged; new desktop/Python CI pending.
 - Cycle 485: cycle 484 both Linux Python jobs 47674835354 passed; Windows pending, cycle 483 three jobs passed at inspection. Staged explicit six-kind internal review/acknowledgement, fixture admission and restore rotation; added schema-aware timeline/caption ordinary writer guards within existing immediate transactions. Schema 48 validates four existing slots; staged schema 49 validates all six and rejects unresolved own slots. Three synthetic regressions cover restore generations, missing inventory, legacy/desktop writer exclusion, timeline historical drift and caption approval drift. Live schema 48, CLI allowlist and four durable writer kinds unchanged; new CI pending.
 - Cycle 484: cycle 483 both Linux Python jobs 47674636980 passed; Windows pending. Staged schema 49 exact six-kind DDL, canonical timeline/caption recovery references and explicit expanded inventory validation. Shared migration expansion preserves existing evidence and rotates every generation; unresolved records become spent, new slots idle. Three synthetic tests cover four-kind evidence preservation, stale-generation refusal, collision/corrupt inventory and transaction rollback, exact save/approval references. Live schema 48 and four writer kinds unchanged. New CI pending; six-kind review/restore/desktop contracts and writer safeguards remain outstanding.
@@ -101,8 +102,8 @@ Prior baseline: 2675c3c8f6e843e2ae42741473ff5fe377fec5eb
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 486 CI and remaining cycle 485 jobs; correct failures first.
-2. R016 prepare full schema-48 prefix migration/rollback fixture and coordinate active schema 49 readers, health/backup, native allowlists and desktop evidence integration. Keep authoring durable admission separate.
+1. Verify cycle 487 CI and remaining cycle 485 jobs; correct failures first.
+2. R016 coordinate active schema 49 migration, all journal reader/fence/version pins, native kind allowlist and desktop six-kind review/evidence integration. Keep timeline/caption durable admission separate.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

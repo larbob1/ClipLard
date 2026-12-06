@@ -11,9 +11,11 @@ from .campaigns import list_campaigns
 DB_NAME = "cliplard.sqlite3"
 
 
-def _validate_snapshot(conn: sqlite3.Connection) -> None:
+def _validate_snapshot(conn: sqlite3.Connection, *, six_kind=False) -> None:
+    # Explicit staged mode for schema 49 fixture validation only.
+    expected_version = 49 if six_kind else SCHEMA_VERSION
     conn.execute("PRAGMA trusted_schema = OFF")
-    if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+    if conn.execute("PRAGMA user_version").fetchone()[0] != expected_version:
         raise ValueError("Backup requires the current ClipLard schema")
     if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
         raise ValueError("Database integrity check failed")
@@ -79,12 +81,12 @@ def _validate_snapshot(conn: sqlite3.Connection) -> None:
     from .long_execution_schema import validate_structure
     validate_structure(conn)
     from .local_write_recovery import read_state as read_recovery_state
-    read_recovery_state(conn)
+    read_recovery_state(conn,six_kind=six_kind)
     if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Database references failed validation")
 
 
-def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False) -> dict:
+def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False, six_kind=False) -> dict:
     # Never create a missing source database and never replace a destination.
     source = source.expanduser().resolve(strict=True)
     destination = destination.expanduser().absolute()
@@ -103,7 +105,7 @@ def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotat
                 dst.execute("PRAGMA journal_mode=DELETE")
                 with dst:
                     dst.execute("BEGIN IMMEDIATE" if rotate_generation else "BEGIN")
-                    _validate_snapshot(dst)
+                    _validate_snapshot(dst,six_kind=six_kind)
                     from .long_execution_audit import audit_locked
                     audit=audit_locked(dst)
                     if validate_copy is not None:
@@ -113,8 +115,8 @@ def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotat
                         current,_,_=read_locked(dst)
                         advance_locked(dst,current)
                         from .local_write_recovery import rotate_restored_locked
-                        rotate_restored_locked(dst)
-                        _validate_snapshot(dst)
+                        rotate_restored_locked(dst,six_kind=six_kind)
+                        _validate_snapshot(dst,six_kind=six_kind)
         return audit
     except BaseException:
         # Only clean up the new destination that this call reserved.

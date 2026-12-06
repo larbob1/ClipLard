@@ -153,3 +153,48 @@ class BackupTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["restore", str(self.snapshot), str(self.root / "restored")]), 0)
             self.assertTrue(json.loads(out.getvalue())["restored_to_new_directory"])
+
+    def test_staged_schema49_backup_and_restore_preserve_all_six_slots(self):
+        from cliplard import local_write_recovery as journal
+        from cliplard.backup import _copy_snapshot
+        reference={"campaign_id":"a"*32,"candidate_id":"b"*32,"operation":"approve",
+                   "revision":1,"sha256":"c"*64,"base_sha256":"d"*64,"plan_sha256":None}
+        with database(self.data) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                journal.upgrade_49_locked(conn)
+                conn.execute("PRAGMA user_version = 49")
+                journal._admit_locked(conn,"caption",reference,
+                    expected_generation=journal.read_locked(conn,six_kind=True)["caption"]["generation"],
+                    admitted_at=20,six_kind=True)
+            original=journal.inspect(conn,six_kind=True)
+        source=self.data/DB_NAME
+        before=source.read_bytes()
+        with self.assertRaises(ValueError):
+            backup_database(self.data,self.snapshot)
+        self.assertFalse(self.snapshot.exists())
+        _copy_snapshot(source,self.snapshot,six_kind=True)
+        snapshot_bytes=self.snapshot.read_bytes()
+        with contextlib.closing(sqlite3.connect(self.snapshot)) as conn:
+            self.assertEqual(journal.inspect(conn,six_kind=True),original)
+        restored=self.root/"restored.sqlite3"
+        _copy_snapshot(self.snapshot,restored,rotate_generation=True,six_kind=True)
+        with contextlib.closing(sqlite3.connect(restored)) as conn:
+            result=journal.inspect(conn,six_kind=True)
+            self.assertEqual(read_settings(conn)["gpu_busy_percent"],55)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],49)
+        old={r["generation"] for r in original.values()}
+        self.assertEqual(len({r["generation"] for r in result.values()}),6)
+        for kind in journal.KINDS_49:
+            self.assertNotIn(result[kind]["generation"],old)
+            self.assertEqual(result[kind],{**original[kind],"generation":result[kind]["generation"],
+                "phase":"spent" if original[kind]["reference"] is not None else "idle"})
+        self.assertEqual(source.read_bytes(),before)
+        self.assertEqual(self.snapshot.read_bytes(),snapshot_bytes)
+        with contextlib.closing(sqlite3.connect(restored)) as conn:
+            with conn:
+                conn.execute("DELETE FROM local_write_recovery WHERE kind='timeline'")
+        invalid=self.root/"invalid.sqlite3"
+        with self.assertRaises(ValueError):
+            _copy_snapshot(restored,invalid,six_kind=True)
+        self.assertFalse(invalid.exists())
