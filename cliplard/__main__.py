@@ -788,7 +788,8 @@ def main(argv=None) -> int:
     lep.add_argument("campaign_id")
     lep.add_argument("run_id")
     lep.add_argument("--page",type=int,default=0)
-    lep.add_argument("--expected-evidence-sha256")
+    lep.add_argument("--expected-evidence-sha256",help="Legacy attempt-row-only continuation check")
+    lep.add_argument("--expected-snapshot-sha256",help="Fence recorded attempt and window metadata")
     lh=commands.add_parser("long-transcription-list",help="Read-only recorded long transcription run history")
     lh.add_argument("campaign_id")
     lh.add_argument("--page",type=int,default=0)
@@ -919,7 +920,8 @@ def main(argv=None) -> int:
         if args.command == "long-transcription-evidence-page":
             from .long_attempt_evidence import page_report
             print(json.dumps(page_report(args.data_dir,args.campaign_id,args.run_id,
-                page=args.page,expected_evidence_sha256=args.expected_evidence_sha256)))
+                page=args.page,expected_evidence_sha256=args.expected_evidence_sha256,
+                expected_snapshot_sha256=args.expected_snapshot_sha256)))
             return 0
         if args.command == "long-transcription-evidence":
             from .long_attempt_evidence import report

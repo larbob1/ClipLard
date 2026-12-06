@@ -18,7 +18,7 @@ def _digest(value):
     return isinstance(value,str) and re.fullmatch(r"[0-9a-f]{64}",value) is not None
 
 
-def inspect_locked(conn,run,windows):
+def inspect_locked(conn,run,windows,*,include_snapshot=False):
     """Use the caller's transaction; verify metadata consistency, not payload bytes."""
     if not conn.in_transaction:
         raise ValueError("Evidence inspection requires transaction")
@@ -70,14 +70,23 @@ def inspect_locked(conn,run,windows):
         items.append(dict(zip(_FIELDS,row)))
     completed=sum(state=="completed" for state,_,_,_ in indexed.values())
     digest=_hash(_encode({"version":1,"run_id":run["id"],"attempts":items}))
-    return {"attempt_evidence_sha256":digest,"recorded_attempts":len(items),
+    result={"attempt_evidence_sha256":digest,"recorded_attempts":len(items),
             "unrecorded_attempts":sum(n for _,n,_,_ in indexed.values())-len(items),
             "completed_windows":completed,"completed_windows_with_evidence":len(covered),
             "all_completed_windows_have_evidence":completed==len(windows)==len(covered),
             "attempts":items}
+    if include_snapshot:
+        # Separate domain: preserve the original attempt digest and downstream
+        # highlight journal semantics. All inputs are from this transaction.
+        result["snapshot_sha256"]=_hash(_encode({"version":1,"kind":"attempt-evidence-page",
+            "campaign_id":run["campaign_id"],"run_id":run["id"],"config_sha256":run["config_sha256"],
+            "simulated":run["simulated"],"provider":run["provider"],"device":run["device"],
+            "plan":[run["total_ms"],run["core_ms"],run["context_ms"]],
+            "attempt_evidence_sha256":digest,"windows":rows}))
+    return result
 
 
-def preview(conn,campaign_id,run_id):
+def preview(conn,campaign_id,run_id,*,include_snapshot=False):
     from .long_transcription import _run,_plan
     if (conn.in_transaction or any(not isinstance(v,str) or not re.fullmatch(r"[0-9a-f]{32}",v)
                                    for v in (campaign_id,run_id))):
@@ -85,7 +94,7 @@ def preview(conn,campaign_id,run_id):
     with conn:
         conn.execute("BEGIN")
         run=_run(conn,campaign_id,run_id)
-        result=inspect_locked(conn,run,_plan(run))
+        result=inspect_locked(conn,run,_plan(run),include_snapshot=include_snapshot)
     return {"schema_version":1,"campaign_id":campaign_id,"run_id":run_id,
             "simulated":bool(run["simulated"]),**result,"read_only":True,
             "permission_verified":False,"payload_integrity_verified":False,
@@ -115,18 +124,22 @@ PAGE_SIZE=25
 MAX_PAGE=30
 
 
-def page_preview(conn,campaign_id,run_id,*,page=0,expected_evidence_sha256=None):
+def page_preview(conn,campaign_id,run_id,*,page=0,expected_evidence_sha256=None,expected_snapshot_sha256=None):
     if (type(page) is not int or not 0<=page<=MAX_PAGE
             or (expected_evidence_sha256 is not None and not _digest(expected_evidence_sha256))
-            or (page>0 and expected_evidence_sha256 is None)):
+            or (expected_snapshot_sha256 is not None and not _digest(expected_snapshot_sha256))
+            or (page>0 and expected_evidence_sha256 is None and expected_snapshot_sha256 is None)):
         raise ValueError("Invalid attempt evidence page selection")
-    result=preview(conn,campaign_id,run_id)
+    result=preview(conn,campaign_id,run_id,include_snapshot=True)
     if (expected_evidence_sha256 is not None
             and result["attempt_evidence_sha256"]!=expected_evidence_sha256):
         raise ValueError("Attempt evidence changed; refresh from first page")
+    if (expected_snapshot_sha256 is not None
+            and result["snapshot_sha256"]!=expected_snapshot_sha256):
+        raise ValueError("Attempt evidence snapshot changed; refresh from first page")
     items=result.pop("attempts")
     page=min(page,max(0,(len(items)-1)//PAGE_SIZE))
-    return {**result,"page":page,"page_size":PAGE_SIZE,
+    return {**result,"schema_version":2,"page":page,"page_size":PAGE_SIZE,
             "attempts":items[page*PAGE_SIZE:(page+1)*PAGE_SIZE]}
 
 

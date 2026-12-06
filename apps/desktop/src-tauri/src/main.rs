@@ -177,7 +177,7 @@ async fn backend_attempt_evidence(campaign_id:String,run_id:String,page:u32,expe
     tauri::async_runtime::spawn_blocking(move||{
         let page=page.to_string();
         let mut args=vec!["long-transcription-evidence-page",campaign_id.as_str(),run_id.as_str(),"--page",page.as_str()];
-        if let Some(ref digest)=expected{args.extend(["--expected-evidence-sha256",digest.as_str()]);}
+        if let Some(ref digest)=expected{args.extend(["--expected-snapshot-sha256",digest.as_str()]);}
         run_backend(&args)
     }).await.map_err(|_|"Attempt evidence unavailable.".to_string())?
 }

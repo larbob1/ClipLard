@@ -5,7 +5,7 @@ export interface AttemptEvidence {
   state:AttemptState;payload_sha256:string|null;error_code:"window_failed"|"source_changed"|"interrupted"|null;
 }
 export interface AttemptEvidencePage {
-  schema_version:1;campaign_id:string;run_id:string;simulated:boolean;attempt_evidence_sha256:string;
+  schema_version:2;campaign_id:string;run_id:string;simulated:boolean;attempt_evidence_sha256:string;snapshot_sha256:string;
   recorded_attempts:number;unrecorded_attempts:number;completed_windows:number;completed_windows_with_evidence:number;
   all_completed_windows_have_evidence:boolean;page:number;page_size:25;attempts:AttemptEvidence[];
   read_only:true;permission_verified:false;payload_integrity_verified:false;runtime_verified:false;
@@ -21,11 +21,11 @@ export function validateAttemptSelection(campaignId:string,runId:string,page:num
 }
 export function parseAttemptEvidence(v:unknown,campaignId:string,runId:string,page:number,expected:string|null):AttemptEvidencePage{
   validateAttemptSelection(campaignId,runId,page,expected);
-  if(!object(v)||!exact(v,["schema_version","campaign_id","run_id","simulated","attempt_evidence_sha256","recorded_attempts",
+  if(!object(v)||!exact(v,["schema_version","campaign_id","run_id","simulated","attempt_evidence_sha256","snapshot_sha256","recorded_attempts",
     "unrecorded_attempts","completed_windows","completed_windows_with_evidence","all_completed_windows_have_evidence","page","page_size","attempts",
     "read_only","permission_verified","payload_integrity_verified","runtime_verified","candidate_creation_authorized","cache_authorized","publishing_enabled"])||
-    v.schema_version!==1||v.campaign_id!==campaignId||v.run_id!==runId||typeof v.simulated!=="boolean"||
-    !hex(v.attempt_evidence_sha256,64)||(expected!==null&&v.attempt_evidence_sha256!==expected)||
+    v.schema_version!==2||v.campaign_id!==campaignId||v.run_id!==runId||typeof v.simulated!=="boolean"||
+    !hex(v.attempt_evidence_sha256,64)||!hex(v.snapshot_sha256,64)||(expected!==null&&v.snapshot_sha256!==expected)||
     !bounded(v.recorded_attempts,768)||!bounded(v.unrecorded_attempts,768)||v.recorded_attempts+v.unrecorded_attempts>768||
     !bounded(v.completed_windows,256)||!bounded(v.completed_windows_with_evidence,256)||
     v.completed_windows_with_evidence>v.completed_windows||v.completed_windows_with_evidence>v.recorded_attempts||

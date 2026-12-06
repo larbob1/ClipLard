@@ -757,7 +757,12 @@ class LongTranscriptionTests(unittest.TestCase):
             full=preview(conn,self.cid,rid)
             first=page_preview(conn,self.cid,rid)
             digest=first["attempt_evidence_sha256"]
-            second=page_preview(conn,self.cid,rid,page=1,expected_evidence_sha256=digest)
+            snapshot=first["snapshot_sha256"]
+            self.assertEqual(first["schema_version"],2)
+            self.assertNotIn("snapshot_sha256",full)
+            second=page_preview(conn,self.cid,rid,page=1,expected_snapshot_sha256=snapshot)
+            self.assertEqual(second["snapshot_sha256"],snapshot)
+            self.assertEqual(page_preview(conn,self.cid,rid,page=1,expected_evidence_sha256=digest),second)
             self.assertEqual((first["page"],second["page"]),(0,1))
             self.assertEqual((len(first["attempts"]),len(second["attempts"])),(25,1))
             self.assertEqual(first["attempts"]+second["attempts"],full["attempts"])
@@ -767,7 +772,8 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertLess(len(json.dumps(first).encode("utf-8")),65536)
             self.assertEqual(page_preview(conn,self.cid,rid,page=30,expected_evidence_sha256=digest),second)
             for options in ({"page":1},{"page":True},{"page":31},{"page":-1},
-                            {"expected_evidence_sha256":"bad"},{"expected_evidence_sha256":"c"*64}):
+                            {"expected_evidence_sha256":"bad"},{"expected_evidence_sha256":"c"*64},
+                            {"expected_snapshot_sha256":"bad"},{"expected_snapshot_sha256":"c"*64}):
                 with self.assertRaises(ValueError):
                     page_preview(conn,self.cid,rid,**options)
             with self.assertRaises(ValueError):
@@ -779,10 +785,29 @@ class LongTranscriptionTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
              patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
             self.assertEqual(main(["--data-dir",str(self.data),"long-transcription-evidence-page",
-                self.cid,rid,"--page","1","--expected-evidence-sha256",digest]),0)
+                self.cid,rid,"--page","1","--expected-snapshot-sha256",snapshot]),0)
         self.assertEqual(json.loads(out.getvalue()),second)
         self.assertEqual(db.read_bytes(),before)
         with database(self.data) as conn:
+            # Change metadata without changing attempt rows or aggregate counters.
+            conn.execute("UPDATE long_transcription_windows SET state='failed',error_code='window_failed' WHERE run_id=? AND window_index=0",(rid,))
+            conn.commit()
+            changed=page_preview(conn,self.cid,rid)
+            self.assertEqual(changed["attempt_evidence_sha256"],digest)
+            self.assertEqual(changed["unrecorded_attempts"],first["unrecorded_attempts"])
+            self.assertNotEqual(changed["snapshot_sha256"],snapshot)
+            with self.assertRaisesRegex(ValueError,"snapshot changed"):
+                page_preview(conn,self.cid,rid,page=1,expected_snapshot_sha256=snapshot)
+            # Legacy callers can still use the attempt-only digest, explicitly weaker.
+            self.assertEqual(page_preview(conn,self.cid,rid,page=1,expected_evidence_sha256=digest)["snapshot_sha256"],changed["snapshot_sha256"])
+            conn.execute("UPDATE long_transcription_windows SET attempts=2 WHERE run_id=? AND window_index=1",(rid,))
+            conn.commit()
+            newer=page_preview(conn,self.cid,rid)
+            self.assertEqual(newer["attempt_evidence_sha256"],digest)
+            self.assertEqual(newer["unrecorded_attempts"],1)
+            self.assertNotEqual(newer["snapshot_sha256"],changed["snapshot_sha256"])
+            with self.assertRaisesRegex(ValueError,"snapshot changed"):
+                page_preview(conn,self.cid,rid,page=1,expected_snapshot_sha256=changed["snapshot_sha256"])
             conn.execute("UPDATE long_window_attempt_evidence SET review_sha256=? WHERE run_id=? AND window_index=0",
                          ("d"*64,rid))
             conn.commit()

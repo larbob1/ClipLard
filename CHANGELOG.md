@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Fence desktop evidence pagination against attempt and window metadata changes with separate schema-2 snapshot digest; preserve full evidence and legacy attempt digest.
 - Add scoped read-only desktop attempt evidence inspector with digest-fenced pages and explicit refresh.
 - Add strict attempt evidence page validation and fixed read-only desktop bridge route.
 - Add bounded read-only attempt evidence pages with whole-journal digest fencing for desktop review.

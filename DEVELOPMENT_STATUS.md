@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: bf5293052461969a5e15caaffb5df9718d195070
+Prior baseline: 272c2ae00ba6526df5c4dec2d2c022630dd5fe2e
 
 ## Implemented
-- Cycle 195: cycles 192 and 193 passed all four CI jobs. Cycle 194 Linux 3.12/3.13 passed; Windows pending at inspection. Linux 3.13 job 145893409398 ran 862 tests (852 passed, ten skipped), including new evidence page and route regressions; optional TypeScript compiler check skipped. Added scoped desktop evidence inspector opened explicitly from a run in history, with per-attempt outcomes/fingerprints, missing historical evidence counts and explicit refresh. Navigation carries the full attempt-row digest, invalidates stale page outcomes and cross-checks configuration/provenance with selected history. New static source guard; compiler and native interaction not executed in this cycle. No runtime attestation, mutation or production authorization.
-- Prior cycle: strict paginated evidence validator and fixed typed IPC route.
+- Cycle 196: cycle 194 three CI jobs passed; cycle 195 both Linux jobs passed, remaining Windows jobs pending at inspection. Paginated evidence response schema 2 adds snapshot_sha256 calculated inside the same read transaction over run/plan metadata, original attempt digest and validated window rows. Desktop continuation now uses snapshot digest; legacy CLI attempt-only flag remains supported but weaker. Full CLI and downstream highlight journal digest unchanged. Added regression cases for window-only changes with identical counters, unrecorded attempt count drift, stale snapshot and updated desktop contract fixtures/static guards. Source inspection only; new CI pending, compiler/native desktop not executed. No payload/runtime attestation or execution authorization.
+- Prior cycle: read-only desktop attempt evidence inspector.
 
 ## Next
-1. Review CI and fix regressions first.
-2. Strengthen snapshot consistency for page continuation (window counters can change independently of attempt evidence); preserve existing journal digest semantics.
-3. Continue read-only long highlight and review integration; production conversion and native testing remain gated.
+1. Verify CI and fix regressions.
+2. Continue read-only long highlight review integration with bounded proposal contract.
+3. Keep native testing and production conversion gated.
 
 NOT RELEASE READY.

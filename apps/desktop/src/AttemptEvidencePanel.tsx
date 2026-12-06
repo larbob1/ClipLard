@@ -29,7 +29,7 @@ export function AttemptEvidencePanel({campaignId,runId,configSha256,simulated}:{
   const result=visible?.result;
   const loading=visible===null;
   function navigate(page:number){
-    if(result&&page>=0&&page<=30)setQuery({page,expected:result.attempt_evidence_sha256});
+    if(result&&page>=0&&page<=30)setQuery({page,expected:result.snapshot_sha256});
   }
   return <section className="panel" aria-labelledby={heading}>
     <h3 id={heading}>Recorded attempt evidence</h3>
@@ -42,7 +42,7 @@ export function AttemptEvidencePanel({campaignId,runId,configSha256,simulated}:{
       <p>{result.completed_windows_with_evidence}/{result.completed_windows} recorded completed windows have evidence.</p>
       <p>{result.all_completed_windows_have_evidence?"All planned windows are recorded complete with evidence.":"Full planned-window evidence coverage has not been established."}</p>
       {result.unrecorded_attempts>0&&<p>Older or unrecorded attempts may lack evidence; this does not prove they failed.</p>}
-      <details><summary>Whole attempt journal fingerprint</summary><code>{result.attempt_evidence_sha256}</code></details>
+      <details><summary>Recorded evidence fingerprints</summary><p>Attempt journal <code>{result.attempt_evidence_sha256}</code></p><p>Page snapshot <code>{result.snapshot_sha256}</code></p></details>
       <div className="toolbar">
         <button type="button" disabled={result.page===0} onClick={()=>navigate(result.page-1)}>Previous evidence page</button>
         <span>Page {result.page+1} of {Math.max(1,Math.ceil(result.recorded_attempts/25))}</span>
@@ -58,6 +58,6 @@ export function AttemptEvidencePanel({campaignId,runId,configSha256,simulated}:{
         </table>
       </div>}
     </>}
-    <p>Read-only metadata. The fingerprint fences recorded attempt rows, not every changing window counter. No runtime, payload bytes, permission or worker liveness is verified. No launch, recovery, candidate creation, cache or publishing authorization.</p>
+    <p>Read-only metadata. The page snapshot fences recorded attempt rows and window journal metadata; it is not a live lock. No runtime, payload bytes, permission or worker liveness is verified. No launch, recovery, candidate creation, cache or publishing authorization.</p>
   </section>;
 }

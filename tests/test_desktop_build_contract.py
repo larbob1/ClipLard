@@ -321,7 +321,8 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("!hex_id(&campaign_id,32)||!hex_id(&run_id,32)||page>30",route)
         self.assertIn("page>0&&expected.is_none()",route)
         self.assertIn('vec!["long-transcription-evidence-page"',route)
-        self.assertIn('"--expected-evidence-sha256"',route)
+        self.assertIn('"--expected-snapshot-sha256"',route)
+        self.assertNotIn('"--expected-evidence-sha256"',route)
         backend=(DESKTOP/"src"/"backend.ts").read_text(encoding="utf-8")
         self.assertIn('return parseAttemptEvidence(await invoke<unknown>("backend_attempt_evidence"',backend)
         self.assertEqual(read_json(DESKTOP/"package.json")["scripts"]["test:attempt-evidence-contract"],
@@ -335,7 +336,7 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertIn("selected&&<AttemptEvidencePanel",history)
         self.assertIn('key={result.campaign_id+":"+selected.id}',history)
         self.assertIn("readAttemptEvidence(campaignId,runId,query.page,query.expected)",panel)
-        self.assertIn("expected:result.attempt_evidence_sha256",panel)
+        self.assertIn("expected:result.snapshot_sha256",panel)
         self.assertIn("setQuery({page:0,expected:null})",panel)
         self.assertIn("outcome?.query===query",panel)
         self.assertIn("if(!cancelled)setOutcome",panel)
