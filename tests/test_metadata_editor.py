@@ -510,3 +510,67 @@ class MetadataEditorTests(unittest.TestCase):
             report(self.data,json.dumps({**browse,"mode":"suggest"}),clock=self.clock)
         with self.assertRaises(ValueError):
             report(self.data,json.dumps({**browse,"mode":"history","page":0}),clock=self.clock)
+
+    def test_historical_metadata_recovery_survives_new_head_and_revocation(self):
+        from cliplard.desktop_metadata_recovery import report
+        with database(self.data) as conn:
+            first=self.edit(conn,{"title":"Private fixture title","description":"Hidden fixture text","hashtags":["#Example"]})
+            self.review(conn,first)
+            second=self.edit(conn,{"title":"Later revision","description":"","hashtags":[]})
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        self.source.unlink()
+        reference={"mode":"approve","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                   "revision":first["revision"],"sha256":first["sha256"],"base_sha256":first["base_sha256"]}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        with patch("cliplard.metadata_editor._context",side_effect=AssertionError("no current eligibility")):
+            result=report(self.data,json.dumps(reference),clock=self.clock)
+        self.assertEqual(result["status"],"matching")
+        self.assertEqual(result["approval_status"],"recorded_approved")
+        self.assertEqual(result["head"]["sha256"],second["sha256"])
+        self.assertEqual(result["target"]["revision"],1)
+        self.assertFalse(result["write_attempt_verified"])
+        self.assertFalse(result["current_eligibility_checked"])
+        self.assertNotIn("Private fixture title",json.dumps(result))
+        self.assertNotIn("Hidden fixture text",json.dumps(result))
+        self.assertEqual(path.read_bytes(),before)
+        conflict=report(self.data,json.dumps({**reference,"sha256":"0"*64}),clock=self.clock)
+        self.assertEqual((conflict["status"],conflict["approval_status"]),("conflicting","unknown"))
+        absent=report(self.data,json.dumps({**reference,"revision":3}),clock=self.clock)
+        self.assertEqual(absent["status"],"absent")
+        self.assertFalse(absent["absence_proves_failure"])
+        other=report(self.data,json.dumps({**reference,"platform":"tiktok"}),clock=self.clock)
+        self.assertEqual((other["status"],other["head"]),("absent",None))
+
+    def test_historical_metadata_recovery_rejects_malformed_records_and_scope(self):
+        from cliplard.desktop_metadata_recovery import report
+        with database(self.data) as conn:
+            first=self.edit(conn,{"title":"Fixture","description":"","hashtags":[]})
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+        reference={"mode":"save","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube",
+                   "revision":1,"sha256":first["sha256"],"base_sha256":first["base_sha256"]}
+        self.assertEqual(report(self.data,json.dumps(reference),clock=self.clock)["approval_status"],"recorded_unapproved")
+        for changed in ({"campaign_id":other},{"revision":True},{"platform":[]},{"mode":"open"},{"sha256":"bad"},{"path":"fixture"}):
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                report(self.data,json.dumps({**reference,**changed}),clock=self.clock)
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(reference),clock=lambda:19)
+        missing=self.root/"missing-metadata-recovery"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(reference),clock=self.clock)
+        self.assertFalse(missing.exists())
+        with database(self.data) as conn:
+            raw,digest=conn.execute("SELECT payload_json,payload_sha256 FROM metadata_revisions").fetchone()
+            duplicate=raw.replace('"schema_version":1','"schema_version":1,"schema_version":1')
+            self.assertNotEqual(duplicate,raw)
+            for bad in (duplicate,raw+" ",raw.replace('"schema_version":1','"schema_version":true')):
+                conn.execute("UPDATE metadata_revisions SET payload_json=?,payload_sha256=?",
+                             (bad,hashlib.sha256(bad.encode()).hexdigest()))
+                conn.commit()
+                with self.assertRaises(ValueError):
+                    report(self.data,json.dumps(reference),clock=self.clock)
+            conn.execute("UPDATE metadata_revisions SET payload_json=?,payload_sha256=?",(raw,digest))
+            conn.commit()
+        self.assertEqual(report(self.data,json.dumps(reference),clock=self.clock)["status"],"matching")

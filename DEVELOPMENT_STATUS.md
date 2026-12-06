@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 881e49c2cd6653167634da258c606cf408bae0d2
+Prior baseline: ee496acbfa3ec2a6d893cbe64596ad1cbd7a2099
 
 ## Implemented
+- Cycle 443: cycle 442 desktop CI 47664014760 and both Linux jobs in 47664014763 passed; cycle 441/442 Windows pending at inspection. Recorded R013 source evidence and native boundaries; started R014 historical metadata/translation recovery with bounded existing-schema-only metadata CLI, exact historical target/head and scope, strict canonical stored payload checks, recorded approval classification and no text/source access or write attribution. Two fixture regression methods staged; new CI pending, frontend/native integration not yet implemented. No schema or publication changes.
 - Cycle 442: cycle 440 corrective Python matrix 47663589057 passed all four jobs; cycle 441 desktop contracts 47663828402 and both Linux jobs in 47663828383 passed, Windows pending at inspection. Six guarded draft/metadata inventory and preview paths now focus persistent headings before disabling/removing controls; draft reset restores focus only after controller reset succeeds. Added static regression and R013 native acceptance checklist. No scope, retry, approval, schema or backend changes. New CI pending, native interaction unverified.
 - Cycle 441: cycle 440 corrective Python CI 47663589057 both Linux jobs passed, Windows pending at inspection. Added persistent app-wide live status summary for ten local write sessions (uncertain first, pending, local receipt recorded, idle); fixed operation names and status only, no reference data or operation authority. Draft/reservation saved state normalized for display. Added isolated contract assertions and static wiring test; new CI and actual native announcements pending. No write gate, retry or backend changes.
 - Cycle 440: cycle 438 Python matrix 47663252621 passed all four jobs; cycle 439 desktop CI 47663426831 passed, both Linux Python jobs in 47663426836 failed on one stale exact JSX assertion in test_learning_inventory_is_read_only_and_campaign_scoped (Linux 3.12: 1279 discovered, 1256 passed, one failed, 22 skipped). Updated assertion to retain learning remount key, source, controller and explicit focus callback requirements; strengthened static contract to check each of seven app call sites independently. Source checks confirmed all seven tags retain session state key and callback. No runtime, write guard or schema changes. New CI pending; native acceptance remains unverified.
@@ -57,9 +58,9 @@ Prior baseline: 881e49c2cd6653167634da258c606cf408bae0d2
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 442 CI and cycle 441 Windows jobs; correct failures first.
-2. R013 final source acceptance review and choose next independent work item; no native acceptance claim.
-3. Continue independent engineering while preserving existing deferred gates.
+1. Verify cycle 443 CI and prior Windows jobs; correct failures first.
+2. R014 connect bounded historical metadata recovery to fixed desktop IPC and strict frontend contract, then explicit recovery UI.
+3. Review equivalent translation revision recovery; keep restart durability and native acceptance separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.
