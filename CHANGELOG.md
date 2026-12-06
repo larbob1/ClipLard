@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed read-only learning inventory IPC and campaign-scoped Local AI history browser with strict recorded weights, revision ordering and synthetic-only validation.
 - Record R011 native acceptance boundaries and stage read-only campaign-scoped synthetic learning preference inventory with bounded pages and recorded evidence digests; no production ranking or live analytics.
 - Connect read-only managed subtitle recovery to desktop IPC with independent observation classification and explicit uncertain-export acknowledgement; no retry or write attribution.
 - Stage bounded read-only managed subtitle file recovery with exact deterministic name, size/digest observation and matching/conflicting/absent classification; no database access, content disclosure, write attribution or retry.
