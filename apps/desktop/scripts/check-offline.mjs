@@ -29,6 +29,7 @@ const scripts=[
   "test-metadata-authoring.mjs",
   "test-metadata-recovery.mjs",
   "test-subtitle-authoring.mjs",
+  "test-translation-recovery.mjs",
   "test-transcript-quality.mjs",
   "test-metadata-import.mjs",
   "test-metadata-library.mjs",

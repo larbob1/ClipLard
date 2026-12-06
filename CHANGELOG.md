@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed bounded historical translation recovery desktop bridge and strict recorded-observation validation.
 - Add bounded read-only historical translation revision and approval observation without disclosing subtitle text or reading source/export media.
 - Inspect exact historical metadata revisions in the app-owned recovery session; require successful owned observation and acknowledgement before clearing uncertainty.
 - Add fixed bounded desktop metadata recovery bridge and strict historical observation response contract.

@@ -198,3 +198,5 @@ Cycle 444: metadata historical recovery bridge staged (96 fixed handlers, 45 std
 Cycle 445: integrated historical metadata observation into controller and explicit UI; unavailable/stale inspection cannot clear uncertainty, acknowledgement required, no automatic retry or attribution. Cycle 444 desktop/Linux passed; new CI and native interaction pending. Next equivalent translation backend.
 
 Cycle 446: historical translation revision CLI staged separately from managed file recovery. Exact scope/target/head, canonical integrity, text shape and chronology checks; no source/export reads, cue alignment claim, write attribution or authorization. Two fixture tests pending; cycle 445 desktop/Linux passed. Next IPC and frontend contract.
+
+Cycle 447: translation historical recovery IPC/contract staged; 97 fixed handlers (46 stdin, 51 argument), exact reference, language, chronology, classification and negative authority checks. Cycle 445 matrix and cycle 446 Linux passed. New CI/native compile pending, UI unchanged. Next app-owned integration.
