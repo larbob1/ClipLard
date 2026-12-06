@@ -29,9 +29,7 @@ export function parseExportCompatibility(v:unknown,d:DraftReviewIdentity,p:Expor
   const r=v.report;
   if(!object(r)||!exact(r,["schema_version","draft_id","preset","preset_sha256","recorded_video","caption_basis","caption_count","max_caption_chars","title_chars","description_chars","cover","compatible_with_fixture","reasons","fixture_limits_only","native_media_probe","publication_permission_verified","publishing_enabled"])||
     r.schema_version!==1||r.draft_id!==d.id||!validExportPreset(r.preset,d.platform)||!hex(r.preset_sha256,64)||
-    !object(r.recorded_video)||!exact(r.recorded_video,["width","height","duration_ms"])||
-    !int(r.recorded_video.width,1,16384)||!int(r.recorded_video.height,1,16384)||!int(r.recorded_video.duration_ms,1000,120250)||
-    (r.caption_basis!=="approved_export_revision"&&r.caption_basis!=="proposed_transcript_cues")||
+     (r.caption_basis!=="approved_export_revision"&&r.caption_basis!=="proposed_transcript_cues")||
     !int(r.caption_count,r.caption_basis==="approved_export_revision"?1:0,r.caption_basis==="approved_export_revision"?2000:10000)||
     !int(r.max_caption_chars,r.caption_count===0?0:1,r.caption_count===0?0:r.caption_basis==="approved_export_revision"?500:20000)||
     r.title_chars!==Array.from(d.metadata.title).length||r.description_chars!==Array.from(d.metadata.description).length||
@@ -40,6 +38,8 @@ export function parseExportCompatibility(v:unknown,d:DraftReviewIdentity,p:Expor
   const actual=r.preset;
   if((Object.keys(p) as (keyof ExportPreset)[]).some(k=>actual[k]!==p[k]))throw Error("Preset changed");
   const video=r.recorded_video;
+  if(!object(video)||!exact(video,["width","height","duration_ms"])||
+    !int(video.width,1,16384)||!int(video.height,1,16384)||!int(video.duration_ms,1000,120250))throw Error("Invalid recorded video");
   const [a,b]=p.aspect.split(":").map(Number);
   const reasons:string[]=[];
   if(video.width*b!==video.height*a)reasons.push("aspect_mismatch");

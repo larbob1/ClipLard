@@ -96,3 +96,37 @@ class DesktopMetadataImportTests(unittest.TestCase):
         self.assertFalse(result["network_contacted"])
         self.assertFalse(result["media_acquired"])
         self.assertEqual(result["plan"]["items"][0]["rights_status"],"unverified")
+
+    def test_windows_handle_double_read_checks_exact_bytes_and_identity(self):
+        from cliplard.desktop_metadata_import import _read
+        self.write([("a","Example")])
+        self.assertEqual(_read(self.file,windows=True),self.file.read_bytes())
+        for second in ((b"changed",(1,2)),(b"same",(1,3))):
+            with patch("cliplard.desktop_metadata_import._read_once",side_effect=[(b"same",(1,2)),second]):
+                with self.assertRaises(ValueError):
+                    _read(self.file,windows=True)
+
+    def test_regular_file_handle_size_and_change_checks(self):
+        from cliplard.desktop_metadata_import import _read
+        self.file.write_bytes(b"")
+        for windows in (False,True):
+            with self.assertRaises(ValueError):
+                _read(self.file,windows=windows)
+        self.file.write_bytes(b"x"*(2*1024*1024+1))
+        for windows in (False,True):
+            with self.assertRaises(ValueError):
+                _read(self.file,windows=windows)
+        self.file.write_bytes(b"fixture")
+        import os
+        from types import SimpleNamespace
+        actual=os.stat(self.file)
+        fields=("st_dev","st_ino","st_mode","st_size","st_mtime_ns","st_ctime_ns")
+        base={name:getattr(actual,name) for name in fields}
+        # Simulate stale path timestamps while the file handle is stable.
+        stale=SimpleNamespace(**{**base,"st_mtime_ns":base["st_mtime_ns"]-1})
+        with patch("cliplard.desktop_metadata_import._path_info",return_value=stale):
+            self.assertEqual(_read(self.file,windows=True),b"fixture")
+        changed=SimpleNamespace(**{**base,"st_size":base["st_size"]+1})
+        with patch("cliplard.desktop_metadata_import.os.fstat",side_effect=[actual,changed]):
+            with self.assertRaises(ValueError):
+                _read(self.file,windows=True)

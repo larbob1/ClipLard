@@ -37,3 +37,8 @@ assert.equal(G("youtube",{...form,extra:"x"}),null);
 assert.equal(M(p,{...p}),true);
 for(const change of [{aspect:"9:16"},{max_caption_chars:85},{cover_required:true},{min_duration_ms:2000},{max_title_chars:99},{max_duration_ms:59000},{max_description_chars:4999}])assert.equal(M(p,{...p,...change}),false);
 console.log("33 export preset form and result scope assertions passed");
+
+for(const video of [null,[],{width:"320",height:180,duration_ms:4000},{width:320,height:"180",duration_ms:4000},
+  {width:320,height:180,duration_ms:"4000"},{width:320,height:180,duration_ms:4000.5},{width:320,height:180,duration_ms:4000,extra:true}]){
+  assert.throws(()=>P({...v,report:{...report,recorded_video:video}},d,p));
+}

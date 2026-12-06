@@ -46,7 +46,7 @@ def _signature(s):
     return (s.st_dev,s.st_ino,s.st_mode,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
 
 
-def _read(path):
+def _path_info(path):
     # Explicit file only, no symlink or reparse-point components. This is
     # best-effort pathname validation, not an OS-level filesystem sandbox.
     for component in (path,*path.parents):
@@ -55,18 +55,48 @@ def _read(path):
             raise ValueError("Linked metadata path unsupported")
     if path.resolve(strict=True)!=path:
         raise ValueError("Noncanonical metadata path")
-    before=path.lstat()
-    if not stat.S_ISREG(before.st_mode) or not 0<before.st_size<=MAX_BYTES:
-        raise ValueError("Invalid metadata file size or type")
+    info=path.lstat()
+    if not stat.S_ISREG(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
+        raise ValueError("Invalid metadata file type")
+    return info
+
+
+def _identity(s):
+    return (s.st_dev,s.st_ino)
+
+
+def _read_once(path,*,windows):
+    before=_path_info(path)
+    if not windows and not 0<before.st_size<=MAX_BYTES:
+        raise ValueError("Invalid metadata file size")
     fd=os.open(path,os.O_RDONLY|getattr(os,"O_BINARY",0)|getattr(os,"O_NOFOLLOW",0)|getattr(os,"O_NONBLOCK",0))
     with os.fdopen(fd,"rb") as stream:
         opened=os.fstat(stream.fileno())
-        if _signature(opened)!=_signature(before):
-            raise ValueError("Metadata file changed")
+        if (not stat.S_ISREG(opened.st_mode) or not 0<opened.st_size<=MAX_BYTES
+                or not opened.st_ino or _identity(opened)!=_identity(before)
+                or not windows and _signature(opened)!=_signature(before)):
+            raise ValueError("Metadata file changed or unsupported")
         data=stream.read(MAX_BYTES+1)
         after=os.fstat(stream.fileno())
-    if len(data)!=before.st_size or len(data)>MAX_BYTES or _signature(before)!=_signature(after) or _signature(before)!=_signature(path.lstat()):
-        raise ValueError("Metadata file changed")
+        if len(data)!=opened.st_size or len(data)>MAX_BYTES or _signature(opened)!=_signature(after):
+            raise ValueError("Metadata file changed")
+        # Windows pathname stat metadata may lag the handle view after a
+        # rewrite. Compare identities across APIs and timestamps on the
+        # same handle; additionally verify bytes via an independent open.
+        current=_path_info(path)
+        if _identity(opened)!=_identity(current) or not windows and _signature(opened)!=_signature(current):
+            raise ValueError("Metadata file changed")
+    return data,_identity(opened)
+
+
+def _read(path,*,windows=None):
+    if windows is None:
+        windows=os.name=="nt"
+    data,identity=_read_once(path,windows=windows)
+    if windows:
+        verified,other=_read_once(path,windows=True)
+        if identity!=other or data!=verified:
+            raise ValueError("Metadata file changed")
     return data
 
 

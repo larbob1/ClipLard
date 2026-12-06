@@ -853,6 +853,11 @@ export function validCostAssumptions(v:unknown):v is CostAssumptions{
   return object(v)&&count(v.low_watts)&&count(v.high_watts)&&v.low_watts<=v.high_watts&&v.high_watts<=5000&&
     count(v.rate_microunits_per_kwh)&&v.rate_microunits_per_kwh<=100000000&&typeof v.currency==="string"&&/^[A-Z]{3}$/.test(v.currency);
 }
+function validCostEstimate(v:unknown):v is CostEstimate{
+  if(!object(v))return false;
+  const low=v.energy_mwh_low,high=v.energy_mwh_high,costLow=v.cost_microunits_low,costHigh=v.cost_microunits_high;
+  return count(low)&&count(high)&&low<=high&&count(costLow)&&count(costHigh)&&costLow<=costHigh&&validCostAssumptions(v);
+}
 function validRuntime(v:unknown):boolean{
   return object(v)&&count(v.attempt_count)&&v.attempt_count<=10000&&count(v.known_count)&&count(v.unknown_count)&&
     v.known_count+v.unknown_count===v.attempt_count&&(v.known_count===0?v.summed_task_ms===null:count(v.summed_task_ms)&&v.summed_task_ms<=604800000*v.known_count);
@@ -883,11 +888,9 @@ export async function readCampaignCost(campaignId:string,startUtc:number,endUtc:
   if(v.assumptions===null||i.known_interval_count===0){
     if(e!==null)throw new Error("Unexpected cost estimate");
   }else{
-    if(!validCostAssumptions(v.assumptions)||!object(e)||!validCostAssumptions(e)||
+    if(!validCostAssumptions(v.assumptions)||!validCostEstimate(e)||
       e.low_watts!==v.assumptions.low_watts||e.high_watts!==v.assumptions.high_watts||
       e.currency!==v.assumptions.currency||e.rate_microunits_per_kwh!==v.assumptions.rate_microunits_per_kwh||
-      !count(e.energy_mwh_low)||!count(e.energy_mwh_high)||e.energy_mwh_low>e.energy_mwh_high||
-      !count(e.cost_microunits_low)||!count(e.cost_microunits_high)||e.cost_microunits_low>e.cost_microunits_high||
       !costEstimateMatches(i.covered_wall_seconds,e.low_watts,e.high_watts,e.rate_microunits_per_kwh,e))throw new Error("Invalid cost estimate");
   }
   return v as unknown as CampaignCostReport;

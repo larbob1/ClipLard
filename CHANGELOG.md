@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Address local strict TypeScript diagnostics in cost estimates and export compatibility; retain runtime validation. Correct metadata preview's Windows pathname/handle comparison using bounded independent handle reads and exact byte/identity comparison. Record owner-provided local validation evidence and remaining native blockers.
 - Stage bounded local metadata import preview for YouTube, Twitch and video RSS documents, deterministic file/entry/prior-state plan digests and first-occurrence duplicate/filter accounting; no writes or rights grants.
 - Add real recorded-window-to-desktop timing review integration regressions, including inventory distinction, deterministic journal and cue diagnostics, CLI roundtrip, tampered payload, changed source and revoked permission rejection (synthetic provider only).
 - Connect bounded recorded transcript and long-run inventory to Clips timing review through fixed native IPC, strict page validation, explicit current-page selection and manual fallback.
