@@ -1181,6 +1181,50 @@ class LongTranscriptionTests(unittest.TestCase):
             row=conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions").fetchone()
             self.assertEqual(decode_revision(*row[:2])["replacements"],correction["replacements"])
             self.assertEqual(row[2],14)
+            from cliplard import advisory_conversion_review as conversion
+            original_options={"record_sha256":None,"expected_base_sha256":text_page["base_sha256"],
+                "expected_revision_sha256":text_page["revision_sha256"]}
+            conversion_options={"record_sha256":row[1],"expected_base_sha256":text_page["base_sha256"],
+                "expected_revision_sha256":corrected["revision_sha256"]}
+            before_conversion=db.read_bytes()
+            original_review=conversion.review(conn,*scope,**original_options,clock=lambda:14)
+            conversion_review=conversion.report(self.data,*scope,**conversion_options,clock=lambda:14)
+            self.assertEqual(conversion.review(conn,*scope,**conversion_options,clock=lambda:14),conversion_review)
+            self.assertEqual(db.read_bytes(),before_conversion)
+            self.assertEqual(original_review["caption_selection"],"original")
+            self.assertEqual(original_review["changed_count"],0)
+            self.assertIsNone(original_review["record_sha256"])
+            self.assertEqual(conversion_review["caption_selection"],"saved_revision")
+            self.assertEqual(conversion_review["record_sha256"],row[1])
+            self.assertEqual(conversion_review["generation"],saved_revision["generation"])
+            self.assertEqual((conversion_review["source_start_ms"],conversion_review["source_end_ms"],
+                              conversion_review["duration_ms"]),(601000,603000,2000))
+            self.assertEqual(conversion_review["srt_sha256"],corrected["srt_sha256"])
+            self.assertNotEqual(original_review["review_sha256"],conversion_review["review_sha256"])
+            self.assertIn("simulated_run",conversion_review["blockers"])
+            self.assertIn("incomplete_recorded_attempt_evidence",conversion_review["blockers"])
+            self.assertIn("native_runtime_provenance_unverified",conversion_review["blockers"])
+            for flag in ("conversion_ready","runtime_verified","media_duration_verified",
+                         "production_lineage_verified","legacy_insert_authorized","candidate_creation_authorized",
+                         "caption_export_authorized","rendering_enabled","publishing_enabled"):
+                self.assertFalse(conversion_review[flag])
+            for private in ("Corrected","Private second","record_json","replacements"):
+                self.assertNotIn(private,json.dumps(conversion_review))
+            exact_conversion={**conversion_options,"expected_review_sha256":conversion_review["review_sha256"]}
+            self.assertEqual(conversion.review(conn,*scope,**exact_conversion,clock=lambda:14),
+                             {**conversion_review,"expected_review_matched":True})
+            for change in ({"record_sha256":None},{"record_sha256":"0"*64},{"expected_base_sha256":"0"*64},
+                           {"expected_revision_sha256":"0"*64},{"expected_review_sha256":"0"*64}):
+                with self.subTest(change=change),self.assertRaises(ValueError):
+                    conversion.review(conn,*scope,**{**conversion_options,**change},clock=lambda:14)
+            with self.assertRaises(ValueError):
+                conversion.review(conn,self.other,*scope[1:],**conversion_options,clock=lambda:14)
+            conn.execute("BEGIN")
+            with self.assertRaises(ValueError):
+                conversion.review(conn,*scope,**conversion_options,clock=lambda:14)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+            self.assertEqual(db.read_bytes(),before_conversion)
             history_result=revision_history.history(conn,*scope,page=2)
             self.assertEqual((history_result["total"],history_result["page"],history_result["page_size"]),(1,0,10))
             expected_item={k:v for k,v in saved_revision.items() if k not in ("created","current_eligibility_checked","generation")}
@@ -1393,6 +1437,11 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(current_disposal["generation"],fresh_generation)
             self.assertEqual(current_disposal["item"],disposal["item"])
             self.assertNotEqual(current_disposal["selection_sha256"],disposal["selection_sha256"])
+            with self.assertRaisesRegex(ValueError,"conversion review changed"):
+                conversion.review(conn,*scope,**exact_conversion,clock=lambda:15)
+            fresh_conversion=conversion.review(conn,*scope,**conversion_options,clock=lambda:15)
+            self.assertEqual(fresh_conversion["generation"],fresh_generation)
+            self.assertNotEqual(fresh_conversion["review_sha256"],conversion_review["review_sha256"])
             with self.assertRaisesRegex(ValueError,"generation changed"):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             fresh=revision_storage.prepare(conn,*scope,**revision_options,clock=lambda:15)
@@ -1403,6 +1452,8 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(revision_history.history(conn,*scope),first_page)
             revoke_local_permission(conn,self.cid,self.path)
             conn.commit()
+            with self.assertRaises(ValueError):
+                conversion.report(self.data,*scope,**conversion_options,clock=lambda:15)
             with self.assertRaises(ValueError):
                 revision_storage.save(conn,*scope,**save_options,clock=lambda:15)
             self.assertEqual(conn.execute("SELECT record_json,record_sha256,recorded_at FROM advisory_caption_revisions WHERE record_sha256=?",(row[1],)).fetchone(),row)

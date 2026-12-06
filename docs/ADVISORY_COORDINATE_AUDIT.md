@@ -35,3 +35,9 @@ The `long-transcription-caption-compatibility` CLI accepts campaign/run IDs, exa
 ## Persistent advisory edit recipes
 
 See [the advisory edit draft design](ADVISORY_EDIT_DRAFTS.md) for the canonical keyword-free recipe contract, exact replay and proposed retention boundaries. Storage is not enabled yet.
+
+## Exact advisory conversion review — cycle 265
+
+Internal metadata-only review now reconstructs a saved draft with an explicitly selected original caption base or exact saved correction record in one read snapshot. Both base and revision fingerprints are mandatory; a missing record or changed fingerprint fails without fallback. The review binds the database generation, parent/draft/record timestamps, journal and attempt evidence, original source coordinates and caption output metadata. A prior review digest may be supplied for exact comparison. Global generation rotation intentionally invalidates earlier reviews. The source eligibility check is repeated before and after releasing the snapshot. No text, SRT bytes or media path is returned.
+
+The report always identifies outstanding native runtime, duration/seek, production coordinate adapter and production authorization prerequisites. Simulation, incomplete recorded attempt evidence and empty cues are additional blockers where applicable. Recorded evidence does not attest inference. No production conversion, candidate, transcript insertion, file export, render or publishing path is enabled. The generation-bound report is not a production authorization token. No CLI or native route yet. Disposable integration assertions cover original versus corrected selection, fingerprints, coordinate origin, no writes, generation drift, scope, missing records and revocation; CI pending.
