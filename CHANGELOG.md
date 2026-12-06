@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed bounded desktop reservation bridge, strict plan/receipt projection, canonical plan digest verification and independent UTC/timezone consistency checks.
 - Stage explicit offline slot preparation and confirmed reservation with exact draft, account revision, calendar and campaign pacing fences; no execution or retry.
 - Expose explicit exact draft recovery in Publishing with strict response projection, app-session ownership, recorded draft inspection and manual acknowledgement; never infer creation success from a matching row.
 - Stage exact read-only draft pair recovery with bounded canonical payload verification, matching/conflicting/absent states and unavailable error handling; no retry or creation-attempt attribution.

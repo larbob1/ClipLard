@@ -1,0 +1,77 @@
+// Exact simulated calendar preparation/receipt projections. No execution authority.
+import type {DraftReviewIdentity} from "./draftReviewContract";
+type Platform=DraftReviewIdentity["platform"];
+export type ReservationSelection={campaign_id:string;draft_id:string;draft_sha256:string;scheduled_at:number;timezone:string;spacing_seconds:number};
+export type ReservationPlan=ReservationSelection&{export_provenance_sha256:string;account_id:string;platform:Platform;account_revision:number;local_time:string;daily_post_limit:number;daily_recorded_count:number;calendar_count:number;calendar_sha256:string;plan_sha256:string;observed_at:number};
+export type ReservationReceipt={slot:{draft_id:string;campaign_id:string;account_id:string;scheduled_at:number;timezone:string;local_time:string;spacing_seconds:number;created_at:number};draft_sha256:string;plan_sha256:string};
+const object=(v:unknown):v is Record<string,unknown>=>typeof v==="object"&&v!==null&&!Array.isArray(v);
+const exact=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
+const int=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
+const hex=(v:unknown,n:number):v is string=>typeof v==="string"&&v.length===n&&!/[^0-9a-f]/.test(v);
+const epoch=4102444800,horizon=2592000;
+const selectionKeys=["campaign_id","draft_id","draft_sha256","scheduled_at","timezone","spacing_seconds"] as const;
+const planKeys=[...selectionKeys,"export_provenance_sha256","account_id","platform","account_revision","local_time","daily_post_limit","daily_recorded_count","calendar_count","calendar_sha256","plan_sha256","observed_at"];
+const platforms=["youtube","instagram","facebook","tiktok","snapchat"] as const;
+export function validReservationZone(v:unknown):v is string{
+  if(typeof v!=="string"||v.length<1||v.length>100||!/^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(v)||/[\r\n]/.test(v))return false;
+  try{new Intl.DateTimeFormat("en-US",{timeZone:v});return true;}catch{return false;}
+}
+export function parseUtcReservationTime(v:string):number|null{
+  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(v)||/[\r\n]/.test(v))return null;
+  const text=v.length===16?v+":00":v;
+  const stamp=Date.parse(text+"Z")/1000;
+  return int(stamp,0,epoch)&&new Date(stamp*1000).toISOString().slice(0,19)===text?stamp:null;
+}
+export function validReservationLocalTime(stamp:number,zone:string,value:unknown):value is string{
+  if(!int(stamp,0,epoch)||!validReservationZone(zone)||typeof value!=="string"||value.length>28)return false;
+  const m=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if(!m||m[0]!==value)return false;
+  const [hours,minutes,seconds]=[Number(m[3]),Number(m[4]),Number(m[5]??"0")];
+  if(hours>23||minutes>59||seconds>59)return false;
+  const offset=(hours*3600+minutes*60+seconds)*(m[2]==="-"?-1:1);
+  if(new Date((stamp+offset)*1000).toISOString().slice(0,19)!==m[1])return false;
+  try{
+    const parts=new Intl.DateTimeFormat("en-CA",{timeZone:zone,calendar:"gregory",numberingSystem:"latn",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date(stamp*1000));
+    const f=(name:string)=>parts.find(p=>p.type===name)?.value;
+    return f("year")+"-"+f("month")+"-"+f("day")+"T"+f("hour")+":"+f("minute")+":"+f("second")===m[1];
+  }catch{return false;}
+}
+export function validReservationSelection(v:unknown,d:DraftReviewIdentity):v is ReservationSelection{
+  return object(v)&&exact(v,[...selectionKeys])&&hex(d.id,32)&&hex(d.campaign_id,32)&&hex(d.payload_sha256,64)&&hex(d.account_id,32)&&platforms.includes(d.platform)&&int(d.created_at,0,epoch)&&
+    v.campaign_id===d.campaign_id&&v.draft_id===d.id&&v.draft_sha256===d.payload_sha256&&int(v.scheduled_at,d.created_at,epoch)&&validReservationZone(v.timezone)&&int(v.spacing_seconds,60,86400);
+}
+export function makeReservationSelection(d:DraftReviewIdentity,utc:string,zone:string,spacing:string):ReservationSelection|null{
+  const stamp=parseUtcReservationTime(utc);
+  if(stamp===null||typeof spacing!=="string"||!/^[1-9][0-9]{0,4}$/.test(spacing)||/[\r\n]/.test(spacing))return null;
+  const result={campaign_id:d.campaign_id,draft_id:d.id,draft_sha256:d.payload_sha256,scheduled_at:stamp,timezone:zone,spacing_seconds:Number(spacing)};
+  return validReservationSelection(result,d)?result:null;
+}
+function planFields(v:Record<string,unknown>,s:ReservationSelection,d:DraftReviewIdentity):v is Record<string,unknown>&ReservationPlan{
+  return validReservationSelection(s,d)&&selectionKeys.every(k=>v[k]===s[k])&&v.account_id===d.account_id&&v.platform===d.platform&&
+    int(v.account_revision,1,1000000)&&hex(v.export_provenance_sha256,64)&&hex(v.calendar_sha256,64)&&hex(v.plan_sha256,64)&&
+    int(v.observed_at,d.created_at,s.scheduled_at)&&s.scheduled_at-v.observed_at<=horizon&&
+    int(v.daily_post_limit,1,20)&&int(v.calendar_count,0,999)&&int(v.daily_recorded_count,0,Math.min(v.calendar_count,v.daily_post_limit-1))&&
+    validReservationLocalTime(s.scheduled_at,s.timezone,v.local_time);
+}
+export function parseReservationPlan(v:unknown,s:ReservationSelection,d:DraftReviewIdentity):ReservationPlan{
+  if(!object(v)||!exact(v,["schema_version",...planKeys,"read_only","simulated","reservation_written","dispatch_performed","publication_permission_verified","published","publishing_enabled"])||
+    v.schema_version!==1||v.read_only!==true||v.simulated!==true||v.reservation_written!==false||v.dispatch_performed!==false||v.publication_permission_verified!==false||v.published!==false||v.publishing_enabled!==false||
+    !planFields(v,s,d))throw Error("Invalid reservation plan");
+  return {...s,export_provenance_sha256:v.export_provenance_sha256,account_id:v.account_id,platform:v.platform,account_revision:v.account_revision,local_time:v.local_time,daily_post_limit:v.daily_post_limit,daily_recorded_count:v.daily_recorded_count,calendar_count:v.calendar_count,calendar_sha256:v.calendar_sha256,plan_sha256:v.plan_sha256,observed_at:v.observed_at};
+}
+export function matchesReservationPlan(s:ReservationSelection,d:DraftReviewIdentity,p:ReservationPlan):boolean{
+  return object(p)&&exact(p,planKeys)&&planFields(p,s,d);
+}
+export function canonicalReservationPlan(p:ReservationPlan):string{
+  const keys=planKeys.filter(k=>k!=="plan_sha256"&&k!=="observed_at").sort();
+  return JSON.stringify(Object.fromEntries(keys.map(k=>[k,p[k as keyof ReservationPlan]])));
+}
+export function parseReservationReceipt(v:unknown,s:ReservationSelection,d:DraftReviewIdentity,p:ReservationPlan):ReservationReceipt{
+  if(!matchesReservationPlan(s,d,p)||!object(v)||!exact(v,["schema_version","slot","draft_sha256","plan_sha256","reservation_written","simulated","dispatch_performed","publication_permission_verified","published","publishing_enabled"])||
+    v.schema_version!==1||v.draft_sha256!==s.draft_sha256||v.plan_sha256!==p.plan_sha256||v.reservation_written!==true||v.simulated!==true||v.dispatch_performed!==false||v.publication_permission_verified!==false||v.published!==false||v.publishing_enabled!==false||
+    !object(v.slot)||!exact(v.slot,["draft_id","campaign_id","account_id","scheduled_at","timezone","local_time","spacing_seconds","created_at","simulated","published","publishing_enabled"]))throw Error("Invalid reservation receipt");
+  const slot=v.slot;
+  if(slot.draft_id!==s.draft_id||slot.campaign_id!==s.campaign_id||slot.account_id!==p.account_id||slot.scheduled_at!==s.scheduled_at||slot.timezone!==s.timezone||slot.local_time!==p.local_time||
+    slot.spacing_seconds!==s.spacing_seconds||!int(slot.created_at,p.observed_at,s.scheduled_at)||slot.simulated!==true||slot.published!==false||slot.publishing_enabled!==false)throw Error("Unverified reservation receipt");
+  return {slot:{draft_id:s.draft_id,campaign_id:s.campaign_id,account_id:p.account_id,scheduled_at:s.scheduled_at,timezone:s.timezone,local_time:p.local_time,spacing_seconds:s.spacing_seconds,created_at:slot.created_at},draft_sha256:s.draft_sha256,plan_sha256:p.plan_sha256};
+}

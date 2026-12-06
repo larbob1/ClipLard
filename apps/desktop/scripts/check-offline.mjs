@@ -25,6 +25,7 @@ const scripts=[
   "test-mock-account-contract.mjs",
   "test-export-compatibility.mjs",
   "test-draft-create.mjs",
+  "test-reservation-contract.mjs",
   "test-queue-contract.mjs",
   "test-long-run-contract.mjs",
   "test-attempt-evidence-contract.mjs",

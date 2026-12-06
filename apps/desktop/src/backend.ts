@@ -1,3 +1,4 @@
+import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
 import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
@@ -639,6 +640,28 @@ export async function createMockDraft(selection:DraftSelection,plan:DraftPlan,co
   const digest=await draftMetadataDigest(s);
   if(!matchesDraftPlan(s,p,digest))throw Error("Draft selection changed");
   return parseCreatedDraft(await invokeDraftCreation({...s,mode:"create",confirmed:true,plan_sha256:p.plan_sha256}),s,p,digest);
+}
+
+function invokeReservation(payload:ReservationSelection&({mode:"prepare"}|{mode:"reserve";confirmed:true;plan_sha256:string})){
+  return invoke<unknown>("backend_slot_reservation",{payload});
+}
+async function verifyReservationDigest(plan:ReservationPlan){
+  const bytes=new TextEncoder().encode(canonicalReservationPlan(plan));
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  if(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")!==plan.plan_sha256)throw Error("Reservation plan digest mismatch");
+}
+export async function prepareReservation(draft:DraftReviewIdentity,selection:ReservationSelection):Promise<ReservationPlan>{
+  const d=structuredClone(draft),s=structuredClone(selection);
+  if(!validDraftReviewIdentity(d)||!validReservationSelection(s,d))throw Error("Invalid reservation selection");
+  const plan=parseReservationPlan(await invokeReservation({...s,mode:"prepare"}),s,d);
+  await verifyReservationDigest(plan);
+  return plan;
+}
+export async function confirmReservation(draft:DraftReviewIdentity,selection:ReservationSelection,plan:ReservationPlan,confirmed:boolean):Promise<ReservationReceipt>{
+  const d=structuredClone(draft),s=structuredClone(selection),p=structuredClone(plan);
+  if(confirmed!==true||!validDraftReviewIdentity(d)||!matchesReservationPlan(s,d,p))throw Error("Explicit exact reservation confirmation required");
+  await verifyReservationDigest(p);
+  return parseReservationReceipt(await invokeReservation({...s,mode:"reserve",confirmed:true,plan_sha256:p.plan_sha256}),s,d,p);
 }
 
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
