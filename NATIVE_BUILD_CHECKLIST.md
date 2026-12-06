@@ -148,3 +148,5 @@ Cycle 299 stages bounded FFprobe metadata capture and optional native PCM fixtur
 Cycle 300 stages incremental compact frame enumeration. Native acceptance must confirm output grammar/version, EOF, actual long-duration capture costs, selected stream/side data and independent A/V origin. Two-hour synthetic metadata coverage is not two-hour native decode evidence. No acceptance checkbox completed.
 
 Cycle 301 stages narrow exact declared A/V interval checks. Matching headers do not establish actual audiovisual synchronization, video continuity or edit-list semantics. Native fixture tests and composed source-bound review remain pending. No acceptance checkbox completed.
+
+Cycle 302 stages a source-bound composed metadata review. Native acceptance must still establish video frame continuity, edit-list semantics, actual source decode and loaded runtime, plus permission/resource lifecycle. Mocked probe calls and pure parser matches are not native acceptance. No acceptance checkbox completed.

@@ -1,0 +1,118 @@
+"""Experimental source-bound composition of narrow native metadata reviews.
+
+Caller owns the verified private snapshot, permission and reservation.
+No worker hook, decoder execution, source acquisition or authority upgrade.
+Equal declared intervals and supplied audio-frame timing do not establish
+video continuity, native enumeration, edit-list semantics or A/V content sync.
+"""
+import hashlib
+import json
+from pathlib import Path
+
+from .av_timeline import probe_av_headers
+from .audio_timeline_stream import probe_stream
+from .eligibility import _fingerprint as _source_fingerprint
+from .transcription_runtime_review import _fingerprint as _tool_fingerprint
+from .long_execution_receipt import _hex,_integer,MAX_SOURCE_BYTES,MAX_AUDIO_MS
+from .media_tools import _tool
+
+SELECTION_FIELDS={"stream_index","sample_rate","channels","time_base_num",
+                  "time_base_den","origin_ms","duration_ms"}
+
+
+def _check_source(snapshot,identity):
+    if snapshot.stat().st_size!=identity["source_size_bytes"]:
+        raise ValueError("Timeline source snapshot changed")
+    digest,size,_=_source_fingerprint(snapshot)
+    if (digest,size)!=(identity["source_sha256"],identity["source_size_bytes"]):
+        raise ValueError("Timeline source snapshot changed")
+
+
+def review_source_timeline(ffprobe,snapshot,*,source_identity,duration_ms,
+                           expected_review_sha256=None,confirmed=False,cancelled=None):
+    if (confirmed is not True or not _integer(duration_ms,1,MAX_AUDIO_MS)
+            or type(source_identity) is not dict
+            or set(source_identity)!={"source_sha256","source_size_bytes"}
+            or not _hex(source_identity["source_sha256"],64)
+            or not _integer(source_identity["source_size_bytes"],1,MAX_SOURCE_BYTES)
+            or (expected_review_sha256 is not None and not _hex(expected_review_sha256,64))
+            or (cancelled is not None and not callable(cancelled))):
+        raise ValueError("Explicit verified timeline review required")
+    identity=source_identity.copy()
+    snapshot=Path(snapshot)
+    tool=_tool(ffprobe)
+    before=_tool_fingerprint(tool)
+
+    def boundary():
+        if cancelled is not None and cancelled():
+            raise ValueError("Timeline review cancelled")
+        _check_source(snapshot,identity)
+        if _tool_fingerprint(tool)!=before:
+            raise ValueError("Timeline probe executable changed")
+        if cancelled is not None and cancelled():
+            raise ValueError("Timeline review cancelled")
+
+    def check_tool(report):
+        if report.get("probe_executable")!=before:
+            raise ValueError("Timeline probe executable differs")
+
+    result={"schema_version":1,"kind":"source-bound-timeline-review-v1",
+        "status":"incomplete","reason":None,"duration_ms":duration_ms,
+        **identity,"probe_executable":before,"header_sha256":None,"audio_timeline_sha256":None,
+        "review_sha256":None,"expected_review_matched":False,
+        "declared_intervals_match":False,"audio_metadata_continuity_checked":False,
+        "source_boundaries_matched":False,"native_continuity_verified":False,
+        "av_sync_verified":False,"runtime_verified":False,"trusted_producer_verified":False,
+        "admission_allowed":False,"cache_authorized":False,
+        "rendering_enabled":False,"publishing_enabled":False}
+
+    def finish(status,reason):
+        boundary()
+        return {**result,"status":status,"reason":reason,"source_boundaries_matched":True}
+
+    boundary()
+    header=probe_av_headers(tool,snapshot,duration_ms=duration_ms,confirmed=True,cancelled=cancelled)
+    check_tool(header)
+    if header["status"]!="matched":
+        return finish(header["status"],"av_header_"+str(header["reason"]))
+    selection=header["audio_frame_selection"]
+    if (type(selection) is not dict or set(selection)!=SELECTION_FIELDS
+            or selection["duration_ms"]!=duration_ms or selection["origin_ms"]!=0
+            or selection["stream_index"]!=header["audio_index"]
+            or header["declared_intervals_match"] is not True
+            or not _hex(header["header_sha256"],64)):
+        raise ValueError("Invalid matched A/V header review")
+    result.update(header_sha256=header["header_sha256"],declared_intervals_match=True)
+    boundary()
+    audio=probe_stream(tool,snapshot,stream_index=selection["stream_index"],
+        origin_ms=0,duration_ms=duration_ms,confirmed=True,cancelled=cancelled)
+    check_tool(audio)
+    if audio["status"]!="matched":
+        return finish(audio["status"],"audio_timeline_"+str(audio["reason"]))
+    timeline=audio["timeline"]
+    if (type(timeline) is not dict or any(timeline.get(k)!=v for k,v in selection.items())
+            or timeline.get("metadata_continuity_checked") is not True
+            or not _hex(timeline.get("timeline_sha256"),64)
+            or timeline.get("expected_samples")!=timeline.get("covered_samples")
+            or timeline.get("covered_samples")!=duration_ms*selection["sample_rate"]//1000):
+        return finish("mismatch","audio_header_selection_changed")
+    boundary()
+    final=probe_av_headers(tool,snapshot,duration_ms=duration_ms,
+        expected_header_sha256=header["header_sha256"],confirmed=True,cancelled=cancelled)
+    check_tool(final)
+    if (final["status"]!="matched" or final.get("expected_header_matched") is not True
+            or final.get("header_sha256")!=header["header_sha256"]
+            or final.get("audio_frame_selection")!=selection):
+        return finish("mismatch","av_header_changed")
+    result.update(audio_timeline_sha256=timeline["timeline_sha256"],
+                  audio_metadata_continuity_checked=True)
+    bound={"schema_version":1,"kind":result["kind"],**identity,
+        "duration_ms":duration_ms,"probe_executable":before,
+        "header_sha256":header["header_sha256"],"audio_timeline_sha256":timeline["timeline_sha256"]}
+    result["review_sha256"]=hashlib.sha256(json.dumps(bound,sort_keys=True,separators=(",",":"),
+        ensure_ascii=True,allow_nan=False).encode("ascii")).hexdigest()
+    if expected_review_sha256 is not None:
+        if result["review_sha256"]!=expected_review_sha256:
+            return finish("mismatch","review_fingerprint_changed")
+        result["expected_review_matched"]=True
+    return finish("matched",None)
