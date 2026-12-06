@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 272c2ae00ba6526df5c4dec2d2c022630dd5fe2e
+Prior baseline: 42776dd6f034874bda1ea6b7e3c3bc20fd0e6ba7
 
 ## Implemented
-- Cycle 196: cycle 194 three CI jobs passed; cycle 195 both Linux jobs passed, remaining Windows jobs pending at inspection. Paginated evidence response schema 2 adds snapshot_sha256 calculated inside the same read transaction over run/plan metadata, original attempt digest and validated window rows. Desktop continuation now uses snapshot digest; legacy CLI attempt-only flag remains supported but weaker. Full CLI and downstream highlight journal digest unchanged. Added regression cases for window-only changes with identical counters, unrecorded attempt count drift, stale snapshot and updated desktop contract fixtures/static guards. Source inspection only; new CI pending, compiler/native desktop not executed. No payload/runtime attestation or execution authorization.
-- Prior cycle: read-only desktop attempt evidence inspector.
+- Cycle 197: cycle 195 CI passed all four jobs; cycle 196 both Linux jobs passed, Windows pending at inspection. Added strict desktop long-highlight proposal validator for initial keyword-free heuristic review: campaign/run and digest scope, duration and absolute timestamps, bounded counts, nonoverlap, ranking, score consistency with rounded coverage, simulated evidence and fixed nonauthorization flags. Added synthetic compiler-backed fixtures and npm/optional regression discovery integration. Existing CLI retains keyword support. Source review only; compiler/native validation not executed in this cycle. No IPC route yet; existing highlight review reads eligible source metadata and complete bounded transcript journal, so explicit review and native timeout behavior remain important. No production candidate creation.
+- Prior cycle: separate snapshot digest for evidence paging, original attempt digest preserved.
 
 ## Next
-1. Verify CI and fix regressions.
-2. Continue read-only long highlight review integration with bounded proposal contract.
-3. Keep native testing and production conversion gated.
+1. Verify current CI and fix regressions.
+2. Add fixed bounded explicit desktop long-highlight review route and scoped review UI. Preserve source permission checks and timeout limits.
+3. Native testing and production conversion remain gated.
 
 NOT RELEASE READY.

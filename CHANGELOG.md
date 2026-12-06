@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Prepare strict bounded desktop long-highlight review contract and synthetic regression cases; no IPC or execution controls yet.
 - Fence desktop evidence pagination against attempt and window metadata changes with separate schema-2 snapshot digest; preserve full evidence and legacy attempt digest.
 - Add scoped read-only desktop attempt evidence inspector with digest-fenced pages and explicit refresh.
 - Add strict attempt evidence page validation and fixed read-only desktop bridge route.
