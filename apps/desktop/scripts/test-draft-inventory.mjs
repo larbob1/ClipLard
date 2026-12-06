@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {parseDraftInventory:P,selectedDraft:S,matchesDraftIdentity:M,validDraftInventorySelection:V}=await loadContract(new URL("../src/draftInventoryContract.ts",import.meta.url));
+const {parseDraftInventory:P,selectedDraft:S,matchesDraftIdentity:M,validDraftInventorySelection:V,selectCalendarDraft:C,matchesCalendarDraft:D}=await loadContract(new URL("../src/draftInventoryContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32);
 const row={id:a,clip_id:b,account_id:c,platform:"youtube",created_at:20};
 const value={schema_version:1,campaign_id:a,page:0,page_size:25,total:1,items:[row],read_only:true,simulated:true,payload_integrity_checked:false,local_eligibility_checked:false,account_readiness_checked:false,publication_permission_verified:false,publishing_enabled:false};
@@ -24,3 +24,17 @@ for(const flag of ["payload_integrity_checked","local_eligibility_checked","acco
 assert.equal(P({...value,total:0,items:[]},a,39).items.length,0);
 assert.equal(P({...value,total:26,page:1},a,1).page,1);
 console.log("37 draft inventory assertions passed");
+
+const calendar=[{draft_id:a,state:"future",platform:"youtube"},{draft_id:null,state:"invalid_record"}];
+const pinned=C(b,calendar,a);
+assert.deepEqual(pinned,{campaign_id:b,id:a,platform:"youtube"});
+assert.equal(C(b,calendar,c),null);
+assert.equal(C("bad",calendar,a),null);
+assert.equal(C(b,[{draft_id:a,state:"invalid_record",platform:"youtube"}],a),null);
+assert.equal(C(b,[{draft_id:a,state:"future",platform:"unknown"}],a),null);
+assert.equal(C(b,[calendar[0],calendar[0]],a),null);
+assert.equal(D(pinned,{campaign_id:b,id:a,platform:"youtube"}),true);
+assert.equal(D(pinned,{campaign_id:c,id:a,platform:"youtube"}),false);
+assert.equal(D(pinned,{campaign_id:b,id:c,platform:"youtube"}),false);
+assert.equal(D(pinned,{campaign_id:b,id:a,platform:"tiktok"}),false);
+console.log("10 calendar draft selection assertions passed");

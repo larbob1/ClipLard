@@ -32,3 +32,16 @@ export function selectedDraft(page:DraftInventory|null,campaign:string,draft:str
 export function matchesDraftIdentity(expected:DraftIdentity,actual:DraftIdentity):boolean{
   return expected.id===actual.id&&expected.clip_id===actual.clip_id&&expected.account_id===actual.account_id&&expected.platform===actual.platform&&expected.created_at===actual.created_at;
 }
+
+export type CalendarDraftTarget={campaign_id:string;id:string;platform:DraftIdentity["platform"]};
+export function selectCalendarDraft(campaign:string,items:readonly {draft_id:string|null;state:string;platform?:unknown}[],draft:string):CalendarDraftTarget|null{
+  if(!id(campaign)||!id(draft))return null;
+  const matches=items.filter(item=>item.draft_id===draft);
+  if(matches.length!==1)return null;
+  const item=matches[0];
+  if(item.state==="invalid_record"||!platform(item.platform))return null;
+  return {campaign_id:campaign,id:draft,platform:item.platform};
+}
+export function matchesCalendarDraft(expected:CalendarDraftTarget,actual:{campaign_id:string;id:string;platform:string}):boolean{
+  return expected.campaign_id===actual.campaign_id&&expected.id===actual.id&&expected.platform===actual.platform;
+}

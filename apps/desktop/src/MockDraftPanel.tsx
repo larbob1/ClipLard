@@ -2,11 +2,12 @@ import {useState,useRef,useId} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,reviewSelection} from "./campaignReviewSelection";
 import {readMockDraftPreview,readDraftInventory,type MockDraftPreview} from "./backend";
-import {selectedDraft,matchesDraftIdentity,type DraftInventory} from "./draftInventoryContract";
+import {selectedDraft,matchesDraftIdentity,matchesCalendarDraft,type CalendarDraftTarget,type DraftInventory} from "./draftInventoryContract";
 
-export function MockDraftPanel({source}:{source:CampaignReviewSource}){
-  const [campaign,setCampaign]=useState("");
-  const [draft,setDraft]=useState("");
+type DraftProps={source:CampaignReviewSource;pinned?:never}|{source?:never;pinned:CalendarDraftTarget};
+export function MockDraftPanel({source,pinned}:DraftProps){
+  const [campaign,setCampaign]=useState(pinned?.campaign_id??"");
+  const [draft,setDraft]=useState(pinned?.id??"");
   const [inventory,setInventory]=useState<DraftInventory|null>(null);
   const [manual,setManual]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -16,13 +17,13 @@ export function MockDraftPanel({source}:{source:CampaignReviewSource}){
   const [error,setError]=useState("");
   const lock=useRef(false),hint=useId();
   const blocked=busy||browsing;
-  const campaignValid=campaign!==""&&reviewSelection(source.status,source.loading,campaign).selected===campaign;
+  const campaignValid=!!source&&campaign!==""&&reviewSelection(source.status,source.loading,campaign).selected===campaign;
   const selected=selectedDraft(inventory,campaign,draft);
-  const valid=validScopedReviewTarget(source.status,source.loading,campaign,draft)&&(manual||selected!==null);
+  const valid=pinned?matchesCalendarDraft(pinned,{campaign_id:campaign,id:draft,platform:pinned.platform}):!!source&&validScopedReviewTarget(source.status,source.loading,campaign,draft)&&(manual||selected!==null);
   const clear=()=>{setResult(null);setError("");};
   function clearSelection(){setDraft("");setInventory(null);setInventoryError("");clear();}
   async function browse(page:number){
-    if(lock.current||!campaignValid||manual)return;
+    if(lock.current||pinned||!campaignValid||manual)return;
     lock.current=true;setBrowsing(true);clearSelection();
     try{setInventory(await readDraftInventory(campaign,page));}
     catch{setInventoryError("Draft inventory unavailable. Retry or explicitly enter an exact draft ID.");}
@@ -33,7 +34,8 @@ export function MockDraftPanel({source}:{source:CampaignReviewSource}){
     lock.current=true;setBusy(true);clear();
     try{
       const value=await readMockDraftPreview(campaign,draft);
-      if(!manual&&(!selected||!matchesDraftIdentity(selected,value.draft))){
+      if(pinned&&!matchesCalendarDraft(pinned,value.draft)){setError("Calendar draft identity changed. Close this preview and reload calendar records.");return;}
+      if(!pinned&&!manual&&(!selected||!matchesDraftIdentity(selected,value.draft))){
         clearSelection();setInventoryError("Draft record changed. Reload the inventory before previewing.");return;
       }
       setResult(value);
@@ -44,6 +46,7 @@ export function MockDraftPanel({source}:{source:CampaignReviewSource}){
   return <section className="panel"><h2>Offline publication draft preview</h2>
     <p>Create drafts using the local CLI, then explicitly inspect a stored draft here. No media is uploaded. Local processing eligibility is not publication permission.</p>
     <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void check();}}>
+      {pinned?<><p>Calendar campaign: <code>{campaign}</code></p><p>Selected draft: <code>{draft}</code> · {pinned.platform}</p><p>Recorded reservation identity only. No posting or retry authorization.</p></>:source&&<>
       <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{setCampaign(id);clearSelection();}}/>
       <label><input type="checkbox" checked={manual} disabled={blocked} onChange={e=>{setManual(e.target.checked);clearSelection();}}/>Enter exact draft ID manually</label>
       {manual?<label>Draft ID<input required value={draft} maxLength={32} disabled={blocked} aria-describedby={hint} onChange={e=>{setDraft(e.target.value);clear();}}/></label>:<>
@@ -58,6 +61,7 @@ export function MockDraftPanel({source}:{source:CampaignReviewSource}){
         </select></label></>}
         {selected&&<p>Selected clip: <code>{selected.clip_id}</code>. Fixture account: <code>{selected.account_id}</code>.</p>}
         <p>Inventory records are not eligibility, integrity or account readiness checks. Changing pages clears the selection.</p>
+      </>}
       </>}
       <p id={hint}>{valid?"Selection ready for offline preview (not verified).":manual?"Select a campaign and enter its exact 32-character lowercase hexadecimal draft ID.":"Select a campaign, load recorded drafts and choose a draft."}</p>
       <button type="submit" disabled={blocked||!valid}>{busy?"Checking…":"Run offline preview"}</button>
