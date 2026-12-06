@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d95ab3ca23730d8cf6526d2363fa619fe73bae6e
+Prior baseline: 8b630682b33564e7b1771004adb263c83284ffff
 
 ## Implemented
+- Cycle 406: cycle 404 Python CI 47655074850 all four passed; cycle 405 Python CI 47655255945 both Linux jobs passed, Windows pending. Connected read-only branding recovery via fixed 1 KiB native route, strict independent frontend classification and app-owned observation with explicit acknowledgement. Matching records never become verified receipts; echoed plan digest is not stored proof. No settings or asset disclosure, retries or restart durability. Added isolated recovery and static UI/routing assertions. New CI pending; native execution unverified.
 - Cycle 405: cycle 403 Python CI 47654821965 all four passed; cycle 404 desktop CI 47655074862 and both Linux jobs 47655074850 passed, Windows pending at inspection. Added read-only exact branding revision recovery CLI with campaign/template/revision scope, bounded canonical historical and current-head payload verification, matching/conflicting/absent classification and no settings or logo path/bytes disclosure. Matching records are not write attribution; plan digest is an echoed reference, not recorded proof. Three synthetic regression methods. New Python CI pending; desktop recovery and restart durability remain outstanding.
 - Cycle 404: cycle 402 Python CI 47654569297 all four passed; cycle 403 desktop CI 47654821987 and both Linux jobs 47654821965 passed, Windows pending. Added interactive logo-free branding creation/revision editor from scoped inventory, stable random identity before preparation, font/color/style controls and static caption sample, exact plan confirmation and app-owned pending/verified/uncertain save guard. Existing logo-bearing templates remain read-only. Uncertain saves block further branding writes for this app session; no automatic retry, historical recovery or restart durability yet. Added isolated session and static UI assertions. New CI pending; no native execution or rendered preview.
 - Cycle 403: cycle 401 and 402 Linux Python jobs passed, Windows pending at inspection; cycle 401 desktop CI passed. R010 fixed 2048-byte native branding editor route and strict TypeScript request, previous/current head, exact plan and receipt contracts with independent canonical payload/head/plan digest checks. Explicit confirmation builder refuses changed requests. Added isolated runtime and static route tests. No UI writes exposed yet, no logo editing, native execution or rendering. New CI pending.
@@ -21,9 +22,9 @@ Prior baseline: d95ab3ca23730d8cf6526d2363fa619fe73bae6e
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 405 Python CI and prior pending jobs; correct failures first.
-2. R010 native recovery route, strict frontend response validation and explicit observation acknowledgement.
-3. Audit branding composition handoff and native acceptance requirements.
+1. Verify cycle 406 desktop/Python CI and remaining cycle 405 jobs; correct failures first.
+2. Audit branding composition handoff and native acceptance requirements.
+3. Continue R011 approved subtitle sidecar preparation; native asset selection remains separately gated.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
 NOT RELEASE READY.

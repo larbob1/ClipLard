@@ -64,12 +64,27 @@ export function BrandingEditorPanel({selection,available,controller,onClose}:{se
 export function BrandingWriteSessionPanel({controller,onClips}:{controller:BrandingWriteController;onClips:()=>void}){
   const [ack,setAck]=useState(false),s=controller.state;
   if(s.state==="idle")return null;
+  const check=controller.recovery,checking=check.state==="checking";
   return <section className="panel" aria-label="Branding write session">
     <h2>Branding save — {s.state}</h2>
     <p>Campaign <code>{s.reference.campaign_id}</code> · Template <code>{s.reference.template_id}</code> · Revision {s.reference.revision}.</p>
     <p>Expected payload SHA-256: <code>{s.reference.sha256}</code></p>
-    <p role="status">{s.state==="pending"?"Waiting for exact save receipt.":s.state==="verified"?"Exact receipt verified. Refresh the inventory before editing again.":"The save may have written locally. Do not retry. Further branding writes are blocked in this app session until historical recovery is available."}</p>
+    <p role="status">{s.state==="pending"?"Waiting for exact save receipt.":s.state==="verified"?"Exact receipt verified. Refresh the inventory before editing again.":"The save may have written locally. Do not retry. Inspect the exact historical record before further branding writes."}</p>
     {s.state==="verified"&&<><label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the verified receipt.</label><button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh inventory</button></>}
+    {s.state==="uncertain"&&<>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.inspect();}}>{checking?"Inspecting branding history…":"Inspect exact historical revision (read only)"}</button>
+      <p role="status">{checking?"Checking stored revision payload integrity.":check.state==="unavailable"?"Inspection unavailable; no outcome inferred. Retry only the read-only inspection.":check.state==="observed"?"Recorded observation available; original save remains uncertain.":""}</p>
+      {check.state==="observed"&&<>
+        <p>Observed {new Date(check.result.observed_at*1000).toISOString()} · {check.result.status}.</p>
+        <p>Target revision: {check.result.target?.revision??"Absent"} · <code>{check.result.target?.sha256??"No digest"}</code></p>
+        {check.result.target&&<p>Target created {new Date(check.result.target.created_at*1000).toISOString()} · {check.result.target.logo_present?"Logo recorded":"No logo recorded"}.</p>}
+        <p>Latest recorded head: {check.result.head?.revision??"None"} · <code>{check.result.head?.sha256??"No digest"}</code></p>
+        {check.result.head&&<p>Head created {new Date(check.result.head.created_at*1000).toISOString()} · {check.result.head.logo_present?"Logo recorded":"No logo recorded"}.</p>}
+        <p>Recorded payloads were checked, not logo bytes or native compatibility. The plan digest is an echoed reference, not a stored receipt. A matching record does not prove which save created it; absence does not prove failure.</p>
+        <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed this observation and understand the original save remains uncertain.</label>
+        <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Acknowledge observation and require fresh inventory</button>
+      </>}
+    </>}
     <button type="button" onClick={onClips}>Open Clips</button>
     <p>App-session guard only, not restart durable. No automatic retry or publishing.</p>
   </section>;

@@ -167,3 +167,43 @@ export function settleBrandingWrite(owner:BrandingWriteSession,pending:BrandingW
 export function dismissBrandingWrite(owner:BrandingWriteSession,ack:boolean):BrandingWriteSession{
   return owner.state==="verified"&&ack===true?{state:"idle"}:owner;
 }
+
+export type BrandingRecordedReference={template_id:string;revision:number;sha256:string;created_at:number;logo_present:boolean};
+export type BrandingRecoveryResult={reference:BrandingWriteReference;observed_at:number;target:BrandingRecordedReference|null;head:BrandingRecordedReference|null;status:"matching"|"conflicting"|"absent"};
+export type BrandingRecoverySession={state:"idle"}|{state:"checking"|"unavailable";owner:BrandingWriteSession}|{state:"observed";owner:BrandingWriteSession;result:BrandingRecoveryResult};
+export function validBrandingRecoveryReference(v:unknown):v is BrandingWriteReference{
+  return obj(v)&&exact(v,["campaign_id","template_id","revision","sha256","plan_sha256"])&&hex(v.campaign_id,32)&&hex(v.template_id,32)&&
+    int(v.revision,1,10000)&&hex(v.sha256,64)&&hex(v.plan_sha256,64);
+}
+export function parseBrandingRecovery(v:unknown,r:BrandingWriteReference):BrandingRecoveryResult{
+  const flags=["logo_bytes_checked","logo_paths_disclosed","settings_disclosed","write_attempt_verified","absence_proves_failure","revision_written","rendering_enabled","publishing_enabled"];
+  if(!validBrandingRecoveryReference(r)||!obj(v)||!exact(v,["schema_version","reference","observed_at","target","head","status","read_only","recorded_only","recorded_payloads_checked",...flags])||
+    v.schema_version!==1||!validBrandingRecoveryReference(v.reference)||canonicalBrandingValue(v.reference)!==canonicalBrandingValue(r)||
+    !int(v.observed_at,0,4102444800)||v.read_only!==true||v.recorded_only!==true||v.recorded_payloads_checked!==true||!flags.every(k=>v[k]===false))
+    throw Error("Invalid branding recovery response");
+  const now=v.observed_at;
+  function row(x:unknown):BrandingRecordedReference|null{
+    if(x===null)return null;
+    if(!obj(x)||!exact(x,["template_id","revision","sha256","created_at","logo_present"])||x.template_id!==r.template_id||
+      !int(x.revision,1,10000)||!hex(x.sha256,64)||!int(x.created_at,0,now)||typeof x.logo_present!=="boolean")throw Error("Invalid recorded branding reference");
+    return {template_id:r.template_id,revision:x.revision,sha256:x.sha256,created_at:x.created_at,logo_present:x.logo_present};
+  }
+  const target=row(v.target),head=row(v.head);
+  if(target&&(target.revision!==r.revision||!head||head.revision<target.revision||head.created_at<target.created_at||
+    head.revision===target.revision&&canonicalBrandingValue(head)!==canonicalBrandingValue(target))||
+    !target&&head?.revision===r.revision)throw Error("Inconsistent recorded branding head");
+  const status=target===null?"absent":target.sha256===r.sha256&&!target.logo_present?"matching":"conflicting";
+  if(v.status!==status)throw Error("Branding recovery classification mismatch");
+  return {reference:{...r},observed_at:now,target,head,status};
+}
+export function beginBrandingRecovery(owner:BrandingWriteSession,previous:BrandingRecoverySession):BrandingRecoverySession|null{
+  return owner.state==="uncertain"&&previous.state!=="checking"&&validBrandingRecoveryReference(owner.reference)?{state:"checking",owner}:null;
+}
+export function settleBrandingRecovery(owner:BrandingWriteSession,current:BrandingRecoverySession,checking:BrandingRecoverySession,result:BrandingRecoveryResult|null):BrandingRecoverySession{
+  if(current!==checking||checking.state!=="checking"||checking.owner!==owner||owner.state!=="uncertain")return current;
+  return result&&canonicalBrandingValue(result.reference)===canonicalBrandingValue(owner.reference)?{state:"observed",owner,result}:{state:"unavailable",owner};
+}
+export function dismissBrandingSession(owner:BrandingWriteSession,recovery:BrandingRecoverySession,ack:boolean):BrandingWriteSession{
+  if(owner.state==="verified")return dismissBrandingWrite(owner,ack);
+  return owner.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===owner&&ack===true?{state:"idle"}:owner;
+}

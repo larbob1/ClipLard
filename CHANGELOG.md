@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect historical branding recovery to fixed native IPC, independent recorded-reference classification and explicit app-session observation acknowledgement; no automatic retries or save attribution.
 - Stage read-only exact historical branding save observation, including superseded and logo-bearing heads, with no asset I/O, settings disclosure, write attribution or retry.
 - Add interactive logo-free branding editor with stable template identity, font/color/style settings, schematic preview and exact confirmed revision save; app-session guard blocks uncertain writes without automatic retry.
 - Add fixed native metadata-only branding editor IPC and exact frontend preparation/receipt contracts with independently verified payload, head and plan digests; UI writes not yet exposed.
