@@ -4,7 +4,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -134,3 +134,14 @@ for(const change of [{campaign_id:run},{lineage_sha256:digest},{found:1},{found:
 assert.throws(()=>K({...missingLookup,item:saved},campaign,lineageDigest),/Invalid/);
 assert.throws(()=>K(foundLookup,campaign,"bad"),/Invalid/);
 console.log("Exact advisory lineage lookup contract assertions passed");
+
+assert.equal(M(saved,lineage),true);
+assert.equal(M({...saved,recorded_at:99},lineage),true);
+for(const change of [{schema_version:2},{kind:"other"},{campaign_id:run},{run_id:campaign},
+  {journal_sha256:"0".repeat(64)},{review_sha256:"0".repeat(64)},{proposal_sha256:"0".repeat(64)},
+  {attempt_evidence_sha256:"0".repeat(64)},{config_sha256:"0".repeat(64)},{permission_sha256:"0".repeat(64)},
+  {clip_transcript_sha256:"0".repeat(64)},{lineage_sha256:"0".repeat(64)},{simulated:false},
+  {all_completed_windows_have_evidence:true},{source_audio_ms:602001},{source_start_ms:600001},
+  {source_end_ms:601001},{clip_audio_ms:1001},{segment_count:2},{word_count:1}])
+  assert.equal(M({...saved,...change},lineage),false);
+console.log("Advisory save reconciliation manifest comparison assertions passed");

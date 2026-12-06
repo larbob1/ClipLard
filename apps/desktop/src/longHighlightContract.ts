@@ -244,3 +244,17 @@ export function parseAdvisoryLineageLookup(v:unknown,campaignId:string,lineageSh
   }
   return v as unknown as AdvisoryLineageLookup;
 }
+
+/** Compare the complete historical manifest with the selected validated projection.
+ * recorded_at is deliberately excluded: it is a historical storage timestamp.
+ */
+export function matchAdvisoryLineageItem(item:AdvisoryLineageItem,lineage:LongClipLineage):boolean{
+  return item.schema_version===lineage.schema_version&&item.kind===lineage.kind&&
+    item.campaign_id===lineage.campaign_id&&item.run_id===lineage.run_id&&
+    historicalDigests.every(key=>item[key]===lineage[key])&&
+    item.simulated===lineage.simulated&&
+    item.all_completed_windows_have_evidence===lineage.all_completed_windows_have_evidence&&
+    item.source_audio_ms===lineage.source_audio_ms&&item.source_start_ms===lineage.source_start_ms&&
+    item.source_end_ms===lineage.source_end_ms&&item.clip_audio_ms===lineage.clip_audio_ms&&
+    item.segment_count===lineage.segment_count&&item.word_count===lineage.word_count;
+}

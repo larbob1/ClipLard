@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add exact read-only desktop save reconciliation, full stored manifest comparison, and explicit found/missing/unavailable status handling.
 - Add exact campaign-scoped saved advisory lineage lookup CLI and strict desktop found/missing response contract.
 - Add explicit desktop advisory lineage save with fixed confirmed IPC, exact projection validation, idempotent receipts and uncertain-outcome guidance.
 - Add fixed read-only advisory lineage history desktop IPC and campaign-scoped historical browser with paging and stored metadata inspection.

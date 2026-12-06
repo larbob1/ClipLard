@@ -1,4 +1,4 @@
-import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave} from "./longHighlightContract";
+import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1049,4 +1049,14 @@ export async function saveAdvisoryLineage(review:LongHighlightReview,settings:Lo
     maxMs:requested.max_ms,limit:requested.limit,expected:checked.review_sha256,proposalSha256,
     expectedLineage:validated.lineage_sha256,confirmed:true
   }),validated);
+}
+
+/** Check existence without retrying the write. Compare all immutable manifest fields. */
+export async function checkAdvisoryLineageSave(lineage:LongClipLineage):Promise<AdvisoryLineageItem|null>{
+  const snapshot=structuredClone(lineage);
+  const campaignId=snapshot.campaign_id,lineageSha256=snapshot.lineage_sha256;
+  validateAdvisoryLookupSelection(campaignId,lineageSha256);
+  const result=parseAdvisoryLineageLookup(await invoke<unknown>("backend_advisory_lineage_lookup",{campaignId,lineageSha256}),campaignId,lineageSha256);
+  if(result.item!==null&&!matchAdvisoryLineageItem(result.item,snapshot))throw Error("Stored advisory lineage differs from selected projection");
+  return result.item;
 }
