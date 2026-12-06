@@ -403,3 +403,7 @@ Current source migrates schema 47 to schema 48, preserving unresolved journal re
 ### Four-kind desktop durable writer update
 
 The fixed desktop mock draft creation and reservation commands now use the same persistent journal lifecycle as metadata and translation revisions. Refresh and review recorded evidence after settlement, explicitly acknowledge the unresolved intent and refresh again before another write. Acknowledgement is not attribution or retry permission. Legacy commands remain idle-guarded; real accounts, uploads, dispatch and publication remain disabled. Native restart testing is outstanding.
+
+### Schema 49 development recovery update
+
+Current source migrates schema 48 to 49, preserving unresolved references and rotating journal generations. Historical recovery now includes timeline and caption revisions alongside the four existing kinds. Only metadata, translation, mock draft and mock reservation desktop writers currently create durable intents. Timeline and caption writers are idle-guarded pending integration. Native upgrade/restart validation remains outstanding. Back up trusted local data before upgrading; older builds cannot read schema 49.

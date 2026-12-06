@@ -276,13 +276,13 @@ class LocalWriteRecoveryTests(unittest.TestCase):
             self.conn.execute("BEGIN IMMEDIATE")
             journal.upgrade_48_locked(self.conn)
             self.conn.execute("PRAGMA user_version = 48")
-            slot=journal.read_locked(self.conn,expanded=True)["draft"]
+            slot=journal.read_locked(self.conn,expanded=True,six_kind=False)["draft"]
             journal._admit_locked(self.conn,"draft",draft,expected_generation=slot["generation"],
-                                  admitted_at=20,expanded=True)
+                                  admitted_at=20,expanded=True,six_kind=False)
         before=journal._read_state(self.conn,legacy=False,expanded=True)
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
-            journal.rotate_restored_locked(self.conn,expanded=True)
+            journal.rotate_restored_locked(self.conn,expanded=True,six_kind=False)
         after=journal._read_state(self.conn,legacy=False,expanded=True)
         old={r["generation"] for r in before.values()}
         self.assertEqual(len({r["generation"] for r in after.values()}),4)
@@ -307,34 +307,34 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             journal.upgrade_48_locked(self.conn)
-        before=journal.inspect(self.conn)
+        before=journal.inspect(self.conn,six_kind=False)
         other=before["reservation"]["generation"]
         with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=other)):
             with self.assertRaisesRegex(ValueError,"did not advance"):
                 journal.admit(self.conn,"metadata",self.reference,
-                    expected_generation=before["metadata"]["generation"],admitted_at=20)
-        self.assertEqual(journal.inspect(self.conn),before)
+                    expected_generation=before["metadata"]["generation"],admitted_at=20,six_kind=False)
+        self.assertEqual(journal.inspect(self.conn,six_kind=False),before)
         with self.conn:
             self.conn.execute("UPDATE local_write_recovery SET generation=? WHERE kind='metadata'",(other,))
         with self.assertRaisesRegex(ValueError,"Duplicate local recovery generation"):
-            journal.inspect(self.conn)
+            journal.inspect(self.conn,six_kind=False)
         self.assertFalse(self.conn.in_transaction)
 
     def test_staged_schema49_preserves_four_kind_intents_and_rotates_generations(self):
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             journal.upgrade_48_locked(self.conn)
-        old=journal.inspect(self.conn)
+        old=journal.inspect(self.conn,six_kind=False)
         draft={"campaign_id":"a"*32,"clip_id":"b"*32,"account_id":"c"*32,"platform":"youtube",
                "metadata_sha256":"d"*64,"export_provenance_sha256":"e"*64}
         first=journal.admit(self.conn,"metadata",self.reference,
-            expected_generation=old["metadata"]["generation"],admitted_at=20)
+            expected_generation=old["metadata"]["generation"],admitted_at=20,six_kind=False)
         second=journal.admit(self.conn,"draft",draft,
-            expected_generation=old["draft"]["generation"],admitted_at=21)
+            expected_generation=old["draft"]["generation"],admitted_at=21,six_kind=False)
         with journal.fenced_database_write(self.conn,"draft",draft,
-                generation=second["generation"],admitted_at=21):
+                generation=second["generation"],admitted_at=21,six_kind=False):
             pass
-        before=journal.inspect(self.conn)
+        before=journal.inspect(self.conn,six_kind=False)
         with self.assertRaisesRegex(ValueError,"migration transaction"):
             journal.upgrade_49_locked(self.conn)
         with self.conn:
@@ -352,9 +352,9 @@ class LocalWriteRecoveryTests(unittest.TestCase):
                                           "reference":None,"reference_sha256":None,"admitted_at":None})
         # Four-kind readers cannot silently hide new slots.
         with self.assertRaises(ValueError):
-            journal.inspect(self.conn)
+            journal.inspect(self.conn,six_kind=False)
         with self.assertRaises(ValueError),journal.fenced_database_write(self.conn,"metadata",self.reference,
-                generation=first["generation"],admitted_at=20):
+                generation=first["generation"],admitted_at=20,six_kind=False):
             self.fail("Old generation entered expanded schema")
 
     def test_staged_schema49_migration_fault_and_corruption_roll_back(self):
@@ -363,25 +363,25 @@ class LocalWriteRecoveryTests(unittest.TestCase):
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             journal.upgrade_48_locked(self.conn)
-        before=journal.inspect(self.conn)
+        before=journal.inspect(self.conn,six_kind=False)
         with patch.object(journal.uuid,"uuid4",return_value=SimpleNamespace(hex=before["draft"]["generation"])):
             with self.assertRaisesRegex(ValueError,"did not advance"):
                 with self.conn:
                     self.conn.execute("BEGIN IMMEDIATE")
                     journal.upgrade_49_locked(self.conn)
-        self.assertEqual(journal.inspect(self.conn),before)
+        self.assertEqual(journal.inspect(self.conn,six_kind=False),before)
         with self.assertRaisesRegex(RuntimeError,"synthetic migration interruption"):
             with self.conn:
                 self.conn.execute("BEGIN IMMEDIATE")
                 journal.upgrade_49_locked(self.conn)
                 raise RuntimeError("synthetic migration interruption")
-        self.assertEqual(journal.inspect(self.conn),before)
+        self.assertEqual(journal.inspect(self.conn,six_kind=False),before)
         with self.assertRaises(ValueError):
             with self.conn:
                 self.conn.execute("BEGIN IMMEDIATE")
                 self.conn.execute("DELETE FROM local_write_recovery WHERE kind='draft'")
                 journal.upgrade_49_locked(self.conn)
-        self.assertEqual(journal.inspect(self.conn),before)
+        self.assertEqual(journal.inspect(self.conn,six_kind=False),before)
 
     def test_staged_schema49_exact_timeline_and_caption_references(self):
         base={"campaign_id":"a"*32,"candidate_id":"b"*32,"revision":1,

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Activate schema 49 six-kind journal storage and historical recovery; timeline/caption writers remain idle-guarded pending durable admission.
 - Stage six-kind schema 49 health and snapshot/restore validation and full-prefix migration rollback tests; public schema remains 48.
 - Stage six-kind desktop recovery contracts and historical authoring evidence projections; align standalone chronology validation with backend.
 - Stage six-kind backend review, acknowledgement and restore rotation, and schema-aware timeline/caption ordinary writer exclusion.

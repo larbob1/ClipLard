@@ -1,5 +1,6 @@
 import {parseJournalInventory,parseJournalReview,parseJournalReceipt,validJournalKind,validJournalAcknowledgement,type JournalKind,type JournalInventory,type JournalReview,type JournalAcknowledgement,type JournalReceipt} from "./journalRecoveryContract";
 import {parseExpandedPairReview} from "./expandedJournalContract";
+import {parseAuthoringJournalReview} from "./sixKindJournalContract";
 import {matchesClampedPage,densePageRows} from "./legacyPageContract";
 import {validLearningInventoryRequest,parseLearningInventory,validLearningProposalRequest,verifyLearningProposal,expectedLearningChangePlan,verifyLearningChange,validLearningRecoveryReference,parseLearningRecovery,type LearningWriteReference,type LearningRecoveryObservation,type LearningChangeRequest,type LearningChangeResult,type LearningInventoryRequest,type LearningInventory,type LearningProposalRequest,type LearningProposal} from "./learningInventoryContract";
 import {validBrandingInventoryRequest,parseBrandingInventory,validBrandingEditorRequest,verifyBrandingEditor,validBrandingRecoveryReference,parseBrandingRecovery,type BrandingInventoryRequest,type BrandingInventory,type BrandingEditorRequest,type BrandingEditorResult,type BrandingWriteReference,type BrandingRecoveryResult} from "./brandingInventoryContract";
@@ -817,6 +818,10 @@ export async function readJournalInventory():Promise<JournalInventory>{
 }
 export async function readJournalReview(kind:JournalKind):Promise<JournalReview>{
   if(!validJournalKind(kind))throw Error("Invalid journal kind");
+  if(kind==="timeline"||kind==="caption")return parseAuthoringJournalReview(await invokeJournalRecovery({mode:"review",kind}),kind,{
+    timeline:v=>{if(!object(v)||!validTimelineRecoveryReference(v.reference))throw Error("Invalid timeline journal reference");return parseTimelineRecovery(v,v.reference);},
+    caption:v=>{if(!object(v)||!validCaptionRecoveryReference(v.reference))throw Error("Invalid caption journal reference");return parseCaptionRecovery(v,v.reference);}
+  },metadataHash);
   if(kind==="draft"||kind==="reservation")return parseExpandedPairReview(await invokeJournalRecovery({mode:"review",kind}),kind,{
     draft:v=>{if(!object(v)||!validDraftRecoveryReference(v.reference))throw Error("Invalid draft journal reference");return parseDraftRecovery(v,v.reference);},
     reservation:v=>{if(!object(v)||!validSlotRecoveryReference(v.reference))throw Error("Invalid reservation journal reference");return parseSlotRecovery(v,v.reference);}
@@ -1074,7 +1079,7 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
      (r.reason!==null&&(typeof r.reason!=="string"||!reasons.includes(r.reason))))throw new Error("Invalid diagnostic state");
   if(mode==="health"){
     if(!strictEnum(r.status,[...common,"checks_passed","issues_detected"])||r.repair_performed!==false||r.migration_performed!==false||
-      r.external_file_integrity_checked!==false||r.expected_database_schema!==48||!object(r.checks)||
+      r.external_file_integrity_checked!==false||r.expected_database_schema!==49||!object(r.checks)||
       !strictEnum(r.checks.schema_inventory,["pass","fail","not_run"])||
       !strictEnum(r.checks.quick_check,["pass","fail","not_run"])||!strictEnum(r.checks.foreign_keys,["pass","fail","not_run"])||
       !strictEnum(r.checks.execution_observations,["pass","fail","not_run"])||
@@ -1085,16 +1090,16 @@ export async function readMaintenanceReview(mode:MaintenanceMode,beforeUtc:numbe
       !diagnosticNames(r.missing_expected_tables,64)||!diagnosticNames(r.missing_expected_indexes,32)||
       !diagnosticCount(r.unexpected_object_count)||!diagnosticCount(r.foreign_key_issues_at_least)||
       !diagnosticCount(r.logical_database_bytes)||!diagnosticCount(r.freelist_bytes)||
-      (r.status==="checks_passed"&&(r.database_schema!==48||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
+      (r.status==="checks_passed"&&(r.database_schema!==49||Object.values(r.checks).some(x=>x!=="pass"))))throw new Error("Invalid health report");
   }else if(mode==="plans"){
     if(!strictEnum(r.status,[...common,"complete"])||r.queries_executed!==false||r.index_changes!==false||r.benchmark_performed!==false||
       !Array.isArray(r.plans)||r.plans.length>planKeys.length||!r.plans.every(validPlan)||
-      (r.status==="complete"&&(r.database_schema!==48||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
+      (r.status==="complete"&&(r.database_schema!==49||r.plans.length!==planKeys.length)))throw new Error("Invalid plan report");
   }else{
     if(!strictEnum(r.status,[...common,"complete"])||r.before_utc!==beforeUtc||r.scope!=="all_campaigns_and_global_records"||
       r.deletion_performed!==false||r.recovery_performed!==false||r.media_files_checked!==false||r.safe_to_delete_verified!==false||r.counts_additive!==false||
       !Array.isArray(r.groups)||r.groups.length>retentionKeys.length||!r.groups.every(validRetention)||
-      (r.status==="complete"&&(r.database_schema!==48||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
+      (r.status==="complete"&&(r.database_schema!==49||r.groups.length!==retentionKeys.length)))throw new Error("Invalid retention report");
   }
   return v as unknown as MaintenanceReview;
 }

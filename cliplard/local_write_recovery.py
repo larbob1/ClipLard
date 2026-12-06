@@ -1,4 +1,4 @@
-"""Four-kind durable recovery inventory installed by migrations 46–48.
+"""Six-kind durable recovery inventory installed by migrations 46–49.
 
 Fixed desktop CLI metadata, translation, mock draft and reservation writers
 use durable admission; ordinary legacy/domain writers are idle-guarded.
@@ -15,9 +15,9 @@ from .scheduler_config import _epoch
 
 KINDS=("metadata","subtitle")
 # KINDS is the original revision-only set used by historical migrations
-# and the current revision executor; KINDS_48 is the active inventory.
+# and the current revision executor; KINDS_49 is the active inventory.
 KINDS_48=KINDS+("draft","reservation")
-# Schema 49 is staged; the active inventory and public routes remain 48.
+# Six installed slots; only the first four have durable desktop admission.
 KINDS_49=KINDS_48+("timeline","caption")
 TABLE="local_write_recovery"
 MAX_REFERENCE=1024
@@ -85,6 +85,7 @@ def initialize_locked(conn):
     initialize_46_locked(conn)
     upgrade_47_locked(conn)
     upgrade_48_locked(conn)
+    upgrade_49_locked(conn)
 
 
 def upgrade_47_locked(conn):
@@ -100,7 +101,7 @@ def upgrade_47_locked(conn):
                      (kind,record["generation"],None if reference is None else drafts._json(reference),
                       record["reference_sha256"],record["admitted_at"],
                       "idle" if reference is None else "spent"))
-    read_locked(conn,expanded=False)
+    read_locked(conn,expanded=False,six_kind=False)
 
 
 def upgrade_48_locked(conn):
@@ -112,7 +113,7 @@ def upgrade_48_locked(conn):
 
 
 def upgrade_49_locked(conn):
-    """Staged schema 48 to 49 migration; not installed by migrate yet.
+    """Expand schema 48 to 49 within the caller's migration transaction.
 
     Preserve existing references, digests and admitted times, rotate every
     generation, conservatively mark unresolved intents spent and create
@@ -149,8 +150,9 @@ def _expand_locked(conn,old,kinds,ddl,*,expanded,six_kind=False):
         raise ValueError("Expanded journal inventory changed")
 
 
-def read_locked(conn,*,expanded=True,six_kind=False):
+def read_locked(conn,*,expanded=True,six_kind=None):
     """Validate the exact selected inventory in one transaction."""
+    six_kind=expanded if six_kind is None else six_kind
     if not conn.in_transaction:
         raise ValueError("Journal inventory requires active transaction")
     return _read_state(conn,legacy=False,expanded=expanded,six_kind=six_kind)
@@ -160,7 +162,7 @@ def require_idle_writer_locked(conn,kind):
     """Reject ordinary writes while a supported intent remains unresolved.
 
     Caller must already own BEGIN IMMEDIATE and retain it through the
-    mutation. Validate all four slots, even when another kind is requested.
+    mutation. Validate all six slots, even when another kind is requested.
     This is exclusion only, not durable admission or a receipt.
     """
     if kind not in KINDS:
@@ -170,12 +172,13 @@ def require_idle_writer_locked(conn,kind):
 
 
 def require_pair_writer_locked(conn,kind):
-    """Guard ordinary mock draft/reservation writers in active schema 48."""
+    """Guard ordinary mock pair writers in the exact schema inventory."""
     if not conn.in_transaction or kind not in ("draft","reservation"):
         raise ValueError("Invalid pair writer transaction")
-    if conn.execute("PRAGMA user_version").fetchone()[0]!=48:
+    version=conn.execute("PRAGMA user_version").fetchone()[0]
+    if version not in (48,49):
         raise ValueError("Unsupported pair writer schema")
-    if read_locked(conn,expanded=True)[kind]["phase"]!="idle":
+    if read_locked(conn,six_kind=version==49)[kind]["phase"]!="idle":
         raise ValueError("Local recovery slot unavailable; review unresolved intent")
 
 
@@ -190,7 +193,7 @@ def require_authoring_writer_locked(conn,kind):
         raise ValueError("Invalid authoring writer transaction")
     version=conn.execute("PRAGMA user_version").fetchone()[0]
     if version==48:
-        read_locked(conn)
+        read_locked(conn,six_kind=False)
         return
     if version!=49:
         raise ValueError("Unsupported authoring writer schema")
@@ -198,7 +201,7 @@ def require_authoring_writer_locked(conn,kind):
         raise ValueError("Local recovery slot unavailable; review unresolved intent")
 
 
-def read_state(conn,*,six_kind=False):
+def read_state(conn,*,six_kind=True):
     """Validate exact schema and bounded inventory; no logical write."""
     return _read_state(conn,legacy=False,expanded=True,six_kind=six_kind)
 
@@ -237,7 +240,7 @@ def _read_state(conn,*,legacy,expanded=False,six_kind=False):
     return records
 
 
-def inspect(conn,*,expanded=True,six_kind=False):
+def inspect(conn,*,expanded=True,six_kind=None):
     """Read-only logical observation; does not initialize or grant authority."""
     if conn.in_transaction:
         raise ValueError("Journal inspection requires idle connection")
@@ -246,8 +249,9 @@ def inspect(conn,*,expanded=True,six_kind=False):
         return read_locked(conn,expanded=expanded,six_kind=six_kind)
 
 
-def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at,expanded=True,six_kind=False):
+def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at,expanded=True,six_kind=None):
     """Insert a new intent in the caller's existing immediate transaction."""
+    six_kind=expanded if six_kind is None else six_kind
     if not conn.in_transaction:
         raise ValueError("Journal admission requires active transaction")
     if kind not in (KINDS_49 if six_kind else KINDS_48 if expanded else KINDS) or not isinstance(reference,dict):
@@ -273,18 +277,19 @@ def _admit_locked(conn,kind,reference,*,expected_generation,admitted_at,expanded
     return read_locked(conn,expanded=expanded,six_kind=six_kind)[kind]
 
 
-def admit(conn,kind,reference,*,expected_generation,admitted_at,expanded=True):
+def admit(conn,kind,reference,*,expected_generation,admitted_at,expanded=True,six_kind=None):
     """Commit one unresolved intent. Never executes or authorizes a mutation."""
     if conn.in_transaction:
         raise ValueError("Journal admission requires idle connection")
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         return _admit_locked(conn,kind,reference,expected_generation=expected_generation,
-                             admitted_at=admitted_at,expanded=expanded)
+                             admitted_at=admitted_at,expanded=expanded,six_kind=six_kind)
 
 
-def rotate_restored_locked(conn,*,expanded=True,six_kind=False):
+def rotate_restored_locked(conn,*,expanded=True,six_kind=None):
     """Fence stale references in a new restored copy; preserve unresolved intent."""
+    six_kind=expanded if six_kind is None else six_kind
     before=read_locked(conn,expanded=expanded,six_kind=six_kind)
     previous={r["generation"] for r in before.values()}
     used=set()
@@ -306,7 +311,7 @@ def rotate_restored_locked(conn,*,expanded=True,six_kind=False):
 
 
 @contextmanager
-def fenced_database_write(conn,kind,reference,*,generation,admitted_at,expanded=True):
+def fenced_database_write(conn,kind,reference,*,generation,admitted_at,expanded=True,six_kind=None):
     """Staged fence for trusted, short database-only mutation bodies.
 
     Owns the immediate transaction. The body must not commit, roll back,
@@ -325,21 +330,21 @@ def fenced_database_write(conn,kind,reference,*,generation,admitted_at,expanded=
               "reference_sha256":drafts._digest(raw),"admitted_at":admitted_at,"phase":"ready"}
     with conn:
         conn.execute("BEGIN IMMEDIATE")
-        if read_locked(conn,expanded=expanded)[kind]!=expected:
+        if read_locked(conn,expanded=expanded,six_kind=six_kind)[kind]!=expected:
             raise ValueError("Local recovery admission unavailable")
         changed=conn.execute("UPDATE local_write_recovery SET phase='spent' WHERE kind=? AND generation=? AND phase='ready'",
                              (kind,generation)).rowcount
         expected["phase"]="spent"
-        if changed!=1 or read_locked(conn,expanded=expanded)[kind]!=expected:
+        if changed!=1 or read_locked(conn,expanded=expanded,six_kind=six_kind)[kind]!=expected:
             raise ValueError("Local recovery admission changed")
     # A crash or failed lock acquisition from here on retains a spent intent.
     conn.execute("BEGIN IMMEDIATE")
     try:
-        before=read_locked(conn,expanded=expanded)
+        before=read_locked(conn,expanded=expanded,six_kind=six_kind)
         if before[kind]!=expected:
             raise ValueError("Local recovery fence changed")
         yield conn
-        if not conn.in_transaction or read_locked(conn,expanded=expanded)!=before:
+        if not conn.in_transaction or read_locked(conn,expanded=expanded,six_kind=six_kind)!=before:
             raise ValueError("Local recovery inventory changed during write")
         conn.execute("COMMIT")
     except BaseException:
@@ -351,7 +356,8 @@ def fenced_database_write(conn,kind,reference,*,generation,admitted_at,expanded=
 MAX_REVIEW_AGE=300
 
 
-def _review_locked(conn,kind,now,*,expanded=True,six_kind=False):
+def _review_locked(conn,kind,now,*,expanded=True,six_kind=None):
+    six_kind=expanded if six_kind is None else six_kind
     if kind not in (KINDS_49 if six_kind else KINDS_48 if expanded else KINDS):
         raise ValueError("Unsupported local recovery kind")
     _epoch(now)
@@ -371,7 +377,7 @@ def _review_locked(conn,kind,now,*,expanded=True,six_kind=False):
             "reference_sha256":record["reference_sha256"],"observation":observation}
 
 
-def review_intent(conn,kind,*,now,expanded=True,six_kind=False):
+def review_intent(conn,kind,*,now,expanded=True,six_kind=None):
     """Read a journal-bound recorded-only observation, not a write receipt."""
     if conn.in_transaction:
         raise ValueError("Local recovery review requires idle connection")
@@ -381,7 +387,7 @@ def review_intent(conn,kind,*,now,expanded=True,six_kind=False):
         return {**review,"review_sha256":drafts._digest(drafts._json(review))}
 
 
-def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now=None,clock=None,expanded=True,six_kind=False):
+def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirmed,now=None,clock=None,expanded=True,six_kind=None):
     """Clear only the exact explicitly reviewed unchanged observation.
 
     The immediate transaction serializes with fenced DB writers. If clearing
@@ -389,6 +395,7 @@ def acknowledge_intent(conn,kind,*,generation,reviewed_at,review_sha256,confirme
     Acknowledgement is not attribution, verification, or retry permission.
     No external/file mutation is covered by this internal primitive.
     """
+    six_kind=expanded if six_kind is None else six_kind
     if conn.in_transaction:
         raise ValueError("Local recovery acknowledgement requires idle connection")
     if kind not in (KINDS_49 if six_kind else KINDS_48 if expanded else KINDS) or confirmed is not True or not _hex(review_sha256):

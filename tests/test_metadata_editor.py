@@ -750,7 +750,7 @@ class MetadataEditorTests(unittest.TestCase):
                 self.assertEqual(main(["--data-dir",str(self.data),"desktop-journal-recovery"]),expected)
                 return json.loads(out.getvalue()) if expected==0 else out.getvalue()+err.getvalue()
         inventory=command({"mode":"inventory"})
-        self.assertEqual(inventory["result"]["inventory"],{"metadata":1,"subtitle":0,"draft":0,"reservation":0})
+        self.assertEqual(inventory["result"]["inventory"],{"metadata":1,"subtitle":0,"draft":0,"reservation":0,"timeline":0,"caption":0})
         self.assertFalse(inventory["result"]["complete_inventory_checked"])
         self.assertNotIn(admitted["generation"],json.dumps(inventory))
         review=command({"mode":"review","kind":"metadata"})["result"]
@@ -963,7 +963,7 @@ class MetadataEditorTests(unittest.TestCase):
             return call("desktop-metadata-editor",request,expected)
         def clear(expected_status):
             inventory=call("desktop-journal-recovery",{"mode":"inventory"})
-            self.assertEqual(inventory["result"]["inventory"],{"metadata":1,"subtitle":0,"draft":0,"reservation":0})
+            self.assertEqual(inventory["result"]["inventory"],{"metadata":1,"subtitle":0,"draft":0,"reservation":0,"timeline":0,"caption":0})
             review=call("desktop-journal-recovery",{"mode":"review","kind":"metadata"})["result"]
             self.assertEqual(review["observation"]["status"],expected_status)
             self.assertNotIn("Private fixture title",json.dumps(review))

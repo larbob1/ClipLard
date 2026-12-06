@@ -12,7 +12,7 @@ class LongLineageSchemaTests(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
         migrate(self.conn)
         self.assertEqual(self.conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
-        self.assertEqual(SCHEMA_VERSION,48)
+        self.assertEqual(SCHEMA_VERSION,49)
         self.assertEqual(self.conn.execute("SELECT name FROM sqlite_schema WHERE name='advisory_clip_lineage'").fetchone(),
                          ("advisory_clip_lineage",))
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM advisory_clip_lineage").fetchone()[0],0)

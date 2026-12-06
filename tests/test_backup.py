@@ -103,7 +103,7 @@ class BackupTests(unittest.TestCase):
         restore_database(self.snapshot,target)
         with database(target) as conn:
             restored=journal.inspect(conn)
-        for kind in journal.KINDS_48:
+        for kind in journal.KINDS_49:
             self.assertNotEqual(restored[kind]["generation"],admitted[kind]["generation"])
             self.assertEqual({k:v for k,v in restored[kind].items() if k not in ("generation","phase")},
                              {k:v for k,v in admitted[kind].items() if k not in ("generation","phase")})
@@ -162,23 +162,19 @@ class BackupTests(unittest.TestCase):
         with database(self.data) as conn:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
-                journal.upgrade_49_locked(conn)
-                conn.execute("PRAGMA user_version = 49")
                 journal._admit_locked(conn,"caption",reference,
                     expected_generation=journal.read_locked(conn,six_kind=True)["caption"]["generation"],
                     admitted_at=20,six_kind=True)
             original=journal.inspect(conn,six_kind=True)
         source=self.data/DB_NAME
         before=source.read_bytes()
-        with self.assertRaises(ValueError):
-            backup_database(self.data,self.snapshot)
-        self.assertFalse(self.snapshot.exists())
-        _copy_snapshot(source,self.snapshot,six_kind=True)
+        backup_database(self.data,self.snapshot)
         snapshot_bytes=self.snapshot.read_bytes()
         with contextlib.closing(sqlite3.connect(self.snapshot)) as conn:
             self.assertEqual(journal.inspect(conn,six_kind=True),original)
-        restored=self.root/"restored.sqlite3"
-        _copy_snapshot(self.snapshot,restored,rotate_generation=True,six_kind=True)
+        target=self.root/"restored-six"
+        restore_database(self.snapshot,target)
+        restored=target/DB_NAME
         with contextlib.closing(sqlite3.connect(restored)) as conn:
             result=journal.inspect(conn,six_kind=True)
             self.assertEqual(read_settings(conn)["gpu_busy_percent"],55)

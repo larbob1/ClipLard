@@ -490,7 +490,7 @@ class PublicationScheduleTests(unittest.TestCase):
             from cliplard.desktop_journal_recovery import report as journal_report
             inventory=journal_report(self.data,'{"mode":"inventory"}',clock=self.clock)["result"]
             self.assertEqual(inventory["inventory"]["reservation"],1)
-            self.assertEqual(inventory["supported_kinds"],list(journal.KINDS_48))
+            self.assertEqual(inventory["supported_kinds"],list(journal.KINDS_49))
             self.assertEqual(journal_report(self.data,'{"mode":"review","kind":"reservation"}',clock=self.clock)["result"],absent)
             self.assertTrue(ack(absent)["acknowledged"])
             created=reserve(conn,payload,clock=lambda:21)

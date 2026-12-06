@@ -15,8 +15,8 @@ MAX_BYTES=16*1024**3
 MAX_CHECK_SECONDS=3
 MAX_OBJECTS=512
 MAX_ISSUES=100
-EXPECTED_SCHEMA_VERSION=48
-# Static, reviewed schema inventory for version 48. No schema creation here.
+EXPECTED_SCHEMA_VERSION=49
+# Static, reviewed schema inventory for version 49. No schema creation here.
 TABLES=["source_videos","settings","campaigns","campaign_sources","discovery_runs","campaign_candidates","jobs","external_metadata","campaign_external_candidates","local_permissions","transcripts","clip_candidates","rendered_clips","media_slots","crop_plans","media_tasks","workflow_policies","highlight_runs","render_policies","render_runs","transcription_policies","transcription_runs","highlight_deferrals","inspection_runs","long_transcription_runs","long_transcription_windows","local_models","campaign_model_preferences","transcription_cache","transcription_cache_stats","crop_generation_tasks","crop_generation_policies","timeline_revisions","caption_revisions","export_caption_revisions","branding_templates","scheduler_state","scheduler_campaign_schedules","activity_events","mock_accounts","publication_drafts","mock_publication_slots","mock_publication_attempts","metadata_revisions","translation_revisions","synthetic_daily_metrics","synthetic_learning_revisions","media_runtime_attempts","long_window_attempt_evidence","advisory_clip_lineage","advisory_edit_drafts","advisory_caption_revisions","advisory_caption_generation","long_window_execution_observations","local_write_recovery"]
 INDEXES=["discovery_runs_source_time","jobs_one_active_source","jobs_ready","transcripts_candidate","clip_candidates_transcript","rendered_clips_reserved_path","rendered_clips_candidate","crop_plans_candidate","media_tasks_active_request","media_tasks_schedule","inspection_runs_source","long_run_one_active","transcription_cache_retention","crop_generation_active_request","crop_generation_schedule","publication_drafts_campaign","mock_slots_campaign_time","media_runtime_started","long_run_campaign_identity","advisory_lineage_history","advisory_lineage_campaign_identity","advisory_edit_draft_history","advisory_draft_campaign_identity","advisory_caption_revision_history"]
 
@@ -38,10 +38,10 @@ def report(data_dir):
     return _report(data_dir)
 
 
-def _report(data_dir,*,six_kind=False):
-    # Explicit staged fixture mode, not a public health command option.
-    expected_version=49 if six_kind else SCHEMA_VERSION
-    inventory_version=49 if six_kind else EXPECTED_SCHEMA_VERSION
+def _report(data_dir,*,six_kind=True):
+    # Explicit historical fixture mode remains private.
+    expected_version=49 if six_kind else 48
+    inventory_version=EXPECTED_SCHEMA_VERSION if six_kind else 48
     result=_base(expected_version=expected_version)
     path=Path(data_dir).expanduser()/DB_NAME
     try:

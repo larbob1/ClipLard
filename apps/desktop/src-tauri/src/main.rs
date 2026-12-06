@@ -1045,7 +1045,7 @@ async fn backend_attempt_detail(payload:serde_json::Value)->Result<serde_json::V
 async fn backend_journal_recovery(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid journal recovery request.")?;
     let mode=obj.get("mode").and_then(|v|v.as_str()).ok_or("Invalid journal recovery mode.")?;
-    let kind=matches!(obj.get("kind").and_then(|v|v.as_str()),Some("metadata"|"subtitle"|"draft"|"reservation"));
+    let kind=matches!(obj.get("kind").and_then(|v|v.as_str()),Some("metadata"|"subtitle"|"draft"|"reservation"|"timeline"|"caption"));
     let valid=match mode{
         "inventory"=>obj.len()==1,
         "review"=>obj.len()==2&&kind,

@@ -11,9 +11,9 @@ from .campaigns import list_campaigns
 DB_NAME = "cliplard.sqlite3"
 
 
-def _validate_snapshot(conn: sqlite3.Connection, *, six_kind=False) -> None:
-    # Explicit staged mode for schema 49 fixture validation only.
-    expected_version = 49 if six_kind else SCHEMA_VERSION
+def _validate_snapshot(conn: sqlite3.Connection, *, six_kind=True) -> None:
+    # Historical fixture selection remains private.
+    expected_version = SCHEMA_VERSION if six_kind else 48
     conn.execute("PRAGMA trusted_schema = OFF")
     if conn.execute("PRAGMA user_version").fetchone()[0] != expected_version:
         raise ValueError("Backup requires the current ClipLard schema")
@@ -86,7 +86,7 @@ def _validate_snapshot(conn: sqlite3.Connection, *, six_kind=False) -> None:
         raise ValueError("Database references failed validation")
 
 
-def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False, six_kind=False) -> dict:
+def _copy_snapshot(source: Path, destination: Path, *, validate_copy=None, rotate_generation=False, six_kind=True) -> dict:
     # Never create a missing source database and never replace a destination.
     source = source.expanduser().resolve(strict=True)
     destination = destination.expanduser().absolute()

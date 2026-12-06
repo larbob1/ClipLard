@@ -368,7 +368,7 @@ class TranslationTests(unittest.TestCase):
             return json.loads(out.getvalue()) if expected==0 else None
         def clear(approval_status):
             result=call({"mode":"inventory"},"desktop-journal-recovery")["result"]
-            self.assertEqual(result["inventory"],{"metadata":0,"subtitle":1,"draft":0,"reservation":0})
+            self.assertEqual(result["inventory"],{"metadata":0,"subtitle":1,"draft":0,"reservation":0,"timeline":0,"caption":0})
             review=call({"mode":"review","kind":"subtitle"},"desktop-journal-recovery")["result"]
             self.assertEqual(review["phase"],"spent")
             self.assertEqual(review["observation"]["status"],"matching")

@@ -597,10 +597,6 @@ class TimelineTests(unittest.TestCase):
                    "sha256":plan["payload_sha256"],"base_sha256":plan["base_sha256"],
                    "plan_sha256":plan["plan_sha256"]}
         with database(self.data) as conn:
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
-                journal.upgrade_49_locked(conn)
-                conn.execute("PRAGMA user_version = 49")
             def admit():
                 with conn:
                     conn.execute("BEGIN IMMEDIATE")

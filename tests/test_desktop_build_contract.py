@@ -523,7 +523,7 @@ class DesktopBuildContractTests(unittest.TestCase):
                        "settleJournalAcknowledgement(current.current,operation,result)",
                        "Refresh journal inventory","do not repeat the acknowledgement",
                        "this is not complete startup clearance or permission to retry",
-                       "expandedPairEvidenceRows(reviewed)", "journalEvidenceRows(reviewed)", "Recorded candidate/export states",
+                       "authoringJournalEvidenceRows(reviewed)", "expandedPairEvidenceRows(reviewed)", "journalEvidenceRows(reviewed)", "Recorded candidate/export states",
                        'else setNotice("Acknowledgement result unverified'):
             self.assertIn(marker,panel)
         self.assertNotIn("localStorage",panel)

@@ -1,4 +1,4 @@
-// Staged schema 49 contracts: no live bridge or writer authority.
+// Schema 49 recovery contracts: no writer authority.
 import type {ExpandedJournalReview} from "./expandedJournalContract";
 import type {TimelineRecoveryResult} from "./timelineEditorContract";
 import type {CaptionRecoveryResult} from "./captionEditorContract";
@@ -99,4 +99,8 @@ export function authoringJournalEvidenceRows(review:AuthoringJournalReview):{lab
     }
   }
   return rows;
+}
+
+export function isAuthoringJournalReview(review:SixJournalReview):review is AuthoringJournalReview{
+  return review.kind==="timeline"||review.kind==="caption";
 }

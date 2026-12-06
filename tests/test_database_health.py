@@ -182,14 +182,9 @@ class DatabaseHealthTests(unittest.TestCase):
         from cliplard import local_write_recovery as journal
         from cliplard.database_health import _report
         with database(self.data) as conn:
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
-                journal.upgrade_49_locked(conn)
-                conn.execute("PRAGMA user_version = 49")
             generation=journal.inspect(conn,six_kind=True)["caption"]["generation"]
         before=self.path.read_bytes()
-        self.assertEqual(report(self.data)["status"],"incompatible")
-        healthy=_report(self.data,six_kind=True)
+        healthy=report(self.data)
         self.assertEqual(healthy["status"],"checks_passed")
         self.assertEqual(healthy["database_schema"],49)
         self.assertEqual(healthy["expected_database_schema"],49)
@@ -199,7 +194,7 @@ class DatabaseHealthTests(unittest.TestCase):
             with conn:
                 conn.execute("DELETE FROM local_write_recovery WHERE kind='timeline'")
         before=self.path.read_bytes()
-        damaged=_report(self.data,six_kind=True)
+        damaged=report(self.data)
         self.assertEqual(damaged["status"],"issues_detected")
         self.assertEqual(damaged["checks"]["schema_inventory"],"fail")
         self.assertNotIn(generation,json.dumps(damaged))

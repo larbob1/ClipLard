@@ -723,10 +723,6 @@ class CaptionEditorTests(unittest.TestCase):
                        "expected_revision":first["revision"],"expected_head_sha256":first["sha256"],
                        "expected_base_sha256":first["base_sha256"],"expected_approved_at":None,
                        "confirmed":True}
-            with conn:
-                conn.execute("BEGIN IMMEDIATE")
-                journal.upgrade_49_locked(conn)
-                conn.execute("PRAGMA user_version = 49")
             def admit():
                 with conn:
                     conn.execute("BEGIN IMMEDIATE")
