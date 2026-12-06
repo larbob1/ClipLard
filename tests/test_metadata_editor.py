@@ -306,3 +306,64 @@ class MetadataEditorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 preview(conn,self.cid,draft["id"],clock=self.clock,**{
                     **ref,"metadata_revision":newer["revision"],"metadata_sha256":newer["sha256"]})
+
+    def test_desktop_metadata_open_and_prepare_are_read_only(self):
+        from cliplard.desktop_metadata_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        path=self.data/"cliplard.sqlite3"
+        before=path.read_bytes()
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        self.assertIsNone(opened["current"])
+        self.assertIsNone(opened["plan"])
+        request={**selection,"mode":"prepare","expected_revision":0,
+                 "expected_base_sha256":opened["base_sha256"],"expected_head_sha256":None,
+                 "metadata":{"title":"Local edit","description":"Reviewed","hashtags":["#Example"]}}
+        prepared=report(self.data,json.dumps(request),clock=self.clock)
+        plan=prepared["plan"]
+        self.assertEqual(plan["next_revision"],1)
+        self.assertEqual(plan["origin"],"manual")
+        self.assertFalse(prepared["revision_written"])
+        self.assertFalse(prepared["approval_written"])
+        self.assertFalse(prepared["publishing_enabled"])
+        self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(report(self.data,json.dumps(request),clock=lambda:21)["plan"],plan)
+        self.assertNotEqual(report(self.data,json.dumps({**request,"metadata":{**request["metadata"],"title":"Different"}}),clock=self.clock)["plan"]["plan_sha256"],plan["plan_sha256"])
+        with database(self.data) as conn:
+            saved=self.edit(conn,request["metadata"])
+        self.assertEqual(saved["sha256"],plan["payload_sha256"])
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(request),clock=self.clock)
+        opened=report(self.data,json.dumps(selection),clock=self.clock)
+        self.assertEqual(opened["current"]["revision"],1)
+        next_request={**request,"expected_revision":1,"expected_head_sha256":saved["sha256"]}
+        prior=report(self.data,json.dumps(next_request),clock=self.clock)["plan"]
+        with database(self.data) as conn:
+            self.review(conn,saved)
+        after=report(self.data,json.dumps(next_request),clock=self.clock)["plan"]
+        self.assertNotEqual(prior["plan_sha256"],after["plan_sha256"])
+        self.assertEqual(after["expected_head_approved_at"],20)
+
+    def test_desktop_metadata_request_scope_and_revocation(self):
+        from cliplard.desktop_metadata_editor import report
+        selection={"mode":"open","campaign_id":self.cid,"candidate_id":self.candidate,"platform":"youtube"}
+        missing=self.root/"absent-metadata"
+        for changed in ({"mode":"save"},{"platform":"unknown"},{"candidate_id":"bad"},{"confirmed":True}):
+            with self.assertRaises(ValueError):
+                report(missing,json.dumps({**selection,**changed}),clock=self.clock)
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(selection),clock=self.clock)
+        self.assertFalse(missing.exists())
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps({**selection,"campaign_id":"0"*32}),clock=self.clock)
+        with database(self.data) as conn:
+            self.edit(conn,{"title":"Example.","description":"","hashtags":[]})
+            conn.execute("UPDATE metadata_revisions SET payload_json='{}'")
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(selection),clock=self.clock)
+        with database(self.data) as conn:
+            conn.execute("DELETE FROM metadata_revisions")
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+        with self.assertRaises(ValueError):
+            report(self.data,json.dumps(selection),clock=self.clock)

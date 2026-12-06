@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: d207eb57882b42c0f09f73dd0e873aeba41bfef4
+Prior baseline: 088ac403dc024d5f7468003ed7a612e0b53448d5
 
 ## Implemented
-- Cycle 359: cycle 357 Python CI 47627882661 all four passed; cycle 358 desktop CI 47628112455 passed and both Linux jobs in 47628112411 passed, Windows pending at inspection. R002 calendar desktop report exposes validated exact historical attempt reference (legacy CLI unchanged); Publishing calendar row inspection opens selection-owned read-only attempt snapshot with timestamps, cooldown and clock/reconciliation warnings, no live actions. Extended isolated selection assertions and backend roundtrip regression. New CI pending; native interaction remains unverified. No schema or publication authority change.
+- Cycle 360: cycle 359 desktop CI 47628355793 passed; both Linux Python jobs in 47628357260 passed, Windows pending at inspection. R003 read-only metadata editor CLI validates candidate/platform, current revision payload and timestamps, prepares exact manual metadata (title, description, hashtags) with base/head/approval fences and canonical payload/plan digest. Two synthetic regression methods added; new CI pending. No schema, native IPC, revision writes, approval or draft mutation.
 
 ## Next
-1. Verify cycle 359 Python/desktop CI and correct regressions first.
-2. R003: inspect metadata revision APIs and stage bounded desktop authoring preparation and explicit save/approval controls.
+1. Verify cycle 360 Python CI and correct regressions first.
+2. R003: explicitly confirmed atomic save and separate exact approval, using same snapshot/plan inside write transaction, then desktop bridge/contract and UI.
 3. Native acceptance and restart durability remain deferred; continue R004–R006 independently.
 
 NOT RELEASE READY.
