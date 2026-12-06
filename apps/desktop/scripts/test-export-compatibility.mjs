@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {loadContract} from "./contract-loader.mjs";
-const {defaultExportPreset:D,validExportPreset:V,parseExportCompatibility:P}=await loadContract(new URL("../src/exportCompatibilityContract.ts",import.meta.url));
+const {defaultExportPreset:D,validExportPreset:V,parseExportCompatibility:P,exportPresetForm:F,parseExportPresetForm:G,matchesExportPreset:M}=await loadContract(new URL("../src/exportCompatibilityContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),h="a".repeat(64);
 const d={id:a,campaign_id:b,clip_id:a,account_id:b,platform:"youtube",payload_sha256:h,created_at:10,metadata:{title:"Example",description:"Offline"}};
 const p={...D("youtube"),aspect:"16:9"};
@@ -21,3 +21,19 @@ assert.equal(P({...v,report:{...report,caption_count:0,max_caption_chars:0}},d,p
 assert.throws(()=>P({...v,report:{...report,caption_basis:"approved_export_revision",caption_count:2001}},d,p));
 assert.throws(()=>P({...v,report:{...report,preset:strict,compatible_with_fixture:false,reasons:[...reasons].reverse()}},d,strict));
 console.log("Export compatibility contract assertions passed");
+
+const form=F(p);
+assert.deepEqual(G("youtube",form),p);
+for(const platform of ["youtube","instagram","facebook","tiktok","snapchat"])assert.deepEqual(G(platform,F(D(platform))),D(platform));
+for(const value of [""," 1000","1000 ","01000","1e3","0x400","+1000","1000.0","-1","1000000",1000])assert.equal(G("youtube",{...form,min_duration_ms:value}),null);
+assert.equal(G("youtube",{...form,max_duration_ms:"999"}),null);
+assert.equal(G("youtube",{...form,min_duration_ms:"60001"}),null);
+assert.equal(G("youtube",{...form,max_title_chars:"101"}),null);
+assert.equal(G("youtube",{...form,max_description_chars:"0"}).max_description_chars,0);
+assert.equal(G("snapchat",{...F(D("snapchat")),max_description_chars:"251"}),null);
+assert.equal(G("youtube",{...form,cover_required:"true"}),null);
+assert.equal(G("youtube",{...form,aspect:"2:3"}),null);
+assert.equal(G("youtube",{...form,extra:"x"}),null);
+assert.equal(M(p,{...p}),true);
+for(const change of [{aspect:"9:16"},{max_caption_chars:85},{cover_required:true},{min_duration_ms:2000},{max_title_chars:99},{max_duration_ms:59000},{max_description_chars:4999}])assert.equal(M(p,{...p,...change}),false);
+console.log("33 export preset form and result scope assertions passed");

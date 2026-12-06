@@ -53,3 +53,25 @@ export function parseExportCompatibility(v:unknown,d:DraftReviewIdentity,p:Expor
   if(reported.length!==reasons.length||!reasons.every((reason,i)=>reported[i]===reason)||r.compatible_with_fixture!==(reasons.length===0))throw Error("Inconsistent compatibility blockers");
   return {preset:{...p},preset_sha256:r.preset_sha256,recorded_video:{width:video.width,height:video.height,duration_ms:video.duration_ms},caption_basis:r.caption_basis,caption_count:r.caption_count,max_caption_chars:r.max_caption_chars,title_chars:title,description_chars:description,compatible_with_fixture:reasons.length===0,reasons};
 }
+
+const numericFields=["min_duration_ms","max_duration_ms","max_title_chars","max_description_chars","max_caption_chars"] as const;
+export type ExportNumericField=typeof numericFields[number];
+export type ExportPresetForm={aspect:string;cover_required:boolean}&Record<ExportNumericField,string>;
+export function exportPresetForm(p:ExportPreset):ExportPresetForm{
+  return {aspect:p.aspect,cover_required:p.cover_required,min_duration_ms:String(p.min_duration_ms),max_duration_ms:String(p.max_duration_ms),
+    max_title_chars:String(p.max_title_chars),max_description_chars:String(p.max_description_chars),max_caption_chars:String(p.max_caption_chars)};
+}
+export function parseExportPresetForm(p:Platform,f:ExportPresetForm):ExportPreset|null{
+  if(!platform(p)||!object(f)||!exact(f,["aspect","cover_required",...numericFields]))return null;
+  const candidate:Record<string,unknown>={schema_version:1,platform:p,aspect:f.aspect,cover_required:f.cover_required};
+  for(const k of numericFields){
+    const value=f[k];
+    if(typeof value!=="string"||!/^(0|[1-9][0-9]{0,5})$/.test(value))return null;
+    candidate[k]=Number(value);
+  }
+  return validExportPreset(candidate,p)?candidate:null;
+}
+export function matchesExportPreset(a:ExportPreset,b:ExportPreset):boolean{
+  return validExportPreset(a,b.platform)&&validExportPreset(b,b.platform)&&
+    (Object.keys(b) as (keyof ExportPreset)[]).every(k=>a[k]===b[k]);
+}

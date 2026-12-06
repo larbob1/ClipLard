@@ -1,5 +1,6 @@
 import {useState,useRef,useId} from "react";
 import {DraftCompatibilityPanel} from "./DraftCompatibilityPanel";
+import {ExportCompatibilityPanel} from "./ExportCompatibilityPanel";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,reviewSelection} from "./campaignReviewSelection";
 import {readMockDraftPreview,readDraftInventory,type MockDraftPreview} from "./backend";
@@ -73,7 +74,8 @@ export function MockDraftPanel({source,pinned}:DraftProps){
       <p>Platform fixture: {result.draft.platform}</p><p>{result.mock_ready?"Local mock checks passed at preview time":"Mock review required at preview time"}</p>
       {result.reasons.map(r=><p key={r}>{r.replaceAll("_"," ")}</p>)}
       <p>Publication permission not verified. Live publishing disabled.</p></article>}
-    {result&&<DraftCompatibilityPanel key={result.draft.campaign_id+":"+result.draft.id+":"+result.draft.payload_sha256} draft={result.draft}/>}
+    {result&&<DraftCompatibilityPanel key={"metadata:"+result.draft.campaign_id+":"+result.draft.id+":"+result.draft.payload_sha256} draft={result.draft}/>}
+    {result&&<ExportCompatibilityPanel key={"export:"+result.draft.campaign_id+":"+result.draft.id+":"+result.draft.payload_sha256} draft={result.draft}/>}
 
   </section>;
 }
