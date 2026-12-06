@@ -1,3 +1,4 @@
+import {LongRunHistoryPanel} from "./LongRunHistoryPanel";
 import {QueueInspectionPanel} from "./QueueInspectionPanel";
 import {useInlineFocus} from "./useInlineFocus";
 import { useEffect,useRef,useState } from "react";
@@ -70,5 +71,5 @@ export function ProcessingTasks({refresh,onChanged}:{refresh:number;onChanged:()
         </tr>)}</tbody></table></div>}
     </>}
     <p>Stored history only. Interrupted workers may remain running until explicitly recovered using the CLI.</p>
-  </section><QueueInspectionPanel refresh={refresh+revision}/></>;
+  </section><QueueInspectionPanel refresh={refresh+revision}/><LongRunHistoryPanel refresh={refresh+revision}/></>;
 }

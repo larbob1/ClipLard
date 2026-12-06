@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose bounded read-only long transcription history in the Processing workspace through a fixed campaign/page IPC route.
 - Prepare strict read-only desktop long-transcription history response contract and regression fixtures; no IPC or launch controls yet.
 - Add read-only experimental attempt evidence review, bind long-highlight journal v2, and correct historical rollback fixture.
 - Add schema 40 experimental long transcription attempt evidence, with atomic claim/outcome and recovery tracking.
