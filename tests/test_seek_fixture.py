@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import wave
 
-from cliplard.seek_fixture import reference_pcm,run_fixture,CASES,DURATION_MS
+from cliplard.seek_fixture import reference_pcm,run_fixture,CASES,DURATION_MS,PROFILES
 
 
 class SeekFixtureTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class SeekFixtureTests(unittest.TestCase):
         self.assertIsNone(result["comparison"])
         self.assertFalse(result["native_seek_verified"])
 
-    def exercise(self,*,shift=False,sequence_mismatch=False):
+    def exercise(self,*,shift=False,sequence_mismatch=False,profile="matroska-pcm",drift=False):
         reference=reference_pcm()
         seen=[]
         with tempfile.TemporaryDirectory() as directory:
@@ -35,8 +35,14 @@ class SeekFixtureTests(unittest.TestCase):
             tool.write_bytes(b"synthetic tool")
             def run(args,timeout,limit):
                 if args[-1]=="pipe:1":
+                    if drift:
+                        tool.write_bytes(b"changed synthetic tool")
                     return bytes(len(reference)) if sequence_mismatch else reference
+                muxer,codec,suffix=PROFILES[profile]
+                self.assertEqual(args[args.index("-c:a")+1],codec)
+                self.assertEqual(args[args.index("-f",args.index("-i"))+1],muxer)
                 media=Path(args[-1])
+                self.assertEqual(media.suffix,suffix)
                 media.write_bytes(b"synthetic container")
                 seen.append(media)
                 return b""
@@ -53,7 +59,7 @@ class SeekFixtureTests(unittest.TestCase):
                 yield audio
             with patch("cliplard.seek_fixture._run",side_effect=run),patch(
                     "cliplard.seek_fixture.extract_window",side_effect=extract) as windows:
-                result=run_fixture(tool,confirmed=True)
+                result=run_fixture(tool,profile=profile,confirmed=True)
                 self.assertEqual(windows.call_count,0 if sequence_mismatch else len(CASES))
             self.assertNotIn(str(tool),str(result))
             self.assertTrue(seen)
@@ -84,3 +90,31 @@ class SeekFixtureTests(unittest.TestCase):
         self.assertTrue(result["sequential_matches_reference"])
         self.assertEqual(result["comparison"]["case_count"],len(CASES))
         self.assertFalse(result["native_seek_verified"])
+
+
+    def test_fixed_profiles_and_unsupported_selection(self):
+        for profile in PROFILES:
+            with self.subTest(profile=profile):
+                result=self.exercise(profile=profile)
+                self.assertEqual(result["profile"],profile)
+                self.assertEqual(result["status"],"matched")
+                self.assertFalse(result["native_seek_verified"])
+        with patch("cliplard.seek_fixture._run",side_effect=AssertionError("no execution")):
+            for profile in ("aac","unknown",None,["mov-pcm"]):
+                with self.subTest(profile=profile),self.assertRaisesRegex(ValueError,"Unsupported"):
+                    run_fixture(None,profile=profile,confirmed=True)
+
+    def test_sequential_mismatch_does_not_hide_executable_drift(self):
+        result=self.exercise(sequence_mismatch=True,drift=True)
+        self.assertEqual((result["status"],result["reason"]),("failed","tool_or_fixture_changed"))
+        self.assertFalse(result["native_seek_verified"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"),"Native FFmpeg unavailable")
+    def test_native_additional_lossless_profiles(self):
+        for profile in ("matroska-flac","mov-pcm","avi-pcm"):
+            with self.subTest(profile=profile):
+                result=run_fixture(Path(shutil.which("ffmpeg")).absolute(),profile=profile,confirmed=True)
+                self.assertEqual(result["status"],"matched",result["reason"])
+                self.assertTrue(result["sequential_matches_reference"])
+                self.assertEqual(result["comparison"]["case_count"],len(CASES))
+                self.assertFalse(result["native_seek_verified"])

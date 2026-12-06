@@ -1,4 +1,4 @@
-"""Disposable, deterministic PCM Matroska seek diagnostic; no user media.
+"""Disposable, deterministic lossless audio seek diagnostics; no user media.
 
 Only a caller-selected trusted executable may run. This narrow lossless,
 zero-origin, mono 16 kHz fixture does not establish general seek accuracy,
@@ -18,6 +18,13 @@ DURATION_MS=3210
 FIXTURE_KIND="synthetic-pcm-matroska-v1"
 CASES=((0,1),(0,1000),(750,1750),(1234,2345),(3000,3210),(3209,3210))
 MAX_CONTAINER_BYTES=2*1024**2
+# Fixed, reviewed lossless profiles; no arbitrary user-selected codec/options.
+PROFILES={
+    "matroska-pcm":("matroska","pcm_s16le",".mkv"),
+    "matroska-flac":("matroska","flac",".mkv"),
+    "mov-pcm":("mov","pcm_s16le",".mov"),
+    "avi-pcm":("avi","pcm_s16le",".avi"),
+}
 
 
 def reference_pcm():
@@ -36,11 +43,14 @@ def _wav_bytes(path,expected):
     return pcm
 
 
-def run_fixture(ffmpeg,*,confirmed=False):
+def run_fixture(ffmpeg,*,profile="matroska-pcm",confirmed=False):
     if confirmed is not True:
         raise ValueError("Explicit trusted fixture execution required")
+    if type(profile) is not str or profile not in PROFILES:
+        raise ValueError("Unsupported lossless seek fixture profile")
+    muxer,codec,suffix=PROFILES[profile]
     result={"schema_version":1,"kind":FIXTURE_KIND,"status":"unavailable",
-        "reason":"tool_unavailable","decoder_fingerprint":None,"reference_sha256":None,
+        "reason":"tool_unavailable","profile":profile,"decoder_fingerprint":None,"reference_sha256":None,
         "container_sha256":None,"sequential_pcm_sha256":None,"sequential_matches_reference":None,
         "comparison":None,"native_seek_verified":False,"runtime_verified":False,
         "trusted_producer_verified":False,"admission_allowed":False,"cache_authorized":False,
@@ -57,7 +67,7 @@ def run_fixture(ffmpeg,*,confirmed=False):
         with tempfile.TemporaryDirectory(prefix="cliplard-seek-fixture-") as tmp:
             root=Path(tmp).resolve()
             raw=root/"reference.wav"
-            media=root/"fixture.mkv"
+            media=root/("fixture"+suffix)
             with wave.open(str(raw),"wb") as output:
                 output.setnchannels(1)
                 output.setsampwidth(2)
@@ -66,7 +76,7 @@ def run_fixture(ffmpeg,*,confirmed=False):
             stage="fixture_mux_failed"
             _run([tool,"-hide_banner","-v","error","-nostdin",
                 "-protocol_whitelist","file","-format_whitelist","wav","-f","wav","-i",str(raw),
-                "-map","0:a:0","-c:a","pcm_s16le","-f","matroska","-fs",str(MAX_CONTAINER_BYTES),
+                "-map","0:a:0","-c:a",codec,"-f",muxer,"-fs",str(MAX_CONTAINER_BYTES),
                 "-n",str(media)],30,0)
             if not 0<media.stat().st_size<=MAX_CONTAINER_BYTES:
                 raise ValueError("Fixture container exceeds bounds")
@@ -78,6 +88,9 @@ def run_fixture(ffmpeg,*,confirmed=False):
             result["sequential_pcm_sha256"]=hashlib.sha256(sequential).hexdigest()
             result["sequential_matches_reference"]=sequential==reference
             if sequential!=reference:
+                stage="tool_or_fixture_changed"
+                if _fingerprint(tool)!=before or _fingerprint(media)["sha256"]!=result["container_sha256"]:
+                    raise ValueError("Fixture or executable changed")
                 return {**result,"status":"mismatch","reason":"sequential_reference_mismatch"}
             stage="window_extraction_failed"
             cases=[]

@@ -124,3 +124,5 @@ The new read-only observation IPC route is included in the fixed routing invento
 ## Lossless native seek fixture — cycle 289
 
 Optional Python native regression exercises six absolute PCM windows in a disposable lossless Matroska fixture with an independently generated reference and sequential decode. Record actual test outcome per platform; absence of FFmpeg is a skip, not a pass. This covers only the tested zero-origin mono 16 kHz fixture, not compressed codecs, nonzero origins, resampling, loaded dependencies or production admission. No native acceptance box checked solely from fixture construction.
+
+Cycle 290 extends the lossless fixture matrix to four fixed container/codec pairs. Each native profile needs an observed pass or explicitly reported failure/skip; direct isolated FFmpeg experiment is not owner acceptance. Test nonzero start times, resampling and lossy codec delay separately before generalizing. No native acceptance item marked complete.
