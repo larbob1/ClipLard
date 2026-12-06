@@ -415,3 +415,46 @@ class PublicationScheduleTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(calendar(conn,self.cid)["items"],[])
+
+    def test_reservation_journal_observation_is_transaction_owned_and_clock_bounded(self):
+        from cliplard.desktop_slot_reservation import report as reservation
+        from cliplard.desktop_slot_recovery import observe_locked,report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            draft=self.draft(conn)
+        request=self.desktop_request(draft)
+        plan=reservation(self.data,json.dumps(request),clock=self.clock)
+        reference=self.recovery_reference(plan)
+        with database(self.data) as conn:
+            with self.assertRaisesRegex(ValueError,"active transaction"):
+                observe_locked(conn,reference,20)
+            conn.execute("BEGIN")
+            self.assertEqual(observe_locked(conn,reference,20)["state"],"absent")
+            with self.assertRaises(ValueError):
+                observe_locked(conn,reference,19)
+            self.assertTrue(conn.in_transaction)
+            conn.rollback()
+        reservation(self.data,json.dumps({**request,"mode":"reserve","confirmed":True,
+                    "plan_sha256":plan["plan_sha256"]}),clock=lambda:21)
+        expected=report(self.data,json.dumps(reference))
+        self.source.unlink()
+        self.output.unlink()
+        with database(self.data) as conn:
+            with patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media access")):
+                conn.execute("BEGIN IMMEDIATE")
+                result=observe_locked(conn,reference,21)
+                self.assertEqual(result,{**expected,"observed_at":21})
+                self.assertFalse(result["reservation_attempt_verified"])
+                self.assertFalse(result["dispatch_performed"])
+                self.assertNotIn("Offline fixture",json.dumps(result))
+                for invalid in (20,True,-1):
+                    with self.assertRaises(ValueError):
+                        observe_locked(conn,reference,invalid)
+                    self.assertTrue(conn.in_transaction)
+                conn.execute("UPDATE mock_publication_slots SET created_at=22 WHERE draft_id=?",(draft["id"],))
+                with self.assertRaises(ValueError):
+                    observe_locked(conn,reference,21)
+                self.assertEqual(observe_locked(conn,reference,22)["record"]["slot"]["created_at"],22)
+                self.assertTrue(conn.in_transaction)
+                conn.rollback()
+            self.assertEqual(report(self.data,json.dumps(reference)),expected)

@@ -574,3 +574,38 @@ class DraftTests(unittest.TestCase):
         with database(self.data) as conn:
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
             self.assertEqual(list_drafts(conn,self.cid)["items"],[])
+
+    def test_draft_journal_observation_is_transaction_owned_and_clock_bounded(self):
+        from cliplard.desktop_draft_recovery import observe_locked,report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            account=self.account(conn)
+            draft=create(conn,self.request(account),clock=self.clock)
+            provenance=conn.execute("SELECT provenance_sha256 FROM publication_drafts WHERE id=?",
+                                    (draft["id"],)).fetchone()[0]
+            reference={"campaign_id":self.cid,"clip_id":self.clip,"account_id":account["id"],
+                       "platform":account["platform"],"metadata_sha256":draft["payload_sha256"],
+                       "export_provenance_sha256":provenance}
+            with self.assertRaisesRegex(ValueError,"active transaction"):
+                observe_locked(conn,reference,20)
+            expected=report(self.data,json.dumps(reference))
+            self.source.unlink()
+            self.output.unlink()
+            with patch("cliplard.publication_drafts._provenance",side_effect=AssertionError("no media access")):
+                conn.execute("BEGIN IMMEDIATE")
+                result=observe_locked(conn,reference,20)
+                self.assertEqual(result,{**expected,"observed_at":20})
+                self.assertFalse(result["creation_attempt_verified"])
+                self.assertNotIn("Offline fixture",json.dumps(result))
+                for invalid in (19,True,-1):
+                    with self.assertRaises(ValueError):
+                        observe_locked(conn,reference,invalid)
+                    self.assertTrue(conn.in_transaction)
+                # Uncommitted fixture drift must be observed, not committed.
+                conn.execute("UPDATE publication_drafts SET created_at=21 WHERE id=?",(draft["id"],))
+                with self.assertRaises(ValueError):
+                    observe_locked(conn,reference,20)
+                self.assertEqual(observe_locked(conn,reference,21)["record"]["created_at"],21)
+                self.assertTrue(conn.in_transaction)
+                conn.rollback()
+            self.assertEqual(report(self.data,json.dumps(reference)),expected)

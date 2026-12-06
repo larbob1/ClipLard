@@ -33,7 +33,7 @@ def lookup(conn,request):
         return _lookup_snapshot(conn,request)
 
 
-def _lookup_snapshot(conn,request):
+def _lookup_snapshot(conn,request,*,now=None):
     if not conn.in_transaction:
         raise ValueError("Reservation lookup requires active transaction")
     cid,did,aid=(request[k] for k in ("campaign_id","draft_id","account_id"))
@@ -56,6 +56,8 @@ def _lookup_snapshot(conn,request):
             or not isinstance(raw,str) or drafts._digest(raw)!=digest):
         raise ValueError("Draft recovery integrity unavailable")
     _epoch(created)
+    if now is not None and created>now:
+        raise ValueError("Recorded draft postdates observation")
     metadata=drafts._metadata(platform,parse_request(raw,drafts.MAX_INPUT))
     if drafts._json(metadata)!=raw:
         raise ValueError("Noncanonical draft recovery payload")
@@ -69,8 +71,8 @@ def _lookup_snapshot(conn,request):
         if len(rows)!=1 or rows[0][:3]!=(did,cid,aid):
             raise ValueError("Invalid recorded reservation scope")
         slot=_public(rows[0])
-        if slot["created_at"]<created:
-            raise ValueError("Reservation predates draft")
+        if slot["created_at"]<created or now is not None and slot["created_at"]>now:
+            raise ValueError("Invalid recorded reservation chronology")
         record={"draft_sha256":digest,"export_provenance_sha256":provenance,
                 "platform":platform,"slot":slot}
         state=("matching" if same_draft and all(slot[k]==request[k] for k in
@@ -84,6 +86,17 @@ def _lookup_snapshot(conn,request):
             "account_readiness_checked":False,"attempt_history_checked":False,
             "reservation_written":False,"dispatch_performed":False,
             "publication_permission_verified":False,"published":False,"publishing_enabled":False}
+
+
+def observe_locked(conn,request,now):
+    """Staged journal observation within caller-owned transaction.
+
+    This is recorded-only evidence, never a write receipt, current
+    eligibility check, dispatch, or permission to retry.
+    """
+    _epoch(now)
+    request=_request(request)
+    return {**_lookup_snapshot(conn,request,now=now),"observed_at":now}
 
 
 def report(data_dir,raw):

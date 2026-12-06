@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: aa8080124ddac53c5ae7a86da960f1a02f2463ec
+Prior baseline: 6ec6d0ba1494af686b884b342c0d201452f9afa4
 
 ## Implemented
+- Cycle 473: cycle 472 both Linux jobs in Python CI 47671752953 passed; Windows pending. Cycle 471 full Python matrix passed (47671529794) and desktop 47671529781 passed. Staged caller-transaction-owned, clock-bounded historical observations for mock draft and reservation references; preserve existing standalone response shapes, no media/readiness/dispatch, no commit by observer. Added two synthetic tests for absent/matching, future records, uncommitted evidence drift and rollback. Schema 47 and two admitted kinds unchanged; expansion migration, typed UI and writer integration remain open. New CI pending.
 - Cycle 472: cycle 471 desktop CI 47671529781 and both Linux Python jobs 47671529794 passed; Windows pending. Cycle 470 full Python matrix passed (47671262709). Fresh fixed-route admission now derives confirmed reference and records the intent within one immediate transaction; production clock sampled under lock before validation and after preparation, regression rolls back without admitting. Existing separate advisory preparation and explicit generation CAS primitive retained. Two synthetic multi-connection tests cover competing write locks, duplicate admission, eligibility revocation between admission and execution, spent retention and explicit acknowledgement without renewed authority. New CI pending; no native acceptance or expanded journal kinds.
 - Cycle 471: cycle 470 desktop CI 47671262705 and both Linux Python jobs 47671262709 passed; Windows pending. Fixed existing desktop metadata/translation CLI routes now use fresh confirmed preparation, durable admission and fenced execution, retain intent after success/failure and require separate explicit historical acknowledgement. Existing read response contracts and native command inventory unchanged. Added metadata CLI interrupted-ready/save/approval roundtrip regression, extended subtitle CLI lifecycle test and added static route guard. UI explains separate persistent acknowledgement. Direct ordinary legacy/domain writers remain idle-guarded but not durably admitted; other eight kinds, actual native interaction/restart acceptance remain open. New CI pending; no schema or external authority change.
 - Cycle 470: cycle 469 both Linux jobs in Python CI 47670994291 passed; Windows pending; cycle 468 three jobs passed at inspection. App-owned two-kind journal inventory now automatically loads without stealing focus; metadata/translation submit requires checked idle count and synchronous single-writer claim, invalidates inventory before submission and after settlement, and prevents refresh/review/acknowledgement during local write. Read-only preparation and unrelated operation kinds remain available. Added isolated barrier and static app ownership tests. Production journal admission remains unwired; no auto-acknowledgement, full ten-kind startup clearance or native acceptance. New CI pending.
@@ -87,8 +88,8 @@ Prior baseline: aa8080124ddac53c5ae7a86da960f1a02f2463ec
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 472 CI and remaining cycle 471 Windows jobs; correct failures first.
-2. R016 audit remaining legacy writers and next supported journal kinds; prepare bounded expansion with schema migration, historical evidence and route coverage.
+1. Verify cycle 473 CI and remaining cycle 472 Windows jobs; correct failures first.
+2. R016 plan backward-compatible draft/reservation journal inventory expansion and migration, preserving unresolved identities and strict typed UI validation.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 
