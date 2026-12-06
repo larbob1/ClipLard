@@ -62,6 +62,8 @@ export function ReservationSessionPanel({controller,onCalendar}:{controller:Rese
   const [ack,setAck]=useState(false);
   if(state.state==="idle")return null;
   const r=state.reference;
+  const recovery=controller.recovery,checking=recovery.state==="checking";
+  const result=state.state==="uncertain"&&recovery.state==="observed"&&recovery.owner===state?recovery.result:null;
   return <section className="panel" aria-label="Offline reservation session">
     <h2>{state.state==="pending"?"Pending local reservation":state.state==="uncertain"?"Unverified reservation result":"Saved local simulated reservation"}</h2>
     <p role="status">{state.state==="pending"?"Awaiting confirmed local reservation result.":state.state==="uncertain"?"A reservation may already exist. Inspect recorded calendar slots before any new attempt.":"Exact reservation receipt verified. No dispatch performed."}</p>
@@ -70,7 +72,19 @@ export function ReservationSessionPanel({controller,onCalendar}:{controller:Rese
     <p>Plan SHA-256: <code>{r.plan_sha256}</code></p>
     <p>This session record survives workspace navigation and status refresh, not application restart. No automatic retry or publication.</p>
     {state.state!=="pending"&&<button type="button" onClick={onCalendar}>Open calendar review</button>}
-    {state.state==="uncertain"&&<><p>Missing or unavailable calendar data is not proof that the write failed. The backend prevents duplicate reservations for a draft.</p><label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed recorded calendar state and understand the creation result remains uncertain.</label></>}
-    {state.state!=="pending"&&<button type="button" disabled={state.state==="uncertain"&&!ack} onClick={()=>{if(controller.reset(state.state==="uncertain"&&ack))setAck(false);}}>{state.state==="uncertain"?"Acknowledge and reset reservation session":"Dismiss verified reservation receipt"}</button>}
+    {state.state==="uncertain"&&<>
+      <p>Compare the stored slot against the prepared draft, provenance and calendar selection. Missing or unavailable data is not proof that the write failed. The backend prevents duplicate reservations for a draft.</p>
+      <button type="button" disabled={checking} onClick={()=>{setAck(false);void controller.checkRecovery();}}>{checking?"Checking recorded reservation…":"Check exact recorded reservation"}</button>
+      <p role="status">{checking?"Reading stored draft and slot identity…":recovery.state==="unavailable"?"Recovery unavailable. Inspect the calendar separately.":result?.state==="matching"?"Matching recorded reservation exists; reservation attempt not verified.":result?.state==="conflicting"?"A different valid reservation exists for this draft.":result?.state==="absent"?"No slot observed in the snapshot; not proof of failure.":""}</p>
+      {result?.record&&<div className="campaign"><h3>Recorded reservation</h3>
+        <p>Fixture: {result.record.platform} · <code>{result.record.slot.account_id}</code></p>
+        <p>UTC: {new Date(result.record.slot.scheduled_at*1000).toISOString()} · local: {result.record.slot.local_time} ({result.record.slot.timezone})</p>
+        <p>Spacing: {result.record.slot.spacing_seconds} seconds · recorded creation: {new Date(result.record.slot.created_at*1000).toISOString()}</p>
+        <p>Draft SHA-256: <code>{result.record.draft_sha256}</code></p><p>Provenance SHA-256: <code>{result.record.export_provenance_sha256}</code></p>
+        <p>Historical record only. Media, account readiness and attempt history were not checked.</p>
+      </div>}
+      <label><input type="checkbox" checked={ack} disabled={checking} onChange={e=>setAck(e.target.checked)}/>I reviewed recorded calendar state and understand the creation result remains uncertain.</label>
+    </>}
+    {state.state!=="pending"&&<button type="button" disabled={checking||(state.state==="uncertain"&&!ack)} onClick={()=>{if(controller.reset(state.state==="uncertain"&&ack))setAck(false);}}>{state.state==="uncertain"?"Acknowledge and reset reservation session":"Dismiss verified reservation receipt"}</button>}
   </section>;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {loadContract} from "./contract-loader.mjs";
-const {parseUtcReservationTime:T,validReservationLocalTime:L,validReservationZone:Z,makeReservationSelection:S,parseReservationPlan:P,matchesReservationPlan:M,canonicalReservationPlan:C,parseReservationReceipt:R,reservationConfirmationReady:Q,beginReservationSession:B,settleReservationSession:F,resetReservationSession:X}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
+const {parseUtcReservationTime:T,validReservationLocalTime:L,validReservationZone:Z,makeReservationSelection:S,parseReservationPlan:P,matchesReservationPlan:M,canonicalReservationPlan:C,parseReservationReceipt:R,reservationConfirmationReady:Q,beginReservationSession:B,settleReservationSession:F,resetReservationSession:X,slotRecoveryReference:Y,validSlotRecoveryReference:V,parseSlotRecovery:PR,beginSlotRecovery:BR,settleSlotRecovery:SR}=await loadContract(new URL("../src/reservationContract.ts",import.meta.url));
 const a="a".repeat(32),b="b".repeat(32),c="c".repeat(32),h="a".repeat(64);
 const d={id:a,campaign_id:b,clip_id:c,account_id:c,platform:"youtube",payload_sha256:h,created_at:20,metadata:{title:"Example",description:""}};
 assert.equal(T("1970-01-01T00:10"),600);
@@ -62,3 +62,40 @@ assert.deepEqual(X(saved,false),idle);
 assert.equal(F(pending,pending,{...R(receipt,s,d,p),plan_sha256:h}).state,"uncertain");
 assert.equal(F(idle,pending,null),idle);
 console.log("21 reservation confirmation and session assertions passed");
+
+assert.equal(pending.reference.export_provenance_sha256,h);
+const rr=Y(pending.reference);
+assert.equal(V(rr),true);
+assert.equal(Object.hasOwn(rr,"plan_sha256"),false);
+assert.equal(Object.hasOwn(rr,"account_revision"),false);
+const recorded={draft_sha256:h,export_provenance_sha256:h,platform:"youtube",slot};
+const recoveryRaw={schema_version:1,reference:rr,state:"matching",record:recorded,read_only:true,simulated:true,draft_payload_integrity_checked:true,
+reservation_attempt_verified:false,absence_proves_failure:false,media_integrity_checked:false,local_eligibility_checked:false,account_readiness_checked:false,attempt_history_checked:false,
+reservation_written:false,dispatch_performed:false,publication_permission_verified:false,published:false,publishing_enabled:false};
+const matching=PR(recoveryRaw,rr);
+assert.equal(matching.state,"matching");
+assert.equal(matching.record.slot.created_at,21);
+assert.equal(Object.hasOwn(matching.record.slot,"simulated"),false);
+assert.deepEqual(PR({...recoveryRaw,state:"absent",record:null},rr),{state:"absent",record:null});
+assert.equal(PR({...recoveryRaw,state:"conflicting",record:{...recorded,slot:{...slot,spacing_seconds:60}}},rr).state,"conflicting");
+for(const bad of [{...recoveryRaw,state:"conflicting"},{...recoveryRaw,state:"absent"},{...recoveryRaw,reference:{...rr,account_id:b}},
+{...recoveryRaw,record:{...recorded,platform:"tiktok"}},{...recoveryRaw,record:{...recorded,slot:{...slot,account_id:b}}},
+{...recoveryRaw,record:{...recorded,slot:{...slot,local_time:"1970-01-01T01:10:00+01:00"}}},
+{...recoveryRaw,record:{...recorded,slot:{...slot,created_at:601}}},{...recoveryRaw,record:{...recorded,slot:{...slot,path:"private"}}},
+{...recoveryRaw,reservation_attempt_verified:true},{...recoveryRaw,absence_proves_failure:true},{...recoveryRaw,attempt_history_checked:true},
+{...recoveryRaw,reservation_written:true},{...recoveryRaw,dispatch_performed:true},{...recoveryRaw,publishing_enabled:true}])assert.throws(()=>PR(bad,rr));
+const idleCheck={state:"idle"};
+assert.equal(BR(idle,idleCheck),null);
+assert.equal(BR(pending,idleCheck),null);
+const checking=BR(uncertain,idleCheck);
+assert.equal(checking.state,"checking");
+assert.equal(BR(uncertain,checking),null);
+assert.equal(SR(uncertain,checking,{...checking},matching),checking);
+assert.equal(SR(idle,checking,checking,matching),checking);
+assert.equal(SR(uncertain,checking,checking,null).state,"unavailable");
+const observed=SR(uncertain,checking,checking,matching);
+assert.equal(observed.state,"observed");
+assert.equal(observed.owner,uncertain);
+assert.equal(uncertain.state,"uncertain");
+assert.equal(BR(uncertain,observed).state,"checking");
+console.log("Reservation recovery projection and ownership assertions passed");

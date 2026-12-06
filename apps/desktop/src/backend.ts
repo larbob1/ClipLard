@@ -1,4 +1,4 @@
-import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
+import {validReservationSelection,parseReservationPlan,matchesReservationPlan,canonicalReservationPlan,parseReservationReceipt,validSlotRecoveryReference,parseSlotRecovery,type SlotRecoveryReference,type SlotRecoveryResult,type ReservationSelection,type ReservationPlan,type ReservationReceipt} from "./reservationContract";
 import {validExportInventorySelection,parseExportInventory,validDraftSelection,canonicalMetadata,parseDraftPlan,matchesDraftPlan,parseCreatedDraft,validDraftRecoveryReference,parseDraftRecovery,type DraftRecoveryReference,type DraftRecoveryResult,type ExportInventory,type DraftSelection,type DraftPlan,type DraftCreated} from "./draftCreateContract";
 import {parseExportCompatibility,validExportPreset,type ExportPreset,type ExportCompatibility} from "./exportCompatibilityContract";
 import {platforms as accountPlatforms,parseAccountSnapshot,parseAccountChange,validAccountChange,type Account,type AccountChange,type AccountSnapshot} from "./mockAccountContract";
@@ -664,6 +664,11 @@ export async function confirmReservation(draft:DraftReviewIdentity,selection:Res
   return parseReservationReceipt(await invokeReservation({...s,mode:"reserve",confirmed:true,plan_sha256:p.plan_sha256}),s,d,p);
 }
 
+export async function readSlotRecovery(reference:SlotRecoveryReference):Promise<SlotRecoveryResult>{
+  const r=structuredClone(reference);
+  if(!validSlotRecoveryReference(r))throw Error("Invalid reservation recovery reference");
+  return parseSlotRecovery(await invoke<unknown>("backend_slot_recovery",{payload:r}),r);
+}
 export async function readDraftRecovery(reference:DraftRecoveryReference):Promise<DraftRecoveryResult>{
   const r=structuredClone(reference);
   if(!validDraftRecoveryReference(r))throw Error("Invalid recovery reference");

@@ -76,14 +76,14 @@ export function parseReservationReceipt(v:unknown,s:ReservationSelection,d:Draft
   return {slot:{draft_id:s.draft_id,campaign_id:s.campaign_id,account_id:p.account_id,scheduled_at:s.scheduled_at,timezone:s.timezone,local_time:p.local_time,spacing_seconds:s.spacing_seconds,created_at:slot.created_at},draft_sha256:s.draft_sha256,plan_sha256:p.plan_sha256};
 }
 
-export type ReservationSessionReference=ReservationSelection&{account_id:string;platform:Platform;account_revision:number;local_time:string;plan_sha256:string};
+export type ReservationSessionReference=ReservationSelection&{export_provenance_sha256:string;account_id:string;platform:Platform;account_revision:number;local_time:string;plan_sha256:string};
 export type ReservationSession={state:"idle"}|{state:"pending"|"uncertain";reference:ReservationSessionReference}|{state:"saved";reference:ReservationSessionReference;created_at:number};
 export function reservationConfirmationReady(s:ReservationSelection|null,d:DraftReviewIdentity,p:ReservationPlan|null,confirmed:boolean,blocked:boolean):boolean{
   return !blocked&&confirmed===true&&s!==null&&p!==null&&matchesReservationPlan(s,d,p);
 }
 export function beginReservationSession(current:ReservationSession,s:ReservationSelection,d:DraftReviewIdentity,p:ReservationPlan,confirmed:boolean):ReservationSession|null{
   if(current.state!=="idle"||!reservationConfirmationReady(s,d,p,confirmed,false))return null;
-  const reference={...s,account_id:p.account_id,platform:p.platform,account_revision:p.account_revision,local_time:p.local_time,plan_sha256:p.plan_sha256};
+  const reference={...s,export_provenance_sha256:p.export_provenance_sha256,account_id:p.account_id,platform:p.platform,account_revision:p.account_revision,local_time:p.local_time,plan_sha256:p.plan_sha256};
   return {state:"pending",reference};
 }
 export function settleReservationSession(current:ReservationSession,expected:ReservationSession,receipt:ReservationReceipt|null):ReservationSession{
@@ -98,4 +98,55 @@ export function settleReservationSession(current:ReservationSession,expected:Res
 export function resetReservationSession(current:ReservationSession,reviewed:boolean):ReservationSession{
   if(current.state==="pending"||(current.state==="uncertain"&&reviewed!==true))return current;
   return {state:"idle"};
+}
+
+export type SlotRecoveryReference=ReservationSelection&{account_id:string;platform:Platform;export_provenance_sha256:string};
+export type SlotRecoveryRecord={draft_sha256:string;export_provenance_sha256:string;platform:Platform;slot:ReservationReceipt["slot"]};
+export type SlotRecoveryResult={state:"absent";record:null}|{state:"matching"|"conflicting";record:SlotRecoveryRecord};
+const recoveryKeys=[...selectionKeys,"account_id","platform","export_provenance_sha256"] as const;
+export function validSlotRecoveryReference(v:unknown):v is SlotRecoveryReference{
+  return object(v)&&exact(v,[...recoveryKeys])&&hex(v.campaign_id,32)&&hex(v.draft_id,32)&&hex(v.account_id,32)&&
+    hex(v.draft_sha256,64)&&hex(v.export_provenance_sha256,64)&&platforms.includes(v.platform as Platform)&&
+    int(v.scheduled_at,0,epoch)&&validReservationZone(v.timezone)&&int(v.spacing_seconds,60,86400);
+}
+export function slotRecoveryReference(r:ReservationSessionReference):SlotRecoveryReference{
+  const v={campaign_id:r.campaign_id,draft_id:r.draft_id,draft_sha256:r.draft_sha256,scheduled_at:r.scheduled_at,
+    timezone:r.timezone,spacing_seconds:r.spacing_seconds,account_id:r.account_id,platform:r.platform,export_provenance_sha256:r.export_provenance_sha256};
+  if(!validSlotRecoveryReference(v))throw Error("Invalid recovery reference");
+  return v;
+}
+export function parseSlotRecovery(v:unknown,r:SlotRecoveryReference):SlotRecoveryResult{
+  if(!validSlotRecoveryReference(r)||!object(v)||!exact(v,["schema_version","reference","state","record","read_only","simulated","draft_payload_integrity_checked",
+    "reservation_attempt_verified","absence_proves_failure","media_integrity_checked","local_eligibility_checked","account_readiness_checked","attempt_history_checked",
+    "reservation_written","dispatch_performed","publication_permission_verified","published","publishing_enabled"])||
+    v.schema_version!==1||!validSlotRecoveryReference(v.reference)||!recoveryKeys.every(k=>r[k]===(v.reference as SlotRecoveryReference)[k])||
+    v.read_only!==true||v.simulated!==true||v.draft_payload_integrity_checked!==true||v.reservation_attempt_verified!==false||
+    v.absence_proves_failure!==false||v.media_integrity_checked!==false||v.local_eligibility_checked!==false||v.account_readiness_checked!==false||
+    v.attempt_history_checked!==false||v.reservation_written!==false||v.dispatch_performed!==false||v.publication_permission_verified!==false||
+    v.published!==false||v.publishing_enabled!==false)throw Error("Invalid reservation recovery response");
+  if(v.state==="absent"){
+    if(v.record!==null)throw Error("Invalid absent slot");
+    return {state:"absent",record:null};
+  }
+  const record=v.record;
+  if((v.state!=="matching"&&v.state!=="conflicting")||!object(record)||!exact(record,["draft_sha256","export_provenance_sha256","platform","slot"])||
+    !hex(record.draft_sha256,64)||!hex(record.export_provenance_sha256,64)||!platforms.includes(record.platform as Platform)||
+    !object(record.slot)||!exact(record.slot,["draft_id","campaign_id","account_id","scheduled_at","timezone","local_time","spacing_seconds","created_at","simulated","published","publishing_enabled"]))throw Error("Invalid recorded reservation");
+  const s=record.slot;
+  if(s.campaign_id!==r.campaign_id||s.draft_id!==r.draft_id||s.account_id!==r.account_id||!int(s.scheduled_at,0,epoch)||!validReservationZone(s.timezone)||
+    !validReservationLocalTime(s.scheduled_at,s.timezone,s.local_time)||!int(s.spacing_seconds,60,86400)||!int(s.created_at,0,s.scheduled_at)||
+    s.simulated!==true||s.published!==false||s.publishing_enabled!==false)throw Error("Invalid recorded slot");
+  const matches=record.draft_sha256===r.draft_sha256&&record.export_provenance_sha256===r.export_provenance_sha256&&record.platform===r.platform&&
+    s.scheduled_at===r.scheduled_at&&s.timezone===r.timezone&&s.spacing_seconds===r.spacing_seconds;
+  if((v.state==="matching")!==matches)throw Error("Inconsistent reservation comparison");
+  return {state:v.state,record:{draft_sha256:record.draft_sha256,export_provenance_sha256:record.export_provenance_sha256,platform:record.platform as Platform,
+    slot:{campaign_id:r.campaign_id,draft_id:r.draft_id,account_id:r.account_id,scheduled_at:s.scheduled_at,timezone:s.timezone,local_time:s.local_time,spacing_seconds:s.spacing_seconds,created_at:s.created_at}}};
+}
+export type SlotRecoveryCheck={state:"idle"}|{state:"checking"|"unavailable";owner:ReservationSession}|{state:"observed";owner:ReservationSession;result:SlotRecoveryResult};
+export function beginSlotRecovery(current:ReservationSession,check:SlotRecoveryCheck):SlotRecoveryCheck|null{
+  return current.state==="uncertain"&&check.state!=="checking"?{state:"checking",owner:current}:null;
+}
+export function settleSlotRecovery(current:ReservationSession,check:SlotRecoveryCheck,expected:SlotRecoveryCheck,result:SlotRecoveryResult|null):SlotRecoveryCheck{
+  if(check!==expected||check.state!=="checking"||current!==check.owner||current.state!=="uncertain")return check;
+  return result===null?{state:"unavailable",owner:current}:{state:"observed",owner:current,result};
 }
