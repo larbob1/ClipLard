@@ -250,3 +250,52 @@ export function matchesSubtitleSidecar(result:SubtitleSidecarResult,snapshot:Sub
 export function visibleSubtitleSidecar(result:SubtitleSidecarResult|null,snapshot:SubtitleResult|null,format:SubtitleSidecarFormat,available:boolean):SubtitleSidecarResult|null{
   return available&&result&&snapshot&&matchesSubtitleSidecar(result,snapshot,format)?result:null;
 }
+
+export type SubtitleExportRequest=SubtitleSidecarRequest&{confirmed:true;plan_sha256:string};
+export type SubtitleManagedDestination={kind:"managed_subtitle_exports";directory:"subtitle-exports";filename:string};
+export type SubtitleExportReceipt={selection:SubtitleSidecarRequest;plan_sha256:string;payload_sha256:string;size_bytes:number;cue_count:number;observed_at:number;destination:SubtitleManagedDestination};
+export function validSubtitleExportRequest(v:unknown):v is SubtitleExportRequest{
+  if(!obj(v)||!exact(v,[...sidecarKeys,"confirmed","plan_sha256"])||v.confirmed!==true||!hex(v.plan_sha256,64))return false;
+  const {confirmed,plan_sha256,...selection}=v;
+  return validSubtitleSidecarRequest(selection)&&new TextEncoder().encode(JSON.stringify(v)).length<=2048;
+}
+export function subtitleManagedFilename(r:SubtitleSidecarRequest,planDigest:string):string{
+  if(!validSubtitleSidecarRequest(r)||!hex(planDigest,64))throw Error("Invalid managed subtitle filename reference");
+  return r.campaign_id+"-"+r.clip_id+"-"+r.target_language+"-r"+r.revision+"-"+planDigest+"."+r.format;
+}
+export function subtitleConfirmedExport(prepared:SubtitleSidecarResult|null,snapshot:SubtitleResult|null,format:SubtitleSidecarFormat,confirmed:boolean):SubtitleExportRequest|null{
+  if(confirmed!==true||!prepared||!snapshot||!matchesSubtitleSidecar(prepared,snapshot,format))return null;
+  const r:SubtitleExportRequest={...prepared.selection,confirmed:true,plan_sha256:prepared.plan.plan_sha256};
+  return validSubtitleExportRequest(r)?r:null;
+}
+export function parseSubtitleExportReceipt(v:unknown,r:SubtitleExportRequest,prepared:SubtitleSidecarResult):SubtitleExportReceipt{
+  if(!validSubtitleExportRequest(r))throw Error("Invalid confirmed subtitle export");
+  const {confirmed,plan_sha256,...selection}=r,p=prepared.plan;
+  const positive=["sidecar_written","non_overwriting","source_and_export_checked","approval_checked"];
+  const negative=["revision_written","approval_written","translation_accuracy_verified","platform_contacted","publication_permission_verified","published","publishing_enabled"];
+  if(canonicalSubtitleValue(prepared.selection)!==canonicalSubtitleValue(selection)||p.plan_sha256!==plan_sha256||
+    !sidecarKeys.every(k=>p[k]===selection[k as keyof SubtitleSidecarRequest])||
+    !obj(v)||!exact(v,["schema_version","selection","plan_sha256","payload_sha256","size_bytes","cue_count","observed_at","destination",...positive,...negative])||
+    v.schema_version!==1||!validSubtitleSidecarRequest(v.selection)||canonicalSubtitleValue(v.selection)!==canonicalSubtitleValue(selection)||
+    v.plan_sha256!==plan_sha256||!hex(v.payload_sha256,64)||v.payload_sha256!==p.payload_sha256||
+    !int(v.size_bytes,1,1048576)||v.size_bytes!==p.size_bytes||!int(v.cue_count,1,2000)||v.cue_count!==p.cue_count||
+    !int(v.observed_at,Math.max(selection.approved_at,prepared.observed_at),epoch)||!positive.every(k=>v[k]===true)||!negative.every(k=>v[k]===false)||
+    !obj(v.destination)||!exact(v.destination,["kind","directory","filename"])||v.destination.kind!=="managed_subtitle_exports"||
+    v.destination.directory!=="subtitle-exports"||v.destination.filename!==subtitleManagedFilename(selection,plan_sha256))
+    throw Error("Unverified managed subtitle export receipt");
+  return {selection,plan_sha256,payload_sha256:v.payload_sha256,size_bytes:v.size_bytes,cue_count:v.cue_count,observed_at:v.observed_at,
+    destination:{kind:"managed_subtitle_exports",directory:"subtitle-exports",filename:subtitleManagedFilename(selection,plan_sha256)}};
+}
+export async function verifySubtitleExportPreparation(r:SubtitleExportRequest,prepared:SubtitleSidecarResult,hash:(s:string)=>Promise<string>):Promise<void>{
+  if(!validSubtitleExportRequest(r))throw Error("Invalid confirmed subtitle export");
+  const {confirmed,plan_sha256,...selection}=r,p=prepared.plan;
+  if(canonicalSubtitleValue(prepared.selection)!==canonicalSubtitleValue(selection)||p.plan_sha256!==plan_sha256||
+    !sidecarKeys.every(k=>p[k]===selection[k as keyof SubtitleSidecarRequest])||
+    !int(prepared.observed_at,selection.approved_at,epoch)||!int(p.cue_count,1,2000)||p.cue_count!==prepared.translated_cues.length||
+    !validSubtitleLanguage(p.source_language)||p.source_language.split("-")[0]===selection.target_language.split("-")[0]||
+    (p.origin!=="manual"&&p.origin!=="fixture_v1"))throw Error("Subtitle export preparation changed");
+  const payload=canonicalSubtitleSidecarPayload(prepared);
+  const revision=canonicalSubtitleRevision({base_sha256:selection.source_sha256,source_language:p.source_language,origin:p.origin,texts:prepared.translated_cues.map(c=>c.text)});
+  if(new TextEncoder().encode(payload).length!==p.size_bytes||await hash(payload)!==p.payload_sha256||
+    await hash(revision)!==selection.translation_sha256||await hash(canonicalSubtitleSidecarPlan(p))!==plan_sha256)throw Error("Subtitle export preparation digest mismatch");
+}

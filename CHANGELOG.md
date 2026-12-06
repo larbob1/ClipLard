@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed confirmed managed subtitle export IPC, independent pre-invoke payload/revision/plan verification and exact managed filename/receipt validation; no UI writes exposed yet.
 - Stage explicit confirmed managed subtitle export CLI with exact plan revalidation, deterministic filename, private staging and exclusive non-overwriting hard link; no arbitrary destination paths or publication.
 - Add interactive approved SRT/WebVTT preparation and exact plain-text payload preview in the subtitle editor, bound to the saved approved revision and format; no destination or file writes.
 - Add fixed native approved sidecar preparation route and independent frontend SRT/VTT encoding, revision/payload/plan digests, byte count and approved snapshot matching; no destination or file writes.
