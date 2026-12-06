@@ -957,7 +957,7 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertFalse(restored["editing_authorized"])
             self.assertEqual(restored["compatibility"],{**result,"expected_compatibility_matched":True})
             self.assertEqual(restored["item"],item)
-            from cliplard.advisory_caption_pages import read_page,page_report
+            from cliplard.advisory_caption_pages import read_page,page_report,correction_report,MAX_INPUT
             text_page=read_page(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
             self.assertEqual((text_page["page"],text_page["page_size"],text_page["total"]),(0,8,1))
             self.assertTrue(text_page["current_eligibility_checked"])
@@ -977,6 +977,42 @@ class LongTranscriptionTests(unittest.TestCase):
                 read_page(conn,self.other,lineage_digest,draft_digest,clock=lambda:14)
             before=db.read_bytes()
             self.assertEqual(page_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14),text_page)
+            correction={"page":0,"expected_base_sha256":text_page["base_sha256"],
+                "replacements":[{"index":0,"expected_cue_sha256":text_page["cues"][0]["original_cue_sha256"],
+                    "text":"Corrected café."}]}
+            correction_raw=json.dumps(correction,ensure_ascii=False)
+            corrected=correction_report(self.data,self.cid,lineage_digest,draft_digest,correction_raw,clock=lambda:14)
+            self.assertEqual(corrected["changed_count"],1)
+            self.assertEqual(corrected["base_sha256"],text_page["base_sha256"])
+            self.assertNotEqual(corrected["revision_sha256"],text_page["revision_sha256"])
+            self.assertEqual(corrected["cues"][0],{**text_page["cues"][0],"text":"Corrected café.","manually_changed":True})
+            self.assertEqual(page_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14),text_page)
+            self.assertEqual(correction_report(self.data,self.cid,lineage_digest,draft_digest,
+                json.dumps({**correction,"page":249}),clock=lambda:14),corrected)
+            from io import BytesIO
+            from types import SimpleNamespace
+            def fixed_page(*a,**kw):
+                return page_report(*a,clock=lambda:14,**kw)
+            def fixed_correction(*a,**kw):
+                return correction_report(*a,clock=lambda:14,**kw)
+            page_args=["--data-dir",str(self.data),"long-transcription-caption-page",self.cid,lineage_digest,draft_digest]
+            correction_args=["--data-dir",str(self.data),"long-transcription-caption-correction-preview",
+                self.cid,lineage_digest,draft_digest]
+            with patch("cliplard.advisory_caption_pages.page_report",side_effect=fixed_page), \
+                 patch("cliplard.advisory_caption_pages.correction_report",side_effect=fixed_correction), \
+                 patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+                self.assertEqual(run_cli(page_args),(0,text_page))
+                self.assertNotEqual(run_cli(page_args+["--page","1"])[0],0)
+                with patch("cliplard.__main__.sys.stdin",SimpleNamespace(buffer=BytesIO(correction_raw.encode("utf-8")))):
+                    self.assertEqual(run_cli(correction_args),(0,corrected))
+                for invalid in (b"{}",b" "* (MAX_INPUT+1),bytes([255]),
+                    json.dumps({**correction,"expected_base_sha256":"0"*64}).encode(),
+                    json.dumps({**correction,"replacements":[{**correction["replacements"][0],"text":"Private rejected <tag>"}]}).encode()):
+                    with patch("cliplard.__main__.sys.stdin",SimpleNamespace(buffer=BytesIO(invalid))), \
+                         redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err:
+                        self.assertNotEqual(main(correction_args),0)
+                        self.assertNotIn("Private rejected",out.getvalue()+err.getvalue())
+                        self.assertNotIn("Corrected",out.getvalue()+err.getvalue())
             self.assertEqual(db.read_bytes(),before)
             self.assertEqual(draft_history_report(self.data,self.cid,lineage_digest,page=3),history)
             self.assertEqual(draft_lookup_report(self.data,self.cid,lineage_digest,draft_digest)["item"],item)
@@ -1034,6 +1070,8 @@ class LongTranscriptionTests(unittest.TestCase):
                 read_page(conn,self.cid,lineage_digest,draft_digest,clock=lambda:14)
             with self.assertRaises(ValueError):
                 page_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14)
+            with self.assertRaises(ValueError):
+                correction_report(self.data,self.cid,lineage_digest,draft_digest,correction_raw,clock=lambda:14)
 
     def test_long_clip_lineage_cli_is_read_only_and_digest_fenced(self):
         from cliplard.long_clip_lineage import preview

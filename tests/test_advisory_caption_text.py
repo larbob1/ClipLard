@@ -99,3 +99,21 @@ class AdvisoryCaptionTextTests(unittest.TestCase):
         for page in pages:
             self.assertLessEqual(len((json.dumps(page)+"\n").encode("utf-8")),MAX_RESPONSE_BYTES)
             self.assertEqual(page["base_sha256"],report["base_sha256"])
+
+
+    def test_bounded_correction_request_envelope(self):
+        import json
+        from cliplard.advisory_caption_pages import parse_correction_request,MAX_INPUT
+        request={"page":0,"expected_base_sha256":self.base["base_sha256"],"replacements":[self.patch(0,"New.")]}
+        self.assertEqual(parse_correction_request(json.dumps(request)),request)
+        self.assertEqual(parse_correction_request(json.dumps({**request,"replacements":[]}))["replacements"],[])
+        for change in ({"page":True},{"page":250},{"expected_base_sha256":None},{"replacements":None},
+            {"replacements":[self.patch(0,"New."),self.patch(0,"Other.")]},
+            {"replacements":[{**self.patch(0,"New."),"index":2000}]},
+            {"replacements":[{**self.patch(0,"New."),"text":True}]},{"path":"private"}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                parse_correction_request(json.dumps({**request,**change}))
+        for raw in ('{"page":0,"page":1}'," "* (MAX_INPUT+1),"[NaN]",json.dumps({**request,
+                "replacements":[self.patch(0,"\ud800")]})):
+            with self.assertRaises(ValueError):
+                parse_correction_request(raw)

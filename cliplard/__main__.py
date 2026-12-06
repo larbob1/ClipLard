@@ -526,6 +526,14 @@ def main(argv=None) -> int:
         draft_read.add_argument("campaign_id")
         draft_read.add_argument("lineage_sha256")
         draft_read.add_argument("draft_sha256")
+    caption_page=commands.add_parser("long-transcription-caption-page",help="Explicit read-only saved-draft caption text page")
+    caption_correction=commands.add_parser("long-transcription-caption-correction-preview",help="Read-only text correction preview from bounded UTF-8 JSON stdin")
+    for caption_read in (caption_page,caption_correction):
+        caption_read.add_argument("campaign_id")
+        caption_read.add_argument("lineage_sha256")
+        caption_read.add_argument("draft_sha256")
+    caption_page.add_argument("--page",type=int,default=0)
+    caption_page.add_argument("--expected-base-sha256")
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -952,7 +960,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-caption-page","long-transcription-caption-correction-preview","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -1032,6 +1040,17 @@ def main(argv=None) -> int:
                 trim_end_ms=args.trim_end_ms,mode=args.mode,min_ms=args.min_ms,target_ms=args.target_ms,
                 max_ms=args.max_ms,keywords=tuple(args.keyword),limit=args.limit,
                 expected_compatibility_sha256=args.expected_compatibility_sha256)))
+            return 0
+        if args.command == "long-transcription-caption-page":
+            from .advisory_caption_pages import page_report
+            print(json.dumps(page_report(args.data_dir,args.campaign_id,args.lineage_sha256,args.draft_sha256,
+                page=args.page,expected_base_sha256=args.expected_base_sha256)))
+            return 0
+        if args.command == "long-transcription-caption-correction-preview":
+            from . import advisory_caption_pages
+            raw=read_bounded_json(sys.stdin.buffer,advisory_caption_pages.MAX_INPUT)
+            print(json.dumps(advisory_caption_pages.correction_report(args.data_dir,args.campaign_id,
+                args.lineage_sha256,args.draft_sha256,raw)))
             return 0
         if args.command == "long-transcription-draft-prepare":
             from .advisory_edit_drafts import prepare_report

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose read-only advisory caption text pages and correction previews through bounded UTF-8 stdin CLI input.
 - Reconstruct original advisory caption cues from saved drafts and expose bounded eligibility-checked internal text pages.
 - Define bounded in-memory advisory caption text corrections with exact original cue identity and immutable source timing.
 - Add lineage-scoped desktop saved draft browsing, exact fingerprint recovery and explicitly requested compatibility replay.
