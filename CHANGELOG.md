@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add strict desktop persistent caption revision response contracts and record fingerprint verification.
 - Expose bounded CLI preparation, confirmed saving, historical metadata and recovery for persistent advisory caption revisions.
 - Exercise actual caption revision storage quotas, concurrent saves and multi-page recovery with synthetic fixtures.
 - Add exact stored advisory caption revision recovery with fresh eligibility and bounded text pages.

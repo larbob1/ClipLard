@@ -5,7 +5,7 @@ import ts from "./typescript-loader.mjs";
 const source=readFileSync(new URL("../src/longHighlightContract.ts",import.meta.url),"utf8");
 const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022},reportDiagnostics:true});
 assert.deepEqual(compiled.diagnostics,[]);
-const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const {parseLongHighlightReview:P,parseLongProposalPreflight:Q,parseLongClipLineage:L,parseAdvisoryLineageSave:S,parseAdvisoryLineageHistory:H,parseAdvisoryLineageLookup:K,matchAdvisoryLineageItem:M,parseAdvisoryCaptionCompatibility:C,parseAdvisoryDraftPrepared:DP,parseAdvisoryDraftSave:DS,parseAdvisoryDraftHistory:DH,parseAdvisoryDraftLookup:DL,parseAdvisoryDraftReplay:DR,canonicalAdvisoryEditRecipe:CE,parseAdvisoryCaptionTextPage:TP,verifyAdvisoryCaptionTextPage:TV,serializeAdvisoryCaptionCorrections:TC,validAdvisoryCaptionReplacementText:TT,updateAdvisoryCaptionPatch:UP,verifyAdvisoryCaptionRevisionPrepared:RP,parseAdvisoryCaptionRevisionSave:RS,parseAdvisoryCaptionRevisionHistory:RH,parseAdvisoryCaptionRevisionLookup:RL,verifyAdvisoryCaptionRevisionRecovery:RR}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
 const campaign="a".repeat(32),run="b".repeat(32),digest="c".repeat(64);
 const settings={min_ms:1000,target_ms:1000,max_ms:2000,limit:5};
 const first={start_ms:600000,end_ms:601000,score:100,speech_coverage:1,keyword_matches:0,sentence_ending:true,proposal_sha256:"d".repeat(64)};
@@ -279,3 +279,46 @@ const offPage=[{index:9,expected_cue_sha256:"b".repeat(64),text:"Off page"}];
 assert.deepEqual(UP(multi,offPage,0,corrections[0].text),[...corrections,...offPage]);
 assert.deepEqual(UP({...editedPage,total:10,changed_count:2},[...corrections,...offPage],0,null),offPage);
 console.log("Advisory caption patch editing assertions passed");
+
+
+const recordBody={schema_version:1,kind:"advisory-caption-revision-record-v1",campaign_id:campaign,
+  lineage_sha256:lineageDigest,draft_sha256:draftDigest,compatibility_sha256:compatibility.compatibility_sha256,
+  base_sha256:textBase,revision_sha256:editedPage.revision_sha256,replacements:corrections,
+  cue_count:1,duration_ms:1000,srt_sha256:editedPage.srt_sha256,srt_bytes:editedPage.srt_bytes};
+const {kind:_recordKind,replacements:_recordPatches,...recordFields}=recordBody;
+const revMeta={...recordFields,record_sha256:hash(recordBody),changed_count:1,
+  advisory_only:true,timing_unchanged:true,transcript_modified:false,...disabled};
+const revPrepared={...revMeta,read_only:true,persisted:false,current_eligibility_checked:true};
+assert.deepEqual(await RP(revPrepared,draftReplay,editedPage,corrections),revPrepared);
+for(const change of [{record_sha256:"0".repeat(64)},{changed_count:0},{persisted:true},{replacements:corrections},
+  {srt_bytes:56},{current_eligibility_checked:false},{publishing_enabled:true}])
+  await assert.rejects(()=>RP({...revPrepared,...change},draftReplay,editedPage,corrections),/Invalid/);
+const revItem={...revMeta,recorded_at:21,persisted:true};
+const revSave={...revItem,created:true,current_eligibility_checked:true};
+assert.deepEqual(RS(revSave,draftItem,revPrepared),revSave);
+for(const change of [{recorded_at:19},{created:1},{base_sha256:"0".repeat(64)},{record_json:"private"},{persisted:false}])
+  assert.throws(()=>RS({...revSave,...change},draftItem,revPrepared),/Invalid/);
+const revScope={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,
+  campaign_paused:false,parent:saved,draft:draftItem,read_only:true,historical_only:true,
+  current_permission_verified:false,current_eligibility_checked:false,journal_revalidated:false,exact_replay_matched:false,
+  parent_manifest_checked:true,draft_recipe_checked:true,...disabled};
+const revHistory={...revScope,page:0,page_size:10,total:1,items:[revItem],record_digests_checked:true};
+assert.deepEqual(RH(revHistory,saved,draftItem,2),revHistory);
+for(const change of [{total:26},{page:1},{items:[]},{current_eligibility_checked:true},{draft:{...draftItem,recorded_at:21}},
+  {items:[{...revItem,text:"private"}]},{total:2,items:[revItem,revItem]}])
+  assert.throws(()=>RH({...revHistory,...change},saved,draftItem,0),/Invalid/);
+const revLookup={...revScope,record_sha256:revItem.record_sha256,found:true,item:revItem,record_digest_checked:true};
+assert.deepEqual(RL(revLookup,saved,draftItem,revItem.record_sha256),revLookup);
+const missingRev={...revLookup,found:false,item:null,record_digest_checked:false};
+assert.deepEqual(RL(missingRev,saved,draftItem,revItem.record_sha256),missingRev);
+assert.throws(()=>RL({...revLookup,found:false},saved,draftItem,revItem.record_sha256),/Invalid/);
+const revRecovery={schema_version:1,campaign_id:campaign,lineage_sha256:lineageDigest,draft_sha256:draftDigest,
+  record_sha256:revItem.record_sha256,record:revItem,caption_page:editedPage,read_only:true,historical_only:false,
+  exact_replay_matched:true,record_digest_checked:true,journal_revalidated:true,current_eligibility_checked:true,...disabled};
+assert.deepEqual(await RR(revRecovery,draftReplay,revItem,249),revRecovery);
+for(const change of [{record:{...revItem,recorded_at:22}},{exact_replay_matched:false},{record_json:"private"},
+  {caption_page:{...editedPage,changed_count:0}},{caption_page:{...editedPage,srt_bytes:56}},
+  {caption_page:{...editedPage,cues:[{...editedPage.cues[0],manually_changed:false}]}},
+  {caption_page:{...editedPage,cues:[{...editedPage.cues[0],text:"<tag>"}]}}])
+  await assert.rejects(()=>RR({...revRecovery,...change},draftReplay,revItem,0),/Invalid/);
+console.log("Persistent advisory caption revision contracts passed");

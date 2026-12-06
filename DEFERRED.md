@@ -224,3 +224,5 @@ D013/D019/D007 update (cycle 244): internal exact saved revision recovery implem
 D013/D019/D007 update (cycle 245): full-capacity concurrent revision writer and multi-page saved replay regression authored; execution pending CI. No additional owner action. CLI/IPC/UI, local storage disclosure, scoped retention/removal, native acceptance and production conversion remain outstanding.
 
 D013/D019/D007 update (cycle 246): persistent advisory revision CLI routes implemented, synthetic CLI tests pending CI. Previous full-capacity concurrency and recovery test passed Linux. Desktop transport/contracts, explicit UI disclosure/confirmation, scoped retention/removal, native validation and production conversion remain outstanding. No owner action required.
+
+D013/D019/D007 update (cycle 247): persistent revision TypeScript contracts and assertions implemented; CI and strict typechecking pending. Native bridge and UI integration, disclosure, scoped retention/removal, native validation and production conversion remain outstanding. No owner action required.
