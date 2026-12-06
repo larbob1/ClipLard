@@ -499,6 +499,32 @@ def main(argv=None) -> int:
     caption_compat.add_argument("--keyword",action="append",default=[])
     caption_compat.add_argument("--limit",type=int,default=5)
     caption_compat.add_argument("--expected-compatibility-sha256")
+    draft_prepare=commands.add_parser("long-transcription-draft-prepare",help="Read-only exact advisory edit recipe preparation")
+    draft_prepare.add_argument("campaign_id")
+    draft_prepare.add_argument("run_id")
+    for option in ("expected-review-sha256","proposal-sha256","expected-lineage-sha256","expected-compatibility-sha256"):
+        draft_prepare.add_argument("--"+option,required=True)
+    draft_prepare.add_argument("--trim-start-ms",type=int,required=True)
+    draft_prepare.add_argument("--trim-end-ms",type=int,required=True)
+    draft_prepare.add_argument("--mode",choices=("segments","words","emphasis"),default="segments")
+    draft_prepare.add_argument("--min-ms",type=int,default=15000)
+    draft_prepare.add_argument("--target-ms",type=int,default=30000)
+    draft_prepare.add_argument("--max-ms",type=int,default=60000)
+    draft_prepare.add_argument("--limit",type=int,default=5)
+    draft_save=commands.add_parser("long-transcription-draft-save",help="Explicitly save a canonical advisory recipe")
+    draft_save.add_argument("campaign_id")
+    draft_save.add_argument("--recipe-json",required=True)
+    draft_save.add_argument("--expected-draft-sha256",required=True)
+    draft_save.add_argument("--confirm-advisory-draft-save",action="store_true",required=True)
+    draft_history=commands.add_parser("long-transcription-draft-history",help="Read-only saved advisory draft history")
+    draft_history.add_argument("campaign_id")
+    draft_history.add_argument("lineage_sha256")
+    draft_history.add_argument("--page",type=int,default=0)
+    for name in ("lookup","replay"):
+        draft_read=commands.add_parser("long-transcription-draft-"+name,help="Read-only exact advisory draft "+name)
+        draft_read.add_argument("campaign_id")
+        draft_read.add_argument("lineage_sha256")
+        draft_read.add_argument("draft_sha256")
     candidates = commands.add_parser("candidates-list")
     candidates.add_argument("campaign_id")
     for action in ("candidates-approve","candidates-reject"):
@@ -925,7 +951,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-evidence","long-transcription-evidence-page","long-transcription-highlights","long-transcription-proposal-preflight","long-transcription-clip-lineage","long-transcription-lineage-save","long-transcription-lineage-history","long-transcription-lineage-lookup","long-transcription-caption-compatibility","long-transcription-draft-prepare","long-transcription-draft-save","long-transcription-draft-history","long-transcription-draft-lookup","long-transcription-draft-replay","long-transcription-runtime-review","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -1005,6 +1031,33 @@ def main(argv=None) -> int:
                 trim_end_ms=args.trim_end_ms,mode=args.mode,min_ms=args.min_ms,target_ms=args.target_ms,
                 max_ms=args.max_ms,keywords=tuple(args.keyword),limit=args.limit,
                 expected_compatibility_sha256=args.expected_compatibility_sha256)))
+            return 0
+        if args.command == "long-transcription-draft-prepare":
+            from .advisory_edit_drafts import prepare_report
+            print(json.dumps(prepare_report(args.data_dir,args.campaign_id,args.run_id,
+                expected_review_sha256=args.expected_review_sha256,proposal_sha256=args.proposal_sha256,
+                expected_lineage_sha256=args.expected_lineage_sha256,expected_compatibility_sha256=args.expected_compatibility_sha256,
+                trim_start_ms=args.trim_start_ms,trim_end_ms=args.trim_end_ms,mode=args.mode,
+                min_ms=args.min_ms,target_ms=args.target_ms,max_ms=args.max_ms,limit=args.limit)))
+            return 0
+        if args.command == "long-transcription-draft-save":
+            from .advisory_edit_recipe import decode
+            from .advisory_edit_drafts import save_report
+            recipe=decode(args.recipe_json,args.expected_draft_sha256)
+            print(json.dumps(save_report(args.data_dir,args.campaign_id,recipe,
+                expected_draft_sha256=args.expected_draft_sha256,confirmed=args.confirm_advisory_draft_save)))
+            return 0
+        if args.command == "long-transcription-draft-history":
+            from .advisory_edit_drafts import history_report
+            print(json.dumps(history_report(args.data_dir,args.campaign_id,args.lineage_sha256,page=args.page)))
+            return 0
+        if args.command == "long-transcription-draft-lookup":
+            from .advisory_edit_drafts import lookup_report
+            print(json.dumps(lookup_report(args.data_dir,args.campaign_id,args.lineage_sha256,args.draft_sha256)))
+            return 0
+        if args.command == "long-transcription-draft-replay":
+            from .advisory_edit_drafts import replay_report
+            print(json.dumps(replay_report(args.data_dir,args.campaign_id,args.lineage_sha256,args.draft_sha256)))
             return 0
         if args.command == "long-transcription-clip-lineage":
             from .long_clip_lineage import report

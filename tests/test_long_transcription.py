@@ -863,7 +863,8 @@ class LongTranscriptionTests(unittest.TestCase):
         self.assertEqual(db.read_bytes(),before)
         from cliplard.advisory_edit_drafts import (save as save_draft,save_report as save_draft_report,
             history as draft_history,lookup as draft_lookup,replay as draft_replay,
-            history_report as draft_history_report,lookup_report as draft_lookup_report,replay_report as draft_replay_report)
+            history_report as draft_history_report,lookup_report as draft_lookup_report,replay_report as draft_replay_report,
+            prepare_report as draft_prepare_report)
         from cliplard.long_clip_lineage import save as save_lineage
         draft_options={"expected_draft_sha256":draft_digest,"confirmed":True,"clock":lambda:13}
         with database(self.data) as conn:
@@ -888,7 +889,37 @@ class LongTranscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_draft(conn,self.cid,recipe,**{**draft_options,"clock":lambda:11})
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM advisory_edit_drafts").fetchone()[0],0)
-        receipt=save_draft_report(self.data,self.cid,recipe,**draft_options)
+        # Exercise the public preparation route without migration or storage.
+        prepare_args=[*args[:2],"long-transcription-draft-prepare",*args[3:],
+                      "--expected-compatibility-sha256",result["compatibility_sha256"]]
+        def run_cli(argv):
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()):
+                code=main(argv)
+            return code,json.loads(out.getvalue()) if code==0 else None
+        def fixed_prepare(*a,**kw):
+            return draft_prepare_report(*a,clock=lambda:13,**kw)
+        before=db.read_bytes()
+        with patch("cliplard.advisory_edit_drafts.prepare_report",side_effect=fixed_prepare), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            code,prepared=run_cli(prepare_args)
+            self.assertEqual(code,0)
+            self.assertEqual(prepared["recipe"],recipe)
+            self.assertEqual(prepared["draft_sha256"],draft_digest)
+            self.assertTrue(prepared["read_only"])
+            self.assertNotEqual(run_cli(prepare_args[:-1]+["0"*64])[0],0)
+        self.assertEqual(db.read_bytes(),before)
+        save_args=["--data-dir",str(self.data),"long-transcription-draft-save",self.cid,
+                   "--recipe-json",raw,"--expected-draft-sha256",draft_digest,"--confirm-advisory-draft-save"]
+        def fixed_save(*a,**kw):
+            return save_draft_report(*a,clock=lambda:13,**kw)
+        with patch("cliplard.advisory_edit_drafts.save_report",side_effect=fixed_save), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+            with redirect_stdout(StringIO()),redirect_stderr(StringIO()),self.assertRaises(SystemExit):
+                main(save_args[:-1])
+            self.assertNotEqual(run_cli([*save_args[:5]," "+raw,*save_args[6:]])[0],0)
+            code,receipt=run_cli(save_args)
+            self.assertEqual(code,0)
+            self.assertEqual(run_cli(save_args),(0,{**receipt,"created":False}))
         self.assertTrue(receipt["created"])
         self.assertEqual(receipt["draft_sha256"],draft_digest)
         self.assertEqual(receipt["recorded_at"],13)
@@ -930,6 +961,16 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(draft_history_report(self.data,self.cid,lineage_digest,page=3),history)
             self.assertEqual(draft_lookup_report(self.data,self.cid,lineage_digest,draft_digest)["item"],item)
             self.assertEqual(draft_replay_report(self.data,self.cid,lineage_digest,draft_digest,clock=lambda:14),restored)
+            self.assertEqual(db.read_bytes(),before)
+            def fixed_replay(*a,**kw):
+                return draft_replay_report(*a,clock=lambda:14,**kw)
+            prefix=["--data-dir",str(self.data)]
+            with patch("cliplard.advisory_edit_drafts.replay_report",side_effect=fixed_replay), \
+                 patch("cliplard.__main__.database",side_effect=AssertionError("no migration")):
+                self.assertEqual(run_cli(prefix+["long-transcription-draft-history",self.cid,lineage_digest,"--page","3"]),(0,history))
+                self.assertEqual(run_cli(prefix+["long-transcription-draft-lookup",self.cid,lineage_digest,draft_digest])[1]["item"],item)
+                self.assertEqual(run_cli(prefix+["long-transcription-draft-replay",self.cid,lineage_digest,draft_digest]),(0,restored))
+                self.assertNotEqual(run_cli(prefix+["long-transcription-draft-history",self.cid,lineage_digest,"--page","4"])[0],0)
             self.assertEqual(db.read_bytes(),before)
             conn.execute("UPDATE advisory_edit_drafts SET recipe_json=?",("{}",))
             conn.commit()

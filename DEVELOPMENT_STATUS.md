@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: e1d8279c40e80d2a4710b16eccb00b27cf187ffd
+Prior baseline: 5918f76dcb661b0654ff13c55426b890596c5860
 
 ## Implemented
-- Cycle 226: cycles 223 and 224 all four CI jobs passed; cycle 225 both Linux jobs passed, Windows pending at inspection. Added bounded lineage-scoped historical draft history (25/page, four-page maximum), exact lookup, canonical recipe/parent validation and explicit read-only replay with fresh journal reconstruction and eligibility checks before and after the read transaction. Existing-schema read-only wrappers avoid migration or creation. Synthetic regression fixtures cover exact replay, missing and cross-campaign records, page bounds, caller transaction, corrupted recipe and parent, byte preservation and historical access after revoked permission with replay blocked. Source verification only; CI pending. No CLI/desktop routes or production authorization.
-- Prior cycle: confirmed writer-locked draft save.
+- Cycle 227: cycles 224 and 225 all four CI jobs passed; cycle 226 both Linux jobs passed, Windows pending at inspection. Added read-only exact draft preparation from one current journal snapshot, requiring saved parent and exact compatibility fingerprint; exposed five fixed CLI commands for preparation, canonical recipe confirmed save, bounded history, exact lookup and replay. Existing-schema/no-implicit-migration and nonpersisting diagnostic activity retained. Added synthetic CLI regression fixtures for preparation, mismatched fingerprints, explicit confirmation, noncanonical recipe rejection, duplicate saves, historical retrieval and exact replay with byte preservation. Source verification only; CI pending. Full quota/pagination and concurrent-save expansion remains next. No desktop routes or production authorization.
+- Prior cycle: historical draft read and exact replay APIs.
 
 ## Next
-1. Verify CI and resolve regressions; expand full quota/pagination and concurrent save coverage.
-2. Expose bounded draft prepare/save/history/lookup/replay CLI routes with strict input/receipt validation.
+1. Verify CI and resolve regressions; expand full quota/pagination and concurrent-save coverage.
+2. Implement strict desktop draft recipe, preparation, receipt and history contracts before fixed IPC routes.
 3. Desktop draft manager and native validation remain outstanding; production conversion remains gated.
 
 NOT RELEASE READY.

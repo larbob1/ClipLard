@@ -1,6 +1,6 @@
 # Advisory edit drafts: storage and retention plan
 
-Status: canonical recipe contract, schema 42, internal confirmed save, historical list/lookup and exact replay implemented; CLI and desktop routes pending.
+Status: canonical recipe contract, schema 42, internal confirmed save, historical list/lookup and exact replay implemented; CLI routes implemented; desktop routes pending.
 
 ## Scope and reopening
 
@@ -33,3 +33,7 @@ Stage the isolated schema and integrity tests, then install transactionally and 
 ## Historical reads and exact replay
 
 History and exact lookup validate the saved parent manifest and recipe digest within one database read transaction. History is scoped to a single lineage, with 25 items per page and a four-page maximum, sorted by recorded time then digest descending. The final page is clamped and each page is an independent snapshot. A missing parent is an error, while a missing draft under a valid parent is represented explicitly. Historical reads do not recheck source permission. Exact replay reconstructs the saved compatibility from a single current journal snapshot, compares the complete parent and recipe, and rechecks local eligibility before and after releasing the read transaction. Read-only wrappers open an existing exact-schema database, never migrating or creating it. Replayed results still authorize no editing, export, render or publishing. No CLI or desktop routes yet.
+
+## CLI entrypoints
+
+The `long-transcription-draft-prepare` route requires the exact review, proposal, lineage and compatibility digests, the original keyword-free review settings and trim/mode. It returns a canonical recipe object and digest without writing. `long-transcription-draft-save` requires the canonical recipe JSON (sorted keys, compact separators), exact draft digest and explicit confirmation flag. It independently reconstructs current evidence; preparation is not authorization. `long-transcription-draft-history`, `long-transcription-draft-lookup` and `long-transcription-draft-replay` scope requests to an existing campaign and saved lineage. All five skip implicit migration and diagnostic activity persistence. No arbitrary paths, custom keywords or production commands are accepted by these routes.

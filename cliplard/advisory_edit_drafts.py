@@ -230,3 +230,47 @@ def lookup_report(data_dir,campaign_id,lineage_sha256,draft_sha256):
 
 def replay_report(data_dir,campaign_id,lineage_sha256,draft_sha256,*,clock=time.time):
     return _read(data_dir,replay,campaign_id,lineage_sha256,draft_sha256,clock=clock)
+
+
+def prepare(conn,campaign_id,run_id,*,expected_review_sha256,proposal_sha256,expected_lineage_sha256,
+            expected_compatibility_sha256,trim_start_ms,trim_end_ms,mode="segments",
+            min_ms=15000,target_ms=30000,max_ms=60000,limit=5,clock=time.time):
+    """Prepare an exact keyword-free recipe without saving any records."""
+    from .long_clip_lineage import _validate_selection
+    _selection(conn,campaign_id,expected_lineage_sha256)
+    _validate_selection(campaign_id,run_id,expected_review_sha256,proposal_sha256,expected_lineage_sha256)
+    if (not isinstance(expected_compatibility_sha256,str)
+            or re.fullmatch(r"[0-9a-f]{64}",expected_compatibility_sha256) is None
+            or type(trim_start_ms) is not int or type(trim_end_ms) is not int
+            or not 0<=trim_start_ms<=trim_end_ms-1000<=119000
+            or mode not in ("segments","words","emphasis")
+            or any(type(n) is not int for n in (min_ms,target_ms,max_ms,limit))
+            or not 1000<=min_ms<=target_ms<=max_ms<=120000 or not 1<=limit<=50):
+        raise ValueError("Invalid advisory draft preparation")
+    with conn:
+        conn.execute("BEGIN")
+        parent=_parent(conn,campaign_id,expected_lineage_sha256)
+        run,snapshot=_merged_run_locked(conn,campaign_id,run_id,clock=clock,include_lineage=True)
+        compatibility,lineage=_compatibility_snapshot(snapshot,campaign_id,run_id,
+            expected_review_sha256=expected_review_sha256,proposal_sha256=proposal_sha256,
+            expected_lineage_sha256=expected_lineage_sha256,expected_compatibility_sha256=expected_compatibility_sha256,
+            trim_start_ms=trim_start_ms,trim_end_ms=trim_end_ms,mode=mode,
+            min_ms=min_ms,target_ms=target_ms,max_ms=max_ms,limit=limit,keywords=())
+        if any(lineage.get(k)!=v for k,v in parent.items() if k!="recorded_at"):
+            raise ValueError("Stored parent does not match current projection")
+        raw,digest=build(compatibility,min_ms=min_ms,target_ms=target_ms,max_ms=max_ms,limit=limit)
+        recipe=decode(raw,digest)
+        _match_parent(recipe,parent)
+        _eligible(conn,run,clock)
+    _eligible(conn,run,clock)
+    return {"schema_version":1,"campaign_id":campaign_id,"run_id":run_id,
+        "lineage_sha256":expected_lineage_sha256,"draft_sha256":digest,"recipe":recipe,
+        "read_only":True,"advisory_only":True,"parent_manifest_checked":True,
+        "exact_compatibility_matched":True,"journal_revalidated":True,
+        "local_source_eligibility_checked":True,"runtime_verified":False,"media_duration_verified":False,
+        "editing_authorized":False,"caption_export_authorized":False,"candidate_creation_authorized":False,
+        "rendering_enabled":False,"publishing_enabled":False}
+
+
+def prepare_report(data_dir,campaign_id,run_id,**options):
+    return _read(data_dir,prepare,campaign_id,run_id,**options)

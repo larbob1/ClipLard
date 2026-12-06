@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose exact advisory draft preparation, confirmed canonical recipe save, history, lookup and replay through bounded CLI commands.
 - Add bounded historical advisory draft list and exact lookup, plus read-only writer-independent replay of saved caption compatibility.
 - Add confirmed writer-locked advisory edit draft persistence with exact recipe and parent replay, idempotency and per-lineage quota.
 - Install schema 42 advisory edit drafts transactionally; update health and snapshot validation and historical migration fixtures.
