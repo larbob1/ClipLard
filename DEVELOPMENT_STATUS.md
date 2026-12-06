@@ -2,9 +2,10 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 799d7b6f49c0dc4d1f09a8e2f112006d399df9f0
+Prior baseline: b932cb8d785aa2be1add4b525a4b7f8438c8170e
 
 ## Implemented
+- Cycle 483: cycle 482 both Linux Python jobs 47674421883 passed; Windows pending. Extracted caller-transaction-owned historical timeline and caption observations with existing bounded reference/payload validation and unchanged standalone response shapes. Strengthened target/head chronology and caption approval chronology; sampled standalone observation clock within read transaction. Two synthetic tests cover transaction ownership, absent/matching/conflicting results, revoked eligibility and missing source, future timestamps, uncommitted chronology/approval drift and rollback. Schema 48 and four live journal kinds unchanged; next six-kind expansion requires coordinated storage, backend and desktop contracts. New CI pending.
 - Cycle 482: cycle 481 desktop CI 47674227058 and Linux Python 3.13 job in 47674226937 passed at inspection; other jobs pending. Cycle 480 three Python jobs passed. Hardened exact journal inventory to reject duplicate generations across slots and reject admission/acknowledgement generation collisions before mutation. Added three synthetic regression methods covering corrupt cross-slot generation, admission collision, two-connection lock ownership, duplicate admission and acknowledgement winning before original pair body entry. No schema/authority expansion; current four-kind coverage unchanged. New CI pending.
 - Cycle 481: cycle 480 both Linux Python jobs 47673926951 passed; Windows pending. Activated fresh durable admission for existing fixed mock draft and reservation routes, preserving exact response shapes and mock-only authority. Extended the app-owned synchronous journal claim/settle barrier to all four desktop writers, gated confirmations and explained separate explicit acknowledgement after successful or uncertain results. Added fixed-command interrupted-ready/receipt/acknowledgement regressions and static wiring assertions; expanded offline barrier assertions. Legacy writers remain idle-guarded, six additional kinds and native restart acceptance outstanding. New CI pending.
 - Cycle 480: cycle 479 both Linux Python jobs 47673723622 passed; Windows pending, cycle 478 desktop and both Linux jobs passed at inspection. Extracted shared fixed pair request parsers and implemented internal atomic fresh draft/reservation admission, trusted lock-time clock checks, exact reference revalidation, single-use execution, bounded receipt and recorded evidence comparison before commit. Added two synthetic regression methods covering invalid confirmation digest, clock regression, duplicate admission, oversized receipt rollback, spent replay refusal and explicit acknowledgement. Live pair routes and UI remain ordinary idle-guarded; new CI pending.
@@ -97,8 +98,8 @@ Prior baseline: 799d7b6f49c0dc4d1f09a8e2f112006d399df9f0
 - R009 bounded existing-only short-candidate caption editor CLI, reused legacy open/save/approve transaction bodies, exact base/head/approval fences, read-only preparation and SRT/ASS digest/layout diagnostics, separate confirmed append and approval with receipt checks and bounded response before commit. Initial recorded segment/word cues remain candidate-relative; manual cues are not transcript evidence. Desktop limit 100 cues and 32 KiB request, larger revisions use existing CLI. Style compilation is diagnostic only; no saved style, source or transcript mutation, rendering or publication. Added three synthetic regression methods. New CI pending; native bridge and UI remain outstanding.
 
 ## Next
-1. Verify cycle 482 CI and remaining cycle 481 jobs; correct failures first.
-2. R016 prepare transaction-owned historical timeline/caption recovery observers as next database-only candidates. Keep file-sidecar recovery separate until filesystem durability is designed.
+1. Verify cycle 483 CI and remaining cycle 482 jobs; correct failures first.
+2. R016 stage schema 49 six-kind journal migration, exact timeline/caption reference validation and conservative generation rotation. Keep file-sidecar recovery separate until filesystem durability is designed.
 3. Preserve existing confirmation, recovery access and fail-closed semantics; native and restart durability remain separate.
 4. Existing native, real media/model, original inventory, licensing and restart durability remain deferred.
 

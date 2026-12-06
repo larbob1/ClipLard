@@ -550,3 +550,34 @@ class TimelineTests(unittest.TestCase):
         with self.assertRaises(OSError):
             recover(missing,json.dumps(ref),clock=self.clock)
         self.assertFalse(missing.exists())
+
+    def test_timeline_journal_observation_owns_no_transaction_and_checks_chronology(self):
+        from cliplard.desktop_timeline_recovery import observe_locked,report
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            first=self.save(conn,self.open(conn),self.open(conn)["decision"])
+            ref={"campaign_id":self.cid,"candidate_id":self.candidate,"revision":1,
+                 "sha256":first["revision_sha256"],"base_sha256":first["base_sha256"],"plan_sha256":"a"*64}
+            opened=self.open(conn)
+            self.save(conn,opened,{**opened["decision"],"start_ms":1500})
+            revoke_local_permission(conn,self.cid,self.source)
+            conn.commit()
+            self.source.unlink()
+            expected=report(self.data,json.dumps(ref),clock=self.clock)
+            with self.assertRaisesRegex(ValueError,"active transaction"):
+                observe_locked(conn,ref,20)
+            with patch("cliplard.timeline_editor._base",side_effect=AssertionError("no eligibility")):
+                conn.execute("BEGIN IMMEDIATE")
+                self.assertEqual(observe_locked(conn,ref,20),expected)
+                self.assertEqual(observe_locked(conn,{**ref,"revision":3},20)["status"],"absent")
+                self.assertEqual(observe_locked(conn,{**ref,"sha256":"0"*64},20)["status"],"conflicting")
+                for invalid in (19,True,-1):
+                    with self.assertRaises(ValueError):
+                        observe_locked(conn,ref,invalid)
+                    self.assertTrue(conn.in_transaction)
+                conn.execute("UPDATE timeline_revisions SET created_at=19 WHERE candidate_id=? AND revision=2",(self.candidate,))
+                with self.assertRaisesRegex(ValueError,"Inconsistent timeline recovery head"):
+                    observe_locked(conn,ref,20)
+                self.assertTrue(conn.in_transaction)
+                conn.rollback()
+            self.assertEqual(report(self.data,json.dumps(ref),clock=self.clock),expected)

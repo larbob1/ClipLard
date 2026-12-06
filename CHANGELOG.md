@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage transaction-owned historical timeline/caption observations and chronology validation for future journal integration.
 - Reject cross-slot journal generation collisions and add multi-connection mock pair admission/acknowledgement race tests.
 - Activate durable mock draft/reservation admission on fixed desktop routes and extend shared four-kind journal write barrier; explicit review and acknowledgement remain required.
 - Stage atomic mock pair journal admission, bounded receipt/evidence checks and single-use execution; live pair routes unchanged.
