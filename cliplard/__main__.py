@@ -772,6 +772,9 @@ def main(argv=None) -> int:
     ih.add_argument("campaign_id")
     ih.add_argument("source_id")
     ih.add_argument("--page",type=int,default=0)
+    lh=commands.add_parser("long-transcription-list",help="Read-only recorded long transcription run history")
+    lh.add_argument("campaign_id")
+    lh.add_argument("--page",type=int,default=0)
     ls=commands.add_parser("long-transcription-status")
     ls.add_argument("campaign_id")
     ls.add_argument("run_id")
@@ -820,7 +823,7 @@ def main(argv=None) -> int:
     lq.add_argument("run_id")
     args = parser.parse_args(argv)
     def diagnostic(event,**counts):
-        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
+        activity.emit_local(args.data_dir,event,persist=args.command not in ("mock-accounts","activity-list","activity-export","status","desktop-status","backup","restore","backup-preview","restore-preview","backup-confirmed","restore-confirmed","desktop-backup-preview","database-health","database-query-plans","database-retention-preview","setup-diagnostics","long-transcription-list","long-transcription-readiness","timeline-render-preflight","composition-preflight","export-quality-review","scheduler-readiness","queue-inspection","metadata-draft-review","mock-calendar-review","desktop-cost-report","desktop-maintenance-review","desktop-schedule-review","desktop-clip-review"),**counts)
     try:
         if args.command == "desktop-clip-review":
             raw=read_bounded_json(sys.stdin.buffer,desktop_clip_review.MAX_INPUT)
@@ -865,6 +868,10 @@ def main(argv=None) -> int:
         if args.command == "timeline-render-preflight":
             print(json.dumps(timeline_preflight.report(args.data_dir,args.campaign_id,args.candidate_id,
                 revision=args.revision,revision_sha256=args.revision_sha256,profile=args.profile)))
+            return 0
+        if args.command == "long-transcription-list":
+            from .long_run_history import report
+            print(json.dumps(report(args.data_dir,args.campaign_id,page=args.page)))
             return 0
         if args.command == "long-transcription-readiness":
             print(json.dumps(long_readiness.report(args.data_dir,args.campaign_id,args.source_id,

@@ -343,3 +343,67 @@ class LongTranscriptionTests(unittest.TestCase):
         self.assertEqual(json.loads(raw)["windows"][0]["state"],"queued")
         with database(self.data) as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+
+    def test_long_run_history_is_bounded_scoped_and_matches_partial_progress(self):
+        from cliplard.long_run_history import preview
+        import json
+        with database(self.data) as conn:
+            with patch("cliplard.long_transcription.transcribe_window",return_value=self.provider.transcript):
+                status=self.work(conn,0)
+            # Add a later run with a short final core and two completed windows.
+            later=create_run(conn,self.cid,self.sid,total_ms=2500,core_ms=1000,context_ms=0,
+                provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                confirmed=True,clock=lambda:20)["id"]
+            conn.execute("""UPDATE long_transcription_windows SET state='completed',
+                payload_json='{}',payload_sha256=? WHERE run_id=? AND window_index IN (0,2)""",("0"*64,later))
+            conn.commit()
+            for i in range(25):
+                create_run(conn,self.cid,self.sid,total_ms=1000,core_ms=1000,context_ms=0,
+                    provider="fixture",model="synthetic",simulated=True,device="cpu",config_sha256="a"*64,
+                    confirmed=True,clock=lambda:30+i)
+            before=conn.total_changes
+            statements=[]
+            conn.set_trace_callback(statements.append)
+            try:
+                first=preview(conn,self.cid)
+            finally:
+                conn.set_trace_callback(None)
+            self.assertEqual(first["total"],27)
+            self.assertEqual(len(first["items"]),25)
+            self.assertEqual([x["created_at"] for x in first["items"]],list(range(54,29,-1)))
+            self.assertEqual(sum(s.lstrip().upper().startswith(("SELECT","WITH")) for s in statements),3)
+            final=preview(conn,self.cid,page=40000)
+            self.assertEqual(final["page"],1)
+            self.assertEqual([x["id"] for x in final["items"]],[later,self.rid])
+            self.assertEqual(final["items"][0]["completed_core_ms"],1500)
+            self.assertEqual(final["items"][1]["completed_core_ms"],status["completed_core_ms"])
+            self.assertEqual(final["items"][0]["window_counts"],{"queued":1,"running":0,"completed":2,"failed":0})
+            self.assertEqual(preview(conn,self.other)["items"],[])
+            self.assertNotIn(str(self.path),json.dumps(final))
+            self.assertFalse(final["payload_integrity_verified"])
+            self.assertFalse(final["launch_authorized"])
+            self.assertEqual(conn.total_changes,before)
+            self.assertFalse(conn.in_transaction)
+            conn.execute("DELETE FROM long_transcription_windows WHERE run_id=? AND window_index=1",(later,))
+            conn.commit()
+            with self.assertRaisesRegex(ValueError,"Invalid long transcription journal"):
+                preview(conn,self.cid,page=1)
+
+    def test_long_run_history_cli_requires_existing_database(self):
+        from cliplard.__main__ import main
+        from contextlib import redirect_stdout,redirect_stderr
+        from io import StringIO
+        import json
+        missing=self.path.parent/"absent-history"
+        with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+            self.assertEqual(main(["--data-dir",str(missing),"long-transcription-list",self.cid]),1)
+        self.assertFalse(missing.exists())
+        db=self.data/"cliplard.sqlite3"
+        before=db.read_bytes()
+        with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()), \
+             patch("cliplard.__main__.database",side_effect=AssertionError("no migrating storage")):
+            self.assertEqual(main(["--data-dir",str(self.data),"long-transcription-list",self.cid]),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result["items"][0]["id"],self.rid)
+        self.assertTrue(result["read_only"])
+        self.assertEqual(db.read_bytes(),before)
