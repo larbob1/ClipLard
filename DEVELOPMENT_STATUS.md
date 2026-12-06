@@ -2,14 +2,14 @@
 
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 55a280ca7b25ca2277e35a6272a465e832e213ac
+Prior baseline: c52edf11ed812c09720e5490d062956d1ff022b9
 
 ## Implemented
-- Cycle 325: cycle 324 desktop CI 47620071864 passed; cycle 322 Python matrix 47619715288 all four jobs passed. Added library-row candidate revision/export lineage review entry points, pinned exact campaign/target and compatible modes, library navigation reset and existing inline focus handling. Existing manual review and exact saved revision validation preserved. Thirteen pure assertions added; new CI pending. No new IPC, schema, rendering, publishing or permission changes.
+- Cycle 326: cycle 325 desktop CI 47620253256 passed. Staged read-only candidate revision reference lookup using existing current-schema storage: latest recorded timeline and caption heads, scoped identity and bounded revision/hash/timestamp metadata. Latest unapproved caption never falls back to older approved reference. No media/payload reads or eligibility verification. Existing desktop-clip-review CLI accepts references mode; native route and UI not yet exposed. Three Python regression methods; new CI pending. No schema, worker, launch or publishing changes.
 
 ## Next
-1. Verify cycle 325 desktop CI; correct regressions first.
-2. Improve library target/review UX and review references or address next independent desktop task.
-3. Native desktop/media acceptance, actual inference, hardware performance and production admission remain deferred.
+1. Verify cycle 326 Python CI and fix regressions first.
+2. Add strict desktop response projection and explicit reference selection UI through the existing fixed review route.
+3. Branding reference lookup and native desktop/media acceptance remain outstanding.
 
 NOT RELEASE READY.

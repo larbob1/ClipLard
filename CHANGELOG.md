@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Stage read-only candidate timeline/caption head reference lookup, with explicit recorded-only semantics and strict scope validation.
 - Open scoped clip revision and export lineage reviews directly from selected library records without manual campaign/target ID entry.
 - Add independent paginated analytics campaign browsing with explicit cross-page comparison selection and backend-aligned UTC date validation.
 - Extend explicit paginated campaign selection to draft and clip reviews; invalidate dependent identifiers and revision references on scope changes.

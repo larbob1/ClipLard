@@ -61,6 +61,73 @@ class TimelineTests(unittest.TestCase):
         conn.commit()
         return digest
 
+
+    def test_recorded_reference_heads_and_scope(self):
+        from cliplard.clip_revision_references import preview,report
+        from cliplard.caption_editor import open_editor as open_caption,save as save_caption,approve
+        from unittest.mock import patch
+        with database(self.data) as conn:
+            empty=preview(conn,self.cid,self.candidate,clock=self.clock)
+            self.assertIsNone(empty["timeline"])
+            self.assertIsNone(empty["caption"])
+            first=self.save(conn,self.open(conn),self.open(conn)["decision"])
+            second=self.save(conn,first,{**first["decision"],"start_ms":1500})
+            caption=open_caption(conn,self.cid,self.candidate,clock=self.clock)
+            saved=save_caption(conn,self.cid,self.candidate,caption["cues"],mode=caption["mode"],
+                expected_revision=caption["revision"],expected_base_sha256=caption["base_sha256"],clock=self.clock)
+            approve(conn,self.cid,self.candidate,saved["revision"],saved["sha256"],confirmed=True,clock=self.clock)
+            other=create_campaign(conn,"Other").id
+            conn.commit()
+            before=conn.total_changes
+            with (patch("cliplard.timeline_editor._base",side_effect=AssertionError("no eligibility")),
+                  patch("subprocess.Popen",side_effect=AssertionError("no native execution"))):
+                observed=preview(conn,self.cid,self.candidate,clock=self.clock)
+                self.assertEqual(observed,report(self.data,self.cid,self.candidate,clock=self.clock))
+            self.assertEqual(observed["timeline"]["revision"],2)
+            self.assertEqual(observed["timeline"]["sha256"],second["revision_sha256"])
+            self.assertEqual(observed["caption"]["sha256"],saved["sha256"])
+            self.assertEqual(observed["caption"]["approved_at"],20)
+            for key in ("payload_integrity_checked","current_eligibility_checked","source_bytes_checked",
+                        "rendering_enabled","launch_authorized","publishing_enabled"):
+                self.assertIs(observed[key],False)
+            self.assertEqual(conn.total_changes,before)
+            with self.assertRaises(ValueError):
+                preview(conn,other,self.candidate,clock=self.clock)
+            # A later unapproved draft must not silently fall back to an older approved revision.
+            later=save_caption(conn,self.cid,self.candidate,caption["cues"],mode=caption["mode"],
+                expected_revision=saved["revision"],expected_base_sha256=caption["base_sha256"],clock=self.clock)
+            head=preview(conn,self.cid,self.candidate,clock=self.clock)["caption"]
+            self.assertEqual(head["sha256"],later["sha256"])
+            self.assertIsNone(head["approved_at"])
+
+    def test_reference_lookup_does_not_verify_payload_or_open_media(self):
+        from cliplard.clip_revision_references import preview
+        with database(self.data) as conn:
+            s=self.open(conn)
+            saved=self.save(conn,s,s["decision"])
+            conn.execute("UPDATE timeline_revisions SET payload_json='{}'")
+            conn.commit()
+            self.source.unlink()
+            value=preview(conn,self.cid,self.candidate,clock=self.clock)
+            self.assertEqual(value["timeline"]["sha256"],saved["revision_sha256"])
+            self.assertFalse(value["payload_integrity_checked"])
+            with self.assertRaises(ValueError):
+                preview(conn,self.cid,self.candidate,clock=lambda:19)
+
+    def test_reference_lookup_desktop_route_is_strict_and_noncreating(self):
+        from cliplard.desktop_clip_review import report
+        request={"mode":"references","campaign_id":self.cid,"target_id":self.candidate,"options":{}}
+        value=report(self.data,json.dumps(request),clock=self.clock)
+        self.assertTrue(value["read_only"])
+        for changed in ({**request,"options":{"verify_bytes":True}},
+                        {**request,"target_id":"invalid"},{**request,"extra":True}):
+            with self.assertRaises(ValueError):
+                report(self.data,json.dumps(changed),clock=self.clock)
+        missing=self.data.parent/"missing"
+        with self.assertRaises(OSError):
+            report(missing,json.dumps(request),clock=self.clock)
+        self.assertFalse(missing.exists())
+
     def test_non_destructive_revision_history_and_reopen(self):
         with database(self.data) as conn:
             before=_row(conn,self.cid,self.candidate)

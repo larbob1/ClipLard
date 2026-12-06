@@ -2,7 +2,7 @@
 import re
 import time
 
-from . import timeline_preflight,composition_preflight,export_review
+from . import timeline_preflight,composition_preflight,export_review,clip_revision_references
 from .desktop_validation import parse_request
 from .render_profiles import get_profile
 
@@ -26,6 +26,10 @@ def report(data_dir,raw,*,clock=time.time):
     mode,cid,target,options=(data[k] for k in ("mode","campaign_id","target_id","options"))
     if not _id(cid,32) or not _id(target,32) or not isinstance(options,dict):
         raise ValueError("Invalid clip review scope")
+    if mode=="references":
+        if options:
+            raise ValueError("Revision reference lookup accepts no options")
+        return clip_revision_references.report(data_dir,cid,target,clock=clock)
     if mode in ("timeline","composition"):
         if (set(options)!=(TIMELINE_FIELDS if mode=="timeline" else COMPOSITION_FIELDS)
                 or not _revision(options["revision"]) or not _id(options["revision_sha256"],64)):
