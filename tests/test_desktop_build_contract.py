@@ -282,6 +282,32 @@ class DesktopBuildContractTests(unittest.TestCase):
             source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
             self.assertIn('<h2 id="'+heading+'-editor-heading" tabIndex={-1} ref={editorHeading}>',source)
 
+    def test_inventory_actions_and_draft_reset_keep_persistent_focus(self):
+        specs=(
+            ("DraftCreatePanel","loadExports","focus.fallback.current?.focus();","setBusy("),
+            ("DraftCreatePanel","loadAccounts","focus.fallback.current?.focus();","setBusy("),
+            ("MockDraftPanel","browse","heading.current?.focus();","setBrowsing("),
+            ("MockDraftPanel","check","heading.current?.focus();","setBusy("),
+            ("MetadataLibraryPanel","loadInventory","inventoryHeading.current?.focus();","setBusy("),
+            ("MetadataLibraryPanel","previewRetention","retentionHeading.current?.focus();","setBusy("),
+        )
+        for panel,operation,focus,busy in specs:
+            with self.subTest(panel=panel,operation=operation):
+                source=(DESKTOP/"src"/(panel+".tsx")).read_text(encoding="utf-8")
+                block=source.split("async function "+operation+"(",1)[1].split("\n  }",1)[0]
+                self.assertLess(block.index("lock.current=true;"),block.index(focus))
+                self.assertLess(block.index(focus),block.index(busy))
+                self.assertLess(block.index(focus),block.index("await "))
+        draft=(DESKTOP/"src"/"DraftCreatePanel.tsx").read_text(encoding="utf-8")
+        reset=draft.split("function startAgain(",1)[1].split("\n  }",1)[0]
+        self.assertLess(reset.index("if(lock.current||!creation.reset(reviewed))return;"),reset.index("focus.fallback.current?.focus();"))
+        self.assertLess(reset.index("focus.fallback.current?.focus();"),reset.index("resetInputs();"))
+        mock=(DESKTOP/"src"/"MockDraftPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("<h2 ref={heading} tabIndex={-1}>",mock)
+        library=(DESKTOP/"src"/"MetadataLibraryPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("<h2 ref={inventoryHeading} tabIndex={-1}>",library)
+        self.assertIn('<h3 ref={retentionHeading} tabIndex={-1} className="inline-review-focus">',library)
+
     def test_session_summary_is_mounted_and_uses_only_fixed_session_states(self):
         app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
         marker='<p className="muted" role="status" aria-atomic="true" aria-label="Local write sessions">{sessionSummary({'

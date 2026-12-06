@@ -11,7 +11,7 @@ export function MetadataLibraryPanel({source,importPending}:{source:CampaignRevi
   const [page,setPage]=useState(0),[inventory,setInventory]=useState<MetadataInventory|null>(null),[retention,setRetention]=useState<MetadataRetention|null>(null);
   const [busy,setBusy]=useState<"inventory"|"retention"|null>(null);
   const [inventoryError,setInventoryError]=useState(""),[retentionError,setRetentionError]=useState("");
-  const lock=useRef(false);
+  const lock=useRef(false),inventoryHeading=useRef<HTMLHeadingElement>(null),retentionHeading=useRef<HTMLHeadingElement>(null);
   const available=campaign!==""&&reviewSelection(source.status,source.loading,campaign).selected===campaign&&!importPending;
   const blocked=busy!==null||source.loading||importPending;
   const request:MetadataInventoryRequest={mode:"inventory",campaign_id:campaign,provider,creator,search,page};
@@ -26,7 +26,7 @@ export function MetadataLibraryPanel({source,importPending}:{source:CampaignRevi
   async function loadInventory(nextPage:number){
     const r:MetadataInventoryRequest={...request,page:nextPage};
     if(lock.current||blocked||!available||!validMetadataLibraryRequest(r))return;
-    lock.current=true;setBusy("inventory");setPage(nextPage);setInventory(null);setInventoryError("");
+    lock.current=true;inventoryHeading.current?.focus();setBusy("inventory");setPage(nextPage);setInventory(null);setInventoryError("");
     try{
       const result=await readMetadataLibrary(r);
       if(!("items" in result))throw Error("Wrong library response mode");
@@ -36,7 +36,7 @@ export function MetadataLibraryPanel({source,importPending}:{source:CampaignRevi
   }
   async function previewRetention(){
     if(lock.current||blocked||!available||before===null||!validMetadataLibraryRequest(retentionRequest))return;
-    lock.current=true;setBusy("retention");setRetention(null);setRetentionError("");
+    lock.current=true;retentionHeading.current?.focus();setBusy("retention");setRetention(null);setRetentionError("");
     try{
       const result=await readMetadataLibrary(retentionRequest);
       if(!("providers" in result))throw Error("Wrong retention response mode");
@@ -45,7 +45,7 @@ export function MetadataLibraryPanel({source,importPending}:{source:CampaignRevi
     finally{lock.current=false;setBusy(null);}
   }
   return <section className="panel" aria-label="External metadata library">
-    <h2>Recorded external metadata</h2>
+    <h2 ref={inventoryHeading} tabIndex={-1}>Recorded external metadata</h2>
     <p>Browse locally recorded metadata associated with a campaign. Provider records can be shared across campaigns. No descriptions, media URLs or local file paths are loaded by this library.</p>
     <form className="campaign-editor" aria-busy={busy==="inventory"} onSubmit={e=>{e.preventDefault();void loadInventory(0);}}>
       <CampaignReviewSelector source={source} value={campaign} busy={blocked} onChange={id=>{setCampaign(id);clearScope();}}/>
@@ -74,7 +74,7 @@ export function MetadataLibraryPanel({source,importPending}:{source:CampaignRevi
         <button type="button" disabled={blocked} onClick={()=>void loadInventory(selected.page)}>Refresh current page</button>
       </div>
     </div>}
-    <h3>Stale metadata retention preview</h3>
+    <h3 ref={retentionHeading} tabIndex={-1} className="inline-review-focus">Stale metadata retention preview</h3>
     <p>Counts campaign links whose shared metadata was last observed strictly before the selected UTC midnight. Uses the selected campaign and provider only; creator and title filters above do not apply. No records are deleted.</p>
     <form className="campaign-editor" aria-busy={busy==="retention"} onSubmit={e=>{e.preventDefault();void previewRetention();}}>
       <label>Cutoff date (UTC midnight)<input type="date" min="1970-01-01" max={new Date().toISOString().slice(0,10)} required value={cutoff} disabled={blocked} onChange={e=>{setCutoff(e.target.value);clearRetention();}}/></label>

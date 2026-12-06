@@ -44,14 +44,14 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
   function resetInputs(){setClipId("");setAccountId("");setInventory(null);setAccounts(null);setTitle("");setDescription("");clearPlan();}
   async function loadExports(page:number){
     if(lock.current||editingBlocked||!campaignValid)return;
-    lock.current=true;setBusy("exports");setInventory(null);setClipId("");clearPlan();
+    lock.current=true;focus.fallback.current?.focus();setBusy("exports");setInventory(null);setClipId("");clearPlan();
     try{setInventory(await readExportInventory(campaign,page));}
     catch{setNotice("Recorded exports unavailable. Refresh and check the local database.");}
     finally{lock.current=false;setBusy(null);}
   }
   async function loadAccounts(){
     if(lock.current||editingBlocked||!campaignValid)return;
-    lock.current=true;setBusy("accounts");setAccounts(null);setAccountId("");clearPlan();
+    lock.current=true;focus.fallback.current?.focus();setBusy("accounts");setAccounts(null);setAccountId("");clearPlan();
     try{setAccounts(await readMockAccounts());}
     catch{setNotice("Simulated account inventory unavailable. Check Accounts or Settings → Setup diagnostics.");}
     finally{lock.current=false;setBusy(null);}
@@ -72,7 +72,7 @@ export function DraftCreatePanel({source,creation}:{source:CampaignReviewSource;
   }
   function startAgain(reviewed:boolean){
     if(lock.current||!creation.reset(reviewed))return;
-    setInspect(false);setRecoveryInspect(false);setRecoveryAcknowledged(false);resetInputs();
+    focus.fallback.current?.focus();setInspect(false);setRecoveryInspect(false);setRecoveryAcknowledged(false);resetInputs();
   }
   return <section className="panel"><h2 ref={focus.fallback} tabIndex={-1}>Create offline mock publication draft</h2>
     <p>Choose an existing exported clip and a simulated fixture account. Enter reviewed metadata, prepare, then explicitly confirm saving one immutable local draft. No real account login, posting, scheduling, or new rights.</p>

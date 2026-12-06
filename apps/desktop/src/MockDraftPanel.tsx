@@ -19,7 +19,7 @@ export function MockDraftPanel({source,pinned,reservation}:DraftProps){
   const [inventoryError,setInventoryError]=useState("");
   const [storedResult,setResult]=useState<MockDraftPreview|null>(null);
   const [error,setError]=useState("");
-  const lock=useRef(false),hint=useId();
+  const lock=useRef(false),hint=useId(),heading=useRef<HTMLHeadingElement>(null);
   const blocked=busy||browsing;
   const campaignValid=!!source&&campaign!==""&&reviewSelection(source.status,source.loading,campaign).selected===campaign;
   const selected=selectedDraft(inventory,campaign,draft);
@@ -29,14 +29,14 @@ export function MockDraftPanel({source,pinned,reservation}:DraftProps){
   function clearSelection(){setDraft("");setInventory(null);setInventoryError("");clear();}
   async function browse(page:number){
     if(lock.current||pinned||!campaignValid||manual)return;
-    lock.current=true;setBrowsing(true);clearSelection();
+    lock.current=true;heading.current?.focus();setBrowsing(true);clearSelection();
     try{setInventory(await readDraftInventory(campaign,page));}
     catch{setInventoryError("Draft inventory unavailable. Retry or explicitly enter an exact draft ID.");}
     finally{lock.current=false;setBrowsing(false);}
   }
   async function check(){
     if(lock.current||!valid)return;
-    lock.current=true;setBusy(true);clear();
+    lock.current=true;heading.current?.focus();setBusy(true);clear();
     try{
       const value=await readMockDraftPreview(campaign,draft);
       if(pinned&&!matchesCalendarDraft(pinned,value.draft)){setError("Calendar draft identity changed. Close this preview and reload calendar records.");return;}
@@ -48,7 +48,7 @@ export function MockDraftPanel({source,pinned,reservation}:DraftProps){
     catch{setError("Preview unavailable. Check the stored draft identifiers and local state.");}
     finally{lock.current=false;setBusy(false);}
   }
-  return <section className="panel"><h2>Offline publication draft preview</h2>
+  return <section className="panel"><h2 ref={heading} tabIndex={-1}>Offline publication draft preview</h2>
     <p>Create drafts in Publishing or using the local CLI, then explicitly inspect a stored draft here. No media is uploaded. Local processing eligibility is not publication permission.</p>
     <form className="campaign-editor" aria-busy={blocked} onSubmit={e=>{e.preventDefault();void check();}}>
       {pinned?<><p>Calendar campaign: <code>{campaign}</code></p><p>Selected draft: <code>{draft}</code> · {pinned.platform}</p><p>Recorded reservation identity only. No posting or retry authorization.</p></>:source&&<>

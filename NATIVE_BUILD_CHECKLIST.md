@@ -225,3 +225,12 @@ Reviewed source `6de9f2500daae8c7b6cace5a0cfa1b18dc4f7605`; fixed IPC inventory 
 - [ ] Explicit apply/reset confirmation on first-page snapshot; exact before/after revisions, immutable prior history, stale and duplicate refusal, rollback on receipt failure.
 - [ ] Interrupt response and inspect matching/conflicting/absent/unavailable historical target/prior/current head; explicit acknowledgement, fresh history, no retry or write attribution. Restart durability remains open.
 - [ ] Keyboard-only navigation, focus recovery, labels, live status, reflow and assistive technology validation; no claim from source review alone.
+
+## R013 cross-language contract and accessibility acceptance — cycle 442
+
+Source checkpoint: `881e49c2cd6653167634da258c606cf408bae0d2`; cycle 440 Python matrix 47663589057 passed all four jobs, cycle 441 desktop offline contracts 47663828402 and both Linux jobs in 47663828383 passed, Windows pending at inspection. Cycle 442 adds inventory/read-only and draft reset focus handling; new CI pending. Offline contract/static evidence is not native acceptance.
+
+- [ ] Build and run actual Linux/Windows React/Tauri application; exercise fixed IPC request/response bounds, duplicate JSON rejection, exact stdin delivery, and malformed replies without trusting a partial receipt.
+- [ ] Verify keyboard navigation to pinned editors, row removal, explicit read/prepare focus, write-start remounts, session dismissal and inventory page replacement; ensure ordinary refresh and delayed completions do not unexpectedly move focus.
+- [ ] With assistive technology, verify mounted session summary announces pending, uncertain, recorded receipt and idle transitions; verify names, validation text, scroll regions, visible focus and narrow-window reflow. Check overlapping session announcements and actual errors.
+- [ ] Simulate failed preparations, stale data and interrupted writes using disposable synthetic data; ensure confirmation remains explicit, recovery is read-only, uncertain results do not become verified receipts, and no automatic retry occurs. Restart-durable recovery remains separately outstanding.

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Preserve persistent heading focus during draft and metadata inventory reads and successful draft-session reset; document native accessibility acceptance checks.
 - Add a persistent app-wide local session status summary with fixed operation labels and uncertainty-first ordering, without exposing private reference data.
 - Correct stale learning inventory JSX regression assertion and verify write-start focus wiring independently at all seven app call sites.
 - Focus the persistent workspace before confirmed writes that remount local editors, preserving stale-state invalidation and local read-only focus behavior.
