@@ -2,26 +2,29 @@ import {useState,useRef} from "react";
 import {CampaignReviewSelector,type CampaignReviewSource} from "./CampaignReviewSelector";
 import {validScopedReviewTarget,matchesSubtitleExport,type SubtitleExportTarget} from "./campaignReviewSelection";
 import {reviewSubtitleEditor,prepareSubtitleSidecar} from "./backend";
-import {validSubtitleLanguage,subtitlePreparation,subtitleSaveRequest,subtitleApprovalRequest,matchesSubtitleSource,subtitleSidecarSelection,matchesSubtitleSidecar,visibleSubtitleSidecar,canonicalSubtitleSidecarPayload,type SubtitleSidecarFormat,type SubtitleSidecarResult,type SubtitleResult} from "./subtitleAuthoringContract";
+import {validSubtitleLanguage,subtitlePreparation,subtitleSaveRequest,subtitleApprovalRequest,matchesSubtitleSource,subtitleSidecarSelection,matchesSubtitleSidecar,visibleSubtitleSidecar,canonicalSubtitleSidecarPayload,subtitleConfirmedExport,subtitleManagedFilename,type SubtitleSidecarFormat,type SubtitleSidecarResult,type SubtitleResult} from "./subtitleAuthoringContract";
 import type {SubtitleWriteController} from "./useSubtitleWriteSession";
+import type {SubtitleExportController} from "./useSubtitleExportSession";
 
 const stamp=(ms:number)=>String(Math.floor(ms/60000)).padStart(2,"0")+":"+String(Math.floor(ms/1000)%60).padStart(2,"0")+"."+String(ms%1000).padStart(3,"0");
-export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:SubtitleWriteController;pinned?:SubtitleExportTarget|null;onClearPinned?:()=>void}){
+export function SubtitleEditorPanel({source,controller,exportController,pinned=null,onClearPinned}:{source:CampaignReviewSource;controller:SubtitleWriteController;exportController:SubtitleExportController;pinned?:SubtitleExportTarget|null;onClearPinned?:()=>void}){
   const [campaign,setCampaign]=useState(pinned?.campaignId??""),[clip,setClip]=useState(pinned?.targetId??""),[language,setLanguage]=useState("es");
   const [snapshot,setSnapshot]=useState<SubtitleResult|null>(null),[texts,setTexts]=useState<string[]>([]);
   const [saveAck,setSaveAck]=useState(false),[approveAck,setApproveAck]=useState(false);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const lock=useRef(false);
+  const [exportAck,setExportAck]=useState(false);
   const [format,setFormat]=useState<SubtitleSidecarFormat>("srt"),[sidecar,setSidecar]=useState<SubtitleSidecarResult|null>(null),[sidecarNotice,setSidecarNotice]=useState("");
   const scoped=(pinned?matchesSubtitleExport(pinned,campaign,clip):validScopedReviewTarget(source.status,source.loading,campaign,clip))&&validSubtitleLanguage(language);
   const selected=scoped&&snapshot?.campaign_id===campaign&&snapshot.clip_id===clip&&snapshot.target_language===language?snapshot:null;
-  const blocked=busy||controller.state.state!=="idle";
+  const blocked=busy||controller.state.state!=="idle"||exportController.state.state!=="idle";
   const prepare=selected?subtitlePreparation(selected,texts):null;
   const save=selected?subtitleSaveRequest(selected,texts,saveAck):null;
   const approval=selected?subtitleApprovalRequest(selected,approveAck):null;
   const sidecarRequest=selected?subtitleSidecarSelection(selected,format):null;
   const preview=visibleSubtitleSidecar(sidecar,selected,format,!blocked);
-  function clearSidecar(){setSidecar(null);setSidecarNotice("");}
+  const exportRequest=subtitleConfirmedExport(preview,selected,format,exportAck);
+  function clearSidecar(){setSidecar(null);setSidecarNotice("");setExportAck(false);}
   function clear(){clearSidecar();setSnapshot(null);setTexts([]);setSaveAck(false);setApproveAck(false);setNotice("");}
   function edit(next:string[]){if(lock.current||blocked)return;clearSidecar();setTexts(next);setSaveAck(false);setApproveAck(false);setNotice("");setSnapshot(s=>s?{...s,mode:"open",plan:null}:null);}
   async function open(){
@@ -64,8 +67,14 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
       setSaveAck(false);setApproveAck(false);
     }finally{lock.current=false;setBusy(false);}
   }
+  async function writeSidecar(){
+    if(lock.current||blocked||!selected||!preview||!exportRequest)return;
+    lock.current=true;setBusy(true);clearSidecar();setSnapshot(null);setSaveAck(false);setApproveAck(false);
+    try{await exportController.submit(exportRequest,preview,selected);}
+    finally{lock.current=false;setBusy(false);}
+  }
   return <section className="panel" aria-label="Local subtitle editor"><h2>Local subtitle editor</h2>
-    <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference or publication occurs. Approved subtitle sidecar preparation is read-only; no file is created here.</p>
+    <p>Review existing clip-relative cues and author a local translation revision for an intact exported clip. Select Edit subtitles in the Clips export library or enter its export ID manually. Source timing is read-only. No inference or publication occurs. Approved subtitle sidecar preparation is read-only. Separate explicit confirmation creates a local managed subtitle file without modifying the media.</p>
     <form className="campaign-editor" aria-busy={busy} onSubmit={e=>{e.preventDefault();void open();}}>
       {pinned?<><p>Selected from finalized export records in Clips.</p><p>Campaign: <code>{campaign}</code> · Export: <code>{clip}</code></p>
         <p>Recorded export state is not a current integrity or permission check. Loading revalidates local source and export bytes and provenance.</p>
@@ -112,7 +121,13 @@ export function SubtitleEditorPanel({source,controller,pinned=null,onClearPinned
             <dt>Plan SHA-256</dt><dd><code>{preview.plan.plan_sha256}</code></dd>
           </dl>
           <div className="table-wrap" role="region" tabIndex={0} aria-label="Exact subtitle text preview (scrollable)"><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{canonicalSubtitleSidecarPayload(preview)}</pre></div>
-          <p>Exact normalized text preview with preserved timing; no destination selected, file created, media modified or publication authorized. Preparation is an observation, not proof that eligibility will remain unchanged.</p>
+          <p>Exact normalized text preview with preserved timing. No file has been created. Preparation is an observation, not proof that eligibility will remain unchanged.</p>
+          <h4>Managed local destination</h4>
+          <p>Inside the configured ClipLard data directory:</p>
+          <p><code style={{overflowWrap:"anywhere"}}>subtitle-exports/{subtitleManagedFilename(preview.selection,preview.plan.plan_sha256)}</code></p>
+          <p>Export checks current approval and source integrity again. Existing files are never replaced. No destination picker, media modification or publishing.</p>
+          <label><input type="checkbox" checked={exportAck} disabled={blocked} onChange={e=>setExportAck(e.target.checked)}/>I reviewed this exact subtitle file and confirm creating it at the managed destination.</label>
+          <button type="button" disabled={blocked||!exportRequest} onClick={()=>void writeSidecar()}>Confirm local subtitle export</button>
         </div>}
       </section>
       <h3>Manual cue editing</h3>
@@ -154,5 +169,24 @@ export function SubtitleWriteSessionPanel({controller,onPublishing}:{controller:
     </>}
     {state.state!=="pending"&&<><button type="button" onClick={onPublishing}>Open Publishing</button><button type="button" disabled={checking||state.state==="uncertain"&&(!ack||check.state==="idle")} onClick={()=>{if(controller.reset(ack))setAck(false);}}>Dismiss session and require fresh editor load</button></>}
     <p>App-session protection only, not restart durable. No automatic retry.</p>
+  </section>;
+}
+
+export function SubtitleExportSessionPanel({controller,onPublishing}:{controller:SubtitleExportController;onPublishing:()=>void}){
+  const [ack,setAck]=useState(false),s=controller.state;
+  if(s.state==="idle")return null;
+  const r=s.reference;
+  return <section className="panel" aria-label="Managed subtitle export session">
+    <h2>Subtitle file export — {s.state==="verified"?"receipt verified":s.state}</h2>
+    <p>Campaign <code>{r.selection.campaign_id}</code> · Export <code>{r.selection.clip_id}</code> · {r.selection.target_language} · revision {r.selection.revision}.</p>
+    <p>Managed location: <code style={{overflowWrap:"anywhere"}}>{r.destination.directory}/{r.destination.filename}</code></p>
+    <p>Expected file SHA-256: <code>{r.payload_sha256}</code> · {r.size_bytes.toLocaleString()} bytes · {r.cue_count} cues.</p>
+    <p>Plan SHA-256: <code>{r.plan_sha256}</code></p>
+    <p role="status">{s.state==="pending"?"Waiting for the exact local export receipt.":s.state==="verified"?"Backend export receipt matches the prepared file. This is not an independent disk inspection.":"The file may already exist. Do not retry. Further subtitle operations are blocked in this app session until read-only recovery is available."}</p>
+    {s.state==="verified"&&<><p>Receipt observed {new Date(s.receipt.observed_at*1000).toISOString()}.</p>
+      <label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>I reviewed the exact export receipt.</label>
+      <button type="button" disabled={!ack} onClick={()=>{if(controller.dismiss(ack))setAck(false);}}>Dismiss receipt and require fresh editor load</button></>}
+    <button type="button" onClick={onPublishing}>Open Publishing</button>
+    <p>App-session protection only; not restart durable. No automatic retry, media change or publication.</p>
   </section>;
 }

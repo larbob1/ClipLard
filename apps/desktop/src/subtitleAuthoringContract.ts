@@ -299,3 +299,28 @@ export async function verifySubtitleExportPreparation(r:SubtitleExportRequest,pr
   if(new TextEncoder().encode(payload).length!==p.size_bytes||await hash(payload)!==p.payload_sha256||
     await hash(revision)!==selection.translation_sha256||await hash(canonicalSubtitleSidecarPlan(p))!==plan_sha256)throw Error("Subtitle export preparation digest mismatch");
 }
+
+export type SubtitleExportReference={selection:SubtitleSidecarRequest;plan_sha256:string;payload_sha256:string;size_bytes:number;cue_count:number;prepared_at:number;destination:SubtitleManagedDestination};
+export type SubtitleExportSession={state:"idle"}|{state:"pending"|"uncertain";reference:SubtitleExportReference}|{state:"verified";reference:SubtitleExportReference;receipt:SubtitleExportReceipt};
+export function beginSubtitleExport(owner:SubtitleExportSession,request:SubtitleExportRequest,prepared:SubtitleSidecarResult,snapshot:SubtitleResult):SubtitleExportSession|null{
+  if(owner.state!=="idle"||!validSubtitleExportRequest(request))return null;
+  const expected=subtitleConfirmedExport(prepared,snapshot,request.format,true);
+  if(!expected||canonicalSubtitleValue(expected)!==canonicalSubtitleValue(request))return null;
+  const p=prepared.plan;
+  if(!hex(p.payload_sha256,64)||!int(p.size_bytes,1,1048576)||!int(p.cue_count,1,2000)||p.cue_count!==prepared.translated_cues.length||
+    !int(prepared.observed_at,request.approved_at,epoch))return null;
+  return {state:"pending",reference:{selection:{...prepared.selection},plan_sha256:p.plan_sha256,payload_sha256:p.payload_sha256,
+    size_bytes:p.size_bytes,cue_count:p.cue_count,prepared_at:prepared.observed_at,
+    destination:{kind:"managed_subtitle_exports",directory:"subtitle-exports",filename:subtitleManagedFilename(prepared.selection,p.plan_sha256)}}};
+}
+export function settleSubtitleExport(owner:SubtitleExportSession,pending:SubtitleExportSession,receipt:SubtitleExportReceipt|null):SubtitleExportSession{
+  if(owner!==pending||pending.state!=="pending")return owner;
+  const r=pending.reference;
+  const matches=receipt&&canonicalSubtitleValue(receipt.selection)===canonicalSubtitleValue(r.selection)&&receipt.plan_sha256===r.plan_sha256&&
+    receipt.payload_sha256===r.payload_sha256&&receipt.size_bytes===r.size_bytes&&receipt.cue_count===r.cue_count&&
+    int(receipt.observed_at,r.prepared_at,epoch)&&canonicalSubtitleValue(receipt.destination)===canonicalSubtitleValue(r.destination);
+  return matches&&receipt?{state:"verified",reference:r,receipt}:{state:"uncertain",reference:r};
+}
+export function dismissSubtitleExport(owner:SubtitleExportSession,ack:boolean):SubtitleExportSession{
+  return owner.state==="verified"&&ack===true?{state:"idle"}:owner;
+}

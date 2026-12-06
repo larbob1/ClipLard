@@ -124,3 +124,26 @@ await assert.rejects(()=>verifyExportPrep({...exportRequest,plan_sha256:base},pr
 await assert.rejects(()=>verifyExportPrep(exportRequest,{...preparedPreview,translated_cues:[{...translated[0],text:"Changed"},translated[1]]},hash));
 await assert.rejects(()=>verifyExportPrep(exportRequest,{...preparedPreview,plan:{...previewPlan,size_bytes:previewPlan.size_bytes+1}},hash));
 console.log("Confirmed managed export preparation, deterministic filename and exact receipt assertions passed");
+
+const {beginSubtitleExport:beginExport,settleSubtitleExport:settleExport,dismissSubtitleExport:dismissExport}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
+const pendingExport=beginExport(idle,exportRequest,preparedPreview,approved);
+assert.equal(pendingExport.state,"pending");
+assert.equal(pendingExport.reference.destination.filename,name);
+assert.equal(Object.hasOwn(pendingExport.reference,"translated_cues"),false);
+assert.equal(Object.hasOwn(pendingExport.reference,"texts"),false);
+assert.equal(beginExport(pendingExport,exportRequest,preparedPreview,approved),null);
+assert.equal(beginExport(idle,exportRequest,preparedPreview,saved),null);
+assert.equal(beginExport(idle,{...exportRequest,plan_sha256:base},preparedPreview,approved),null);
+const parsedReceipt=parseReceipt(receipt,exportRequest,preparedPreview);
+const verifiedExport=settleExport(pendingExport,pendingExport,parsedReceipt);
+assert.equal(verifiedExport.state,"verified");
+assert.equal(dismissExport(verifiedExport,false),verifiedExport);
+assert.deepEqual(dismissExport(verifiedExport,true),idle);
+const uncertainExport=settleExport(pendingExport,pendingExport,null);
+assert.equal(uncertainExport.state,"uncertain");
+assert.equal(dismissExport(uncertainExport,true),uncertainExport);
+assert.equal(beginExport(uncertainExport,exportRequest,preparedPreview,approved),null);
+assert.equal(settleExport(idle,pendingExport,parsedReceipt),idle);
+for(const bad of [{payload_sha256:base},{size_bytes:0},{destination:{...parsedReceipt.destination,filename:"other.srt"}},{observed_at:22}])
+  assert.equal(settleExport(pendingExport,pendingExport,{...parsedReceipt,...bad}).state,"uncertain");
+console.log("Managed subtitle export app-session guard and exact receipt acknowledgement assertions passed");

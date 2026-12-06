@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Expose explicit managed subtitle export confirmation and deterministic destination preview, app-owned receipt and uncertain-write guard; no automatic retry or persisted session.
 - Add fixed confirmed managed subtitle export IPC, independent pre-invoke payload/revision/plan verification and exact managed filename/receipt validation; no UI writes exposed yet.
 - Stage explicit confirmed managed subtitle export CLI with exact plan revalidation, deterministic filename, private staging and exclusive non-overwriting hard link; no arbitrary destination paths or publication.
 - Add interactive approved SRT/WebVTT preparation and exact plain-text payload preview in the subtitle editor, bound to the saved approved revision and format; no destination or file writes.

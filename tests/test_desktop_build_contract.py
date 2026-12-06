@@ -302,6 +302,20 @@ class DesktopBuildContractTests(unittest.TestCase):
         self.assertNotIn("dangerouslySetInnerHTML",panel)
         self.assertNotIn("createObjectURL",panel)
 
+    def test_subtitle_export_ui_requires_app_owned_confirmed_write(self):
+        app=(DESKTOP/"src"/"App.tsx").read_text(encoding="utf-8")
+        panel=(DESKTOP/"src"/"SubtitleEditorPanel.tsx").read_text(encoding="utf-8")
+        hook=(DESKTOP/"src"/"useSubtitleExportSession.ts").read_text(encoding="utf-8")
+        self.assertIn("const subtitleExport=useSubtitleExportSession()",app)
+        self.assertIn("<SubtitleExportSessionPanel",app)
+        self.assertIn("exportController={subtitleExport}",app)
+        self.assertIn("subtitleConfirmedExport(preview,selected,format,exportAck)",panel)
+        self.assertIn("await exportController.submit(exportRequest,preview,selected)",panel)
+        self.assertIn("subtitleManagedFilename(preview.selection,preview.plan.plan_sha256)",panel)
+        self.assertLess(hook.index("update(pending)"),hook.index("await exportSubtitleSidecar(r,p)"))
+        self.assertNotIn("localStorage",hook)
+        self.assertNotIn("invoke<",panel)
+
     def test_subtitle_export_bridge_requires_exact_managed_confirmation(self):
         rust=(NATIVE/"src"/"main.rs").read_text(encoding="utf-8")
         route=rust.split("async fn backend_subtitle_export(",1)[1].split("#[tauri::command]",1)[0]
