@@ -152,7 +152,7 @@ def _finish(conn,run_id,index,slot,*,payload=None,error=None):
     conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
 
 
-def _check_window_claim(conn,campaign_id,run_id,index):
+def _check_window_claim(conn,campaign_id,run_id,index,expected_attempts=None):
     """Check run ownership and target eligibility within the writer transaction."""
     row=conn.execute("""SELECT EXISTS(SELECT 1 FROM long_transcription_windows active
             WHERE active.run_id=r.id AND active.state='running'),w.state,w.attempts
@@ -161,13 +161,17 @@ def _check_window_claim(conn,campaign_id,run_id,index):
         WHERE r.id=? AND r.campaign_id=?""",(index,run_id,campaign_id)).fetchone()
     if row is not None and row[0]:
         raise ResourceDeferred(("run_active",))
-    if row is None or row[1]!="queued" or row[2]>=3:
+    if row is None or row[1]!="queued" or row[2]>=3 or (expected_attempts is not None and row[2]!=expected_attempts):
         raise ValueError("Window not claimable")
 
 
 def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sha256,device,
-                confirmed=False,clock=time.time,runtime_sha256=None):
-    if conn.in_transaction or confirmed is not True or type(index) is not int:
+                confirmed=False,clock=time.time,runtime_sha256=None,expected_attempts=None,
+                memory_estimate=None,execution_guard=None):
+    if (conn.in_transaction or confirmed is not True or type(index) is not int
+            or (expected_attempts is not None and (type(expected_attempts) is not int or not 0<=expected_attempts<3))
+            or (execution_guard is not None and runtime_sha256 is not None)
+            or (memory_estimate is not None and memory_estimate.config_sha256!=config_sha256)):
         raise ValueError("Explicit window execution required")
     _tool(ffmpeg)
     identity=_identity(provider.name,provider.model,provider.simulated,device,config_sha256)
@@ -177,10 +181,13 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         windows=_plan(run)
         if not 0<=index<len(windows) or identity!=tuple(run[k] for k in ("provider","model","config_sha256","simulated","device")):
             raise ValueError("Window or provider configuration changed")
-        _check_window_claim(conn,campaign_id,run_id,index)
+        _check_window_claim(conn,campaign_id,run_id,index,expected_attempts)
+        if execution_guard is not None:
+            execution_guard.check_locked(run)
         _eligible(conn,run,clock)
         now=int(clock())
-        decision=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=device=="cuda")
+        decision=admission(read_settings(conn),sample,running=running_count(conn,now),requires_gpu=device=="cuda",
+                           memory_estimate=memory_estimate)
         if not decision["allowed"]:
             raise ResourceDeferred(decision["reasons"])
         key=None if runtime_sha256 is None else cache_key(run,windows[index],runtime_sha256)
@@ -204,6 +211,8 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
     try:
         with verified_input(conn,campaign_id,Path(run["path"]),clock=clock) as snapshot:
             _eligible(conn,run,clock)
+            if execution_guard is not None:
+                execution_guard.check_snapshot(snapshot)
             result=transcribe_window(ffmpeg,snapshot,windows[index],provider)
             payload=_encode(result.to_dict())
             if len(payload.encode("utf-8"))>MAX_PAYLOAD:
@@ -217,6 +226,11 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
             _eligible(conn,run,clock)
         except (ValueError,OSError):
             error="source_changed"
+        if execution_guard is not None and error is None:
+            try:
+                execution_guard.check_locked(_run(conn,campaign_id,run_id))
+            except (ValueError,OSError):
+                error="window_failed"
         size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
         if payload is not None and size+len(payload.encode("utf-8"))>MAX_RUN_PAYLOAD:
             error="window_failed"

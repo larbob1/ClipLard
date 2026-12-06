@@ -535,3 +535,56 @@ class LongTranscriptionTests(unittest.TestCase):
                     review(conn,self.cid,rid,self.tool,self.sample,confirmed=True,ffmpeg=self.tool,window_index=2)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
             self.assertEqual([w["attempts"] for w in run_status(conn,self.cid,rid)["windows"]],[0,0,0])
+
+    def test_experimental_configured_worker_fences_and_no_cache(self):
+        from cliplard.long_configured_worker import work_configured
+        from cliplard.long_transcription import create_configured_run
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from cliplard.media_tools import MediaInfo
+        directory=self.path.parent/"worker-model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"worker-test",confirmed=True)
+            digest=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]["config_sha256"]
+            rid=create_configured_run(conn,self.cid,self.sid,total_ms=2000,core_ms=1000,
+                context_ms=0,expected_config_sha256=digest,confirmed=True,clock=lambda:10)["id"]
+            def work(index,**overrides):
+                options={"expected_attempts":0,"expected_config_sha256":digest,
+                         "expected_review_sha256":"b"*64,"ram_bytes":GIB,"vram_bytes":0,
+                         "confirmed":True,"clock":lambda:11,**overrides}
+                return work_configured(conn,self.cid,rid,index,self.tool,self.tool,
+                    options.pop("sample",self.sample),**options)
+            with patch("cliplard.long_configured_worker.review_runtime",return_value={"package_metadata_complete":True}), \
+                 patch("cliplard.long_configured_worker.probe_snapshot",return_value=MediaInfo(2.0,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",return_value=bytes(32000)), \
+                 patch("cliplard.whisper_adapter.LocalWhisper.transcribe",return_value=self.provider.transcript) as infer:
+                with self.assertRaises(ValueError):
+                    work(0,confirmed=False)
+                with self.assertRaises(ValueError):
+                    work(0,expected_attempts=1)
+                with self.assertRaises(ResourceDeferred):
+                    work(0,ram_bytes=16*GIB)
+                infer.assert_not_called()
+                first=work(0)
+                self.assertEqual(first["windows"][0]["state"],"completed")
+                self.assertTrue(first["experimental"])
+                self.assertFalse(first["runtime_verified"])
+                self.assertFalse(first["cache_authorized"])
+                infer.assert_called_once()
+                def changed(audio):
+                    (directory/"model.bin").write_bytes(b"changed")
+                    return self.provider.transcript
+                infer.side_effect=changed
+                second=work(1)
+                self.assertEqual(second["windows"][1]["state"],"failed")
+                self.assertEqual(second["windows"][1]["error_code"],"window_failed")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcription_cache").fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+            self.assertIsNone(conn.execute("SELECT payload_json FROM long_transcription_windows WHERE run_id=? AND window_index=1",
+                (rid,)).fetchone()[0])

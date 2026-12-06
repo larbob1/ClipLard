@@ -790,6 +790,21 @@ def main(argv=None) -> int:
     lp.add_argument("--expected-review-sha256",help="Recheck reviewed executable bytes and package metadata before/after probe")
     lp.add_argument("--gaming",action="store_true",default=None)
     lp.add_argument("--idle-confirmed",action="store_true",default=None)
+    lw=commands.add_parser("long-transcription-work-window",help="Experimental explicitly confirmed local inference of one window")
+    lw.add_argument("campaign_id")
+    lw.add_argument("run_id")
+    lw.add_argument("index",type=int)
+    lw.add_argument("--expected-attempts",type=int,required=True)
+    lw.add_argument("--config-sha256",required=True)
+    lw.add_argument("--expected-review-sha256",required=True)
+    lw.add_argument("--ffmpeg",type=Path,required=True)
+    lw.add_argument("--ffprobe",type=Path,required=True)
+    lw.add_argument("--ram-mib",type=int,required=True)
+    lw.add_argument("--vram-mib",type=int,required=True)
+    lw.add_argument("--nvidia-smi",type=Path)
+    lw.add_argument("--gaming",action="store_true",default=None)
+    lw.add_argument("--idle-confirmed",action="store_true",default=None)
+    lw.add_argument("--confirm-experimental-work",action="store_true",required=True)
     ls=commands.add_parser("long-transcription-status")
     ls.add_argument("campaign_id")
     ls.add_argument("run_id")
@@ -1227,6 +1242,14 @@ def main(argv=None) -> int:
                 sample=sample_media(args.data_dir.expanduser(),gaming=args.gaming,idle=args.idle_confirmed)
                 result=review(conn,args.campaign_id,args.run_id,args.ffprobe,sample,confirmed=args.confirm_probe,
                               ffmpeg=args.ffmpeg,window_index=args.window_index,expected_review_sha256=args.expected_review_sha256)
+            elif args.command == "long-transcription-work-window":
+                from .long_configured_worker import work_configured
+                sample=sample_media(args.data_dir.expanduser(),nvidia_smi=args.nvidia_smi,
+                                    gaming=args.gaming,idle=args.idle_confirmed)
+                result=work_configured(conn,args.campaign_id,args.run_id,args.index,args.ffmpeg,args.ffprobe,sample,
+                    expected_attempts=args.expected_attempts,expected_config_sha256=args.config_sha256,
+                    expected_review_sha256=args.expected_review_sha256,ram_bytes=args.ram_mib*1024**2,
+                    vram_bytes=args.vram_mib*1024**2,confirmed=args.confirm_experimental_work)
             elif args.command == "long-transcription-create":
                 result=create_configured_run(conn,args.campaign_id,args.source_id,total_ms=args.total_ms,
                     core_ms=args.core_ms,context_ms=args.context_ms,expected_config_sha256=args.config_sha256,
