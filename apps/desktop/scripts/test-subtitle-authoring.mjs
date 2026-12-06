@@ -63,3 +63,31 @@ assert.equal(SR(uncertain,checking,checking,{...approved,mode:"open"}).matches,f
 const ap=BW(idle,approve,saved);
 assert.equal(SW(ap,ap,approved,saved).state,"verified");
 console.log("Subtitle source matching, explicit write session and uncertain recovery assertions passed");
+
+const {validSubtitleSidecarRequest:validSidecar,canonicalSubtitleVtt:VTT,canonicalSubtitleSidecarPlan:sidecarPlan,canonicalSubtitleSidecarPayload:sidecarPayload,verifySubtitleSidecar:verifySidecar,subtitleSidecarSelection:selectSidecar,matchesSubtitleSidecar:matchSidecar}=await loadContract(new URL("../src/subtitleAuthoringContract.ts",import.meta.url));
+const sidecarRequest=selectSidecar(approved,"vtt");
+assert.equal(validSidecar(sidecarRequest),true);
+assert.equal(selectSidecar(saved,"srt"),null);
+assert.equal(selectSidecar({...approved,current:{...approved.current,stale:true}},"srt"),null);
+for(const bad of [{revision:true},{revision:1001},{approved_at:false},{format:"ass"},{source_sha256:"bad"},{destination:"private.vtt"},{target_language:"es\n"}])assert.equal(validSidecar({...sidecarRequest,...bad}),false);
+const goldenCue=[{start_ms:0,end_ms:4000,text:" Café\u2003 & <tag> {x} 😀 --> "}];
+assert.equal(S(goldenCue,goldenCue.map(c=>c.text),4000),"1\n00:00:00,000 --> 00:00:04,000\nCafé & ＜tag＞ ｛x｝ 😀 --＞\n\n");
+assert.equal(VTT(goldenCue,goldenCue.map(c=>c.text),4000),"WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nCafé &amp; ＜tag＞ ｛x｝ 😀 --＞\n\n");
+assert.throws(()=>VTT(goldenCue,goldenCue.map(c=>c.text),120001));
+const translated=source_cues.map((c,i)=>({...c,text:texts[i]}));
+for(const format of ["srt","vtt"]){
+  const request=selectSidecar(approved,format),payload=(format==="srt"?S:VTT)(source_cues,texts,4000);
+  const p={...request,source_language:"en",origin:"manual",duration_ms:4000,cue_count:2,payload_sha256:hash(payload),size_bytes:Buffer.byteLength(payload),plan_sha256:""};
+  p.plan_sha256=hash(sidecarPlan(p));
+  const observation={schema_version:1,selection:request,observed_at:23,plan:p,translated_cues:translated,read_only:true,source_and_export_checked:true,timing_preserved:true,approval_checked:true,destination_selected:false,sidecar_written:false,revision_written:false,approval_written:false,translation_accuracy_verified:false,model_inference_performed:false,platform_contacted:false,publication_permission_verified:false,published:false,publishing_enabled:false};
+  const result=await verifySidecar(observation,request,hash);
+  assert.equal(sidecarPayload(result),payload);
+  assert.equal(matchSidecar(result,approved,format),true);
+  assert.equal(matchSidecar(result,saved,format),false);
+  assert.equal(matchSidecar(result,{...approved,observed_at:24},format),false);
+  assert.equal(matchSidecar(result,{...approved,source_cues:[{...source_cues[0],end_ms:999},source_cues[1]]},format),false);
+  for(const bad of [{approval_checked:false},{destination_selected:true},{published:true},{observed_at:21},{selection:{...request,revision:2}},{plan:{...p,size_bytes:p.size_bytes+1}},{plan:{...p,plan_sha256:base}},{translated_cues:[{...translated[0],end_ms:1501},translated[1]]},{translated_cues:[{...translated[0],text:"Wrong"},translated[1]]}])await assert.rejects(()=>verifySidecar({...observation,...bad},request,hash));
+  const forged={...p,payload_sha256:base};forged.plan_sha256=hash(sidecarPlan(forged));
+  await assert.rejects(()=>verifySidecar({...observation,plan:forged},request,hash));
+}
+console.log("Approved sidecar exact selection, canonical SRT/VTT bytes, independent digests and snapshot timing assertions passed");

@@ -97,11 +97,16 @@ export function canonicalSubtitleRevision(v:{base_sha256:string;source_language:
 export function canonicalSubtitlePlan(p:SubtitlePlan):string{const {plan_sha256,...rest}=p;return canonicalSubtitleValue(rest);}
 const stamp=(ms:number)=>[Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(v=>String(v).padStart(2,"0")).join(":")+","+String(ms%1000).padStart(3,"0");
 // Python captions._clean whitespace and markup normalization, for validated manual text.
+function cleanSubtitleText(text:string):string{
+  const markup:Record<string,string>={"<":"＜",">":"＞","{":"｛","}":"｝"};
+  return text.replace(/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g," ").replace(/^ +| +$/g,"").replace(/[<>{}]/g,t=>markup[t]);
+}
 export function canonicalSubtitleSrt(source:SubtitleCue[],texts:string[],duration:number):string{
   if(!validSubtitleTexts(texts)||texts.length!==source.length)throw Error("Invalid SRT texts");
-  const checked=cues(source,duration),markup:Record<string,string>={"<":"＜",">":"＞","{":"｛","}":"｝"};
+  if(!int(duration,1,120000))throw Error("Invalid SRT duration");
+  const checked=cues(source,duration);
   const payload=checked.map((c,i)=>{
-    const clean=texts[i].replace(/[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g," ").trim().replace(/[<>{}]/g,t=>markup[t]);
+    const clean=cleanSubtitleText(texts[i]);
     if(!clean)throw Error("Empty subtitle");
     return String(i+1)+"\n"+stamp(c.start_ms)+" --> "+stamp(c.end_ms)+"\n"+clean+"\n\n";
   }).join("");
@@ -173,4 +178,71 @@ export function settleSubtitleRecovery(state:SubtitleWriteSession,check:Subtitle
 export function resetSubtitleWrite(state:SubtitleWriteSession,check:SubtitleRecovery,reviewed:boolean):SubtitleWriteSession{
   if(state.state==="pending"||check.state==="checking"||(state.state==="uncertain"&&(!reviewed||check.state==="idle")))return state;
   return {state:"idle"};
+}
+
+export type SubtitleSidecarFormat="srt"|"vtt";
+export type SubtitleSidecarRequest=SubtitleScope&{revision:number;translation_sha256:string;source_sha256:string;approved_at:number;format:SubtitleSidecarFormat};
+export type SubtitleSidecarPlan=SubtitleSidecarRequest&{source_language:string;origin:SubtitleHead["origin"];duration_ms:number;cue_count:number;payload_sha256:string;size_bytes:number;plan_sha256:string};
+export type SubtitleSidecarResult={selection:SubtitleSidecarRequest;observed_at:number;plan:SubtitleSidecarPlan;translated_cues:SubtitleCue[]};
+const sidecarKeys=[...scopeKeys,"revision","translation_sha256","source_sha256","approved_at","format"];
+export function validSubtitleSidecarRequest(v:unknown):v is SubtitleSidecarRequest{
+  return obj(v)&&scope(v)&&exact(v,sidecarKeys)&&int(v.revision,1,1000)&&hex(v.translation_sha256,64)&&hex(v.source_sha256,64)&&
+    int(v.approved_at,0,epoch)&&(v.format==="srt"||v.format==="vtt")&&new TextEncoder().encode(JSON.stringify(v)).length<=2048;
+}
+export function canonicalSubtitleVtt(source:SubtitleCue[],texts:string[],duration:number):string{
+  // Python translation.encode_vtt first performs the same SRT validation.
+  canonicalSubtitleSrt(source,texts,duration);
+  const payload="WEBVTT\n\n"+source.map((c,i)=>stamp(c.start_ms).replace(",",".")+" --> "+stamp(c.end_ms).replace(",",".")+"\n"+
+    cleanSubtitleText(texts[i]).replace(/&/g,"&amp;").replace(/-->/g,"--&gt;")+"\n\n").join("");
+  if(new TextEncoder().encode(payload).length>1048576)throw Error("Oversized VTT");
+  return payload;
+}
+export function canonicalSubtitleSidecarPlan(p:SubtitleSidecarPlan):string{
+  const {plan_sha256,...body}=p;return canonicalSubtitleValue(body);
+}
+export function parseSubtitleSidecar(v:unknown,r:SubtitleSidecarRequest):SubtitleSidecarResult{
+  const positive=["read_only","source_and_export_checked","timing_preserved","approval_checked"];
+  const negative=["destination_selected","sidecar_written","revision_written","approval_written","translation_accuracy_verified","model_inference_performed","platform_contacted","publication_permission_verified","published","publishing_enabled"];
+  if(!validSubtitleSidecarRequest(r)||!obj(v)||!exact(v,["schema_version","selection","observed_at","plan","translated_cues",...positive,...negative])||
+    v.schema_version!==1||!validSubtitleSidecarRequest(v.selection)||canonicalSubtitleValue(v.selection)!==canonicalSubtitleValue(r)||
+    !int(v.observed_at,r.approved_at,epoch)||!positive.every(k=>v[k]===true)||!negative.every(k=>v[k]===false)||!obj(v.plan))
+    throw Error("Invalid subtitle sidecar preparation");
+  const p=v.plan;
+  if(!exact(p,[...sidecarKeys,"source_language","origin","duration_ms","cue_count","payload_sha256","size_bytes","plan_sha256"])||
+    !sidecarKeys.every(k=>p[k]===r[k as keyof SubtitleSidecarRequest])||!validSubtitleLanguage(p.source_language)||
+    p.source_language.split("-")[0]===r.target_language.split("-")[0]||(p.origin!=="manual"&&p.origin!=="fixture_v1")||
+    !int(p.duration_ms,1,120000)||!int(p.cue_count,1,2000)||!int(p.size_bytes,1,1048576)||!hex(p.payload_sha256,64)||!hex(p.plan_sha256,64))
+    throw Error("Invalid subtitle sidecar plan");
+  const translated=cues(v.translated_cues,p.duration_ms);
+  if(translated.length!==p.cue_count||!validSubtitleTexts(translated.map(c=>c.text)))throw Error("Invalid translated sidecar cues");
+  const plan:SubtitleSidecarPlan={...r,source_language:p.source_language,origin:p.origin,duration_ms:p.duration_ms,cue_count:p.cue_count,
+    payload_sha256:p.payload_sha256,size_bytes:p.size_bytes,plan_sha256:p.plan_sha256};
+  return {selection:{...r},observed_at:v.observed_at,plan,translated_cues:translated};
+}
+export function canonicalSubtitleSidecarPayload(result:SubtitleSidecarResult):string{
+  const c=result.translated_cues,texts=c.map(x=>x.text);
+  return (result.plan.format==="srt"?canonicalSubtitleSrt:canonicalSubtitleVtt)(c,texts,result.plan.duration_ms);
+}
+export async function verifySubtitleSidecar(v:unknown,r:SubtitleSidecarRequest,hash:(s:string)=>Promise<string>):Promise<SubtitleSidecarResult>{
+  const result=parseSubtitleSidecar(v,r),p=result.plan;
+  const revision=canonicalSubtitleRevision({base_sha256:r.source_sha256,source_language:p.source_language,origin:p.origin,texts:result.translated_cues.map(c=>c.text)});
+  const payload=canonicalSubtitleSidecarPayload(result);
+  if(await hash(revision)!==r.translation_sha256)throw Error("Subtitle sidecar revision digest mismatch");
+  if(new TextEncoder().encode(payload).length!==p.size_bytes||await hash(payload)!==p.payload_sha256||
+    await hash(canonicalSubtitleSidecarPlan(p))!==p.plan_sha256)throw Error("Subtitle sidecar payload or plan digest mismatch");
+  return result;
+}
+export function subtitleSidecarSelection(s:SubtitleResult,format:SubtitleSidecarFormat):SubtitleSidecarRequest|null{
+  const h=s.current;
+  if(!h||!h.approved||h.stale||h.approved_at===null||h.base_sha256!==s.base_sha256)return null;
+  const r:SubtitleSidecarRequest={campaign_id:s.campaign_id,clip_id:s.clip_id,target_language:s.target_language,revision:h.revision,
+    translation_sha256:h.sha256,source_sha256:s.base_sha256,approved_at:h.approved_at,format};
+  return validSubtitleSidecarRequest(r)?r:null;
+}
+export function matchesSubtitleSidecar(result:SubtitleSidecarResult,snapshot:SubtitleResult,format:SubtitleSidecarFormat):boolean{
+  const expected=subtitleSidecarSelection(snapshot,format),h=snapshot.current;
+  return !!expected&&!!h&&canonicalSubtitleValue(expected)===canonicalSubtitleValue(result.selection)&&result.observed_at>=snapshot.observed_at&&
+    result.plan.duration_ms===snapshot.duration_ms&&result.plan.source_language===snapshot.source_language&&result.plan.origin===h.origin&&
+    result.translated_cues.length===snapshot.source_cues.length&&result.translated_cues.every((c,i)=>c.start_ms===snapshot.source_cues[i].start_ms&&
+      c.end_ms===snapshot.source_cues[i].end_ms&&c.text===h.texts[i]);
 }
