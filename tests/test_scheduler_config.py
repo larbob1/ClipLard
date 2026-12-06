@@ -146,6 +146,7 @@ class ScheduleTests(unittest.TestCase):
     def test_schema28_upgrade_preserves_scheduler_and_defaults(self):
         with database(self.data) as conn:
             self.start(conn)
+            conn.execute("DROP TABLE long_window_attempt_evidence")
             conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")

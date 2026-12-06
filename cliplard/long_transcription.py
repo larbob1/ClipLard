@@ -143,12 +143,26 @@ def run_status(conn,campaign_id,run_id):
             "windows":items,"publishing_enabled":False}
 
 
-def _finish(conn,run_id,index,slot,*,payload=None,error=None):
+def _finish(conn,run_id,index,slot,*,payload=None,error=None,require_evidence=False):
     state="completed" if error is None else "failed"
     if conn.execute("""UPDATE long_transcription_windows SET state=?,slot_id=NULL,error_code=?,payload_json=?,payload_sha256=?
         WHERE run_id=? AND window_index=? AND state='running' AND slot_id=?""",
         (state,error,payload,_hash(payload) if payload is not None else None,run_id,index,slot)).rowcount!=1:
         raise ValueError("Window ownership changed")
+    attempt=conn.execute("SELECT attempts FROM long_transcription_windows WHERE run_id=? AND window_index=?",
+                         (run_id,index)).fetchone()[0]
+    evidence=conn.execute("SELECT state FROM long_window_attempt_evidence WHERE run_id=? AND window_index=? AND attempt=?",
+                          (run_id,index,attempt)).fetchone()
+    if evidence is None:
+        if require_evidence:
+            raise ValueError("Experimental attempt evidence missing")
+    else:
+        if evidence[0]!="running":
+            raise ValueError("Experimental attempt evidence already closed")
+        evidence_state="interrupted" if error=="interrupted" else state
+        conn.execute("""UPDATE long_window_attempt_evidence SET state=?,payload_sha256=?,error_code=?
+            WHERE run_id=? AND window_index=? AND attempt=? AND state='running'""",
+            (evidence_state,_hash(payload) if payload is not None else None,error,run_id,index,attempt))
     conn.execute("DELETE FROM media_slots WHERE id=?",(slot,))
 
 
@@ -170,7 +184,8 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
                 memory_estimate=None,execution_guard=None):
     if (conn.in_transaction or confirmed is not True or type(index) is not int
             or (expected_attempts is not None and (type(expected_attempts) is not int or not 0<=expected_attempts<3))
-            or (execution_guard is not None and runtime_sha256 is not None)
+            or (execution_guard is not None and (runtime_sha256 is not None or expected_attempts is None
+                or not isinstance(execution_guard.digest,str) or not re.fullmatch(r"[0-9a-f]{64}",execution_guard.digest)))
             or (memory_estimate is not None and memory_estimate.config_sha256!=config_sha256)):
         raise ValueError("Explicit window execution required")
     _tool(ffmpeg)
@@ -206,6 +221,11 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         conn.execute("INSERT INTO media_slots VALUES (?,'transcribe',?)",(slot,now))
         conn.execute("""UPDATE long_transcription_windows SET state='running',attempts=attempts+1,slot_id=?
             WHERE run_id=? AND window_index=?""",(slot,run_id,index))
+        if execution_guard is not None:
+            conn.execute("""INSERT INTO long_window_attempt_evidence
+                (run_id,window_index,attempt,config_sha256,review_sha256,started_at,state)
+                VALUES (?,?,?,?,?,?,'running')""",
+                (run_id,index,expected_attempts+1,config_sha256,execution_guard.digest,now))
     payload=None
     error=None
     try:
@@ -234,7 +254,8 @@ def work_window(conn,campaign_id,run_id,index,ffmpeg,provider,sample,*,config_sh
         size=conn.execute("SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))),0) FROM long_transcription_windows WHERE run_id=?",(run_id,)).fetchone()[0]
         if payload is not None and size+len(payload.encode("utf-8"))>MAX_RUN_PAYLOAD:
             error="window_failed"
-        _finish(conn,run_id,index,slot,payload=payload if error is None else None,error=error)
+        _finish(conn,run_id,index,slot,payload=payload if error is None else None,error=error,
+                require_evidence=execution_guard is not None)
         if error is None and key is not None:
             cache_record(conn,campaign_id,key,run_id,index,max(now,int(clock())))
     return run_status(conn,campaign_id,run_id)

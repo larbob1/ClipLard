@@ -94,6 +94,7 @@ class LearningPreferencesTests(unittest.TestCase):
 
     def test_upgrade_from_37_preserves_campaigns(self):
         with database(self.root) as conn:
+            conn.execute("DROP TABLE long_window_attempt_evidence")
             conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_learning_revisions")
             conn.execute("PRAGMA user_version=37")

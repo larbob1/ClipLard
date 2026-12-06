@@ -1,7 +1,7 @@
 """Transactional SQLite schema upgrades, including the original unversioned database."""
 import sqlite3
 
-SCHEMA_VERSION = 39
+SCHEMA_VERSION = 40
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -578,6 +578,25 @@ def migrate(conn: sqlite3.Connection) -> None:
             )""")
             conn.execute("CREATE INDEX media_runtime_started ON media_runtime_attempts(started_at,task_id)")
             conn.execute("PRAGMA user_version = 39")
+        if version < 40:
+            conn.execute("""CREATE TABLE long_window_attempt_evidence (
+                run_id TEXT NOT NULL,
+                window_index INTEGER NOT NULL CHECK(window_index BETWEEN 0 AND 255),
+                attempt INTEGER NOT NULL CHECK(attempt BETWEEN 1 AND 3),
+                config_sha256 TEXT NOT NULL CHECK(length(config_sha256)=64),
+                review_sha256 TEXT NOT NULL CHECK(length(review_sha256)=64),
+                started_at INTEGER NOT NULL CHECK(started_at>=0),
+                state TEXT NOT NULL CHECK(state IN ('running','completed','failed','interrupted')),
+                payload_sha256 TEXT CHECK(length(payload_sha256)=64),
+                error_code TEXT CHECK(error_code IN ('window_failed','source_changed','interrupted')),
+                CHECK((state='completed')=(payload_sha256 IS NOT NULL)),
+                CHECK((state IN ('failed','interrupted'))=(error_code IS NOT NULL)),
+                CHECK(state!='interrupted' OR error_code='interrupted'),
+                CHECK(state!='failed' OR error_code!='interrupted'),
+                PRIMARY KEY(run_id,window_index,attempt),
+                FOREIGN KEY(run_id,window_index) REFERENCES long_transcription_windows(run_id,window_index)
+            )""")
+            conn.execute("PRAGMA user_version = 40")
         conn.commit()
     except BaseException:
         conn.rollback()

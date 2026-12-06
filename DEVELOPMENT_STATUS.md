@@ -3,14 +3,14 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: 85f1de40407a163a82a1f4d1d6d339af9ba6d5ea
+Prior baseline: b856bf625422fb855ab5b8cdf704f88033083abd
 
 ## Implemented
-- Cycle 188: cycle 187 Linux Python 3.13 CI job 145887679830 ran 854 tests, 844 passed, ten skipped; both new regressions passed; both Linux jobs passed, corrected Windows jobs still pending. Cycle 186 both Windows jobs failed with the previously identified executable stat mismatch. Added deterministic journal/review/proposal SHA-256 binding long-highlight suggestions to recorded complete run identity, permission/configuration, ordered payload digests/attempts and exact scoring settings; optional expected review comparison fails on drift. Added synthetic regression for content/settings drift, stable IDs and zero candidate/transcript writes. This prepares persistent lineage without falsely converting an experimental or simulated run to production; actual persistent long candidate integration remains deferred pending per-window runtime provenance design. No new schema, rendering authorization, IPC, install, inference, or Codex session. New CI pending.
+- Cycle 189: cycle 187 all four CI jobs passed (Windows executable fingerprint correction verified); cycle 188 Linux Python 3.13 job 145888381078 ran 855 tests, 845 passed, ten skipped; both Linux jobs passed, Windows pending at inspection. Schema 40 adds experimental long_window_attempt_evidence for each configured worker claim, transactional terminal payload digest/error/outcome and explicit stopped recovery, preserving prior attempts and leaving legacy/fixture records without fabricated evidence. Updated backup/health inventory and 25 historical downgrade fixture files (including long-transcription tests); added recovery/retry and v39 upgrade regressions, expanded existing worker success/failure regression. New CI pending. No runtime attestation, cache, rendering eligibility, production candidate conversion, actual user DB migration, inference, installations or Codex session. Scope decision: additive table rather than rewriting existing journal, actual native inference/lifecycle process isolation still deferred.
 
 ## Next
-1. Verify cycle 188 CI and corrected Windows jobs; fix failures first.
-2. Prepare durable per-window experimental runtime evidence and lifecycle outcomes; preserve no-production-conversion gate.
+1. Verify cycle 189 CI across all four environments, particularly migration fixtures; fix failures first.
+2. Add bounded read-only experimental attempt evidence review and journal binding; no production conversion or automatic dispatch.
 3. Batch local dependency provisioning/native validation only with explicit approval; no live publishing.
 
 NOT RELEASE READY.

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add schema 40 experimental long transcription attempt evidence, with atomic claim/outcome and recovery tracking.
 - Bind long highlight proposals to exact journal and scoring review digests.
 - Correct Windows executable stat comparison and add read-only long-transcription highlight previews.
 - Add explicitly confirmed experimental configured single-window transcription worker with runtime/model checks and no cache.

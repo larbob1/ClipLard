@@ -128,6 +128,7 @@ class LongTranscriptionTests(unittest.TestCase):
 
     def test_schema18_upgrade_preserves_existing_records(self):
         with database(self.data) as conn:
+            conn.execute("DROP TABLE long_window_attempt_evidence")
             conn.execute("DROP TABLE IF EXISTS media_runtime_attempts")
             conn.execute("DROP TABLE synthetic_daily_metrics")
             conn.execute("DROP TABLE translation_revisions")
@@ -576,6 +577,12 @@ class LongTranscriptionTests(unittest.TestCase):
                 self.assertFalse(first["runtime_verified"])
                 self.assertFalse(first["cache_authorized"])
                 infer.assert_called_once()
+                evidence=conn.execute("""SELECT attempt,config_sha256,review_sha256,state,payload_sha256,error_code
+                    FROM long_window_attempt_evidence WHERE run_id=? AND window_index=0""",(rid,)).fetchone()
+                self.assertEqual(evidence[:4],(1,digest,"b"*64,"completed"))
+                self.assertEqual(evidence[4],conn.execute("SELECT payload_sha256 FROM long_transcription_windows WHERE run_id=? AND window_index=0",
+                    (rid,)).fetchone()[0])
+                self.assertIsNone(evidence[5])
                 def changed(audio):
                     (directory/"model.bin").write_bytes(b"changed")
                     return self.provider.transcript
@@ -588,6 +595,8 @@ class LongTranscriptionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
             self.assertIsNone(conn.execute("SELECT payload_json FROM long_transcription_windows WHERE run_id=? AND window_index=1",
                 (rid,)).fetchone()[0])
+            self.assertEqual(conn.execute("SELECT attempt,state,payload_sha256,error_code FROM long_window_attempt_evidence WHERE run_id=? AND window_index=1",
+                (rid,)).fetchone(),(1,"failed",None,"window_failed"))
 
     def test_long_highlight_preview_preserves_absolute_offsets_and_simulation(self):
         from cliplard.highlights import preview_long_highlights
@@ -675,3 +684,57 @@ class LongTranscriptionTests(unittest.TestCase):
                 review(expected_review_sha256=digest)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM clip_candidates").fetchone()[0],0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM transcripts").fetchone()[0],0)
+
+    def test_experimental_attempt_evidence_recovery_and_legacy_absence(self):
+        from cliplard.long_configured_worker import work_configured
+        from cliplard.long_transcription import create_configured_run,control_window
+        from cliplard.local_models import register_model,set_preference
+        from cliplard.whisper_adapter import _REQUIRED
+        from cliplard.media_tools import MediaInfo
+        directory=self.path.parent/"interrupted-worker-model"
+        directory.mkdir()
+        for name in _REQUIRED:
+            (directory/name).write_bytes(b"synthetic model")
+        with database(self.data) as conn:
+            model=register_model(conn,directory,"interrupted-test",confirmed=True)
+            digest=set_preference(conn,self.cid,model["id"],
+                {"device":"cpu","compute_type":"int8","cpu_threads":2,"language":"en","beam_size":5},
+                confirmed=True)["preference"]["config_sha256"]
+            rid=create_configured_run(conn,self.cid,self.sid,total_ms=2000,core_ms=1000,
+                context_ms=0,expected_config_sha256=digest,confirmed=True,clock=lambda:10)["id"]
+            def work(attempt):
+                return work_configured(conn,self.cid,rid,0,self.tool,self.tool,self.sample,
+                    expected_attempts=attempt,expected_config_sha256=digest,expected_review_sha256="b"*64,
+                    ram_bytes=GIB,vram_bytes=0,confirmed=True,clock=lambda:11)
+            with patch("cliplard.long_configured_worker.review_runtime",return_value={"package_metadata_complete":True}), \
+                 patch("cliplard.long_configured_worker.probe_snapshot",return_value=MediaInfo(2.0,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",return_value=bytes(32000)), \
+                 patch("cliplard.whisper_adapter.LocalWhisper.transcribe",side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    work(0)
+            self.assertEqual(conn.execute("SELECT attempt,state FROM long_window_attempt_evidence WHERE run_id=?",(rid,)).fetchall(),[(1,"running")])
+            control_window(conn,self.cid,rid,0,"recover_stopped",expected_attempts=1,confirmed=True,clock=lambda:12)
+            self.assertEqual(conn.execute("SELECT state,error_code,payload_sha256 FROM long_window_attempt_evidence WHERE run_id=?",(rid,)).fetchone(),
+                             ("interrupted","interrupted",None))
+            control_window(conn,self.cid,rid,0,"retry",expected_attempts=1,confirmed=True,clock=lambda:12)
+            with patch("cliplard.long_configured_worker.review_runtime",return_value={"package_metadata_complete":True}), \
+                 patch("cliplard.long_configured_worker.probe_snapshot",return_value=MediaInfo(2.0,1920,1080,30.0,True)), \
+                 patch("cliplard.segmented_audio._run",return_value=bytes(32000)), \
+                 patch("cliplard.whisper_adapter.LocalWhisper.transcribe",return_value=self.provider.transcript):
+                self.assertEqual(work(1)["windows"][0]["state"],"completed")
+            self.assertEqual(conn.execute("SELECT attempt,state FROM long_window_attempt_evidence WHERE run_id=? ORDER BY attempt",(rid,)).fetchall(),
+                             [(1,"interrupted"),(2,"completed")])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_attempt_evidence WHERE run_id=?",(self.rid,)).fetchone()[0],0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM media_slots").fetchone()[0],0)
+
+    def test_schema_39_upgrade_preserves_windows_without_inventing_evidence(self):
+        with database(self.data) as conn:
+            self.work(conn,0)
+            before=conn.execute("SELECT * FROM long_transcription_windows WHERE run_id=? ORDER BY window_index",(self.rid,)).fetchall()
+            conn.execute("DROP TABLE long_window_attempt_evidence")
+            conn.execute("PRAGMA user_version=39")
+        with database(self.data) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0],SCHEMA_VERSION)
+            self.assertEqual(conn.execute("SELECT * FROM long_transcription_windows WHERE run_id=? ORDER BY window_index",(self.rid,)).fetchall(),before)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM long_window_attempt_evidence").fetchone()[0],0)
+            self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(),[])
