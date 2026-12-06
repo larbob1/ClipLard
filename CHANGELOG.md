@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Add fixed native metadata-only branding editor IPC and exact frontend preparation/receipt contracts with independently verified payload, head and plan digests; UI writes not yet exposed.
 - Stage metadata-only branding template preparation and separately confirmed immutable append with exact head/digest fences, preallocated identity and shared persistence; reject logo-bearing edits pending separate asset review.
 - Connect recorded branding head inventory to fixed native IPC and strict frontend validation, with campaign-scoped Clips browsing and pagination; no asset reads, editing or rendering.
 - Record short-caption native acceptance requirements and start R010 branding template inventory with bounded campaign-scoped recorded head verification, no logo reads/path disclosure and three fixture regressions.

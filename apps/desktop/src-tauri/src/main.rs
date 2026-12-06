@@ -1052,6 +1052,36 @@ async fn backend_metadata_import_recovery(payload:serde_json::Value)->Result<ser
 }
 
 #[tauri::command]
+async fn backend_branding_editor(payload:serde_json::Value)->Result<serde_json::Value,String>{
+    let obj=payload.as_object().ok_or("Invalid branding editor request.")?;
+    let mode=obj.get("mode").and_then(|v|v.as_str()).ok_or("Invalid branding operation.")?;
+    let fields:&[&str]=match mode{
+        "prepare"=>&["mode","campaign_id","template_id","expected_revision","expected_head_sha256","name","font","color","caption_style"],
+        "save"=>&["mode","campaign_id","template_id","expected_revision","expected_head_sha256","name","font","color","caption_style","confirmed","plan_sha256"],
+        _=>return Err("Invalid branding operation.".into()),
+    };
+    if obj.len()!=fields.len()||!fields.iter().all(|k|obj.contains_key(*k))||
+       !["campaign_id","template_id"].iter().all(|k|obj[*k].as_str().is_some_and(|s|hex_id(s,32))){
+        return Err("Invalid branding scope or fields.".into());
+    }
+    let rev=obj["expected_revision"].as_u64().ok_or("Invalid branding revision.")?;
+    if rev>=10000||!(if rev==0{obj["expected_head_sha256"].is_null()}else{obj["expected_head_sha256"].as_str().is_some_and(|s|hex_id(s,64))})||
+       !obj["name"].as_str().is_some_and(|s|(1..=64).contains(&s.len())&&!s.trim().is_empty()&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b' '|b'_'|b'-')))||
+       !matches!(obj["font"].as_str(),Some("sans"|"serif"|"mono"))||
+       !matches!(obj["caption_style"].as_str(),Some("outline"|"box"|"word-highlight"|"word-pop"))||
+       !obj["color"].as_str().is_some_and(|s|s.len()==7&&s.starts_with('#')&&s.as_bytes()[1..].iter().all(|b|b.is_ascii_digit()||(b'A'..=b'F').contains(b))){
+        return Err("Invalid branding revision or settings.".into());
+    }
+    if mode=="save"&&(obj["confirmed"].as_bool()!=Some(true)||!obj["plan_sha256"].as_str().is_some_and(|s|hex_id(s,64))){
+        return Err("Explicit exact branding confirmation required.".into());
+    }
+    let bytes=serde_json::to_vec(&payload).map_err(|_|"Invalid branding editor request.")?;
+    if bytes.len()>2048{return Err("Branding editor request too large.".into());}
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["desktop-branding-editor"],Some(bytes)))
+        .await.map_err(|_|"Branding editor result unavailable; inspect before another write.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_branding_inventory(payload:serde_json::Value)->Result<serde_json::Value,String>{
     let obj=payload.as_object().ok_or("Invalid branding inventory selection.")?;
     if obj.len()!=2||!obj.get("campaign_id").and_then(|v|v.as_str()).is_some_and(|v|hex_id(v,32))||
@@ -1394,7 +1424,7 @@ async fn backend_setup_diagnostics()->Result<serde_json::Value,String>{
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_branding_inventory, backend_timeline_editor, backend_timeline_recovery, backend_caption_editor, backend_caption_recovery, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_execution_observations, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_advisory_caption_removal_preview, backend_advisory_caption_removal_confirmed, backend_advisory_caption_removal_receipt, backend_advisory_conversion_review, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_draft_inventory, backend_draft_review, backend_export_inventory, backend_draft_create, backend_slot_reservation, backend_slot_recovery, backend_attempt_detail, backend_metadata_editor, backend_subtitle_editor, backend_transcript_quality, backend_transcript_inventory, backend_metadata_import, backend_metadata_import_recovery, backend_metadata_library, backend_branding_inventory, backend_branding_editor, backend_timeline_editor, backend_timeline_recovery, backend_caption_editor, backend_caption_recovery, backend_draft_recovery, backend_export_compatibility, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview, backend_setup_diagnostics])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

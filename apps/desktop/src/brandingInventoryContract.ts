@@ -44,3 +44,91 @@ export function visibleBrandingInventory(result:BrandingInventory|null,request:B
 export function brandingPageNavigation(result:BrandingInventory|null):{previous:boolean;next:boolean}{
   return {previous:!!result&&result.page>0,next:!!result&&result.page<result.page_limit&&(result.page+1)*result.page_size<result.total};
 }
+
+export type BrandingSettings={name:string;font:BrandingFont;color:string;caption_style:BrandingStyle};
+export type BrandingConfig=BrandingSettings&{schema_version:1;logo:null};
+export type BrandingHead=BrandingItem&{logo:null};
+export type BrandingFence={campaign_id:string;template_id:string;expected_revision:number;expected_head_sha256:string|null};
+export type BrandingPrepareRequest=BrandingFence&BrandingSettings&{mode:"prepare"};
+export type BrandingSaveRequest=BrandingFence&BrandingSettings&{mode:"save";confirmed:true;plan_sha256:string};
+export type BrandingEditorRequest=BrandingPrepareRequest|BrandingSaveRequest;
+export type BrandingPlan=BrandingFence&{next_revision:number;config:BrandingConfig;payload_sha256:string;plan_sha256:string};
+export type BrandingEditorResult={mode:BrandingEditorRequest["mode"];campaign_id:string;template_id:string;observed_at:number;previous_head:BrandingHead|null;head:BrandingHead|null;plan:BrandingPlan};
+function settings(v:Record<string,unknown>):BrandingSettings{
+  if(!validBrandingName(v.name)||!validBrandingFont(v.font)||!validBrandingColor(v.color)||!validBrandingStyle(v.caption_style))throw Error("Invalid branding settings");
+  return {name:v.name,font:v.font,color:v.color,caption_style:v.caption_style};
+}
+export function validBrandingEditorRequest(v:unknown):v is BrandingEditorRequest{
+  if(!obj(v)||(v.mode!=="prepare"&&v.mode!=="save"))return false;
+  const keys=["mode","campaign_id","template_id","expected_revision","expected_head_sha256","name","font","color","caption_style"];
+  if(v.mode==="save")keys.push("confirmed","plan_sha256");
+  return exact(v,keys)&&hex(v.campaign_id,32)&&hex(v.template_id,32)&&int(v.expected_revision,0,9999)&&
+    (v.expected_revision===0?v.expected_head_sha256===null:hex(v.expected_head_sha256,64))&&
+    validBrandingName(v.name)&&validBrandingFont(v.font)&&validBrandingColor(v.color)&&validBrandingStyle(v.caption_style)&&
+    (v.mode==="prepare"||v.confirmed===true&&hex(v.plan_sha256,64))&&new TextEncoder().encode(JSON.stringify(v)).length<=2048;
+}
+// All validated branding fields and keys are ASCII; sorted JSON matches Python.
+export function canonicalBrandingValue(v:unknown):string{
+  function sorted(x:unknown):unknown{
+    if(Array.isArray(x))return x.map(sorted);
+    if(obj(x))return Object.fromEntries(Object.keys(x).sort().map(k=>[k,sorted(x[k])]));
+    return x;
+  }
+  return JSON.stringify(sorted(v));
+}
+export function canonicalBrandingConfig(v:BrandingSettings):string{
+  return canonicalBrandingValue({schema_version:1,name:v.name,font:v.font,color:v.color,caption_style:v.caption_style,logo:null});
+}
+export function canonicalBrandingPlan(p:BrandingPlan):string{
+  const {plan_sha256:_,...body}=p;
+  return canonicalBrandingValue(body);
+}
+function editorHead(v:unknown,tid:string,now:number):BrandingHead|null{
+  if(v===null)return null;
+  if(!obj(v)||!exact(v,["template_id","revision","sha256","created_at","name","font","color","caption_style","logo"])||
+    v.template_id!==tid||!int(v.revision,1,10000)||!hex(v.sha256,64)||!int(v.created_at,0,now)||v.logo!==null)throw Error("Invalid logo-free branding head");
+  return {template_id:tid,revision:v.revision,sha256:v.sha256,created_at:v.created_at,...settings(v),logo:null};
+}
+export function parseBrandingEditor(v:unknown,r:BrandingEditorRequest):BrandingEditorResult{
+  const flags=["logo_bytes_checked","logo_paths_disclosed","logo_changed","media_rendered","native_render_verified","rendering_enabled","publishing_enabled"];
+  if(!validBrandingEditorRequest(r)||!obj(v)||!exact(v,["schema_version","mode","campaign_id","template_id","observed_at","previous_head","head","plan","read_only","revision_written","metadata_only",...flags])||
+    v.schema_version!==1||v.mode!==r.mode||v.campaign_id!==r.campaign_id||v.template_id!==r.template_id||
+    !int(v.observed_at,0,4102444800)||v.read_only!==(r.mode==="prepare")||v.revision_written!==(r.mode==="save")||
+    v.metadata_only!==true||!flags.every(k=>v[k]===false)||!obj(v.plan))throw Error("Invalid branding editor response");
+  const before=editorHead(v.previous_head,r.template_id,v.observed_at),head=editorHead(v.head,r.template_id,v.observed_at);
+  if((before?.revision??0)!==r.expected_revision||(before?.sha256??null)!==r.expected_head_sha256)throw Error("Branding previous head mismatch");
+  const p=v.plan;
+  if(!exact(p,["campaign_id","template_id","expected_revision","expected_head_sha256","next_revision","config","payload_sha256","plan_sha256"])||
+    p.campaign_id!==r.campaign_id||p.template_id!==r.template_id||p.expected_revision!==r.expected_revision||
+    p.expected_head_sha256!==r.expected_head_sha256||p.next_revision!==r.expected_revision+1||!hex(p.payload_sha256,64)||!hex(p.plan_sha256,64)||
+    !obj(p.config)||!exact(p.config,["schema_version","name","font","color","caption_style","logo"])||p.config.schema_version!==1||p.config.logo!==null)
+    throw Error("Invalid branding preparation plan");
+  const config:BrandingConfig={schema_version:1,...settings(p.config),logo:null};
+  if(canonicalBrandingConfig(config)!==canonicalBrandingConfig(r))throw Error("Branding configuration mismatch");
+  const plan:BrandingPlan={campaign_id:r.campaign_id,template_id:r.template_id,expected_revision:r.expected_revision,expected_head_sha256:r.expected_head_sha256,
+    next_revision:r.expected_revision+1,config,payload_sha256:p.payload_sha256,plan_sha256:p.plan_sha256};
+  if(r.mode==="prepare"){
+    if(canonicalBrandingValue(before)!==canonicalBrandingValue(head))throw Error("Preparation changed branding head");
+  }else if(!head||head.revision!==plan.next_revision||head.sha256!==plan.payload_sha256||head.created_at!==v.observed_at||
+    canonicalBrandingConfig(head)!==canonicalBrandingConfig(config)||plan.plan_sha256!==r.plan_sha256)throw Error("Branding save receipt mismatch");
+  return {mode:r.mode,campaign_id:r.campaign_id,template_id:r.template_id,observed_at:v.observed_at,previous_head:before,head,plan};
+}
+export async function verifyBrandingEditor(v:unknown,r:BrandingEditorRequest,hash:(s:string)=>Promise<string>):Promise<BrandingEditorResult>{
+  const result=parseBrandingEditor(v,r);
+  for(const head of [result.previous_head,result.head]){
+    if(head&&await hash(canonicalBrandingConfig(head))!==head.sha256)throw Error("Branding head digest mismatch");
+  }
+  if(await hash(canonicalBrandingConfig(result.plan.config))!==result.plan.payload_sha256||
+    await hash(canonicalBrandingPlan(result.plan))!==result.plan.plan_sha256)throw Error("Branding plan digest mismatch");
+  return result;
+}
+export function brandingConfirmedSave(prepared:BrandingEditorResult,request:BrandingPrepareRequest,confirmed:boolean):BrandingSaveRequest|null{
+  if(!confirmed||prepared.mode!=="prepare"||!validBrandingEditorRequest(request)||request.mode!=="prepare")return null;
+  const p=prepared.plan;
+  if(prepared.campaign_id!==request.campaign_id||prepared.template_id!==request.template_id||
+    p.campaign_id!==request.campaign_id||p.template_id!==request.template_id||p.expected_revision!==request.expected_revision||
+    p.expected_head_sha256!==request.expected_head_sha256||p.next_revision!==request.expected_revision+1||
+    canonicalBrandingConfig(p.config)!==canonicalBrandingConfig(request))return null;
+  const save:BrandingSaveRequest={...request,mode:"save",confirmed:true,plan_sha256:p.plan_sha256};
+  return validBrandingEditorRequest(save)?save:null;
+}
