@@ -382,6 +382,67 @@ async fn backend_advisory_caption_correction_preview(campaign_id:String,lineage_
 }
 
 #[tauri::command]
+async fn backend_advisory_caption_revision_prepare(campaign_id:String,lineage_sha256:String,draft_sha256:String,expected_revision:String,correction_json:String)->Result<serde_json::Value,String>{
+    let bytes=correction_json.into_bytes();
+    if !hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||!hex_id(&expected_revision,64)||
+        bytes.is_empty()||bytes.len()>16384||bytes.first()!=Some(&b'{')||bytes.last()!=Some(&b'}')||bytes.contains(&0){
+        return Err("Invalid caption revision preparation.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["long-transcription-caption-revision-prepare",
+        &campaign_id,&lineage_sha256,&draft_sha256,"--expected-revision-sha256",&expected_revision],Some(bytes)))
+        .await.map_err(|_|"Caption revision preparation unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_advisory_caption_revision_save(campaign_id:String,lineage_sha256:String,draft_sha256:String,expected_revision:String,expected_record:String,correction_json:String,confirmed:bool)->Result<serde_json::Value,String>{
+    let bytes=correction_json.into_bytes();
+    if !confirmed||!hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||
+        !hex_id(&expected_revision,64)||!hex_id(&expected_record,64)||
+        bytes.is_empty()||bytes.len()>16384||bytes.first()!=Some(&b'{')||bytes.last()!=Some(&b'}')||bytes.contains(&0){
+        return Err("Invalid confirmed caption revision save.".into());
+    }
+    // Private replacement text is stdin only. Never retry a failed write implicitly.
+    tauri::async_runtime::spawn_blocking(move||run_backend_input(&["long-transcription-caption-revision-save",
+        &campaign_id,&lineage_sha256,&draft_sha256,"--expected-revision-sha256",&expected_revision,
+        "--expected-record-sha256",&expected_record,"--confirm-private-caption-storage"],Some(bytes)))
+        .await.map_err(|_|"Caption revision save unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_advisory_caption_revision_history(campaign_id:String,lineage_sha256:String,draft_sha256:String,page:u32)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||page>2{
+        return Err("Invalid caption revision history selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        run_backend(&["long-transcription-caption-revision-history",&campaign_id,&lineage_sha256,&draft_sha256,"--page",&page])
+    }).await.map_err(|_|"Caption revision history unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_advisory_caption_revision_lookup(campaign_id:String,lineage_sha256:String,draft_sha256:String,record_sha256:String)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||!hex_id(&record_sha256,64){
+        return Err("Invalid caption revision lookup.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||run_backend(&["long-transcription-caption-revision-lookup",
+        &campaign_id,&lineage_sha256,&draft_sha256,&record_sha256]))
+        .await.map_err(|_|"Caption revision lookup unavailable.".to_string())?
+}
+
+#[tauri::command]
+async fn backend_advisory_caption_revision_replay(campaign_id:String,lineage_sha256:String,draft_sha256:String,record_sha256:String,expected_base:String,expected_revision:String,page:u32)->Result<serde_json::Value,String>{
+    if !hex_id(&campaign_id,32)||!hex_id(&lineage_sha256,64)||!hex_id(&draft_sha256,64)||
+        !hex_id(&record_sha256,64)||!hex_id(&expected_base,64)||!hex_id(&expected_revision,64)||page>249{
+        return Err("Invalid caption revision recovery selection.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move||{
+        let page=page.to_string();
+        run_backend(&["long-transcription-caption-revision-replay",&campaign_id,&lineage_sha256,&draft_sha256,
+            &record_sha256,"--expected-base-sha256",&expected_base,"--expected-revision-sha256",&expected_revision,"--page",&page])
+    }).await.map_err(|_|"Caption revision recovery unavailable.".to_string())?
+}
+
+#[tauri::command]
 async fn backend_task_control(task_id: String, action: String, attempts: u32) -> Result<serde_json::Value,String> {
     if task_id.len()!=32 || !task_id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) ||
         !matches!(action.as_str(),"cancel"|"retry") || attempts>3 {
@@ -731,7 +792,7 @@ async fn backend_backup_preview(payload:serde_json::Value)->Result<serde_json::V
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
+        .invoke_handler(tauri::generate_handler![backend_status, backend_campaign_state, backend_campaign_detail, backend_campaign_save, backend_tasks, backend_queue_inspection, backend_long_run_history, backend_attempt_evidence, backend_long_highlight_review, backend_long_proposal_preflight, backend_long_clip_lineage, backend_advisory_lineage_history, backend_advisory_lineage_save, backend_advisory_lineage_lookup, backend_advisory_caption_compatibility, backend_advisory_draft_prepare, backend_advisory_draft_save, backend_advisory_draft_history, backend_advisory_draft_lookup, backend_advisory_draft_replay, backend_advisory_caption_page, backend_advisory_caption_correction_preview, backend_advisory_caption_revision_prepare, backend_advisory_caption_revision_save, backend_advisory_caption_revision_history, backend_advisory_caption_revision_lookup, backend_advisory_caption_revision_replay, backend_task_control, backend_library, backend_library_preview, backend_library_review, backend_library_verify, backend_permission_detail, backend_permission_check, backend_permission_change, backend_discovery_folders, backend_discovery_detail, backend_discovery_save, backend_discovery_history, backend_discovery_scan, backend_discovery_jobs, backend_discovery_cancel, backend_source_audit, backend_inspection_history, backend_models_list, backend_resources, backend_resources_save, backend_workflows, backend_workflow_save, backend_activity, backend_mock_accounts, backend_mock_account_change, backend_mock_draft_preview, backend_analytics, backend_cost_report, backend_maintenance_review, backend_schedule_review, backend_clip_review, backend_backup_preview])
         .run(tauri::generate_context!())
         .expect("ClipLard desktop runtime failed");
 }

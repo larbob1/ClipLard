@@ -3,15 +3,15 @@
 Date: 2026-12-05
 Version: 0.1.0-dev
 Branch: main
-Prior baseline: b872cd1f13fc12f2736daaee28bd5b5b7c88c236
+Prior baseline: 42724769d238a7ecdfdbded69cb229c58fbaef2b
 
 ## Implemented
-- Cycle 247: cycle 246 CI 47601446398 both Linux jobs passed (Linux 3.13: 922 tests, 912 passed, ten skipped), Windows pending at inspection. Implemented five strict desktop persistent caption revision response contracts, independent prepared record hash, receipt matching, historical scope/order/count validation and bounded recovery page checks with unchanged cue hash verification. Added positive and malformed response assertions. New CI pending; no native bridge, UI, actual user data, schema change or production authorization. Stored recovery does not independently verify the full correction list.
-- Prior cycle: five bounded persistent caption revision CLI routes.
+- Cycle 248: cycle 247 desktop-only commit did not trigger the path-filtered Python CI workflow; cycle 246 full matrix passed (Linux 3.13: 922 tests, 912 passed, ten skipped). Added five fixed Rust commands and validated frontend wrappers for persistent caption preparation/save/history/lookup/recovery; explicit confirmation, stdin byte bounds, digest pinning and validated receipts. Updated static regression inventory; verified all 59 Rust handlers, frontend invokes, fixed CLI routes and caps match. New CI pending, strict TypeScript/native compilation unverified. No UI, actual user data, schema change or production authorization.
+- Prior cycle: persistent caption revision TypeScript response contracts.
 
 ## Next
-1. Verify CI and TypeScript checks, fix regressions.
-2. Connect five fixed native bridge routes and validated frontend wrappers; private text only through bounded stdin.
-3. Add explicit local storage disclosure and persistent desktop controls; last-good transient recovery, scoped retention/removal and native acceptance remain pending.
+1. Verify CI and strict TypeScript contract tests where available; resolve regressions.
+2. Implement persistent desktop revision history and read-only recovery controls, explicit local plaintext/backup disclosure and confirmed save controls with stale-result guards and reconciliation.
+3. Last-good transient recovery, scoped retention/removal, native acceptance and production conversion remain pending.
 
 NOT RELEASE READY.

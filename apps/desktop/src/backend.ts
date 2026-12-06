@@ -1,6 +1,10 @@
 import {parseLongHighlightReview,parseLongProposalPreflight,parseLongClipLineage,parseAdvisoryLineageHistory,parseAdvisoryLineageSave,parseAdvisoryLineageLookup,validateAdvisoryLookupSelection,matchAdvisoryLineageItem,validateAdvisoryHistorySelection,validateLongHighlightSelection,type LongHighlightSettings,type LongHighlightReview,type LongProposalPreflight,type LongClipLineage,type AdvisoryLineageHistory,type AdvisoryLineageSave,type AdvisoryLineageItem,parseAdvisoryCaptionCompatibility,validateAdvisoryCaptionSelection,type AdvisoryCaptionSettings,type AdvisoryCaptionCompatibility,parseAdvisoryDraftPrepared,parseAdvisoryDraftSave,parseAdvisoryDraftHistory,parseAdvisoryDraftLookup,parseAdvisoryDraftReplay,canonicalAdvisoryEditRecipe,matchAdvisoryEditRecipe,parseAdvisoryEditRecipe,type AdvisoryDraftPrepared,type AdvisoryDraftSave,type AdvisoryDraftHistory,type AdvisoryDraftLookup,type AdvisoryDraftReplay,type AdvisoryDraftItem} from "./longHighlightContract";
 import {validateAdvisoryCaptionPageSelection,serializeAdvisoryCaptionCorrections,verifyAdvisoryCaptionTextPage,
   type AdvisoryCaptionReplacement,type AdvisoryCaptionTextPage} from "./longHighlightContract";
+import {verifyAdvisoryCaptionRevisionPrepared,parseAdvisoryCaptionRevisionSave,parseAdvisoryCaptionRevisionHistory,
+  parseAdvisoryCaptionRevisionLookup,verifyAdvisoryCaptionRevisionRecovery,
+  type AdvisoryCaptionRevisionPrepared,type AdvisoryCaptionRevisionSave,type AdvisoryCaptionRevisionHistory,
+  type AdvisoryCaptionRevisionLookup,type AdvisoryCaptionRevisionItem,type AdvisoryCaptionRevisionRecovery} from "./longHighlightContract";
 import {parseAttemptEvidence,validateAttemptSelection,type AttemptEvidencePage} from "./attemptEvidenceContract";
 import {parseLongRunHistory,type LongRunHistory} from "./longRunContract";
 import {parseQueueInspection,type QueueKind,type QueueDevice,type QueueInspectionPage} from "./queueContract";
@@ -1190,4 +1194,77 @@ export async function previewAdvisoryCaptionCorrections(replay:AdvisoryDraftRepl
     campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,correctionJson
   });
   return await verifyAdvisoryCaptionTextPage(result,selected,page,expectedBase,patches,expectedRevision);
+}
+
+
+/** Preparation verifies the complete reviewed correction set before transport. */
+export async function prepareAdvisoryCaptionRevision(replay:AdvisoryDraftReplay,preview:AdvisoryCaptionTextPage,
+  replacements:AdvisoryCaptionReplacement[]):Promise<AdvisoryCaptionRevisionPrepared>{
+  const selected=captionReplaySnapshot(replay),patches=structuredClone(replacements),page=structuredClone(preview);
+  if(patches.length===0)throw Error("Invalid empty caption revision");
+  await verifyAdvisoryCaptionTextPage(page,selected,page.page,page.base_sha256,patches,page.revision_sha256);
+  serializeAdvisoryCaptionCorrections(249,page.base_sha256,patches,selected.compatibility.cue_count);
+  const correctionJson=serializeAdvisoryCaptionCorrections(0,page.base_sha256,patches,selected.compatibility.cue_count);
+  const result=await invoke<unknown>("backend_advisory_caption_revision_prepare",{
+    campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,
+    expectedRevision:page.revision_sha256,correctionJson
+  });
+  return await verifyAdvisoryCaptionRevisionPrepared(result,selected,page,patches);
+}
+
+/** Explicit save only; caller must disclose plaintext local storage and backups. */
+export async function saveAdvisoryCaptionRevision(replay:AdvisoryDraftReplay,preview:AdvisoryCaptionTextPage,
+  replacements:AdvisoryCaptionReplacement[],prepared:AdvisoryCaptionRevisionPrepared,confirmed:boolean):Promise<AdvisoryCaptionRevisionSave>{
+  if(confirmed!==true)throw Error("Explicit private caption storage confirmation required");
+  const selected=captionReplaySnapshot(replay),patches=structuredClone(replacements),page=structuredClone(preview);
+  const checked=await verifyAdvisoryCaptionRevisionPrepared(structuredClone(prepared),selected,page,patches);
+  const correctionJson=serializeAdvisoryCaptionCorrections(0,checked.base_sha256,patches,selected.compatibility.cue_count);
+  return parseAdvisoryCaptionRevisionSave(await invoke<unknown>("backend_advisory_caption_revision_save",{
+    campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,
+    expectedRevision:checked.revision_sha256,expectedRecord:checked.record_sha256,correctionJson,confirmed
+  }),selected.item,checked);
+}
+
+function captionHistorySelection(parent:AdvisoryLineageItem,draft:AdvisoryDraftItem){
+  const selectedParent=structuredClone(parent),selectedDraft=structuredClone(draft);
+  validateAdvisoryLookupSelection(selectedParent.campaign_id,selectedParent.lineage_sha256);
+  validateDraftDigest(selectedDraft.draft_sha256);
+  parseAdvisoryEditRecipe(selectedDraft.recipe,selectedParent);
+  if(!Number.isSafeInteger(selectedDraft.recorded_at)||selectedDraft.recorded_at<selectedParent.recorded_at||
+    selectedDraft.recorded_at>4102444800)throw Error("Invalid caption draft timestamp");
+  return {parent:selectedParent,draft:selectedDraft,campaignId:selectedParent.campaign_id,
+    lineageSha256:selectedParent.lineage_sha256,draftSha256:selectedDraft.draft_sha256};
+}
+export async function readAdvisoryCaptionRevisionHistory(parent:AdvisoryLineageItem,draft:AdvisoryDraftItem,
+  page:number):Promise<AdvisoryCaptionRevisionHistory>{
+  const {parent:p,draft:d,...scope}=captionHistorySelection(parent,draft);
+  if(!Number.isSafeInteger(page)||page<0||page>2)throw Error("Invalid caption revision history page");
+  return parseAdvisoryCaptionRevisionHistory(await invoke<unknown>("backend_advisory_caption_revision_history",{
+    ...scope,page
+  }),p,d,page);
+}
+export async function readAdvisoryCaptionRevisionLookup(parent:AdvisoryLineageItem,draft:AdvisoryDraftItem,
+  recordSha256:string):Promise<AdvisoryCaptionRevisionLookup>{
+  const {parent:p,draft:d,...scope}=captionHistorySelection(parent,draft);
+  validateDraftDigest(recordSha256);
+  return parseAdvisoryCaptionRevisionLookup(await invoke<unknown>("backend_advisory_caption_revision_lookup",{
+    ...scope,recordSha256
+  }),p,d,recordSha256);
+}
+/** Recovery remains read-only; the backend reconstructs all hidden patches. */
+export async function recoverAdvisoryCaptionRevision(replay:AdvisoryDraftReplay,record:AdvisoryCaptionRevisionItem,
+  page:number):Promise<AdvisoryCaptionRevisionRecovery>{
+  const selected=captionReplaySnapshot(replay),item=structuredClone(record);
+  validateDraftDigest(item.record_sha256);
+  validateDraftDigest(item.base_sha256);
+  validateDraftDigest(item.revision_sha256);
+  validateAdvisoryCaptionPageSelection(page,item.base_sha256);
+  if(item.campaign_id!==selected.campaign_id||item.lineage_sha256!==selected.lineage_sha256||
+    item.draft_sha256!==selected.draft_sha256||item.compatibility_sha256!==selected.compatibility.compatibility_sha256)
+    throw Error("Invalid caption revision recovery scope");
+  const result=await invoke<unknown>("backend_advisory_caption_revision_replay",{
+    campaignId:selected.campaign_id,lineageSha256:selected.lineage_sha256,draftSha256:selected.draft_sha256,
+    recordSha256:item.record_sha256,expectedBase:item.base_sha256,expectedRevision:item.revision_sha256,page
+  });
+  return await verifyAdvisoryCaptionRevisionRecovery(result,selected,item,page);
 }

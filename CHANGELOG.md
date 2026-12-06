@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (0.1.0-dev)
+- Connect five fixed native bridge routes and validated frontend wrappers for persistent advisory caption revisions.
 - Add strict desktop persistent caption revision response contracts and record fingerprint verification.
 - Expose bounded CLI preparation, confirmed saving, historical metadata and recovery for persistent advisory caption revisions.
 - Exercise actual caption revision storage quotas, concurrent saves and multi-page recovery with synthetic fixtures.
